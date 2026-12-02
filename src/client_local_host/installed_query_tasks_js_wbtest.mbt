@@ -122,7 +122,7 @@ fn installed_query_tasks_fixture(
         [],
         @publication_host.client_standard_program_preparation_limits(),
         @publication_host.client_standard_effect_computation_limits(),
-      ).unwrap()
+      )
       is Pure,
     )
     (parent, parent.compiled_program.unwrap(), input)

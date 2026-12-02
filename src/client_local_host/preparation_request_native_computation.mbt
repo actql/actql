@@ -56,7 +56,7 @@ pub fn[I, T] prepare_request_native_computation(
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
   supplied? : T? = None,
-) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue] {
+) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
   prepare_request_native_computation_input(
     owner,
     input,
@@ -64,16 +64,10 @@ pub fn[I, T] prepare_request_native_computation(
     reader,
     program_limits.checking.input,
     supplied~,
-  ) catch {
-    issue => return Err(issue)
-  }
-  Ok(
-    finish_request_original_computation(
-      owner, input, environment, publication, evidence, program_limits, effect_limits,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+  )
+  finish_request_original_computation(
+    owner, input, environment, publication, evidence, program_limits, effect_limits,
+  )
 }
 
 ///|

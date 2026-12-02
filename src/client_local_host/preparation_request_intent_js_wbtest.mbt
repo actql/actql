@@ -850,7 +850,7 @@ fn request_numeric_100000_profile_fixture(
     parent.capacity,
     input,
   ).unwrap()
-  match
+  let computation = Ok(
     prepare_request_native_computation(
       parent,
       input,
@@ -861,7 +861,11 @@ fn request_numeric_100000_profile_fixture(
       [],
       selected,
       @publication_host.client_standard_effect_computation_limits(),
-    ) {
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  match computation {
     Ok(Pure) => ()
     Ok(_) => fail("The same original numeric Program changed computation kind")
     Err(Preparation(ProgramCheck(issue))) => {

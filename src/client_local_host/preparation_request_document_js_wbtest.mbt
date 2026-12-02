@@ -110,7 +110,7 @@ test "normal Source document keeps original JSON YAML Parameters compiler Plan a
         } else {
           None
         },
-      ).unwrap(),
+      ),
       Pure,
     )
     let original = parent.held_program.unwrap()
@@ -124,17 +124,21 @@ test "normal Source document keeps original JSON YAML Parameters compiler Plan a
     )
     let before = @resources.ledger_usage(parent.ledger)
     assert_true(
-      prepare_request_native_source_computation(
-        parent,
-        input,
-        source,
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-      )
+      (Ok(
+        prepare_request_native_source_computation(
+          parent,
+          input,
+          source,
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase)),
     )
     assert_eq(@resources.ledger_usage(parent.ledger), before)
@@ -196,18 +200,22 @@ test "Source document controls keep native supplied refusal before original pars
       "malformed document and supplied values",
     )
     assert_true(
-      prepare_request_native_source_computation(
-        parent,
-        input,
-        request_document_test_source("{", format),
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-        supplied=Some(request_native_test_value("{\"é\":1,\"é\":2}")),
-      )
+      (Ok(
+        prepare_request_native_source_computation(
+          parent,
+          input,
+          request_document_test_source("{", format),
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+          supplied=Some(request_native_test_value("{\"é\":1,\"é\":2}")),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Parameters(_))),
     )
     assert_true(parent.program_json is None && !parent.native_parameters_ready)
@@ -222,17 +230,21 @@ test "Source document controls preserve original JSON YAML parser refusals witho
   for (document, format) in [("{", "json"), ("id: &x forbidden", "yaml")] {
     let (parent, input) = native_driver_parent(document)
     assert_true(
-      prepare_request_native_source_computation(
-        parent,
-        input,
-        request_document_test_source(document, format),
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-      )
+      (Ok(
+        prepare_request_native_source_computation(
+          parent,
+          input,
+          request_document_test_source(document, format),
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(ProgramJson(Syntax(Parse(_))))),
     )
     assert_true(
@@ -462,7 +474,7 @@ test "Source document Effect keeps original compiled branch Parameters and borro
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
       supplied=Some(request_native_test_value("{\"n\":9}")),
-    ).unwrap(),
+    ),
     Effect,
   )
   let cursor = request_preparation_parameters_original(parent, input)
@@ -538,7 +550,7 @@ test "Source document actual submitted intent keeps the same text format Paramet
         @publication_host.client_standard_program_preparation_limits(),
         @publication_host.client_standard_effect_computation_limits(),
         supplied=Some(parameters),
-      ).unwrap(),
+      ),
       Pure,
     )
     assert_true(
@@ -575,7 +587,7 @@ test "configured Native query result keeps answer and public Source keeps main" 
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
       public_primary~,
-    ).unwrap()
+    )
     |> ignore
     let syntax = parent.query_syntax.unwrap()
     let artifact = prepare_request_program_compilation(
@@ -620,7 +632,7 @@ test "configured Native query result preserves explicit Source exports" {
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
       public_primary~,
-    ).unwrap()
+    )
     |> ignore
     let syntax = parent.query_syntax.unwrap()
     let artifact = prepare_request_program_compilation(

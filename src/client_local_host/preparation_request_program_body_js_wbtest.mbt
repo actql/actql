@@ -1237,17 +1237,21 @@ test "original ordered contract fixture retains its exact unused Parameter refus
   let (environment, publication) = request_query_publication_fixture()
   let (parent, input) = native_driver_parent(document)
   match
-    prepare_request_native_computation(
-      parent,
-      input,
-      request_native_test_value(document),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      @publication_host.client_standard_program_preparation_limits(),
-      @publication_host.client_standard_effect_computation_limits(),
-    ) {
+    (Ok(
+      prepare_request_native_computation(
+        parent,
+        input,
+        request_native_test_value(document),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        @publication_host.client_standard_program_preparation_limits(),
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) {
     Err(CheckOutcome(@checked.Rejected(diagnostic))) => {
       guard @checked.diagnostic_cause(diagnostic)
         is @checked.Source(
@@ -1281,7 +1285,7 @@ test "actual Request compiler retains its original installed ordered contract be
     [],
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   let prepared = parent.compiled_program.unwrap()
   assert_true(
     @publication_host.prepared_client_requires_task_compilation(prepared),
@@ -1784,7 +1788,7 @@ fn public_array_preparation_host(
       [],
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
-    ).unwrap(),
+    ),
     Pure,
   )
   let prepared = parent.compiled_program.unwrap()

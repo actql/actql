@@ -76,7 +76,7 @@ fn whole_source_result_publication_fixture(
     let captured : Json = { "format": "sql", "text": Json::string(document) }
     let captured = captured.stringify()
     let (parent, input) = native_driver_parent(captured)
-    match
+    let checked = Ok(
       prepare_request_native_source_computation(
         parent,
         input,
@@ -87,7 +87,11 @@ fn whole_source_result_publication_fixture(
         [],
         @publication_host.client_standard_program_preparation_limits(),
         @publication_host.client_standard_effect_computation_limits(),
-      ) {
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
+    match checked {
       Ok(Pure) => ()
       Ok(_) => fail("original CASE must retain Pure computation")
       Err(original) => {

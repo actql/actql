@@ -52,7 +52,7 @@ test "normal Native driver keeps original supplied Parameters Text compiler modu
         } else {
           None
         },
-      ).unwrap(),
+      ),
       Pure,
     )
     let prepared = parent.compiled_program.unwrap()
@@ -64,17 +64,21 @@ test "normal Native driver keeps original supplied Parameters Text compiler modu
     }
     let before = @resources.ledger_usage(parent.ledger)
     assert_true(
-      prepare_request_native_computation(
-        parent,
-        input,
-        request_native_test_value(native_driver_program),
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-      )
+      (Ok(
+        prepare_request_native_computation(
+          parent,
+          input,
+          request_native_test_value(native_driver_program),
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase)),
     )
     assert_eq(@resources.ledger_usage(parent.ledger), before)
@@ -138,17 +142,21 @@ test "normal Native driver preserves the original typed rejected check and pendi
   let text = request_check_wire.replace(old="\"take\":1", new="\"take\":-1")
   let (parent, input) = native_driver_parent(text)
   assert_true(
-    prepare_request_native_computation(
-      parent,
-      input,
-      request_native_test_value(text),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      @publication_host.client_standard_program_preparation_limits(),
-      @publication_host.client_standard_effect_computation_limits(),
-    )
+    (Ok(
+      prepare_request_native_computation(
+        parent,
+        input,
+        request_native_test_value(text),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        @publication_host.client_standard_program_preparation_limits(),
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(CheckOutcome(_)),
   )
   assert_true(parent.compiled_program is None && parent.compiled_effect is None)
@@ -187,7 +195,7 @@ test "normal Native driver keeps the original Effect branch and its native Param
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
       supplied=Some(request_native_test_value("{\"n\":9}")),
-    ).unwrap(),
+    ),
     Effect,
   )
   let cursor = request_preparation_parameters_original(parent, input)

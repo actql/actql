@@ -326,17 +326,21 @@ test "structural Request projection keeps the current fence and rejects callback
   reserve_request_snapshot(parent, input, 1000L, 1000L).unwrap()
   let (environment, publication) = request_query_publication_fixture()
   let terminal = match
-    prepare_request_native_computation(
-      parent,
-      input,
-      request_native_test_value(document),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      @publication_host.client_standard_program_preparation_limits(),
-      @publication_host.client_standard_effect_computation_limits(),
-    ) {
+    (Ok(
+      prepare_request_native_computation(
+        parent,
+        input,
+        request_native_test_value(document),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        @publication_host.client_standard_program_preparation_limits(),
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) {
     Err(issue) => issue
     Ok(_) => fail("the original malformed Program must reject")
   }
@@ -413,17 +417,21 @@ test "structural Request report workspace excludes unrelated Program string valu
     reserve_request_snapshot(parent, input, 100000L, 100000L).unwrap()
     let (environment, publication) = request_query_publication_fixture()
     let terminal = match
-      prepare_request_native_computation(
-        parent,
-        input,
-        request_native_test_value(document),
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-      ) {
+      (Ok(
+        prepare_request_native_computation(
+          parent,
+          input,
+          request_native_test_value(document),
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      }) {
       Err(issue) => issue
       Ok(_) => fail("the same missing stages must reject")
     }
