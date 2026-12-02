@@ -12,15 +12,13 @@ pub(all) struct ResultDeliverySerializerExtent {
 pub fn result_delivery_serializer_extent(
   serializer : ResultDeliverySerializer,
 ) -> Result[ResultDeliverySerializerExtent, DeliverySerializationIssue] {
-  let schema = match
-    @json.representation_extent(
-      serializer.schema,
-      serializer.max_nodes,
-      serializer.max_depth,
-      serializer.max_wire_bytes,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(DeliverySerializationInvalidSchema)
+  let schema = @json.representation_extent(
+    serializer.schema,
+    serializer.max_nodes,
+    serializer.max_depth,
+    serializer.max_wire_bytes,
+  ) catch {
+    _ => return Err(DeliverySerializationInvalidSchema)
   }
   let mut text = serializer.format.length().to_int64()
   for field in serializer.fields {

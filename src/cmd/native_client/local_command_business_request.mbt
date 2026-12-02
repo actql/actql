@@ -598,8 +598,8 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
             self.environment,
             self.installed_contracts,
           ) {
-          Ok(value) => value
-          Err(issue) => {
+          ModelsPrepared(value) => value
+          ModelPlanDeclined(issue) => {
             self.original.retain_primary(CommandBusinessModelGraph(issue))
             stop("LocalOriginalModelGraphUnavailable")
           }

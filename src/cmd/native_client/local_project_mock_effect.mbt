@@ -14,6 +14,12 @@ priv struct LocalEffectModelInput {
 }
 
 ///|
+priv enum LocalProjectModelPreparation {
+  ModelsPrepared(Array[LocalEffectModelInput])
+  ModelPlanDeclined(@local_values.ClientRequestProgramPlanIssue)
+}
+
+///|
 // The metadata Read retains the selected original execution contract. The
 // SAME Request funds and retains every measured Graph before the first Task
 // compiler consumes it. No Model call, resource grant or new input is issued.
@@ -25,10 +31,7 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
   occurrences : Array[@run_host.ClientInferOccurrence],
   environment : @checked.CheckEnvironment,
   contracts : @local_values.ClientInstalledSequenceContracts,
-) -> Result[
-  Array[LocalEffectModelInput],
-  @local_values.ClientRequestProgramPlanIssue,
-] raise ClientStop {
+) -> LocalProjectModelPreparation raise ClientStop {
   guard !self.closing &&
     !self.retired &&
     self.model_environment is Some((_, original_environment)) &&
@@ -119,7 +122,7 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
         ),
       ) {
       Ok(value) => value
-      Err(issue) => return Err(issue)
+      Err(issue) => return ModelPlanDeclined(issue)
     }
     let limits = @infer.prepared_composed_bounds(occurrence, graph).unwrap_or_else(() => {
         stop("LocalOriginalModelBoundsUnavailable")
@@ -131,7 +134,7 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
       _retained_limits: limits,
     })
   }
-  Ok(models)
+  ModelsPrepared(models)
 }
 
 ///|

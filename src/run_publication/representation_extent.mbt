@@ -29,15 +29,13 @@ pub fn publication_contract_representation_extent(
   if text > max_utf16_units.to_int64() {
     return Err(Encoding)
   }
-  let canonical = match
-    @json.representation_extent(
-      contract.value,
-      max_nodes,
-      max_depth,
-      max_utf16_units - text.to_int(),
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Encoding)
+  let canonical = @json.representation_extent(
+    contract.value,
+    max_nodes,
+    max_depth,
+    max_utf16_units - text.to_int(),
+  ) catch {
+    _ => return Err(Encoding)
   }
   Ok({
     contract_records: 1L,
@@ -65,15 +63,13 @@ pub fn run_evidence_value_representation_extent(
   if text > max_utf16_units.to_int64() {
     return Err(Encoding)
   }
-  let canonical = match
-    @json.representation_extent(
-      original.value,
-      max_nodes,
-      max_depth,
-      max_utf16_units - text.to_int(),
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Encoding)
+  let canonical = @json.representation_extent(
+    original.value,
+    max_nodes,
+    max_depth,
+    max_utf16_units - text.to_int(),
+  ) catch {
+    _ => return Err(Encoding)
   }
   Ok({
     contract_records: 1L,
@@ -116,15 +112,13 @@ pub fn captured_effect_dependency_body_representation_extent(
   if text > max_utf16_units.to_int64() {
     return Err(Encoding)
   }
-  let canonical = match
-    @json.representation_extent(
-      body.value,
-      max_nodes,
-      max_depth,
-      max_utf16_units - text.to_int(),
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Encoding)
+  let canonical = @json.representation_extent(
+    body.value,
+    max_nodes,
+    max_depth,
+    max_utf16_units - text.to_int(),
+  ) catch {
+    _ => return Err(Encoding)
   }
   guard @shape.reference_array_retained_extent(
       1L,

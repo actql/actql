@@ -138,17 +138,23 @@ test "formatter roundtrip retains explicit steps Effects metadata and stage orde
     },
     format=Json,
   ).unwrap()
-  let printed = @internal_structural_fixture.format_fixture(ordinary, 100000).unwrap()
+  let printed = @internal_structural_fixture.format_fixture(ordinary, 100000)
   let roundtrip = @internal_structural_fixture.parse_fixture(printed, limits()).unwrap()
   same_values(
     @syntax.program_body(ordinary),
     @syntax.program_body(@internal_structural_fixture.program(roundtrip)),
   )
-  assert_eq(@internal_structural_fixture.format_fixture(@internal_structural_fixture.program(roundtrip), 100000).unwrap(), printed)
+  assert_eq(@internal_structural_fixture.format_fixture(@internal_structural_fixture.program(roundtrip), 100000), printed)
   let bytes = @origin.input_bytes(@origin.document(printed, 100000).unwrap())
-  assert_eq(@internal_structural_fixture.format_fixture(ordinary, bytes).unwrap(), printed)
-  assert_true(@internal_structural_fixture.format_fixture(ordinary, bytes - 1) is Err(_))
-  assert_true(@internal_structural_fixture.format_fixture(ordinary, -1) is Err(_))
+  assert_eq(@internal_structural_fixture.format_fixture(ordinary, bytes), printed)
+  for limit in [bytes - 1, -1] {
+    assert_true(try {
+      let _ = @internal_structural_fixture.format_fixture(ordinary, limit)
+      false
+    } catch {
+      _ => true
+    })
+  }
 }
 
 ///|
@@ -236,7 +242,7 @@ test "native DATA maps generators and explicit sources into existing steps" {
     @syntax.program_body(@internal_structural_fixture.program(parsed)),
     @syntax.program_body(ordinary),
   )
-  let printed = @internal_structural_fixture.format_fixture(@internal_structural_fixture.program(parsed), 100000).unwrap()
+  let printed = @internal_structural_fixture.format_fixture(@internal_structural_fixture.program(parsed), 100000)
   same_values(
     @syntax.program_body(@internal_structural_fixture.program(@internal_structural_fixture.parse_fixture(printed, limits()).unwrap())),
     @syntax.program_body(ordinary),
@@ -281,7 +287,7 @@ test "Program IDs and Effect names retain their canonical identity significance"
     ] {
     let expected = ordinary_program(changed)
     let actual = @internal_structural_fixture.program(
-      @internal_structural_fixture.parse_fixture(@internal_structural_fixture.format_fixture(expected, 100000).unwrap(), limits()).unwrap(),
+      @internal_structural_fixture.parse_fixture(@internal_structural_fixture.format_fixture(expected, 100000), limits()).unwrap(),
     )
     assert_eq(identity_projection(actual), identity_projection(expected))
     assert_true(identity_projection(actual) != original_cid)
@@ -300,7 +306,7 @@ test "existing literal SELECT structure is preserved without a new SQL frontend"
     #|{"version":"actql/0.1","id":"literal-query-1","stages":[{"id":"sql_source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"debt":{"type":"number","nullable":false}},"rows":[{"id":1,"debt":-2}]},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","debt"]}}}],"results":{"answer":{"from":{"stage":"sql_source","result":"rows"}}}}
   let actual = @internal_structural_fixture.program(
     @internal_structural_fixture.parse_fixture(
-      @internal_structural_fixture.format_fixture(ordinary_program(compiled.document), 100000).unwrap(),
+      @internal_structural_fixture.format_fixture(ordinary_program(compiled.document), 100000),
       limits(),
     ).unwrap(),
   )
@@ -355,7 +361,7 @@ test "legacy YAML expression trees and explicit completed gating roundtrip" {
   ).unwrap()
   let expected =
     #|{"version":"actql/0.1","id":"legacy","params":{"threshold":{"type":"number","default":2}},"stages":[{"id":"first","inputs":{"rows":{"carrier":"relation","schema":{"x":{"type":"number","nullable":false}}}},"steps":[{"filter":{"gte":[{"field":"x"},{"$param":"threshold"}]},"as":"selected"}],"results":{"out":{"from":"selected"}}},{"id":"second","after":"completed","inputs":{"rows":{"result":{"stage":"first","result":"out"}}},"steps":[],"results":{"out":{"from":"rows"}}}],"results":{"out":{"from":{"stage":"second","result":"out"}}}}
-  let text = @internal_structural_fixture.format_fixture(original, 100000).unwrap()
+  let text = @internal_structural_fixture.format_fixture(original, 100000)
   same_values(
     @syntax.program_body(@internal_structural_fixture.program(@internal_structural_fixture.parse_fixture(text, limits()).unwrap())),
     @syntax.program_body(ordinary_program(expected)),
@@ -421,7 +427,7 @@ test "native chains and aliases preserve explicit computation without identity s
     @syntax.program_body(@internal_structural_fixture.program(parsed)),
     @syntax.program_body(ordinary_program(expected)),
   )
-  let printed = @internal_structural_fixture.format_fixture(@internal_structural_fixture.program(parsed), 100000).unwrap()
+  let printed = @internal_structural_fixture.format_fixture(@internal_structural_fixture.program(parsed), 100000)
   same_values(
     @syntax.program_body(@internal_structural_fixture.program(@internal_structural_fixture.parse_fixture(printed, limits()).unwrap())),
     @syntax.program_body(ordinary_program(expected)),

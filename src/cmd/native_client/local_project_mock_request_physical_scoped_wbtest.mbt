@@ -351,16 +351,16 @@ fn native_mock_readme_static_explain(
   ).unwrap()
   let occurrences = @run_host.prepared_client_effect_infer_occurrences(prepared).unwrap()
   assert_eq(occurrences.length(), 1)
-  let models = original
-    .prepare_request_models(
-      facility.parent,
-      facility.input,
-      kind=@local_values.Effect,
-      occurrences,
-      environment,
-      contracts,
-    )
-    .unwrap()
+  guard original.prepare_request_models(
+    facility.parent,
+    facility.input,
+    kind=@local_values.Effect,
+    occurrences,
+    environment,
+    contracts,
+  ) is ModelsPrepared(models) else {
+    fail("expected the original Model plan")
+  }
   let result = @local_values.request_prepared_static_plan_view(
     facility.parent,
     facility.input,
@@ -536,8 +536,8 @@ fn native_mock_readme_request_payload(
                   environment,
                   contracts,
                 ) {
-                Ok(value) => value
-                Err(issue) =>
+                ModelsPrepared(value) => value
+                ModelPlanDeclined(issue) =>
                   stop(native_model_graph_test_cause(original, prepared, issue))
               }
               let infers = models.map(value => value.graph)
@@ -4002,16 +4002,16 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let models = project
-    .prepare_request_models(
-      facility.parent,
-      facility.input,
-      kind=@local_values.Effect,
-      @run_host.prepared_client_effect_infer_occurrences(prepared).unwrap(),
-      environment,
-      contracts,
-    )
-    .unwrap()
+  guard project.prepare_request_models(
+    facility.parent,
+    facility.input,
+    kind=@local_values.Effect,
+    @run_host.prepared_client_effect_infer_occurrences(prepared).unwrap(),
+    environment,
+    contracts,
+  ) is ModelsPrepared(models) else {
+    fail("expected the original Model plan")
+  }
   let direct = @run_host.select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()

@@ -32,9 +32,9 @@ pub fn representation_extent(
   max_nodes : Int,
   max_depth : Int,
   max_utf16_units : Int,
-) -> Result[CanonicalRepresentationExtent, CanonicalFailure] {
+) -> CanonicalRepresentationExtent raise CanonicalFailure {
   if max_nodes < 1 || max_depth < 0 || max_utf16_units < 0 {
-    return Err(InputLimit)
+    raise InputLimit
   }
   let pending = [Value(value, 0)]
   let mut extent : CanonicalRepresentationExtent = {
@@ -51,7 +51,7 @@ pub fn representation_extent(
     match frame {
       Value(value, depth) => {
         if extent.nodes >= max_nodes.to_int64() {
-          return Err(InputLimit)
+          raise InputLimit
         }
         extent = { ..extent, nodes: extent.nodes + 1L, }
         match value {
@@ -59,7 +59,7 @@ pub fn representation_extent(
           String(text) => {
             if text.length().to_int64() >
               max_utf16_units.to_int64() - extent.text_utf16_units {
-              return Err(InputLimit)
+              raise InputLimit
             }
             extent = {
               ..extent,
@@ -70,7 +70,7 @@ pub fn representation_extent(
           }
           Array(items) => {
             if depth >= max_depth {
-              return Err(InputLimit)
+              raise InputLimit
             }
             extent = {
               ..extent,
@@ -82,7 +82,7 @@ pub fn representation_extent(
           }
           Object(fields) => {
             if depth >= max_depth {
-              return Err(InputLimit)
+              raise InputLimit
             }
             extent = {
               ..extent,
@@ -104,7 +104,7 @@ pub fn representation_extent(
           let (name, child) = fields.values[index]
           if name.length().to_int64() >
             max_utf16_units.to_int64() - extent.text_utf16_units {
-            return Err(InputLimit)
+            raise InputLimit
           }
           extent = {
             ..extent,
@@ -123,5 +123,5 @@ pub fn representation_extent(
       ),
     }
   }
-  Ok(extent)
+  extent
 }

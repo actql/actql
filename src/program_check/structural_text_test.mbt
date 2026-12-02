@@ -72,7 +72,7 @@ test "structural text retains common checker identities and evidence requirement
     let text = @aql.format_fixture(
       ordinary,
       limits.input.source.max_input_bytes,
-    ).unwrap()
+    )
     let parsed = @aql.parse_fixture(text, {
       frontend: {
         max_tokens: 100000,

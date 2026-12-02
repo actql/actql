@@ -193,8 +193,8 @@ fn LocalCheckContext::project_request(
               self.environment,
               contracts,
             ) {
-            Ok(value) => value
-            Err(issue) => {
+            ModelsPrepared(value) => value
+            ModelPlanDeclined(issue) => {
               original.retain_primary(CommandBusinessModelGraph(issue))
               stop("LocalOriginalModelGraphUnavailable")
             }
@@ -315,8 +315,8 @@ fn LocalCheckContext::project_request(
               self.environment,
               contracts,
             ) {
-            Ok(value) => value.map(original => original.graph)
-            Err(issue) => {
+            ModelsPrepared(value) => value.map(original => original.graph)
+            ModelPlanDeclined(issue) => {
               original.retain_primary(CommandBusinessModelGraph(issue))
               stop("LocalOriginalModelGraphUnavailable")
             }

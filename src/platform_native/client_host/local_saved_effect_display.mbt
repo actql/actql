@@ -483,8 +483,8 @@ fn NativeLocalJournalCapture::prepare_effect_display_identity_construction(
 // preserving cursor. Canonical owner facts include actual backing capacities;
 // one enum per node, FrozenArray+array per container and object-entry tuples.
 fn effect_display_root_retained(root : @canonical.CanonicalValue) -> Int64? {
-  guard @canonical.representation_extent(root, 8192, 64, 65536) is Ok(extent) else {
-    return None
+  let extent = @canonical.representation_extent(root, 8192, 64, 65536) catch {
+    _ => return None
   }
   let containers = extent.arrays + extent.objects
   @execution.preparation_representation_cost({

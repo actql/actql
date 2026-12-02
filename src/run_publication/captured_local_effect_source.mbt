@@ -681,14 +681,14 @@ pub fn captured_local_effect_source_representation_extent(
   max_depth : Int,
   max_utf16_units : Int,
 ) -> @json.CanonicalRepresentationExtent? {
-  match
+  Some(
     @json.representation_extent(
       evidence.value,
       max_nodes,
       max_depth,
       max_utf16_units,
-    ) {
-    Ok(extent) => Some(extent)
-    Err(_) => None
+    ),
+  ) catch {
+    _ => None
   }
 }
