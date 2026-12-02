@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
-import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -101,7 +101,7 @@ async function control(client: Client, variant: Variant, root: string) {
 
 async function runCase(variant: Variant, mode?: string) {
   const fixture = cases[variant];
-  const root = await mkdtemp(join(tmpdir(), 'actql-acquired-serialize-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-acquired-serialize-')));
   const previous = process.cwd();
   try {
     for (const [name, body] of Object.entries(fixture.files)) {
