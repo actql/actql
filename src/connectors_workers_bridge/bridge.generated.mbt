@@ -118,12 +118,29 @@ pub fn strategy_host_managed_producer(
 }
 
 ///|
+#external
+type StrategyHostReleasableProducerIds
+
+///|
+extern "js" fn strategy_make_releasable_producer_ids() -> StrategyHostReleasableProducerIds =
+  #|() => []
+
+///|
+extern "js" fn strategy_append_releasable_producer_id(
+  ids : StrategyHostReleasableProducerIds,
+  producer : Int32,
+) -> Unit =
+  #|(ids, producer) => { ids[ids.length] = producer; }
+
+///|
 #export_name("strategyHostReleasableManagedProducers")
 pub fn strategy_host_releasable_managed_producers(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int32] {
-  @strategy.captured_releasable_managed_producers(
+) -> StrategyHostReleasableProducerIds {
+  @strategy.captured_releasable_managed_producers_into(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
+    strategy_make_releasable_producer_ids,
+    strategy_append_releasable_producer_id,
   )
 }
 

@@ -969,7 +969,9 @@ pub fn client_program_prepare_program_check_prelude(
   @program_check.ParsedCheckPrelude,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.prepare_program_check_prelude(owner)
+  let result = Ok(@client_local_host.prepare_program_check_prelude(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -984,7 +986,9 @@ pub fn client_program_prepare_program_check_registry(
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.prepare_program_check_registry(owner)
+  let result = Ok(@client_local_host.prepare_program_check_registry(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1029,7 +1033,9 @@ pub fn client_program_prepare_program_check_policies(
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.prepare_program_check_policies(owner)
+  let result = Ok(@client_local_host.prepare_program_check_policies(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

@@ -213,7 +213,7 @@ pub fn[C, E] dispatch_reference_compute_with_completion_admission(
 /// Prepare one managed task through the configured implementation.
 pub fn[E] dispatch_managed_reference_compute(
   value : ConfiguredComputeModules[E],
-  completed : Array[@execution.ManagedCompletedOutput[Int32]],
+  completed : ArrayView[@execution.ManagedCompletedOutput[Int32]],
   obligations : @execution.ManagedObligations,
   output_file_bytes : Int64,
 ) -> Result[

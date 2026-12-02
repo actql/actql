@@ -118,12 +118,29 @@ pub fn strategy_host_managed_producer(
 }
 
 ///|
+#external
+type StrategyHostReleasableProducerIds
+
+///|
+extern "js" fn strategy_make_releasable_producer_ids() -> StrategyHostReleasableProducerIds =
+  #|() => []
+
+///|
+extern "js" fn strategy_append_releasable_producer_id(
+  ids : StrategyHostReleasableProducerIds,
+  producer : Int32,
+) -> Unit =
+  #|(ids, producer) => { ids[ids.length] = producer; }
+
+///|
 #export_name("strategyHostReleasableManagedProducers")
 pub fn strategy_host_releasable_managed_producers(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int32] {
-  @strategy.captured_releasable_managed_producers(
+) -> StrategyHostReleasableProducerIds {
+  @strategy.captured_releasable_managed_producers_into(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
+    strategy_make_releasable_producer_ids,
+    strategy_append_releasable_producer_id,
   )
 }
 
@@ -10524,12 +10541,29 @@ pub fn async_strategy_host_managed_producer(
 }
 
 ///|
+#external
+type AsyncStrategyHostReleasableProducerIds
+
+///|
+extern "js" fn async_strategy_make_releasable_producer_ids() -> AsyncStrategyHostReleasableProducerIds =
+  #|() => []
+
+///|
+extern "js" fn async_strategy_append_releasable_producer_id(
+  ids : AsyncStrategyHostReleasableProducerIds,
+  producer : Int32,
+) -> Unit =
+  #|(ids, producer) => { ids[ids.length] = producer; }
+
+///|
 #export_name("asyncStrategyHostReleasableManagedProducers")
 pub fn async_strategy_host_releasable_managed_producers(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int32] {
-  @strategy.captured_releasable_managed_producers(
+) -> AsyncStrategyHostReleasableProducerIds {
+  @strategy.captured_releasable_managed_producers_into(
     @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
+    async_strategy_make_releasable_producer_ids,
+    async_strategy_append_releasable_producer_id,
   )
 }
 
@@ -20768,7 +20802,7 @@ pub fn reference_compute_dispatch(
 #export_name("asyncStrategyModule_reference_compute_ManagedDispatch")
 pub fn reference_compute_managed_dispatch(
   setup : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  completed : Array[@execution.ManagedCompletedOutput[Int32]],
+  completed : FixedArray[@execution.ManagedCompletedOutput[Int32]],
   output_file_bytes : Int64,
 ) -> @numeric_driver.NumericManagedDispatchConfiguration[Int32]? raise AsyncHostFailure {
   let obligations = match
@@ -20784,7 +20818,7 @@ pub fn reference_compute_managed_dispatch(
   match
     @probe.dispatch_managed_reference_compute(
       @probe.configured_host_modules(setup),
-      completed,
+      completed.exact_view(),
       obligations,
       output_file_bytes,
     ) {
