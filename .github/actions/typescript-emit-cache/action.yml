@@ -1,0 +1,25 @@
+name: Reuse the TypeScript emit
+description: >-
+  Offer the next root `npm ci` an archive of the in-place TypeScript emit for
+  exactly this checkout's compiler inputs. The root `prepare` script restores
+  a matching archive instead of compiling, and writes one after it compiles.
+  Dependencies and their install scripts are installed as usual.
+runs:
+  using: composite
+  steps:
+    # A checkout whose inputs cannot be identified compiles without an archive.
+    - id: inputs
+      shell: bash
+      run: |
+        if key="$(node --experimental-strip-types scripts/typescript-emit-cache.mts key)"; then
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "ACTQL_TYPESCRIPT_EMIT_ARCHIVE=$RUNNER_TEMP/actql-typescript-emit/emit.bin" >> "$GITHUB_ENV"
+        fi
+    # Exact key only: no prefix fallback can supply the emit of other inputs.
+    # The emit is compiler output for these inputs; the runner is part of the
+    # key so that each platform reuses only what it compiled itself.
+    - if: steps.inputs.outputs.key != ''
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: ${{ runner.temp }}/actql-typescript-emit
+        key: typescript-emit-1-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.key }}

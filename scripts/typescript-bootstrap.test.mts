@@ -30,8 +30,9 @@ async function fixture(t: TestContext, {linkTools = true}: {linkTools?: boolean}
     await copyFile(join(repository, path), join(root, path));
   if (linkTools) await symlink(join(repository, 'node_modules'), join(root, 'node_modules'), 'dir');
   await mkdir(join(root, 'scripts'));
-  await copyFile(join(repository, 'scripts/typescript-executable-modes.mts'),
-    join(root, 'scripts/typescript-executable-modes.mts'));
+  for (const path of ['scripts/typescript-executable-modes.mts', 'scripts/typescript-emit-cache.mts']) {
+    await copyFile(join(repository, path), join(root, path));
+  }
   await writeFile(join(root, 'scripts/entry.mts'), `#!/usr/bin/env node
 import {writeFileSync} from 'node:fs';
 export const payload: string = 'original';

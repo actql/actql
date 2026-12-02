@@ -132,6 +132,9 @@ jobs:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
+        with:
+          # A release candidate compiles its selected source itself.
+          reuse-typescript-emit: 'false'
       - name: Download the exact same-run Darwin input
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -359,6 +362,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
         with:
+          # A release candidate compiles its selected source itself.
+          reuse-typescript-emit: 'false'
           python: 'true'
       - name: Require exact clean selected source and version
         shell: bash
@@ -628,6 +633,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
         with:
+          # A release candidate compiles its selected source itself.
+          reuse-typescript-emit: 'false'
           python: 'true'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -729,6 +736,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
         with:
+          # A release candidate compiles its selected source itself.
+          reuse-typescript-emit: 'false'
           python: 'true'
       - name: Require the exact joint Native artifact ID
         env:

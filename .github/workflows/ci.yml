@@ -112,6 +112,7 @@ jobs:
         with:
           node-version: 22.22.0
           cache: npm
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Check owned contract versions
         run: npm run check:contract-versions
@@ -185,6 +186,7 @@ jobs:
           tar -xzf "$tool/original.tar.gz" -C "$tool" actionlint
           # Keep this fixed workflow checker independent of optional unpinned external tools.
           "$tool/actionlint" -oneline -shellcheck= -pyflakes=
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Reject inconsistent operation support and acceptance evidence before fan-out
         run: node --test scripts/pure-operation-inventory.test.mjs
@@ -231,6 +233,8 @@ jobs:
         with:
           node-version: 22.22.0
           cache: npm
+      - uses: ./.github/actions/typescript-emit-cache
+        if: ${{ needs.select-targets.outputs.profile == 'documentation' || startsWith(needs.select-targets.outputs.profile, 'draft') }}
       - run: npm ci
         if: ${{ needs.select-targets.outputs.profile == 'documentation' || startsWith(needs.select-targets.outputs.profile, 'draft') }}
       # Draft runs the Node-only checks below, so a failure there is found before
@@ -320,7 +324,7 @@ jobs:
         run: python3 -I -B scripts/benchmark-ordinary-processes.test.py
       - name: Test ordinary artifact reuse and controlled performance gate
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test scripts/ordinary-operation-packages.test.mjs scripts/packed-provider-ai-sdk.test.mjs scripts/typescript-packaging.test.mjs scripts/typescript-bootstrap.test.mjs
+        run: node --test scripts/ordinary-operation-packages.test.mjs scripts/packed-provider-ai-sdk.test.mjs scripts/typescript-packaging.test.mjs scripts/typescript-bootstrap.test.mjs scripts/typescript-emit-cache.test.mjs scripts/javascript-source-inventory.test.mjs
       - name: Test Client CI partition and aggregate requirements
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node --test scripts/client-ci.test.mjs scripts/native-cli-project-init.test.mjs scripts/native-cli-project-scaffold.test.mjs scripts/native-cli-linux-local-ci.test.mjs scripts/produce-native-cli-linux-local.test.mjs scripts/native-cli-source-free-install.test.mjs scripts/release-test-registry.test.mjs scripts/native-cli-linux-local-recipe.test.mjs scripts/ci-native-cli-installed.test.mjs scripts/native-cli-mock-scenario.test.mjs
@@ -397,6 +401,7 @@ jobs:
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Check package and execute changed tests plus owning JS family
         env:
@@ -1685,6 +1690,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ matrix.node == '24' && '24.21.0' || matrix.node }}
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Download the single normal Client artifact
         id: client-inputs
@@ -1759,6 +1765,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ matrix.node }}
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Download the single normal Client artifact
         uses: ./.github/actions/download-client-packages
@@ -1803,6 +1810,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ matrix.node == '24' && '24.21.0' || matrix.node }}
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Download the exact Client package artifact
         id: client-inputs
@@ -1876,6 +1884,7 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/main-performance/packages
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Bind normal artifacts and install the existing benchmark consumer
         env:
@@ -1958,6 +1967,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.22.0'
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Download the exact Client package artifact
         uses: ./.github/actions/download-client-packages
@@ -3343,6 +3353,7 @@ jobs:
         with:
           node-version: 22.22.0
           cache: npm
+      - uses: ./.github/actions/typescript-emit-cache
       - name: Prepare original TypeScript gate inputs
         run: npm ci
       - name: Require every selected integration obligation
@@ -3374,6 +3385,7 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Install pinned MoonBit
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && !startsWith(needs.select-targets.outputs.profile, 'draft') }}
@@ -3443,6 +3455,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             adapters/connectors/duckdb/node/package-lock.json
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Install pinned native DuckDB transport
         run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
@@ -3635,6 +3648,7 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Install pinned native DuckDB transport
         run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
@@ -3711,6 +3725,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             adapters/workers/package-lock.json
+      - uses: ./.github/actions/typescript-emit-cache
       - name: Install exact root generator dependencies
         run: npm ci
       - run: npm ci --prefix adapters/workers --ignore-scripts
@@ -3751,6 +3766,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             adapters/connectors/duckdb/node/package-lock.json
+      - uses: ./.github/actions/typescript-emit-cache
       - name: Install exact root build and verification dependencies
         run: npm ci
       - run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
@@ -3795,6 +3811,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             adapters/connectors/duckdb/node/package-lock.json
+      - uses: ./.github/actions/typescript-emit-cache
       - name: Install exact root build and verification dependencies
         run: npm ci
       - name: Install exact DuckDB transport dependencies

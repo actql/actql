@@ -13,6 +13,10 @@ script, which performs strict checking and emits executable JavaScript at the
 existing command/import paths. After editing TypeScript, run
 `npm run build:typescript` before executing those commands. If dependency setup
 explicitly uses `--ignore-scripts`, run that build as a separate prerequisite.
+Hosted CI jobs offer `prepare` an archive of this emit that is keyed by the Git
+identity of every tracked compiler input (`scripts/typescript-emit-cache.mts`).
+A job restores an archive for exactly its inputs and compiles in every other
+case. Release candidates and local installations always compile.
 Fresh source-only package producers retain their original input/index checks,
 link their compiler dependencies, and run the same build in the copied root
 before any prepack entry. They do not copy a prior ignored emit or continue
