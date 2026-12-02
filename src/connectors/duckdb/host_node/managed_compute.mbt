@@ -190,7 +190,7 @@ pub fn managed_strategy_selection(
 pub fn managed_strategy_storage_order(
   run : ManagedComputeNodeRun,
   fields : String,
-) -> Array[Int32] raise NodeHostFailure {
+) -> FixedArray[Int32] raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
   }
@@ -605,7 +605,7 @@ pub fn managed_strategy_complete(
 #export_name("managedStrategyComparisonUsage")
 pub fn managed_strategy_comparison_usage(
   run : ManagedComputeNodeRun,
-) -> Array[String] raise NodeHostFailure {
+) -> FixedArray[String] raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
   }

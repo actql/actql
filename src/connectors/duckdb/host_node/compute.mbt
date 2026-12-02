@@ -350,7 +350,7 @@ pub fn compute_host_attempt(
 #export_name("computeHostMeasurementUsage")
 pub fn compute_host_measurement_usage(
   run : ComputeNodeRun,
-) -> Array[Int32] raise NodeHostFailure {
+) -> FixedArray[Int32] raise NodeHostFailure {
   guard @duckdb_compute.duckdb_compute_measurement_usage(run.attempt)
     is Some(usage) else {
     raise InvalidCommand
@@ -364,7 +364,7 @@ pub fn compute_host_measurement_usage(
 #export_name("computeHostComparisonUsage")
 pub fn compute_host_comparison_usage(
   run : ComputeNodeRun,
-) -> Array[String] raise NodeHostFailure {
+) -> FixedArray[String] raise NodeHostFailure {
   guard @duckdb_compute.duckdb_compute_demand_usage(run.attempt) is Some(demand) else {
     raise InvalidCommand
   }

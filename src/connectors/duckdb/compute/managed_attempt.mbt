@@ -81,7 +81,7 @@ pub fn managed_duckdb_compute_output_values(
 ///|
 pub fn managed_duckdb_compute_output_storage_order(
   output : ManagedDuckDBComputeOutput,
-) -> Array[Int32] {
+) -> FixedArray[Int32] {
   @duckdb.managed_physical_output_storage_order(output.receiver)
 }
 

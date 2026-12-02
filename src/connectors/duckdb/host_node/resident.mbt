@@ -70,10 +70,11 @@ pub fn resident_borrow_setup(
 #export_name("residentInputsSql")
 pub fn resident_inputs_sql(
   inputs : @duckdb_driver.DuckDBResidentInputs,
-) -> Array[String] {
-  @duckdb_driver.resident_inputs_read_plans(inputs).map(
-    @duckdb_compute.duckdb_resident_read_sql,
-  )
+) -> FixedArray[String] {
+  let plans = @duckdb_driver.resident_inputs_read_plans(inputs)
+  FixedArray::makei(plans.length(), index => {
+    @duckdb_compute.duckdb_resident_read_sql(plans[index])
+  })
 }
 
 ///|

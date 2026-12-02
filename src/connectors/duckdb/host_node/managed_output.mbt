@@ -279,7 +279,7 @@ pub fn managed_input_logical_comparison_usage(
 #export_name("managedOutputLogicalComparisonUsage")
 pub fn managed_output_logical_comparison_usage(
   value : ManagedNodeOutput,
-) -> Array[String] raise NodeHostFailure {
+) -> FixedArray[String] raise NodeHostFailure {
   guard value.receiver is Compute(_, output) &&
     @duckdb_compute.managed_duckdb_compute_output_demand_usage(output)
     is Some(demand) else {
@@ -655,7 +655,7 @@ pub fn managed_output_accept(
 #export_name("managedOutputStorageOrder")
 pub fn managed_output_storage_order(
   value : ManagedNodeOutput,
-) -> Array[Int32] raise NodeHostFailure {
+) -> FixedArray[Int32] raise NodeHostFailure {
   if !value.open {
     raise InvalidCommand
   }
@@ -879,7 +879,7 @@ pub fn managed_output_available(value : ManagedNodeOutput) -> Bool {
 #export_name("managedOutputMeasurements")
 pub fn managed_output_measurements(
   value : ManagedNodeOutput,
-) -> Array[Int32] raise NodeHostFailure {
+) -> FixedArray[Int32] raise NodeHostFailure {
   guard value.receipt is Some(receipt) else { raise InvalidCommand }
   let (work, bytes, nodes) = @execution.managed_output_value_measurement(
     receipt,
@@ -908,7 +908,7 @@ pub fn managed_output_reused_measurements(
 #export_name("managedOutputInputMeasurements")
 pub fn managed_output_input_measurements(
   value : ManagedNodeOutput,
-) -> Array[Int32] raise NodeHostFailure {
+) -> FixedArray[Int32] raise NodeHostFailure {
   guard value.receipt is Some(receipt) else { raise InvalidCommand }
   let usage = match
     @execution.managed_output_value_fixed_measurement_usage(receipt) {

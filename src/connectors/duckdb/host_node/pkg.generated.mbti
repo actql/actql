@@ -91,7 +91,7 @@ pub fn compute_host_cleanup_refresh(ComputeNodeRun) -> Bool raise NodeHostFailur
 
 pub fn compute_host_close(ComputeNodeRun) -> Unit
 
-pub fn compute_host_comparison_usage(ComputeNodeRun) -> Array[String] raise NodeHostFailure
+pub fn compute_host_comparison_usage(ComputeNodeRun) -> FixedArray[String] raise NodeHostFailure
 
 pub fn compute_host_complete(ComputeNodeRun) -> @execution_relation.CompletedOutput raise NodeHostFailure
 
@@ -145,7 +145,7 @@ pub fn compute_host_managed_output_enable_index(ManagedNodeOutput, Int32) -> Uni
 
 pub fn compute_host_managed_prepare(ComputeNodeRun, @execution_relation.ManagedExecutionProfile, () -> Bool) -> @compute.ManagedDuckDBCompletion[Int32] raise NodeHostFailure
 
-pub fn compute_host_measurement_usage(ComputeNodeRun) -> Array[Int32] raise NodeHostFailure
+pub fn compute_host_measurement_usage(ComputeNodeRun) -> FixedArray[Int32] raise NodeHostFailure
 
 pub fn compute_host_open(@driver.ComputeHostConfiguration, (@compute.DuckDBComputeAttempt) -> Bool) -> ComputeNodeRun raise NodeHostFailure
 
@@ -253,15 +253,15 @@ pub fn managed_output_compute_verified(ManagedNodeOutput) -> Bool
 
 pub fn managed_output_finish(ManagedNodeOutput) -> Unit raise NodeHostFailure
 
-pub fn managed_output_input_measurements(ManagedNodeOutput) -> Array[Int32] raise NodeHostFailure
+pub fn managed_output_input_measurements(ManagedNodeOutput) -> FixedArray[Int32] raise NodeHostFailure
 
-pub fn managed_output_logical_comparison_usage(ManagedNodeOutput) -> Array[String] raise NodeHostFailure
+pub fn managed_output_logical_comparison_usage(ManagedNodeOutput) -> FixedArray[String] raise NodeHostFailure
 
 pub fn managed_output_material(ManagedNodeOutput) -> @execution_relation.ManagedRetainedOutput[Int32]?
 
 pub fn managed_output_measurement_index_cells(ManagedNodeOutput) -> Int32 raise NodeHostFailure
 
-pub fn managed_output_measurements(ManagedNodeOutput) -> Array[Int32] raise NodeHostFailure
+pub fn managed_output_measurements(ManagedNodeOutput) -> FixedArray[Int32] raise NodeHostFailure
 
 pub fn managed_output_open(@execution_relation.ManagedOutputValues, String, @adapter.PhysicalResultLimits, @adapter.TransportColumnLimits, Int32) -> ManagedNodeOutput raise NodeHostFailure
 
@@ -269,7 +269,7 @@ pub fn managed_output_retain(ManagedNodeOutput, Int64, () -> Bool) -> Unit raise
 
 pub fn managed_output_reused_measurements(ManagedNodeOutput) -> Array[Int32] raise NodeHostFailure
 
-pub fn managed_output_storage_order(ManagedNodeOutput) -> Array[Int32] raise NodeHostFailure
+pub fn managed_output_storage_order(ManagedNodeOutput) -> FixedArray[Int32] raise NodeHostFailure
 
 pub fn managed_output_verify_compute(ManagedNodeOutput) -> Unit raise NodeHostFailure
 
@@ -289,7 +289,7 @@ pub fn managed_strategy_cleanup_refresh(ManagedComputeNodeRun) -> Result[Bool, @
 
 pub fn managed_strategy_close(ManagedComputeNodeRun) -> Unit
 
-pub fn managed_strategy_comparison_usage(ManagedComputeNodeRun) -> Array[String] raise NodeHostFailure
+pub fn managed_strategy_comparison_usage(ManagedComputeNodeRun) -> FixedArray[String] raise NodeHostFailure
 
 pub fn managed_strategy_complete(ManagedComputeNodeRun, ManagedNodeOutput) -> @execution_relation.ManagedCompletedOutput[Int32] raise NodeHostFailure
 
@@ -369,7 +369,7 @@ pub fn managed_strategy_settle(ManagedComputeNodeRun, Bool) -> Unit raise NodeHo
 
 pub fn managed_strategy_sql(ManagedComputeNodeRun, Bool) -> String raise NodeHostFailure
 
-pub fn managed_strategy_storage_order(ManagedComputeNodeRun, String) -> Array[Int32] raise NodeHostFailure
+pub fn managed_strategy_storage_order(ManagedComputeNodeRun, String) -> FixedArray[Int32] raise NodeHostFailure
 
 pub fn managed_view_output_open(@execution_relation.ManagedOutputValues, @execution_relation.ManagedViewPlan[Int32], @adapter.TransportColumnLimits, () -> Bool, () -> @execution_relation.ManagedViewOutputFacts) -> ManagedNodeOutput raise NodeHostFailure
 
@@ -387,7 +387,7 @@ pub fn native_host_captured_source(NativeNodeRun, @acquisition.DuckDBNativeObser
 
 pub fn native_host_close(NativeNodeRun) -> Unit
 
-pub fn native_host_comparison_usage(@acquisition.DuckDBNativeObservation) -> Array[String]
+pub fn native_host_comparison_usage(@acquisition.DuckDBNativeObservation) -> FixedArray[String]
 
 pub fn native_host_complete(NativeNodeRun) -> @acquisition.DuckDBNativeObservation raise NodeHostFailure
 
@@ -399,7 +399,7 @@ pub fn native_host_issue_source_evidence(@host.NativeHostSourceCapture, @host.Na
 
 pub fn native_host_issue_source_evidence_original(@host.NativeHostSourceCapture, @host.NativeSourceEvidenceContext, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> @run_publication.RunEvidenceValue raise NodeHostFailure
 
-pub fn native_host_measurement_usage(@acquisition.DuckDBNativeObservation) -> Array[Int32]
+pub fn native_host_measurement_usage(@acquisition.DuckDBNativeObservation) -> FixedArray[Int32]
 
 pub fn native_host_metadata(NativeNodeRun, Int32, String, String) -> Unit raise NodeHostFailure
 
@@ -501,7 +501,7 @@ pub fn resident_input_demand_scan_sql(@driver.DuckDBResidentInputs, Int32, Int32
 
 pub fn resident_input_scan_sql(@driver.DuckDBResidentInputs, Int32, Int32) -> String?
 
-pub fn resident_inputs_sql(@driver.DuckDBResidentInputs) -> Array[String]
+pub fn resident_inputs_sql(@driver.DuckDBResidentInputs) -> FixedArray[String]
 
 pub fn resident_table_at(@physical_strategy_host.CapturedDAG, @driver.DuckDBResidentStore, Int32) -> @driver.DuckDBResidentTable raise NodeHostFailure
 

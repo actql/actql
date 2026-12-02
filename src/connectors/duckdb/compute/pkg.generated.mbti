@@ -119,7 +119,7 @@ pub fn finish_managed_duckdb_compute_output(ManagedDuckDBComputeOutput) -> Resul
 
 pub fn managed_duckdb_compute_output_demand_usage(ManagedDuckDBComputeOutput) -> @adapter.FixedComputeDemandUsage?
 
-pub fn managed_duckdb_compute_output_storage_order(ManagedDuckDBComputeOutput) -> Array[Int32]
+pub fn managed_duckdb_compute_output_storage_order(ManagedDuckDBComputeOutput) -> FixedArray[Int32]
 
 pub fn managed_duckdb_compute_output_values(ManagedDuckDBComputeOutput) -> @execution_relation.ManagedOutputValues
 

@@ -61,7 +61,7 @@ pub fn prepare_managed_output_storage_order(
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
   max_metadata_work : Int32,
-) -> Result[Array[Int32], ManagedPhysicalOutputIssue] {
+) -> Result[FixedArray[Int32], ManagedPhysicalOutputIssue] {
   prepare_physical_result(
     @execution.managed_output_values_schema(values),
     fields,
@@ -80,7 +80,7 @@ pub fn prepare_managed_output_storage_order_named(
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
   max_metadata_work : Int32,
-) -> Result[Array[Int32], ManagedPhysicalOutputIssue] {
+) -> Result[FixedArray[Int32], ManagedPhysicalOutputIssue] {
   prepare_physical_result_named(
     @execution.managed_output_values_schema(values),
     expected_names,
@@ -95,7 +95,7 @@ pub fn prepare_managed_output_storage_order_named(
 ///|
 pub fn managed_physical_output_storage_order(
   output : ManagedPhysicalOutput,
-) -> Array[Int32] {
+) -> FixedArray[Int32] {
   physical_result_source_columns(output.physical)
 }
 
