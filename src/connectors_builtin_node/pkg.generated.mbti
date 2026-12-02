@@ -3292,9 +3292,9 @@ pub fn client_program_local_mock_account_profile() -> (String, String, String, S
 
 pub fn client_program_local_mock_account_profile_known(String, String, String) -> Bool
 
-pub fn client_program_local_standard_account_configuration(String, String, String, Array[String], Array[(String, String)], (String, String)?, String?) -> Result[String, @execution_authorization.LocalStandardProfileIssue]
+pub fn client_program_local_standard_account_configuration(String, String, String, FixedArray[String], FixedArray[(String, String)], (String, String)?, String?) -> Result[String, @execution_authorization.LocalStandardProfileIssue]
 
-pub fn client_program_local_standard_account_configuration_prepared(String, String, String, Array[String], Array[(String, String)], (String, String)?, String?, (Int64, Int64) -> Bool) -> Result[String, @execution_authorization.LocalStandardProfileIssue]?
+pub fn client_program_local_standard_account_configuration_prepared(String, String, String, FixedArray[String], FixedArray[(String, String)], (String, String)?, String?, (Int64, Int64) -> Bool) -> Result[String, @execution_authorization.LocalStandardProfileIssue]?
 
 pub fn client_program_local_standard_account_profile() -> (String, String, String, String)
 

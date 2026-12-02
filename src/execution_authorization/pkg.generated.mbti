@@ -100,7 +100,11 @@ pub fn local_result_read_authority_resource(AdmittedAccountConfiguration, Access
 
 pub fn local_standard_account_configuration(LocalStandardAccountSubjects) -> Result[String, LocalStandardProfileIssue]
 
+pub fn local_standard_account_configuration_from_view(LocalStandardAccountSubjectsView) -> Result[String, LocalStandardProfileIssue]
+
 pub fn local_standard_account_configuration_prepared(LocalStandardAccountSubjects, (AccountConfigurationConstruction) -> Bool) -> Result[String, LocalStandardProfileIssue]?
+
+pub fn local_standard_account_configuration_prepared_from_view(LocalStandardAccountSubjectsView, (AccountConfigurationConstruction) -> Bool) -> Result[String, LocalStandardProfileIssue]?
 
 pub fn local_standard_file_account_configuration_prepared(Array[(String, String)], (AccountConfigurationConstruction) -> Bool) -> Result[(String, String), LocalStandardProfileIssue]?
 
@@ -367,6 +371,16 @@ pub(all) struct LocalStandardAccountSubjects {
   control_connection : String
   configured_connections : Array[String]
   model_tasks : Array[(String, String)]
+  request_target : (String, String)?
+  signing_key_resource : String?
+}
+
+pub(all) struct LocalStandardAccountSubjectsView {
+  account_id : String
+  principal : String
+  control_connection : String
+  configured_connections : ArrayView[String]
+  model_tasks : ArrayView[(String, String)]
   request_target : (String, String)?
   signing_key_resource : String?
 }

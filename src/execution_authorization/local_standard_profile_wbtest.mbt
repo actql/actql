@@ -103,7 +103,7 @@ test "standard profile has no implicit adoption or authored Account merge" {
     entries: [
       local_standard_entry(
         "operator-deny",
-        standard_profile_subjects(),
+        standard_profile_subjects().principal,
         All,
         All,
         ["read"],

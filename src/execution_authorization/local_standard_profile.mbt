@@ -33,6 +33,34 @@ pub(all) struct LocalStandardAccountSubjects {
 }
 
 ///|
+/// Borrowed inputs for the same policy builder. The connection and Task views
+/// remain live through the synchronous construction and its funding callback.
+pub(all) struct LocalStandardAccountSubjectsView {
+  account_id : String
+  principal : String
+  control_connection : String
+  configured_connections : ArrayView[String]
+  model_tasks : ArrayView[(String, String)]
+  request_target : (String, String)?
+  signing_key_resource : String?
+}
+
+///|
+fn LocalStandardAccountSubjects::borrow_view(
+  self : LocalStandardAccountSubjects,
+) -> LocalStandardAccountSubjectsView {
+  {
+    account_id: self.account_id,
+    principal: self.principal,
+    control_connection: self.control_connection,
+    configured_connections: self.configured_connections.exact_view(),
+    model_tasks: self.model_tasks.exact_view(),
+    request_target: self.request_target,
+    signing_key_resource: self.signing_key_resource,
+  }
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum LocalStandardProfileIssue {
   InvalidSubjects
@@ -58,7 +86,7 @@ fn local_profile_entry_inventory(
 ///|
 fn local_standard_entry(
   name : String,
-  subjects : LocalStandardAccountSubjects,
+  principal : String,
   connection : Selector,
   resource : Selector,
   operations : Array[String],
@@ -68,7 +96,7 @@ fn local_standard_entry(
     entry_id: name,
     outcome,
     scope: {
-      principal: AnyOf([subjects.principal]),
+      principal: AnyOf([principal]),
       connection,
       resource,
       operation: AnyOf(operations),
@@ -85,6 +113,13 @@ fn local_standard_entry(
 pub fn local_standard_account_configuration(
   subjects : LocalStandardAccountSubjects,
 ) -> Result[String, LocalStandardProfileIssue] {
+  local_standard_account_configuration_from_view(subjects.borrow_view())
+}
+
+///|
+pub fn local_standard_account_configuration_from_view(
+  subjects : LocalStandardAccountSubjectsView,
+) -> Result[String, LocalStandardProfileIssue] {
   local_standard_account_configuration_original(subjects)
 }
 
@@ -93,6 +128,17 @@ pub fn local_standard_account_configuration(
 /// admitted before entry arrays, duplicate indexes or canonical text exist.
 pub fn local_standard_account_configuration_prepared(
   subjects : LocalStandardAccountSubjects,
+  prepare : (AccountConfigurationConstruction) -> Bool,
+) -> Result[String, LocalStandardProfileIssue]? {
+  local_standard_account_configuration_prepared_from_view(
+    subjects.borrow_view(),
+    prepare,
+  )
+}
+
+///|
+pub fn local_standard_account_configuration_prepared_from_view(
+  subjects : LocalStandardAccountSubjectsView,
   prepare : (AccountConfigurationConstruction) -> Bool,
 ) -> Result[String, LocalStandardProfileIssue]? {
   guard local_standard_account_construction(subjects) is Some(request) &&
@@ -134,6 +180,7 @@ pub fn local_standard_file_account_configuration_prepared(
     request_target: None,
     signing_key_resource: None,
   }
+  let subjects = subjects.borrow_view()
   guard local_standard_account_construction(subjects, file_sources=sources)
     is Some(quote) &&
     prepare(quote) else {
@@ -149,7 +196,7 @@ pub fn local_standard_file_account_configuration_prepared(
 
 ///|
 fn local_standard_account_configuration_original(
-  subjects : LocalStandardAccountSubjects,
+  subjects : LocalStandardAccountSubjectsView,
   file_sources~ : Array[(String, String)]? = None,
 ) -> Result[String, LocalStandardProfileIssue] {
   if !valid_name(subjects.account_id) ||
@@ -178,7 +225,7 @@ fn local_standard_account_configuration_original(
   let entries = [
     local_standard_entry(
       "local-run",
-      subjects,
+      subjects.principal,
       AnyOf([subjects.control_connection]),
       AnyOf(["run"]),
       ["cancel", "publish", "read", "resolve", "submit"],
@@ -188,7 +235,7 @@ fn local_standard_account_configuration_original(
     // This standard (not limited Mock) policy permits that local read domain.
     local_standard_entry(
       "local-result-read",
-      subjects,
+      subjects.principal,
       AnyOf([subjects.control_connection]),
       All,
       ["read"],
@@ -196,7 +243,7 @@ fn local_standard_account_configuration_original(
     ),
     local_standard_entry(
       "local-effect",
-      subjects,
+      subjects.principal,
       All,
       All,
       ["effect"],
@@ -206,7 +253,7 @@ fn local_standard_account_configuration_original(
   if file_sources is Some(_) {
     entries[1] = local_standard_entry(
       local_original_result_read_entry_id,
-      subjects,
+      subjects.principal,
       AnyOf([subjects.control_connection]),
       AnyOf([local_original_result_read_resource]),
       ["read"],
@@ -225,7 +272,7 @@ fn local_standard_account_configuration_original(
       entries.push(
         local_standard_entry(
           "local-read-" + index.to_string(),
-          subjects,
+          subjects.principal,
           AnyOf([connection]),
           AnyOf([resource]),
           ["read"],
@@ -243,7 +290,7 @@ fn local_standard_account_configuration_original(
     entries.push(
       local_standard_entry(
         "local-read-" + index.to_string(),
-        subjects,
+        subjects.principal,
         AnyOf([connection]),
         All,
         ["read"],
@@ -260,7 +307,7 @@ fn local_standard_account_configuration_original(
     entries.push(
       local_standard_entry(
         "local-infer-" + index.to_string(),
-        subjects,
+        subjects.principal,
         AnyOf([task.0]),
         AnyOf([task.1]),
         ["infer", "model_raw_capture"],
@@ -275,7 +322,7 @@ fn local_standard_account_configuration_original(
     entries.push(
       local_standard_entry(
         "local-request",
-        subjects,
+        subjects.principal,
         AnyOf([target.0]),
         AnyOf([target.1]),
         ["write"],
@@ -290,7 +337,7 @@ fn local_standard_account_configuration_original(
     entries.push(
       local_standard_entry(
         "local-sign",
-        subjects,
+        subjects.principal,
         AnyOf([subjects.control_connection]),
         AnyOf([resource]),
         ["sign"],
@@ -344,7 +391,7 @@ fn local_standard_account_configuration_original(
 
 ///|
 fn local_standard_account_construction(
-  subjects : LocalStandardAccountSubjects,
+  subjects : LocalStandardAccountSubjectsView,
   file_sources~ : Array[(String, String)] = [],
 ) -> AccountConfigurationConstruction? {
   let entries = subjects.configured_connections.length().to_int64() +
