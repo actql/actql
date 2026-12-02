@@ -14,6 +14,10 @@ import test_local_store_reconciliation as observation_fixture
 
 
 class StoreInventoryFactsTests(unittest.TestCase):
+    def scoped_queries(self, statements):
+        return [sql for sql in statements if 'actql_records' in sql.lower()
+                and ("'public_index'" in sql or "'publication_contract'" in sql)]
+
     @contextmanager
     def fixture(self):
         helper = file_fixture.ReaderFactsTests()
@@ -63,7 +67,7 @@ class StoreInventoryFactsTests(unittest.TestCase):
                 self.assertTrue(second.close())
 
     def test_complete_inventory_keeps_both_descriptors_active_through_same_lookup_and_finish(self):
-        with self.fixture() as (caller, core, _, _, _, _, first, second, _, _):
+        with self.fixture() as (caller, core, store, _, _, _, first, second, _, _):
             original = core._call
             def check(family, name, *args):
                 if (family == 'publication' and name in ('prepare_lookup', 'prepare_observation', 'advance_wait_observation')
@@ -73,7 +77,15 @@ class StoreInventoryFactsTests(unittest.TestCase):
                     self.assertIsNotNone(second._reader.descriptor)
                 return original(family, name, *args)
             core._call = check
-            caller.prepare()
+            sql = []
+            store._connection.set_trace_callback(sql.append)
+            try:
+                caller.prepare()
+            finally:
+                store._connection.set_trace_callback(None)
+            scoped = self.scoped_queries(sql)
+            self.assertTrue(any("'public_index'" in query for query in scoped))
+            self.assertTrue(any("'publication_contract'" in query for query in scoped))
             self.assertEqual(caller.advance_wait(7), (2, 'adopt_committed_index'))
             self.assertIsNotNone(first.pending_input)
             self.assertIsNotNone(second.pending_input)
@@ -86,7 +98,7 @@ class StoreInventoryFactsTests(unittest.TestCase):
             store._connection.set_trace_callback(sql.append)
             with self.assertRaisesRegex(ValueError, 'Incomplete original'):
                 incomplete.prepare()
-            self.assertFalse(any('SELECT generation,payload FROM core_bytes' in statement for statement in sql))
+            self.assertEqual(self.scoped_queries(sql), [])
             self.assertIsNone(caller._response.pending_input)
 
     def test_later_ordinal_mutation_refuses_before_query_and_keeps_original_descriptors(self):
@@ -98,7 +110,7 @@ class StoreInventoryFactsTests(unittest.TestCase):
             self.assertIsNotNone(first._reader.descriptor)
             self.assertIsNotNone(second._reader.descriptor)
             self.assertIsNone(caller._response.pending_input)
-            self.assertFalse(any('SELECT generation,payload FROM core_bytes' in statement for statement in sql))
+            self.assertEqual(self.scoped_queries(sql), [])
 
     def test_later_ordinal_change_during_owner_finish_cannot_escape_as_adoption(self):
         with self.fixture() as (caller, core, _, _, _, _, first, second, _, path1):

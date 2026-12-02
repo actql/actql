@@ -1,10 +1,11 @@
-import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption}
+import {runtimeField, runtimeIsError, runtimeTupleFromFields, runtimeUnboxedReferenceOption}
   from '../host-common/compiler-binding.generated.mjs';
 import {bindDeliveryStorageRead, decodeJournalWord64, encodeJournalWord64, stageSdkDeliveryStoragePlan}
   from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {validOperationAttemptRef, validSubmissionRef} from '../../packages/client-wire/index.mjs';
-import type {WireOperationAttemptRef, WireSubmissionAttempt, WireSubmissionRef} from '../../packages/client-wire/index.js';
+import type {WireOperationAttemptRef, WireSubmissionAttempt, WireSubmissionOutcome, WireSubmissionRef}
+  from '../../packages/client-wire/index.js';
 import {maxEpochTtlMs} from './client-request-journal-format.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 
@@ -38,6 +39,7 @@ type NameRuntime = Readonly<{
 type ReadSubmissionArguments = [namespace: string, scope: string, reference: string, nowLow: number,
   nowHigh: number, withAuthority: WithAuthority, read: ReadBody, fundSubmission: FundDecode, fundRun: FundDecode];
 type ReadSubmission = (...args: [...ReadSubmissionArguments, current: () => boolean]) => unknown;
+type Problem = Extract<WireSubmissionOutcome, {kind: 'not_accepted' | 'preparation_failed'}>['problem'];
 type Runtime = NameRuntime & Readonly<{
   clientSubmittedIntentCid(intent: RuntimeObject): string;
   clientReadNodeValuesSubmission: ReadSubmission;
@@ -46,6 +48,8 @@ type Runtime = NameRuntime & Readonly<{
     intent: RuntimeObject, current: () => boolean]): unknown;
   clientVisitNodeValuesLookupFloorStorage(plan: RuntimeObject, ...callbacks: Parameters<VisitStorage>): boolean;
   clientNodeValuesSubmissionOriginals(observed: RuntimeObject): unknown;
+  clientPrepareNodeValuesPreparationFailure(observed: RuntimeObject, intent: RuntimeObject,
+    code: string, classification: string, fund: FundEncode): unknown;
   clientPrepareNodeValuesReadyWrite(observed: RuntimeObject, expected: RuntimeObject,
     intentCid: string, definitionCid: string, admittedLow: number, admittedHigh: number,
     fund: FundEncode, requestObservedAt: string): unknown;
@@ -81,7 +85,7 @@ type PreparingRuntime = NameRuntime & Readonly<{
     intent: RuntimeObject, revisionLow: number, revisionHigh: number, body: Uint8Array,
     maxRecords: number, maxRetainedLow: number, maxRetainedHigh: number,
     read: ReadBody, fundSubmission: FundDecode, fundRun: FundDecode, fundEncode: FundEncode,
-    current: () => boolean): unknown;
+    current: () => boolean, initialProblem: ReturnType<typeof runtimeTupleFromFields> | undefined): unknown;
   clientBindNodeSubmissionPreparingAttempt(plan: RuntimeObject, namespace: string, attemptId: string,
     fund: FundEncode): unknown;
   clientVisitNodeSubmissionPreparingStorage(plan: RuntimeObject, ...callbacks: Parameters<VisitStorage>): boolean;
@@ -105,6 +109,7 @@ type Preparing = SubmissionPreflight & Readonly<{
   maxRetainedIntentBytes: bigint;
   fundEncode: FundEncode;
   reauthorize(): boolean | Promise<boolean>;
+  initialProblem?: Problem;
 }>;
 type Preparation = Readonly<{kind: 'inserted' | 'retained' | 'observed'}>;
 type EpochRefusal = 'expired' | 'not_yet_valid';
@@ -268,10 +273,13 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
             vacancy = selected.vacancy;
           }
           const clock = journal.epoch.selectClock(authority, epochWire, authorityScopeCid, observedAt, undefined);
+          const initialProblem = input.initialProblem === undefined || attemptId === undefined ? undefined :
+            runtimeTupleFromFields({0: input.namespaceId, 1: attemptId,
+              2: input.initialProblem.code, 3: input.initialProblem.classification});
           const reply = runtime.clientPrepareNodeSubmissionPreparing(authority.custody, clock.original,
             referenceWire, intent, ...encodeJournalWord64(authority.revision, 'i64'), authority.body,
             maxRecords, ...retainedLimit, submissionPhysicalRead(rows, fundBody), fundSubmission, fundRun,
-            fundEncode, authorized);
+            fundEncode, authorized, initialProblem);
           if (runtimeIsError(reply)) {
             const code = runtimeField(reply, 0);
             if (code === 'ClientSubmittedIntentConflict' || code === 'ClientSubmittedIntentCapacity') {
@@ -295,7 +303,7 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
           }
           const acceptedPlan = original(runtimeField(selected, 1));
           let plan = acceptedPlan;
-          if (kind === 'preparing' && attemptId !== undefined) {
+          if (kind === 'preparing' && attemptId !== undefined && initialProblem === undefined) {
             const bound = runtime.clientBindNodeSubmissionPreparingAttempt(acceptedPlan, input.namespaceId, attemptId, fundEncode);
             if (runtimeIsError(bound) && runtimeField(bound, 0) === 'ClientSubmittedIntentCapacity') {
               refuse(issue('ClientSubmittedIntentCapacity'), {kind: 'refused', reason: 'admission_capacity'});
@@ -451,10 +459,15 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
     const definitionCid = run === undefined ? undefined : runtimeField(run, 0);
     if (run !== undefined && typeof definitionCid !== 'string') throw issue('InvalidClientNodeValuesSubmissionOriginal');
     const phase = runtimeField(value, 4), intentCid = runtimeField(value, 5);
-    if ((phase !== 'ready' && phase !== 'preparing' && phase !== 'preparation_failed') ||
+    const failure = phase === 'not_accepted' || phase === 'preparation_failed';
+    if ((!failure && phase !== 'ready' && phase !== 'preparing') ||
         typeof intentCid !== 'string') throw issue('InvalidClientNodeValuesSubmissionOriginal');
     const snapshot = original(runtimeField(value, 0));
-    return Object.freeze({snapshot, outerRevision: revision(value, 1, 2), phase, intentCid,
+    const retainedProblem = failure ? optional(runtimeField(value, 6)) : undefined;
+    if (failure && retainedProblem === undefined) throw issue('InvalidClientNodeValuesSubmissionOriginal');
+    const problem = retainedProblem === undefined ? undefined :
+      {code: runtimeField(retainedProblem, 0), classification: runtimeField(retainedProblem, 1)} as Problem;
+    return Object.freeze({snapshot, outerRevision: revision(value, 1, 2), phase, intentCid, problem,
       admissionWire: phase === 'ready' ? admissionWire(snapshot) : undefined,
       // The Run found while Preparing is private evidence for the existing
       // refresh authorizer. It is never an admission reply or start grant.
@@ -548,6 +561,35 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
         const observed = read(rows, input);
         return observed === undefined ? undefined : selected(observed);
       });
+    },
+    preparationFailed(input: Observation & Pick<Preparing, 'intent' | 'fundEncode'>, expectedRevision: bigint, problem: Problem) {
+      let successor: Parameters<Rows['matchExact']>[0][number] | undefined;
+      let acknowledgedRollback = false;
+      try {
+        journal.facts.write(rows => {
+          const observed = read(rows, input);
+          if (observed === undefined) throw issue('ClientSubmittedIntentCustodyLost');
+          const mutation = committedData(runtime.clientPrepareNodeValuesPreparationFailure(observed, input.intent,
+            problem.code, problem.classification, input.fundEncode));
+          const key = {namespace: runtimeField(mutation, 0) as string, key: runtimeField(mutation, 1) as string};
+          const body = runtimeField(mutation, 4) as Uint8Array;
+          const revisionBefore = revision(mutation, 2, 3);
+          if (revisionBefore !== expectedRevision) throw issue('ClientSubmittedIntentCustodyLost');
+          const revisionAfter = rows.compareExchange(key, revisionBefore, body);
+          if (!current(rows, input)()) throw issue('ClientSubmissionEpochUnauthorized');
+          successor = {key, revision: revisionAfter, body};
+          return undefined;
+        }, () => {acknowledgedRollback = true; return undefined;});
+      } catch (primary) {
+        const exact = successor;
+        if (exact !== undefined && !acknowledgedRollback) {
+          try {
+            if (journal.facts.recoverConfirmedWrite(primary, rows =>
+              current(rows, input)() && rows.matchExact([exact]))) return;
+          } catch { /* Preserve the original COMMIT issue. */ }
+        }
+        throw primary;
+      }
     },
     // The ordinary caller reaches this only after its original submit/lookup
     // reply and renewed authorization. No SQL loan crosses those awaits.

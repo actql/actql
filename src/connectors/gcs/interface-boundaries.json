@@ -203,7 +203,7 @@
                 "anchor": "GcsCollectionProviderUnavailable"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "the same credential Site invalidates reference currentness before failed close"
               },
               {
@@ -263,7 +263,7 @@
                 "anchor": "GCS collection DATA cannot transfer"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-collection-target.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-collection-target.test.mts",
                 "anchor": "same data, copied projections"
               },
               {
@@ -279,15 +279,15 @@
                 "anchor": "real GCS upload declares the independent complete presence role"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "ordinary installed GCS supplies its original checked collection"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "a different installed scope cannot substitute"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mts",
                 "anchor": "LIST_FILES paths=[]"
               },
               {
@@ -295,11 +295,11 @@
                 "anchor": "GCS multipart seals binary body marker CRC and independent request identity"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "binary transport invokes one original scoped operation"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "upload response loss preserves the exact original cleanup failure"
               }
             ],
@@ -646,9 +646,9 @@
       "sha256": "665ba4c42de5e63f53b806169bc2465c746658ac8d115ac6c9e7164eb7617ab4"
     },
     {
-      "module": "adapters/connectors/gcs/site/gcs-credential-site.mjs",
+      "module": "adapters/connectors/gcs/site/gcs-credential-site.mts",
       "responsibilityFacet": "primary",
-      "sha256": "ee9b09524542041c30a8d894933f5d00fe7a8647b13b6e892e954dfdf8fbfaca",
+      "sha256": "213e35e2a14737d1beb35afc5c78ce1002820ec3f89256b83bdf2e717b3aa204",
       "role": "connector-semantics",
       "owner": "Existing GCS installation scope policy; Checkpoint/current/credential signing remain in the original row Site Owner",
       "exports": [
@@ -658,18 +658,18 @@
         {
           "name": "openGcsCredentialSite",
           "parameters": [
-            "options"
+            "options: GcsSiteOptions"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openGcsCredentialSite/openGcsCredentialSite",
+          "name": "openGcsCredentialSite/admitsEffectTargetRead",
           "parameters": [
             "binding",
             "resource",
             "operation"
           ],
-          "async": false
+          "result": null
         }
       ],
       "imports": [
@@ -682,7 +682,7 @@
           "operations": [
             "<module>",
             "openGcsCredentialSite",
-            "openGcsCredentialSite/openGcsCredentialSite"
+            "openGcsCredentialSite/admitsEffectTargetRead"
           ],
           "exports": [
             "openGcsCredentialSite"
@@ -697,7 +697,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/connectors/gcs/site/gcs-credential-site.mts",
-                "anchor": "export function openGcsCredentialSite(options)"
+                "anchor": "export function openGcsCredentialSite(options: GcsSiteOptions)"
               }
             ],
             "identity": [
@@ -919,7 +919,7 @@
                 "anchor": "GCS object Source projection is exact Decimal DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "actual installed object contracts consume"
               },
               {
@@ -952,7 +952,7 @@
       ]
     },
     {
-      "module": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+      "module": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
       "role": "physical-io",
       "owner": "Existing GCS physical request adapter; Common retains authorization, claims, capture and cleanup",
       "responsibilityFacet": "primary",
@@ -960,35 +960,70 @@
         {
           "operations": [
             "<module>",
+            "<call>",
+            "<call>#2",
+            "<call>#3",
+            "<call>#4",
             "admitGcsObjectMetadata",
             "admitGcsObjectTargetObservation",
-            "admitGcsObjectTargetObservation/admitGcsObjectTargetObservation",
-            "admitGcsObjectTargetObservation/admitGcsObjectTargetObservation#2",
+            "admitGcsObjectTargetObservation/<call>",
+            "admitGcsObjectTargetObservation/<call>#2",
+            "assertCurrent",
+            "authorizationForRow",
             "borrowOwnedGcsMetadataPatchTarget",
-            "borrowOwnedGcsMetadataPatchTarget/view/init:readFor/init:readFor",
-            "borrowOwnedGcsMetadataPatchTarget/view/init:retire/init:retire",
+            "borrowOwnedGcsMetadataPatchTarget/readFor",
+            "borrowOwnedGcsMetadataPatchTarget/retire",
             "createGcsMutationRequestChild",
-            "createGcsMutationRequestChild/current/current/current",
-            "createGcsMutationRequestChild/current/current/current#2",
-            "createGcsMutationRequestChild/init:prepare/init:prepare",
-            "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare",
-            "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare/init:prepare",
-            "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare/init:prepare#2",
-            "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare/init:prepare#3",
-            "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare#2",
-            "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare#3",
-            "createGcsMutationRequestChild/init:status/init:status",
-            "createGcsMutationRequestChild/release/release",
-            "createGcsMutationRequestChild/release/release/release",
-            "createGcsMutationRequestChild/release/release/release#2",
-            "freeze/freeze",
+            "createGcsMutationRequestChild/<call>",
+            "createGcsMutationRequestChild/current",
+            "createGcsMutationRequestChild/current/<call>",
+            "createGcsMutationRequestChild/current/<call>#2",
+            "createGcsMutationRequestChild/prepare",
+            "createGcsMutationRequestChild/prepare/<call>",
+            "createGcsMutationRequestChild/prepare/<call>/<call>",
+            "createGcsMutationRequestChild/prepare/<call>/<call>#2",
+            "createGcsMutationRequestChild/prepare/<call>/previewCurrent",
+            "createGcsMutationRequestChild/prepare/<call>#2",
+            "createGcsMutationRequestChild/prepare/<call>#3",
+            "createGcsMutationRequestChild/release",
+            "createGcsMutationRequestChild/release/<call>",
+            "createGcsMutationRequestChild/release/<call>#2",
+            "createGcsMutationRequestChild/rememberFailure",
+            "createGcsMutationRequestChild/status",
+            "createGcsMutationRequestChild/unavailable",
+            "fail",
+            "freeze",
+            "gcsObjectCheckPatchInput",
+            "gcsObjectDeleteEffectTarget",
+            "gcsObjectFailureCode",
+            "gcsObjectMetadata",
+            "gcsObjectMetadataJson",
+            "gcsObjectMetadataMaxBytes",
+            "gcsObjectMetadataPath",
+            "gcsObjectMutationBinding",
+            "gcsObjectMutationKind",
+            "gcsObjectPatchEffectTarget",
+            "gcsObjectPrepareDelete",
+            "gcsObjectPrepareEffectPatch",
+            "gcsObjectPreparePatch",
+            "gcsObjectRecheck",
+            "gcsObjectRequestBody",
+            "gcsObjectRequestChanges",
+            "gcsObjectRequestProjection",
+            "gcsObjectResponseMatches",
+            "gcsObjectResponseProjection",
+            "gcsObjectRestoreMutationValue",
+            "gcsObjectTargetObservation",
             "gcsOwnedResult",
+            "integer",
+            "metadataArguments",
+            "originalRequest",
             "ownedGcsObjectRequestCid",
             "ownedGcsObjectResponseMatches",
             "prepareGcsObjectBinding",
-            "prepareGcsObjectBinding/prepareGcsObjectBinding",
-            "prepareGcsObjectBinding/prepareGcsObjectBinding#2",
-            "prepareGcsObjectBinding/prepareGcsObjectBinding#3",
+            "prepareGcsObjectBinding/<call>",
+            "prepareGcsObjectBinding/<call>#2",
+            "prepareGcsObjectBinding/<call>#3",
             "prepareOwnedGcsEffectMetadataPatch",
             "prepareOwnedGcsMetadataPatch",
             "prepareOwnedGcsObjectDelete",
@@ -998,7 +1033,8 @@
             "projectOwnedGcsObjectResponse",
             "readGcsObjectTarget",
             "recheckOwnedGcsObjectRequest",
-            "sendOwnedGcsObjectRequest"
+            "sendOwnedGcsObjectRequest",
+            "wire"
           ],
           "exports": [
             "admitGcsObjectMetadata",
@@ -1077,7 +1113,7 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "export async function sendOwnedGcsObjectRequest"
               },
               {
@@ -1095,7 +1131,7 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "signal?.throwIfAborted()"
               },
               {
@@ -1131,7 +1167,7 @@
                 "anchor": "## Lifetime and limits"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "maxRequestBytes, maxResponseBytes, signal"
               },
               {
@@ -1161,7 +1197,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mts",
                 "anchor": "same original generation/metageneration"
               },
               {
@@ -1173,31 +1209,31 @@
                 "anchor": "GCS mutation outcome confirms only original direct empty delete"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-object-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-object-ledger-response.test.mts",
                 "anchor": "actual Core lost delete reply stays unknown"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mts",
                 "anchor": "metadata direct response requires the original marker"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-object-target-read.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-object-target-read.test.mts",
                 "anchor": "mutation target GET retains one original response"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-mutation-request-child.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-mutation-request-child.test.mts",
                 "anchor": "original mutation child preserves frozen failure and same real FD"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-mutation-child-capture.test.mjs",
-                "anchor": "actual Common capture cleanup retains GCS original FD child"
+                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mts",
+                "anchor": "actual Common refuses a substituted GCS request target and retires its same child without send"
               },
               {
                 "path": "src/connectors/gcs/catalog/object_effect_value_wbtest.mbt",
                 "anchor": "GCS receives the actual Value Owner JSON envelope"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mts",
                 "anchor": "GCS authored collision and malformed Effect wire refuse before approval or GET"
               },
               {
@@ -1205,11 +1241,11 @@
                 "anchor": "GCS checked PATCH target Preview borrows the original response guard"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mts",
                 "anchor": "GCS capture target projects the child original GET without replacement read"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-effective-preview.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-effective-preview.test.mts",
                 "anchor": "effective Preview borrow stays on the original request current fence and child lifetime"
               }
             ],
@@ -1245,8 +1281,8 @@
                 "anchor": "## Same binding and transport"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
-                "anchor": "const originals = new WeakMap()"
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
+                "anchor": "const originals = new WeakMap<ObjectRequest, Original>()"
               },
               {
                 "path": "src/connectors/gcs/catalog/object_mutation_outcome.mbt",
@@ -1266,8 +1302,8 @@
         {
           "operations": [
             "borrowOwnedGcsObjectDeleteTarget",
-            "borrowOwnedGcsObjectDeleteTarget/view/init:readFor/init:readFor",
-            "borrowOwnedGcsObjectDeleteTarget/view/init:retire/init:retire"
+            "borrowOwnedGcsObjectDeleteTarget/readFor",
+            "borrowOwnedGcsObjectDeleteTarget/retire"
           ],
           "exports": [
             "borrowOwnedGcsObjectDeleteTarget"
@@ -1279,7 +1315,7 @@
                 "anchor": "binding.kind != DeleteObject"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "candidate !== retainedRequest"
               }
             ],
@@ -1301,17 +1337,17 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
-                "anchor": "current.previewCurrent();"
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
+                "anchor": "current.previewCurrent!();"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "current = originalRequest(retainedRequest, retainedBinding);"
               }
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "The original child still owns raw"
               },
               {
@@ -1321,7 +1357,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "fail('ForeignGcsObjectPreview')"
               },
               {
@@ -1349,7 +1385,7 @@
                 "anchor": "GCS DELETE target keeps NULL and empty"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-delete-target.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-delete-target.test.mts",
                 "anchor": "DELETE target does not escape after projection callback"
               }
             ],
@@ -1365,11 +1401,11 @@
             ],
             "ownership": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "export function borrowOwnedGcsObjectDeleteTarget"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "retainedRequest = retainedBinding = undefined"
               }
             ]
@@ -1378,8 +1414,8 @@
         {
           "operations": [
             "restoreOwnedGcsObjectMutationRequest",
-            "restoreOwnedGcsObjectMutationRequest/handle/handle",
-            "restoreOwnedGcsObjectMutationRequest/restoreOwnedGcsObjectMutationRequest"
+            "restoreOwnedGcsObjectMutationRequest/<call>",
+            "restoreOwnedGcsObjectMutationRequest/<call>#2"
           ],
           "exports": [
             "restoreOwnedGcsObjectMutationRequest"
@@ -1407,7 +1443,7 @@
                 "anchor": "existing capture/Store Owner"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "The existing capture/Store Owner authenticates"
               }
             ],
@@ -1419,11 +1455,11 @@
             },
             "failure": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "GcsOriginalMutationRecoveryUnavailable"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "InvalidGcsObjectRecovery"
               },
               {
@@ -1443,17 +1479,17 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "private restore rejects shared backing and incomplete material before Core"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-mutation-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-mutation-ledger-response.test.mts",
                 "anchor": "recovery uses new local nominal membership"
               }
             ],
             "inputsOutputs": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "export function restoreOwnedGcsObjectMutationRequest"
               },
               {
@@ -1467,7 +1503,7 @@
                 "anchor": "cannot borrow the"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "GcsOriginalMutationPreparationUnavailable"
               }
             ]
@@ -1498,385 +1534,610 @@
       ],
       "operations": [
         {
+          "name": "<call>",
+          "parameters": [],
+          "result": "void"
+        },
+        {
+          "name": "<call>#2",
+          "parameters": [],
+          "result": "{pending?: unknown}"
+        },
+        {
+          "name": "<call>#3",
+          "parameters": [],
+          "result": "unknown"
+        },
+        {
+          "name": "<call>#4",
+          "parameters": [
+            "code: string"
+          ],
+          "result": "never"
+        },
+        {
           "name": "admitGcsObjectMetadata",
           "parameters": [
-            "moon",
-            "bytes",
-            "bucket",
-            "prefix",
-            "name",
-            "limits"
+            "moon: Pick<MetadataRuntime, 'gcsObjectMetadata' | 'gcsObjectFailureCode'>",
+            "{bytes, bucket, prefix, name, limits}: Readonly<{bytes: Uint8Array; bucket: string; prefix: string;\n    name?: string; limits: MetadataLimits}>"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "admitGcsObjectTargetObservation",
           "parameters": [
-            "moon",
-            "binding",
-            "name",
-            "response"
+            "moon: ReadRuntime",
+            "binding: unknown",
+            "name: string",
+            "response: TargetResponse"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "admitGcsObjectTargetObservation/admitGcsObjectTargetObservation",
+          "name": "admitGcsObjectTargetObservation/<call>",
           "parameters": [
             "pair"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "admitGcsObjectTargetObservation/admitGcsObjectTargetObservation#2",
+          "name": "admitGcsObjectTargetObservation/<call>#2",
           "parameters": [
-            "key",
-            "value"
+            "[key, value]"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "assertCurrent",
+          "parameters": [],
+          "result": "unknown"
+        },
+        {
+          "name": "authorizationForRow",
+          "parameters": [],
+          "result": "Authorization | PromiseLike<Authorization>"
         },
         {
           "name": "borrowOwnedGcsMetadataPatchTarget",
           "parameters": [
-            "request",
-            "maxProjectionBytes",
-            "binding"
+            "request: ObjectRequest",
+            "maxProjectionBytes: number",
+            "binding?: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "borrowOwnedGcsMetadataPatchTarget/view/init:readFor/init:readFor",
+          "name": "borrowOwnedGcsMetadataPatchTarget/readFor",
           "parameters": [
-            "candidate"
+            "candidate: ObjectRequest"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "borrowOwnedGcsMetadataPatchTarget/view/init:retire/init:retire",
+          "name": "borrowOwnedGcsMetadataPatchTarget/retire",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
           "name": "borrowOwnedGcsObjectDeleteTarget",
           "parameters": [
-            "request",
-            "maxProjectionBytes",
-            "binding"
+            "request: ObjectRequest",
+            "maxProjectionBytes: number",
+            "binding?: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "borrowOwnedGcsObjectDeleteTarget/view/init:readFor/init:readFor",
+          "name": "borrowOwnedGcsObjectDeleteTarget/readFor",
           "parameters": [
-            "candidate"
+            "candidate: ObjectRequest"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "borrowOwnedGcsObjectDeleteTarget/view/init:retire/init:retire",
+          "name": "borrowOwnedGcsObjectDeleteTarget/retire",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
           "name": "createGcsMutationRequestChild",
           "parameters": [
-            "moon",
-            "binding",
-            "kind",
-            "name",
-            "value",
-            "marker",
-            "maxProjectionBytes",
-            "maxRequestBytes",
-            "maxSecretBytes",
-            "credential",
-            "callResource",
-            "authorizationForRow",
-            "assertCurrent",
-            "signal",
-            "valueEncoding"
+            "{moon, binding, kind, name, value,\n  marker, maxProjectionBytes, maxRequestBytes, maxSecretBytes, credential,\n  callResource, authorizationForRow, assertCurrent, signal, valueEncoding = 'source_json'}: MutationChild"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/current/current/current",
+          "name": "createGcsMutationRequestChild/<call>",
           "parameters": [],
-          "async": false
+          "result": "never"
         },
         {
-          "name": "createGcsMutationRequestChild/current/current/current#2",
+          "name": "createGcsMutationRequestChild/current",
+          "parameters": [
+            "original: ChildConfiguration"
+          ],
+          "result": null
+        },
+        {
+          "name": "createGcsMutationRequestChild/current/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/init:prepare/init:prepare",
+          "name": "createGcsMutationRequestChild/current/<call>#2",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare",
+          "name": "createGcsMutationRequestChild/prepare",
           "parameters": [],
-          "async": true
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare/init:prepare",
+          "name": "createGcsMutationRequestChild/prepare/<call>",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "createGcsMutationRequestChild/prepare/<call>/<call>",
           "parameters": [
             "n"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare/init:prepare#2",
+          "name": "createGcsMutationRequestChild/prepare/<call>/<call>#2",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare/init:prepare#3",
+          "name": "createGcsMutationRequestChild/prepare/<call>/previewCurrent",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare#2",
+          "name": "createGcsMutationRequestChild/prepare/<call>#2",
           "parameters": [
             "primary"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/init:prepare/init:prepare/init:prepare#3",
+          "name": "createGcsMutationRequestChild/prepare/<call>#3",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/init:status/init:status",
+          "name": "createGcsMutationRequestChild/release",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/release/release",
+          "name": "createGcsMutationRequestChild/release/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/release/release/release",
+          "name": "createGcsMutationRequestChild/release/<call>#2",
           "parameters": [],
-          "async": true
+          "result": null
         },
         {
-          "name": "createGcsMutationRequestChild/release/release/release#2",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "freeze/freeze",
+          "name": "createGcsMutationRequestChild/rememberFailure",
           "parameters": [
-            "value"
+            "primary: unknown"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "createGcsMutationRequestChild/status",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "createGcsMutationRequestChild/unavailable",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "fail",
+          "parameters": [
+            "code"
+          ],
+          "result": null
+        },
+        {
+          "name": "freeze",
+          "parameters": [
+            "value: T"
+          ],
+          "result": "T"
+        },
+        {
+          "name": "gcsObjectCheckPatchInput",
+          "parameters": [
+            "binding: unknown",
+            "changes: Uint8Array",
+            "marker: string",
+            "effectValue: boolean"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectDeleteEffectTarget",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown",
+            "maxBytes: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectFailureCode",
+          "parameters": [
+            "cause: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "gcsObjectMetadata",
+          "parameters": [
+            "bytes: Uint8Array",
+            "bucket: string",
+            "prefix: string",
+            "name: string | undefined",
+            "...bounds: MetadataArguments"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectMetadataJson",
+          "parameters": [
+            "original: unknown",
+            "...bounds: MetadataArguments"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectMetadataMaxBytes",
+          "parameters": [
+            "binding: unknown"
+          ],
+          "result": "number"
+        },
+        {
+          "name": "gcsObjectMetadataPath",
+          "parameters": [
+            "binding: unknown",
+            "name: string"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectMutationBinding",
+          "parameters": [
+            "kind: string",
+            "bucket: string",
+            "prefix: string",
+            "catalogCid: string",
+            "installationCid: string",
+            "contractCid: string",
+            "permissions: readonly string[]",
+            "...bounds: [...MetadataArguments, path: number, body: number, identity: number]"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectMutationKind",
+          "parameters": [
+            "binding: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "gcsObjectPatchEffectTarget",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown",
+            "maxBytes: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectPrepareDelete",
+          "parameters": [
+            "binding: unknown",
+            "original: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectPrepareEffectPatch",
+          "parameters": [
+            "binding: unknown",
+            "original: unknown",
+            "changes: Uint8Array",
+            "marker: string"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectPreparePatch",
+          "parameters": [
+            "binding: unknown",
+            "original: unknown",
+            "changes: Uint8Array",
+            "marker: string"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectRecheck",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown",
+            "current: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectRequestBody",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectRequestChanges",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectRequestProjection",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown",
+            "maxBytes: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectResponseMatches",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown",
+            "observation: unknown"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "gcsObjectResponseProjection",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown",
+            "status: number",
+            "body: Uint8Array",
+            "maxBytes: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectRestoreMutationValue",
+          "parameters": [
+            "binding: unknown",
+            "name: string",
+            "status: number",
+            "headers: RuntimeHeader[]",
+            "response: Uint8Array",
+            "responseSha256: string",
+            "changes: Uint8Array",
+            "body: string",
+            "requestCid: string"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsObjectTargetObservation",
+          "parameters": [
+            "binding: unknown",
+            "name: string",
+            "status: number",
+            "body: Uint8Array",
+            "headers: RuntimeHeader[]"
+          ],
+          "result": "unknown"
         },
         {
           "name": "gcsOwnedResult",
           "parameters": [
-            "moon",
-            "result"
+            "moon: ResultRuntime",
+            "result: unknown"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "integer",
+          "parameters": [
+            "value: unknown",
+            "minimum = 1"
+          ],
+          "result": "value is number"
+        },
+        {
+          "name": "metadataArguments",
+          "parameters": [
+            "limits: MetadataLimits"
+          ],
+          "result": "MetadataArguments"
+        },
+        {
+          "name": "originalRequest",
+          "parameters": [
+            "request: ObjectRequest",
+            "binding?: unknown"
+          ],
+          "result": null
         },
         {
           "name": "ownedGcsObjectRequestCid",
           "parameters": [
-            "request",
-            "binding"
+            "request: ObjectRequest",
+            "binding?: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "ownedGcsObjectResponseMatches",
           "parameters": [
-            "request",
-            "observed",
-            "binding"
+            "request: ObjectRequest",
+            "observed: unknown",
+            "binding?: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "prepareGcsObjectBinding",
           "parameters": [
-            "moon",
-            "kind",
-            "bucket",
-            "prefix",
-            "catalogCid",
-            "installationCid",
-            "contractCid",
-            "permissions",
-            "metadata",
-            "maxPathBytes",
-            "maxBodyBytes",
-            "maxIdentityBytes"
+            "moon: Pick<MetadataRuntime, 'gcsObjectMutationBinding' | 'gcsObjectFailureCode'>",
+            "{kind, bucket, prefix, catalogCid,\n  installationCid, contractCid, permissions, metadata, maxPathBytes,\n  maxBodyBytes, maxIdentityBytes}: MetadataBinding"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareGcsObjectBinding/prepareGcsObjectBinding",
+          "name": "prepareGcsObjectBinding/<call>",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareGcsObjectBinding/prepareGcsObjectBinding#2",
+          "name": "prepareGcsObjectBinding/<call>#2",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareGcsObjectBinding/prepareGcsObjectBinding#3",
+          "name": "prepareGcsObjectBinding/<call>#3",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "prepareOwnedGcsEffectMetadataPatch",
           "parameters": [
-            "moon",
-            "binding",
-            "original",
-            "value",
-            "marker",
-            "maxProjectionBytes"
+            "{moon, binding, original, value,\n  marker, maxProjectionBytes}: PreparePatch"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "prepareOwnedGcsMetadataPatch",
           "parameters": [
-            "moon",
-            "binding",
-            "original",
-            "value",
-            "marker",
-            "maxProjectionBytes"
+            "{moon, binding, original, value,\n  marker, maxProjectionBytes}: PreparePatch"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "prepareOwnedGcsObjectDelete",
           "parameters": [
-            "moon",
-            "binding",
-            "original",
-            "maxProjectionBytes"
+            "{moon, binding, original, maxProjectionBytes}: PrepareDelete"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "projectGcsObjectMetadata",
           "parameters": [
-            "moon",
-            "original",
-            "limits"
+            "moon: Pick<MetadataRuntime, 'gcsObjectMetadataJson' | 'gcsObjectFailureCode'>",
+            "original: unknown",
+            "limits: MetadataLimits"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "projectOwnedGcsMetadataPatchTarget",
           "parameters": [
-            "request",
-            "maxProjectionBytes",
-            "binding"
+            "request: ObjectRequest",
+            "maxProjectionBytes: number",
+            "binding?: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "projectOwnedGcsObjectRequest",
           "parameters": [
-            "moon",
-            "binding",
-            "handle",
-            "maxProjectionBytes"
+            "moon: ObjectRuntime",
+            "binding: unknown",
+            "handle: unknown",
+            "maxProjectionBytes: number"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "projectOwnedGcsObjectResponse",
           "parameters": [
-            "request",
-            "observation",
-            "maxProjectionBytes"
+            "request: ObjectRequest",
+            "observation: Observation",
+            "maxProjectionBytes: number"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "readGcsObjectTarget",
           "parameters": [
-            "moon",
-            "binding",
-            "name",
-            "authorization",
-            "credential",
-            "callResource",
-            "maxRequestBytes",
-            "signal"
+            "{moon, binding, name, authorization,\n  credential, callResource, maxRequestBytes, signal}: ReadTarget"
           ],
-          "async": true
+          "result": null
         },
         {
           "name": "recheckOwnedGcsObjectRequest",
           "parameters": [
-            "request",
-            "current",
-            "binding"
+            "request: ObjectRequest",
+            "current: unknown",
+            "binding?: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "restoreOwnedGcsObjectMutationRequest",
           "parameters": [
-            "moon",
-            "binding",
-            "name",
-            "responseStatus",
-            "responseHeaders",
-            "responseBytes",
-            "responseSha256",
-            "changesBytes",
-            "body",
-            "requestCid",
-            "maxProjectionBytes"
+            "{moon, binding, name,\n  responseStatus, responseHeaders, responseBytes, responseSha256,\n  changesBytes, body, requestCid, maxProjectionBytes}: Restore"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "restoreOwnedGcsObjectMutationRequest/handle/handle",
-          "parameters": [
-            "key",
-            "value"
-          ],
-          "async": false
-        },
-        {
-          "name": "restoreOwnedGcsObjectMutationRequest/restoreOwnedGcsObjectMutationRequest",
+          "name": "restoreOwnedGcsObjectMutationRequest/<call>",
           "parameters": [
             "pair"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "restoreOwnedGcsObjectMutationRequest/<call>#2",
+          "parameters": [
+            "[key, value]"
+          ],
+          "result": null
         },
         {
           "name": "sendOwnedGcsObjectRequest",
           "parameters": [
-            "request",
-            "authorization",
-            "credential",
-            "callResource",
-            "maxRequestBytes",
-            "maxResponseBytes",
-            "signal"
+            "{request, authorization, credential,\n  callResource, maxRequestBytes, maxResponseBytes, signal}: Send"
           ],
-          "async": true
+          "result": null
+        },
+        {
+          "name": "wire",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": null
         }
       ],
       "imports": [
@@ -1888,7 +2149,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "43d6302851e6ae44de9aeab8c9e63ec909a0914a6b71e04db3e573a271c3b83f"
+      "sha256": "393369e9ae18fcfc7906ac71c6dd31ef97fac2be6d8745cd57bb191e289c56d7"
     },
     {
       "module": "adapters/connectors/gcs/site/gcs-owned-upload-request.mjs",
@@ -2193,7 +2454,7 @@
                 "anchor": "there is no catch/retry or re-read"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "target metadata read refuses foreign scope"
               },
               {
@@ -2245,11 +2506,11 @@
                 "anchor": "GCS multipart seals binary body marker CRC and independent request identity"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "binary transport invokes one original scoped operation"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "upload response loss preserves the exact original cleanup failure"
               },
               {
@@ -2257,7 +2518,7 @@
                 "anchor": "GCS upload metadata path is exact scoped DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "target metadata read uses the original scoped path"
               },
               {
@@ -2265,11 +2526,11 @@
                 "anchor": "GCS original direct upload outcome requires exact marker"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mts",
                 "anchor": "actual Core upload response reopens"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mts",
                 "anchor": "actual Core unknown upload retains"
               },
               {
@@ -2425,7 +2686,7 @@
                 "anchor": "GCS collection DATA cannot transfer"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-collection-target.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-collection-target.test.mts",
                 "anchor": "same data, copied projections"
               }
             ],
@@ -2809,8 +3070,8 @@
                 "anchor": "original body's bounded marker interpretation"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
-                "anchor": "const originals = new WeakMap()"
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
+                "anchor": "const originals = new WeakMap<ObjectRequest, Original>()"
               }
             ],
             "synchronization": [
@@ -2865,11 +3126,11 @@
                 "anchor": "GCS mutation outcome confirms only original direct empty delete"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-object-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-object-ledger-response.test.mts",
                 "anchor": "actual Core lost delete reply stays unknown"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mts",
                 "anchor": "metadata direct response requires the original marker"
               }
             ]
@@ -2939,7 +3200,7 @@
                 "anchor": "GCS restore refuses same-field raw replacement"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "actual GCS recovery preserves independent request bytes"
               }
             ],
@@ -2959,7 +3220,7 @@
                 "anchor": "returned request belongs to this actual binding"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "live child"
               }
             ]
@@ -3128,7 +3389,7 @@
                 "anchor": "GCS object Source projection is exact Decimal DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "actual installed object contracts consume"
               },
               {
@@ -3271,7 +3532,7 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "export async function sendOwnedGcsObjectRequest"
               },
               {
@@ -3281,7 +3542,7 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "signal?.throwIfAborted()"
               },
               {
@@ -3305,7 +3566,7 @@
                 "anchor": "## Lifetime and limits"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "maxRequestBytes, maxResponseBytes, signal"
               },
               {
@@ -3315,7 +3576,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mts",
                 "anchor": "same original generation/metageneration"
               },
               {
@@ -3327,11 +3588,11 @@
                 "anchor": "GCS checked PATCH target Preview borrows the original response guard"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mts",
                 "anchor": "GCS capture target projects the child original GET without replacement read"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-effective-preview.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-effective-preview.test.mts",
                 "anchor": "effective Preview borrow stays on the original request current fence and child lifetime"
               }
             ],
@@ -3355,8 +3616,8 @@
                 "anchor": "## Same binding and transport"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
-                "anchor": "const originals = new WeakMap()"
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
+                "anchor": "const originals = new WeakMap<ObjectRequest, Original>()"
               },
               {
                 "path": "adapters/connectors/gcs/README.md",
@@ -3377,7 +3638,7 @@
                 "anchor": "binding.kind != DeleteObject"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "candidate !== retainedRequest"
               }
             ],
@@ -3399,17 +3660,17 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
-                "anchor": "current.previewCurrent();"
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
+                "anchor": "current.previewCurrent!();"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "current = originalRequest(retainedRequest, retainedBinding);"
               }
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "The original child still owns raw"
               },
               {
@@ -3419,7 +3680,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "fail('ForeignGcsObjectPreview')"
               },
               {
@@ -3447,7 +3708,7 @@
                 "anchor": "GCS DELETE target keeps NULL and empty"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-delete-target.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-delete-target.test.mts",
                 "anchor": "DELETE target does not escape after projection callback"
               }
             ],
@@ -3463,11 +3724,11 @@
             ],
             "ownership": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "export function borrowOwnedGcsObjectDeleteTarget"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "retainedRequest = retainedBinding = undefined"
               }
             ]
@@ -3725,7 +3986,7 @@
                 "anchor": "GCS receives the actual Value Owner JSON envelope"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mts",
                 "anchor": "GCS authored collision and malformed Effect wire refuse before approval or GET"
               },
               {
@@ -3733,7 +3994,7 @@
                 "anchor": "GCS checked PATCH target Preview borrows the original response guard"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mts",
                 "anchor": "GCS capture target projects the child original GET without replacement read"
               }
             ],
@@ -4079,7 +4340,7 @@
                 "anchor": "there is no catch/retry or re-read"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "target metadata read refuses foreign scope"
               }
             ],
@@ -4107,11 +4368,11 @@
                 "anchor": "GCS multipart seals binary body marker CRC and independent request identity"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "binary transport invokes one original scoped operation"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "upload response loss preserves the exact original cleanup failure"
               },
               {
@@ -4119,7 +4380,7 @@
                 "anchor": "GCS upload metadata path is exact scoped DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "target metadata read uses the original scoped path"
               }
             ],
@@ -4257,11 +4518,11 @@
                 "anchor": "GCS original direct upload outcome requires exact marker"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mts",
                 "anchor": "actual Core upload response reopens"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mts",
                 "anchor": "actual Core unknown upload retains"
               }
             ],
@@ -5145,8 +5406,8 @@
                 "anchor": "pub fn recheck_object_compose"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
-                "anchor": "function original(request, binding)"
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
+                "anchor": "function original(request: object, binding?: unknown)"
               }
             ],
             "cancellation": {
@@ -5190,7 +5451,7 @@
                 "anchor": "there is no catch/retry or re-read"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "target metadata read refuses foreign scope"
               },
               {
@@ -5222,7 +5483,7 @@
                 "anchor": "status == 412"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
                 "anchor": "Reject/throw (including original cleanup facets) propagates without resend"
               }
             ],
@@ -5346,7 +5607,7 @@
                 "anchor": "GCS collection DATA cannot transfer"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-collection-target.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-collection-target.test.mts",
                 "anchor": "same data, copied projections"
               },
               {
@@ -5374,11 +5635,11 @@
                 "anchor": "GCS multipart seals binary body marker CRC and independent request identity"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "binary transport invokes one original scoped operation"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "upload response loss preserves the exact original cleanup failure"
               },
               {
@@ -5386,7 +5647,7 @@
                 "anchor": "GCS upload metadata path is exact scoped DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "target metadata read uses the original scoped path"
               },
               {
@@ -5394,11 +5655,11 @@
                 "anchor": "GCS original direct upload outcome requires exact marker"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mts",
                 "anchor": "actual Core upload response reopens"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mts",
                 "anchor": "actual Core unknown upload retains"
               },
               {
@@ -5406,7 +5667,7 @@
                 "anchor": "GCS object Source projection is exact Decimal DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "actual installed object contracts consume"
               },
               {
@@ -5414,7 +5675,7 @@
                 "anchor": "original cancellation and physical failure"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "original target metadata uses the same exact bytes"
               },
               {
@@ -5426,11 +5687,11 @@
                 "anchor": "GCS mutation outcome confirms only original direct empty delete"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-object-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-object-ledger-response.test.mts",
                 "anchor": "actual Core lost delete reply stays unknown"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mts",
                 "anchor": "metadata direct response requires the original marker"
               },
               {
@@ -5438,7 +5699,7 @@
                 "anchor": "GCS receives the actual Value Owner JSON envelope"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mts",
                 "anchor": "GCS authored collision and malformed Effect wire refuse before approval or GET"
               },
               {
@@ -5446,7 +5707,7 @@
                 "anchor": "GCS checked PATCH target Preview borrows the original response guard"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mts",
                 "anchor": "GCS capture target projects the child original GET without replacement read"
               },
               {
@@ -5454,11 +5715,11 @@
                 "anchor": "GCS compose independent exact body path and identity ceilings"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mts",
                 "anchor": "compose matches independent original absent/existing preimages"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mts",
                 "anchor": "compose response loss keeps exact frozen cleanup failure"
               }
             ],
@@ -5630,16 +5891,16 @@
                 "anchor": "original body's bounded marker interpretation"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
-                "anchor": "const originals = new WeakMap()"
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
+                "anchor": "const originals = new WeakMap<ObjectRequest, Original>()"
               },
               {
                 "path": "src/connectors/gcs/catalog/object_compose.mbt",
                 "anchor": "pub struct ObjectComposeRequest"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
-                "anchor": "const originals = new WeakMap()"
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
+                "anchor": "const originals = new WeakMap<object, Readonly<{moon: ComposeRuntime; binding: unknown; handle: unknown}>>()"
               }
             ]
           }
@@ -5809,7 +6070,7 @@
                 "anchor": "GCS restore refuses same-field raw replacement"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "actual GCS recovery preserves independent request bytes"
               }
             ],
@@ -5829,7 +6090,7 @@
                 "anchor": "returned request belongs to this actual binding"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "live child"
               }
             ]
@@ -5849,7 +6110,7 @@
                 "anchor": "binding.kind != DeleteObject"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "candidate !== retainedRequest"
               }
             ],
@@ -5871,17 +6132,17 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
-                "anchor": "current.previewCurrent();"
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
+                "anchor": "current.previewCurrent!();"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "current = originalRequest(retainedRequest, retainedBinding);"
               }
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "The original child still owns raw"
               },
               {
@@ -5891,7 +6152,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "fail('ForeignGcsObjectPreview')"
               },
               {
@@ -5919,7 +6180,7 @@
                 "anchor": "GCS DELETE target keeps NULL and empty"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-delete-target.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-delete-target.test.mts",
                 "anchor": "DELETE target does not escape after projection callback"
               }
             ],
@@ -5935,11 +6196,11 @@
             ],
             "ownership": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "export function borrowOwnedGcsObjectDeleteTarget"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "retainedRequest = retainedBinding = undefined"
               }
             ]
@@ -6465,7 +6726,7 @@
                 "anchor": "GCS collection DATA cannot transfer"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-collection-target.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-collection-target.test.mts",
                 "anchor": "same data, copied projections"
               }
             ],
@@ -6633,7 +6894,7 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "export async function sendOwnedGcsObjectRequest"
               },
               {
@@ -6659,7 +6920,7 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "signal?.throwIfAborted()"
               },
               {
@@ -6707,7 +6968,7 @@
                 "anchor": "## Lifetime and limits"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "maxRequestBytes, maxResponseBytes, signal"
               },
               {
@@ -6741,7 +7002,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mts",
                 "anchor": "same original generation/metageneration"
               },
               {
@@ -6753,7 +7014,7 @@
                 "anchor": "GCS object Source projection is exact Decimal DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "actual installed object contracts consume"
               },
               {
@@ -6765,11 +7026,11 @@
                 "anchor": "GCS mutation outcome confirms only original direct empty delete"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-object-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-object-ledger-response.test.mts",
                 "anchor": "actual Core lost delete reply stays unknown"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mts",
                 "anchor": "metadata direct response requires the original marker"
               },
               {
@@ -6777,7 +7038,7 @@
                 "anchor": "GCS receives the actual Value Owner JSON envelope"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mts",
                 "anchor": "GCS authored collision and malformed Effect wire refuse before approval or GET"
               },
               {
@@ -6785,7 +7046,7 @@
                 "anchor": "GCS checked PATCH target Preview borrows the original response guard"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mts",
                 "anchor": "GCS capture target projects the child original GET without replacement read"
               }
             ],
@@ -6829,8 +7090,8 @@
                 "anchor": "## Same binding and transport"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
-                "anchor": "const originals = new WeakMap()"
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
+                "anchor": "const originals = new WeakMap<ObjectRequest, Original>()"
               },
               {
                 "path": "adapters/connectors/gcs/README.md",
@@ -6911,7 +7172,7 @@
                 "anchor": "GCS restore refuses same-field raw replacement"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "actual GCS recovery preserves independent request bytes"
               }
             ],
@@ -6931,7 +7192,7 @@
                 "anchor": "returned request belongs to this actual binding"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "live child"
               }
             ]
@@ -6949,7 +7210,7 @@
                 "anchor": "binding.kind != DeleteObject"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "candidate !== retainedRequest"
               }
             ],
@@ -6971,17 +7232,17 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
-                "anchor": "current.previewCurrent();"
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
+                "anchor": "current.previewCurrent!();"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "current = originalRequest(retainedRequest, retainedBinding);"
               }
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "The original child still owns raw"
               },
               {
@@ -6991,7 +7252,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "fail('ForeignGcsObjectPreview')"
               },
               {
@@ -7019,7 +7280,7 @@
                 "anchor": "GCS DELETE target keeps NULL and empty"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-delete-target.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-delete-target.test.mts",
                 "anchor": "DELETE target does not escape after projection callback"
               }
             ],
@@ -7035,11 +7296,11 @@
             ],
             "ownership": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "export function borrowOwnedGcsObjectDeleteTarget"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "retainedRequest = retainedBinding = undefined"
               }
             ]
@@ -7057,7 +7318,7 @@
                 "anchor": "binding.catalog_cid"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mts",
                 "anchor": "actual binding and same Mapping must have exact correspondence"
               }
             ],
@@ -7105,11 +7366,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mts",
                 "anchor": "actual Common captures same GCS DELETE child"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mts",
                 "anchor": "actual Common refuses a substituted GCS request target"
               }
             ],
@@ -7129,7 +7390,7 @@
                 "anchor": "does not authenticate an installation"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mts",
                 "anchor": "same original child must supply before"
               }
             ]
@@ -7758,7 +8019,7 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "export async function sendOwnedGcsObjectRequest"
               },
               {
@@ -7822,13 +8083,13 @@
                 "anchor": "pub fn recheck_object_compose"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
-                "anchor": "function original(request, binding)"
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
+                "anchor": "function original(request: object, binding?: unknown)"
               }
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "signal?.throwIfAborted()"
               },
               {
@@ -7860,7 +8121,7 @@
                 "anchor": "pending cleanup are not replaced by this interpretation"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
                 "anchor": "signal?.throwIfAborted()"
               },
               {
@@ -7910,7 +8171,7 @@
                 "anchor": "there is no catch/retry or re-read"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "target metadata read refuses foreign scope"
               },
               {
@@ -7942,7 +8203,7 @@
                 "anchor": "status == 412"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
                 "anchor": "Reject/throw (including original cleanup facets) propagates without resend"
               }
             ],
@@ -7952,7 +8213,7 @@
                 "anchor": "## Lifetime and limits"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "maxRequestBytes, maxResponseBytes, signal"
               },
               {
@@ -8050,7 +8311,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mts",
                 "anchor": "same original generation/metageneration"
               },
               {
@@ -8062,7 +8323,7 @@
                 "anchor": "GCS collection DATA cannot transfer"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-collection-target.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-collection-target.test.mts",
                 "anchor": "same data, copied projections"
               },
               {
@@ -8094,11 +8355,11 @@
                 "anchor": "GCS multipart seals binary body marker CRC and independent request identity"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "binary transport invokes one original scoped operation"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "upload response loss preserves the exact original cleanup failure"
               },
               {
@@ -8106,7 +8367,7 @@
                 "anchor": "GCS upload metadata path is exact scoped DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "target metadata read uses the original scoped path"
               },
               {
@@ -8114,11 +8375,11 @@
                 "anchor": "GCS original direct upload outcome requires exact marker"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mts",
                 "anchor": "actual Core upload response reopens"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mts",
                 "anchor": "actual Core unknown upload retains"
               },
               {
@@ -8126,7 +8387,7 @@
                 "anchor": "GCS object Source projection is exact Decimal DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "actual installed object contracts consume"
               },
               {
@@ -8134,7 +8395,7 @@
                 "anchor": "original cancellation and physical failure"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "original target metadata uses the same exact bytes"
               },
               {
@@ -8146,11 +8407,11 @@
                 "anchor": "GCS mutation outcome confirms only original direct empty delete"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-object-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-object-ledger-response.test.mts",
                 "anchor": "actual Core lost delete reply stays unknown"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-object-request.test.mts",
                 "anchor": "metadata direct response requires the original marker"
               },
               {
@@ -8158,7 +8419,7 @@
                 "anchor": "GCS receives the actual Value Owner JSON envelope"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mts",
                 "anchor": "GCS authored collision and malformed Effect wire refuse before approval or GET"
               },
               {
@@ -8166,7 +8427,7 @@
                 "anchor": "GCS checked PATCH target Preview borrows the original response guard"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-mutation-preview.test.mts",
                 "anchor": "GCS capture target projects the child original GET without replacement read"
               },
               {
@@ -8174,11 +8435,11 @@
                 "anchor": "GCS compose independent exact body path and identity ceilings"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mts",
                 "anchor": "compose matches independent original absent/existing preimages"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mts",
                 "anchor": "compose response loss keeps exact frozen cleanup failure"
               }
             ],
@@ -8290,8 +8551,8 @@
                 "anchor": "## Same binding and transport"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
-                "anchor": "const originals = new WeakMap()"
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
+                "anchor": "const originals = new WeakMap<ObjectRequest, Original>()"
               },
               {
                 "path": "src/connectors/gcs/catalog/collection_identity.mbt",
@@ -8362,8 +8623,8 @@
                 "anchor": "pub struct ObjectComposeRequest"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
-                "anchor": "const originals = new WeakMap()"
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
+                "anchor": "const originals = new WeakMap<object, Readonly<{moon: ComposeRuntime; binding: unknown; handle: unknown}>>()"
               }
             ]
           }
@@ -8434,7 +8695,7 @@
                 "anchor": "GCS restore refuses same-field raw replacement"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "actual GCS recovery preserves independent request bytes"
               }
             ],
@@ -8454,7 +8715,7 @@
                 "anchor": "returned request belongs to this actual binding"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "live child"
               }
             ]
@@ -8474,7 +8735,7 @@
                 "anchor": "binding.kind != DeleteObject"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "candidate !== retainedRequest"
               }
             ],
@@ -8496,17 +8757,17 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
-                "anchor": "current.previewCurrent();"
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
+                "anchor": "current.previewCurrent!();"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "current = originalRequest(retainedRequest, retainedBinding);"
               }
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "The original child still owns raw"
               },
               {
@@ -8516,7 +8777,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "fail('ForeignGcsObjectPreview')"
               },
               {
@@ -8544,7 +8805,7 @@
                 "anchor": "GCS DELETE target keeps NULL and empty"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-delete-target.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-delete-target.test.mts",
                 "anchor": "DELETE target does not escape after projection callback"
               }
             ],
@@ -8560,11 +8821,11 @@
             ],
             "ownership": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "export function borrowOwnedGcsObjectDeleteTarget"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-object-request.mts",
                 "anchor": "retainedRequest = retainedBinding = undefined"
               }
             ]
@@ -8584,7 +8845,7 @@
                 "anchor": "binding.catalog_cid"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mts",
                 "anchor": "actual binding and same Mapping must have exact correspondence"
               }
             ],
@@ -8632,11 +8893,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mts",
                 "anchor": "actual Common captures same GCS DELETE child"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mts",
                 "anchor": "actual Common refuses a substituted GCS request target"
               }
             ],
@@ -8656,7 +8917,7 @@
                 "anchor": "does not authenticate an installation"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mts",
                 "anchor": "same original child must supply before"
               }
             ]
@@ -9377,7 +9638,7 @@
                 "anchor": "there is no catch/retry or re-read"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "target metadata read refuses foreign scope"
               },
               {
@@ -9421,11 +9682,11 @@
                 "anchor": "GCS multipart seals binary body marker CRC and independent request identity"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "binary transport invokes one original scoped operation"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "upload response loss preserves the exact original cleanup failure"
               },
               {
@@ -9433,7 +9694,7 @@
                 "anchor": "GCS upload metadata path is exact scoped DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-upload-request.test.mts",
                 "anchor": "target metadata read uses the original scoped path"
               },
               {
@@ -9441,11 +9702,11 @@
                 "anchor": "GCS original direct upload outcome requires exact marker"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mts",
                 "anchor": "actual Core upload response reopens"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-upload-ledger-response.test.mts",
                 "anchor": "actual Core unknown upload retains"
               }
             ],
@@ -9912,8 +10173,8 @@
                 "anchor": "pub struct ObjectComposeRequest"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
-                "anchor": "const originals = new WeakMap()"
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
+                "anchor": "const originals = new WeakMap<object, Readonly<{moon: ComposeRuntime; binding: unknown; handle: unknown}>>()"
               }
             ],
             "synchronization": [
@@ -9922,8 +10183,8 @@
                 "anchor": "pub fn recheck_object_compose"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
-                "anchor": "function original(request, binding)"
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
+                "anchor": "function original(request: object, binding?: unknown)"
               }
             ],
             "failure": [
@@ -9932,13 +10193,13 @@
                 "anchor": "status == 412"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
                 "anchor": "Reject/throw (including original cleanup facets) propagates without resend"
               }
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
                 "anchor": "signal?.throwIfAborted()"
               },
               {
@@ -9976,11 +10237,11 @@
                 "anchor": "GCS compose independent exact body path and identity ceilings"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mts",
                 "anchor": "compose matches independent original absent/existing preimages"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mts",
                 "anchor": "compose response loss keeps exact frozen cleanup failure"
               }
             ]
@@ -10080,8 +10341,8 @@
                 "anchor": "pub struct ObjectComposeRequest"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
-                "anchor": "const originals = new WeakMap()"
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
+                "anchor": "const originals = new WeakMap<object, Readonly<{moon: ComposeRuntime; binding: unknown; handle: unknown}>>()"
               }
             ],
             "synchronization": [
@@ -10090,8 +10351,8 @@
                 "anchor": "pub fn recheck_object_compose"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
-                "anchor": "function original(request, binding)"
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
+                "anchor": "function original(request: object, binding?: unknown)"
               }
             ],
             "failure": [
@@ -10100,13 +10361,13 @@
                 "anchor": "status == 412"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
                 "anchor": "Reject/throw (including original cleanup facets) propagates without resend"
               }
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
                 "anchor": "signal?.throwIfAborted()"
               },
               {
@@ -10144,11 +10405,11 @@
                 "anchor": "GCS compose independent exact body path and identity ceilings"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mts",
                 "anchor": "compose matches independent original absent/existing preimages"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mts",
                 "anchor": "compose response loss keeps exact frozen cleanup failure"
               }
             ]
@@ -10157,8 +10418,8 @@
       ]
     },
     {
-      "module": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
-      "sha256": "4b97032236c9e314205c6c57db0113f40c1b11e67266938764672f55316573fd",
+      "module": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
+      "sha256": "02fb4a796fe2817de4c27bc84aefb803bfed52fd2998dce195abc491831c8ef3",
       "exports": [
         "ownedGcsCompositionBody",
         "ownedGcsCompositionResponseMatches",
@@ -10170,117 +10431,236 @@
       ],
       "operations": [
         {
-          "name": "freeze/freeze",
+          "name": "<call>",
           "parameters": [
-            "value"
+            "code: string"
           ],
-          "async": false
+          "result": "never"
+        },
+        {
+          "name": "abi",
+          "parameters": [
+            "moon: ComposeRuntime",
+            "name: keyof ComposeRuntime"
+          ],
+          "result": null
+        },
+        {
+          "name": "bytes",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": "Uint8Array"
+        },
+        {
+          "name": "fail",
+          "parameters": [
+            "code"
+          ],
+          "result": null
+        },
+        {
+          "name": "freeze",
+          "parameters": [
+            "value: T"
+          ],
+          "result": "T"
+        },
+        {
+          "name": "gcsComposeBinding",
+          "parameters": [
+            "target: unknown",
+            "maxSources: number",
+            "maxResultBytes: bigint"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsComposeBody",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsComposeFailureCode",
+          "parameters": [
+            "cause: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "gcsComposePrepare",
+          "parameters": [
+            "binding: unknown",
+            "before: unknown",
+            "sources: unknown[]",
+            "marker: string"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsComposeProjection",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown",
+            "maxBytes: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsComposeRecheck",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown",
+            "current: unknown",
+            "sources: unknown[]"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "gcsComposeResponseMatches",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown",
+            "observed: unknown"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "gcsComposeResponseProjection",
+          "parameters": [
+            "binding: unknown",
+            "request: unknown",
+            "status: number",
+            "body: Uint8Array",
+            "maxBytes: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "integer",
+          "parameters": [
+            "value: number"
+          ],
+          "result": null
+        },
+        {
+          "name": "original",
+          "parameters": [
+            "request: object",
+            "binding?: unknown"
+          ],
+          "result": null
         },
         {
           "name": "ownedGcsCompositionBody",
           "parameters": [
-            "request",
-            "binding"
+            "request: object",
+            "binding?: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "ownedGcsCompositionBody/ownedGcsCompositionBody",
+          "name": "ownedGcsCompositionBody/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
           "name": "ownedGcsCompositionResponseMatches",
           "parameters": [
-            "request",
-            "observed",
-            "binding"
+            "request: object",
+            "observed: unknown",
+            "binding?: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "prepareGcsComposeBinding",
           "parameters": [
-            "moon",
-            "target",
-            "maxSources",
-            "maxResultBytes"
+            "moon: BindingRuntime",
+            "target: unknown",
+            "{maxSources, maxResultBytes}: Readonly<{maxSources: number; maxResultBytes: bigint}>"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareGcsComposeBinding/prepareGcsComposeBinding",
+          "name": "prepareGcsComposeBinding/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
           "name": "prepareOwnedGcsComposition",
           "parameters": [
-            "moon",
-            "binding",
-            "before",
-            "sources",
-            "marker",
-            "maxProjectionBytes"
+            "{moon, binding, before, sources, marker,\n  maxProjectionBytes}: Prepare"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareOwnedGcsComposition/handle/handle",
+          "name": "prepareOwnedGcsComposition/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareOwnedGcsComposition/projection/projection",
+          "name": "prepareOwnedGcsComposition/<call>#2",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
           "name": "projectOwnedGcsCompositionResponse",
           "parameters": [
-            "request",
-            "observation",
-            "maxProjectionBytes"
+            "request: object",
+            "observation: Observation",
+            "maxProjectionBytes: number"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "projectOwnedGcsCompositionResponse/projectOwnedGcsCompositionResponse",
+          "name": "projectOwnedGcsCompositionResponse/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
           "name": "recheckOwnedGcsComposition",
           "parameters": [
-            "request",
-            "current",
-            "sources",
-            "binding"
+            "request: object",
+            "current: unknown",
+            "sources: readonly unknown[]",
+            "binding?: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "recheckOwnedGcsComposition/recheckOwnedGcsComposition",
+          "name": "recheckOwnedGcsComposition/<call>",
           "parameters": [],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "result",
+          "parameters": [
+            "moon: ResultRuntime",
+            "operation: () => unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "result/<call>",
+          "parameters": [],
+          "result": "unknown"
         },
         {
           "name": "sendOwnedGcsComposition",
           "parameters": [
-            "request",
-            "authorization",
-            "credential",
-            "callResource",
-            "maxRequestBytes",
-            "maxResponseBytes",
-            "signal"
+            "{request, authorization, credential,\n  callResource, maxRequestBytes, maxResponseBytes, signal}: Transport"
           ],
-          "async": true
+          "result": null
         }
       ],
       "imports": [
         "../../../host-common/owned-invocation-context.mjs",
-        "../../../host-common/runtime-result.mjs"
+        "../../../host-common/runtime-result.mjs",
+        "../../../site-node/https-credential-resource.mjs"
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
@@ -10291,19 +10671,35 @@
         {
           "operations": [
             "<module>",
-            "freeze/freeze",
+            "<call>",
+            "abi",
+            "bytes",
+            "fail",
+            "freeze",
+            "gcsComposeBinding",
+            "gcsComposeBody",
+            "gcsComposeFailureCode",
+            "gcsComposePrepare",
+            "gcsComposeProjection",
+            "gcsComposeRecheck",
+            "gcsComposeResponseMatches",
+            "gcsComposeResponseProjection",
+            "integer",
+            "original",
             "ownedGcsCompositionBody",
-            "ownedGcsCompositionBody/ownedGcsCompositionBody",
+            "ownedGcsCompositionBody/<call>",
             "ownedGcsCompositionResponseMatches",
             "prepareGcsComposeBinding",
-            "prepareGcsComposeBinding/prepareGcsComposeBinding",
+            "prepareGcsComposeBinding/<call>",
             "prepareOwnedGcsComposition",
-            "prepareOwnedGcsComposition/handle/handle",
-            "prepareOwnedGcsComposition/projection/projection",
+            "prepareOwnedGcsComposition/<call>",
+            "prepareOwnedGcsComposition/<call>#2",
             "projectOwnedGcsCompositionResponse",
-            "projectOwnedGcsCompositionResponse/projectOwnedGcsCompositionResponse",
+            "projectOwnedGcsCompositionResponse/<call>",
             "recheckOwnedGcsComposition",
-            "recheckOwnedGcsComposition/recheckOwnedGcsComposition",
+            "recheckOwnedGcsComposition/<call>",
+            "result",
+            "result/<call>",
             "sendOwnedGcsComposition"
           ],
           "exports": [
@@ -10352,8 +10748,8 @@
                 "anchor": "pub struct ObjectComposeRequest"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
-                "anchor": "const originals = new WeakMap()"
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
+                "anchor": "const originals = new WeakMap<object, Readonly<{moon: ComposeRuntime; binding: unknown; handle: unknown}>>()"
               }
             ],
             "synchronization": [
@@ -10362,8 +10758,8 @@
                 "anchor": "pub fn recheck_object_compose"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
-                "anchor": "function original(request, binding)"
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
+                "anchor": "function original(request: object, binding?: unknown)"
               }
             ],
             "failure": [
@@ -10372,13 +10768,13 @@
                 "anchor": "status == 412"
               },
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
                 "anchor": "Reject/throw (including original cleanup facets) propagates without resend"
               }
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-owned-compose-request.mts",
                 "anchor": "signal?.throwIfAborted()"
               },
               {
@@ -10416,11 +10812,11 @@
                 "anchor": "GCS compose independent exact body path and identity ceilings"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mts",
                 "anchor": "compose matches independent original absent/existing preimages"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-owned-compose-request.test.mts",
                 "anchor": "compose response loss keeps exact frozen cleanup failure"
               }
             ]
@@ -10618,7 +11014,7 @@
                 "anchor": "GCS restore refuses same-field raw replacement"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "actual GCS recovery preserves independent request bytes"
               }
             ],
@@ -10638,7 +11034,7 @@
                 "anchor": "returned request belongs to this actual binding"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mts",
                 "anchor": "live child"
               }
             ]

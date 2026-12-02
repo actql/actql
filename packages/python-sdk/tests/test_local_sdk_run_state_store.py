@@ -871,8 +871,10 @@ class SDKRunStateStoreTests(unittest.IsolatedAsyncioTestCase):
     async def test_retained_state_at_maximum_sql_generation_needs_no_successor(self):
         with TemporaryDirectory() as directory:
             _, _, client, _, store, key, calls, _, observe = await self.bridge(directory)
-            store._connection.execute('UPDATE core_bytes SET generation=?,payload=? WHERE key=?',
-                                      (2**63 - 1, SAVED_STATE, key))
+            changed = store._connection.execute(
+                'UPDATE main.actql_records SET revision=?, body=? WHERE namespace=? AND record_key=?',
+                (2**63 - 1, SAVED_STATE, 'client_submitted_intents', submission_fixture.REQUEST))
+            self.assertEqual(changed.rowcount, 1)
             before = store.read(key)
             states = []
             with patch.object(store, 'compare_exchange_many_inspected',

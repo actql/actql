@@ -11,12 +11,13 @@ fn node_values_stored_publication_row(
   physical_read : ClientNodeSubmissionPhysicalRead,
   namespace_name : String,
   key : String,
+  max_contract_bytes? : Int = 262144,
 ) -> Result[Bytes?, Int] {
   let limit = if namespace_name ==
     @publication.PUBLICATION_STORE_INDEX_NAMESPACE {
     @publication.PUBLICATION_STORE_CONTRACT_POINTER_BYTES
   } else {
-    262144
+    max_contract_bytes
   }
   client_node_submission_read_point(
     physical_read,
@@ -174,6 +175,14 @@ fn with_node_values_stored_publication_original(
     65536,
     64,
     131072,
+    read_captured_run=Some((key, remaining) => {
+      node_values_stored_publication_row(
+        physical_read,
+        @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+        key,
+        max_contract_bytes=remaining,
+      )
+    }),
   )
   let owner = match selected {
     Ok(Some(owner)) => owner

@@ -1,6 +1,6 @@
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {randomBytes} from 'node:crypto';
-import {lstatSync, realpathSync} from 'node:fs';
+import {lstatSync} from 'node:fs';
 import {join} from 'node:path';
 import {throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
 import {journalNonnegativeI64, prepareNodeJournalFactStore, stageSdkDeliveryStoragePlan, type NodeJournalFactStore}
@@ -13,6 +13,7 @@ import type {LocalSqliteFileIdentity} from '../store-local/local-sqlite-store.mj
 import {assertOriginalPreparedLocalPublicationStoreOwnership} from
   '../store-local/prepared-publication-store-ownership.mjs';
 import {journalDirectoryEntries, snapshotJournalConfiguration, syncDirectory} from './client-request-journal-format.mjs';
+import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
 import {createJournalPrimaryConnection, fail} from './client-request-journal-sql.mjs';
 import {bindNodeSubmissionEpochCustody, installNodeSubmissionEpochIssuer} from './client-submission-epoch-store.mjs';
 import {originalNodeJournalAdoption, selectNodeValuesInstalledPolicy,
@@ -20,9 +21,7 @@ import {originalNodeJournalAdoption, selectNodeValuesInstalledPolicy,
   type SelectedNodeJournalInstallation} from './client-values-journal-adoption.mjs';
 
 const canonicalSchema = Object.freeze(localSqliteFormat.catalog.map(entry => entry.ddl));
-const nativeRealpath = Object.getOwnPropertyDescriptor(realpathSync, 'native')?.value as
-  typeof realpathSync.native | undefined;
-const nativePathOptions = Object.freeze({__proto__: null, encoding: 'utf8'} as const);
+const {facilityNativeRealpath, facilityRealpath, nativePathOptions} = originalClientRequestJournalFacility;
 const {stateDirectory, journalDatabaseFile: databaseName} = localSqliteFormat.storeLocation;
 
 type OpenStore = ReturnType<typeof createJournalPrimaryConnection>['openStore'];
@@ -43,7 +42,7 @@ export type NodeValuesJournal = Readonly<{
 }>;
 
 type VisitStorage = Parameters<typeof stageSdkDeliveryStoragePlan>[1];
-type JournalAdoption = NonNullable<LocalSqliteStoreProfile['journalAdoption']>;
+type JournalAdoption = ReturnType<typeof originalNodeJournalAdoption>;
 export type NodeValuesJournalStartupScope = Readonly<{
   stateIdentity: LocalSqliteFileIdentity;
   databaseSize: bigint;
@@ -63,41 +62,39 @@ type OriginalState = Readonly<{
       requireInstalledPolicy?(policy: NodeValuesInstalledPolicy): undefined}>
 );
 type Runtime = Readonly<{
-  clientVisitNodeValuesGenesis(authenticationKey: Uint8Array, maxRecords: number,
+  clientVisitNodeLocalJournalFirstWrite(first: Extract<JournalAdoption, {kind: 'fresh'}>['first'],
+    authenticationKey: Uint8Array,
     write: Parameters<VisitStorage>[1]): boolean;
 }>;
 
 // The existing owner selects one admitted fresh file or the retained file
 // before opening this Store. Both paths use the same physical profile.
-export function bindNodeValuesJournalBootstrap(moon: unknown, maxRecords: number, journalAdoption?: JournalAdoption,
+export function bindNodeValuesJournalBootstrap(moon: unknown, maxRecords: number, adoption: JournalAdoption,
     installationRows?: readonly LocalSqliteInstallationRow[]) {
   const runtime = moon as Runtime;
-  if (typeof runtime?.clientVisitNodeValuesGenesis !== 'function' ||
+  if (typeof runtime?.clientVisitNodeLocalJournalFirstWrite !== 'function' ||
       !Number.isInteger(maxRecords) || maxRecords < 1 || maxRecords > 2147483647) {
     throw new TypeError('ClientNodeValuesGenesisUnavailable');
   }
   const epoch = bindNodeSubmissionEpochCustody(moon);
-  const profile = Object.freeze({maxReservations: BigInt(localSqliteFormat.ordinaryReservationLimit),
-    epochAuthority: epoch.profile, journalAdoption, installationRows});
+  const profile: LocalSqliteStoreProfile = Object.freeze({maxReservations: BigInt(localSqliteFormat.ordinaryReservationLimit),
+    epochAuthority: epoch.profile, journalAdoption: adoption.profile, installationRows});
+  if (adoption.kind === 'retained') {
+    const selection: Extract<Selection, {kind: 'existing'}> = Object.freeze({kind: 'existing', profile});
+    return Object.freeze({epoch, selection});
+  }
   const seed = (rows: Rows): undefined => {
     rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null});
-    if (journalAdoption !== undefined) {
-      rows.insert({namespace: journalAdoption.namespace, key: journalAdoption.key}, journalAdoption.body);
-    }
-    if (installationRows !== undefined) {
-      for (const {namespace, key, body} of installationRows) rows.insert({namespace, key}, body);
-    }
     const authenticationKey = randomBytes(32);
     try {
       return stageSdkDeliveryStoragePlan(rows, (_guard, mutation) =>
-        runtime.clientVisitNodeValuesGenesis(authenticationKey, maxRecords, mutation));
+        runtime.clientVisitNodeLocalJournalFirstWrite(adoption.first, authenticationKey, mutation));
     } finally {
       authenticationKey.fill(0);
     }
   };
-  const fresh: Extract<Selection, {kind: 'fresh'}> = Object.freeze({kind: 'fresh', profile, seed});
-  const existing: Extract<Selection, {kind: 'existing'}> = Object.freeze({kind: 'existing', profile});
-  return Object.freeze({epoch, fresh, existing});
+  const selection: Extract<Selection, {kind: 'fresh'}> = Object.freeze({kind: 'fresh', profile, seed});
+  return Object.freeze({epoch, selection});
 }
 
 // The installation owner has already selected fresh or retained custody.
@@ -116,7 +113,7 @@ export function openNodeValuesJournal(original: OriginalState,
     walFrames, primaryCurrent, submissionEpochNow, submissionEpochTtlMs} = config;
   if (maxDatabaseBytes === undefined || primarySqlLimits === undefined || primaryExecutionLimits === undefined ||
       primarySchemaLimits === undefined || walFrames === undefined || primaryCurrent === undefined ||
-      typeof nativeRealpath !== 'function') {
+      typeof facilityNativeRealpath !== 'function') {
     fail('ClientRequestJournalFacilityUnavailable');
   }
 
@@ -141,7 +138,7 @@ export function openNodeValuesJournal(original: OriginalState,
     current();
     const adoptedDirectory = state.identity;
     current();
-    const root = Reflect.apply(nativeRealpath, realpathSync, [directory, nativePathOptions]) as string;
+    const root = Reflect.apply(facilityNativeRealpath, facilityRealpath, [directory, nativePathOptions]) as string;
     const entries = journalDirectoryEntries(directory, maxInspectionEntries, primaryDirectoryInspection);
     const present = entries.includes(databaseName);
     const fresh = original.kind === 'fresh';
@@ -167,7 +164,7 @@ export function openNodeValuesJournal(original: OriginalState,
         ? originalNodeJournalAdoption(original.selectAdoption(file, scope), 'fresh', adoptedDirectory, file, moon)
         : originalNodeJournalAdoption(original.selectAdoption(file, scope), 'retained', adoptedDirectory, file, moon);
     });
-    const selected = bindNodeValuesJournalBootstrap(moon, maxRecords, adoption.profile, original.installationRows);
+    const selected = bindNodeValuesJournalBootstrap(moon, maxRecords, adoption, original.installationRows);
     const policy = original.policyFiles === undefined ? undefined :
       selectNodeValuesInstalledPolicy(moon, adoption.installation, original.policyFiles, adoption.profile.body);
     if (original.kind === 'retained' && original.requireInstalledPolicy !== undefined) {
@@ -176,9 +173,9 @@ export function openNodeValuesJournal(original: OriginalState,
       }
     }
     current();
-    const store = fresh
-      ? primary.openStore({...limits, file, selection: selected.fresh})
-      : primary.openStore({...limits, file, selection: selected.existing,
+    const store = selected.selection.kind === 'fresh'
+      ? primary.openStore({...limits, file, selection: selected.selection})
+      : primary.openStore({...limits, file, selection: selected.selection,
           inspection: {
             maxSourceBytes: inspectionBytes, schemaReadLimits: primarySchemaLimits, schemaSqlSupport: canonicalSchema,
             temporaryDirectory: inspectionTemporaryDirectory, assertExclusiveSource: exclusive,

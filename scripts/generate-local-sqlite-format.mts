@@ -39,6 +39,7 @@ type LocalFormat = {
       readonly initialRevision: 0;
     };
     runIdLocator: RecordRole<'journal'> & {readonly ambiguous: string};
+    runReferenceLocator: RecordRole<'journal'> & {readonly ambiguous: string};
     publicationIndex: RecordRole<'publication'> & {
       readonly keyVersion: string;
       readonly pointerBytes: number;
@@ -213,21 +214,22 @@ if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
   throw new Error('Invalid Local SQLite connection profile');
 }
 const {records, stateOwnership} = definition;
-const {adoption, settings, runIdLocator, publicationIndex, publicationContract} = records;
+const {adoption, settings, runIdLocator, runReferenceLocator, publicationIndex, publicationContract} = records;
 if (stateOwnership.directory !== 'stateDirectory' ||
     stateOwnership.acquire !== 'flock-exclusive-nonblocking-before-either-sqlite-open' ||
     stateOwnership.release !== 'after-all-opened-sqlite-connections-close' ||
     adoption.store !== 'journal' || settings.store !== 'journal' || runIdLocator.store !== 'journal' ||
+    runReferenceLocator.store !== 'journal' ||
     publicationIndex.store !== 'publication' || publicationContract.store !== 'publication') {
   throw new Error('Invalid Local SQLite record or state directory ownership');
 }
 const names = [adoption.namespace, settings.namespace, runIdLocator.namespace,
-  publicationIndex.namespace, publicationContract.namespace];
+  runReferenceLocator.namespace, publicationIndex.namespace, publicationContract.namespace];
 if (names.some(name => !/^[a-z][a-z0-9_]*$/u.test(name)) ||
     new Set(names).size !== names.length || !/^[a-z][a-z0-9_]*$/u.test(settings.manifestKey) ||
     !/^actql-[a-z0-9-]+\/[0-9]+\.[0-9]+$/u.test(settings.manifestBodyVersion) ||
     !/^[a-z][a-z0-9_]*:$/u.test(settings.fileKeyPrefix) || settings.initialRevision !== 0 ||
-    !/^[a-z]+$/u.test(runIdLocator.ambiguous) ||
+    !/^[a-z]+$/u.test(runIdLocator.ambiguous) || !/^[a-z]+$/u.test(runReferenceLocator.ambiguous) ||
     !Number.isSafeInteger(publicationIndex.pointerBytes) || publicationIndex.pointerBytes < 1) {
   throw new Error('Invalid Local SQLite record role');
 }
@@ -301,7 +303,10 @@ generated('src/run_publication_host/client_local_journal_location_generated.mbt'
   moonConstant('CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX', 'String', settings.fileKeyPrefix) +
   moonConstant('CLIENT_LOCAL_RUN_ID_INDEX_NAMESPACE', 'String', runIdLocator.namespace) +
   '///|\nfn client_local_run_id_index_ambiguous_body() -> Bytes {\n' +
-  `  b${quoted(runIdLocator.ambiguous)}\n}\n`);
+  `  b${quoted(runIdLocator.ambiguous)}\n}\n\n` +
+  moonConstant('CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE', 'String', runReferenceLocator.namespace) +
+  '///|\nfn client_local_run_reference_index_ambiguous_body() -> Bytes {\n' +
+  `  b${quoted(runReferenceLocator.ambiguous)}\n}\n`);
 generated('src/run_publication/publication_storage_format_generated.mbt',
   ('// Generated from scripts/local-sqlite-format.json.\n\n' +
     moonConstant('PUBLICATION_STORE_INDEX_NAMESPACE', 'String', publicationIndex.namespace, 'pub ') +

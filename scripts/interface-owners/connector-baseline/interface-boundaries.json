@@ -1528,7 +1528,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/duckdb/node/test/managed-compute-host.test.mjs",
+                "path": "adapters/connectors/duckdb/node/test/managed-compute-host.test.mts",
                 "anchor": "test("
               }
             ]
@@ -1886,7 +1886,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/duckdb/node/test/managed-compute-host.test.mjs",
+                "path": "adapters/connectors/duckdb/node/test/managed-compute-host.test.mts",
                 "anchor": "test("
               },
               {
@@ -3968,7 +3968,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "test("
               },
               {
@@ -3976,7 +3976,7 @@
                 "anchor": "GCS object Source projection is exact Decimal DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "actual installed object contracts consume"
               },
               {
@@ -3984,7 +3984,7 @@
                 "anchor": "original cancellation and physical failure"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "ordinary contents declares five public fields and retains its original lookup identity"
               }
             ]
@@ -4394,7 +4394,7 @@
                 "anchor": "GcsCollectionProviderUnavailable"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "the same credential Site invalidates reference currentness before failed close"
               },
               {
@@ -4510,19 +4510,19 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "ordinary installed GCS supplies its original checked collection"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "a different installed scope cannot substitute"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mts",
                 "anchor": "LIST_FILES paths=[]"
               },
               {
@@ -4530,7 +4530,7 @@
                 "anchor": "GCS object Source projection is exact Decimal DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "actual installed object contracts consume"
               },
               {
@@ -4899,11 +4899,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mts",
                 "anchor": "the public name and media type borrow original metadata across the asynchronous capture"
               }
             ]
@@ -5094,15 +5094,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mts",
                 "anchor": "exact stored bytes use generation and metageneration without normalization"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mts",
                 "anchor": "handoff failure preserves both existing-owner charge tickets"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-gzip-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-gzip-content.test.mts",
                 "anchor": "stored gzip bytes retain exact version CRC byte CID"
               }
             ]
@@ -5436,7 +5436,7 @@
                 "anchor": "the declared GitHub comment write yields a Mapping a Program can target"
               },
               {
-                "path": "adapters/connectors/github/test/github-comment-effect.integration.test.mjs",
+                "path": "adapters/connectors/github/test/github-comment-effect.integration.test.mts",
                 "anchor": "test("
               },
               {
@@ -5956,7 +5956,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/github/test/github-standard-host.integration.test.mjs",
+                "path": "adapters/connectors/github/test/github-standard-host.integration.test.mts",
                 "anchor": "a same-name B"
               },
               {
@@ -5984,7 +5984,7 @@
                 "anchor": "## Installed native Source Reader"
               },
               {
-                "path": "adapters/connectors/github/test/github-managed-source-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-managed-source-read.test.mts",
                 "anchor": "test('GitHub native Source joins bounded POST original child charge growth and shared Reader retirement'"
               },
               {
@@ -6321,11 +6321,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/github/test/github-comment-create.test.mjs",
+                "path": "adapters/connectors/github/test/github-comment-create.test.mts",
                 "anchor": "the request is the fixed mutation and its identity is the exact bytes"
               },
               {
-                "path": "adapters/connectors/github/test/github-comment-create.test.mjs",
+                "path": "adapters/connectors/github/test/github-comment-create.test.mts",
                 "anchor": "a lost reply leaves a possible dispatch that is never resent"
               },
               {
@@ -6402,7 +6402,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/github/test/github-comment-create.test.mjs",
+                "path": "adapters/connectors/github/test/github-comment-create.test.mts",
                 "anchor": "the request is the fixed mutation and its identity is the exact bytes"
               }
             ]
@@ -6937,27 +6937,27 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mts",
                 "anchor": "a same-name repository B never changes the requested node"
               },
               {
-                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mts",
                 "anchor": "all Issue columns and both child connections complete through separately authorized physical uses"
               },
               {
-                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mts",
                 "anchor": "original filter capture refuses non-array labels before I/O and keeps the admitted array snapshot"
               },
               {
-                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mts",
                 "anchor": "native label snapshot ignores an own slice payload supplier"
               },
               {
-                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mts",
                 "anchor": "native label snapshot cannot hide an invalid member"
               },
               {
-                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-issue-graphql-read.test.mts",
                 "anchor": "native label snapshot validates the single captured value"
               },
               {
@@ -6973,7 +6973,7 @@
                 "anchor": "## Installed native Source Reader"
               },
               {
-                "path": "adapters/connectors/github/test/github-managed-source-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-managed-source-read.test.mts",
                 "anchor": "test('GitHub native Source joins bounded POST original child charge growth and shared Reader retirement'"
               }
             ]
@@ -7118,7 +7118,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/github/test/github-issue-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-issue-read.test.mts",
                 "anchor": "a foreign or non-advancing Link stops the read; it is never the last page"
               }
             ]
@@ -8303,7 +8303,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-effect.host.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-effect.host.test.mts",
                 "anchor": "test("
               }
             ]
@@ -8477,7 +8477,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-effect.host.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-effect.host.test.mts",
                 "anchor": "test("
               },
               {
@@ -9262,7 +9262,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mts",
                 "anchor": "a closing Site refuses new operations until its journal is released"
               },
               {
@@ -9278,7 +9278,7 @@
                 "anchor": "Salesforce compatibility installer preserves original context"
               },
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mts",
                 "anchor": "shared credential custody preserves every original Salesforce scope member"
               },
               {
@@ -9286,27 +9286,27 @@
                 "anchor": "- Live publication verification:"
               },
               {
-                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mjs",
+                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mts",
                 "anchor": "Salesforce Site binds original Account read and write grants to the same private material"
               },
               {
-                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mjs",
+                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mts",
                 "anchor": "Salesforce Site rechecks the original Account after an awaited Host current observation"
               },
               {
-                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mjs",
+                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mts",
                 "anchor": "Salesforce Site refuses changed original profile and stays refused after byte restoration"
               },
               {
-                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mjs",
+                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mts",
                 "anchor": "Salesforce Site cannot send replacement material after its original read"
               },
               {
-                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mjs",
+                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mts",
                 "anchor": "Salesforce Site keeps a lost write reply Unknown without a second physical send"
               },
               {
-                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mjs",
+                "path": "adapters/connectors/salesforce/test/site-credential-acquisition.test.mts",
                 "anchor": "Salesforce Site holds the original Journal while a closing borrow is awaiting currentness"
               },
               {
@@ -9398,7 +9398,7 @@
                 "anchor": "- Live publication verification:"
               },
               {
-                "path": "adapters/connectors/salesforce/test/publication-originals.test.mjs",
+                "path": "adapters/connectors/salesforce/test/publication-originals.test.mts",
                 "anchor": "actual Salesforce publication retains its same Describe response claim and original declaration"
               }
             ]
@@ -9701,7 +9701,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-resource-service.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-resource-service.test.mts",
                 "anchor": "a published generation is replaced whole and checked against its targets"
               },
               {
@@ -9786,7 +9786,7 @@
                 "anchor": "- Live publication verification:"
               },
               {
-                "path": "adapters/connectors/salesforce/test/publication-originals.test.mjs",
+                "path": "adapters/connectors/salesforce/test/publication-originals.test.mts",
                 "anchor": "actual Salesforce publication retains its same Describe response claim and original declaration"
               }
             ]
@@ -9994,7 +9994,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mts",
                 "anchor": "Resource discovery preserves snapshot and display truncation separately"
               }
             ]
@@ -10136,7 +10136,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mts",
                 "anchor": "Resource resolution does not infer absence from a truncated listing"
               }
             ]
@@ -10292,7 +10292,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-resource-service.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-resource-service.test.mts",
                 "anchor": "a non-disclosed target leaks neither existence nor absence"
               }
             ]
@@ -10416,7 +10416,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mts",
                 "anchor": "retained Catalog responses restore only the exact typed observation"
               }
             ]
@@ -10531,7 +10531,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mts",
                 "anchor": "Site HTTPS catalog sync completes with scoped credential uses"
               }
             ]
@@ -10846,7 +10846,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mts",
                 "anchor": "Site Collections preserve exact row order and partial outcomes"
               }
             ]
@@ -10913,11 +10913,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mts",
                 "anchor": "Site Collections do not turn malformed or rejected HTTP into success"
               },
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-effect-recovery.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-effect-recovery.test.mts",
                 "anchor": "an unknown row is never resent after a restart"
               }
             ]
@@ -11001,7 +11001,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mts",
                 "anchor": "retargeted CLI alias cannot send an authorized catalog request"
               }
             ]
@@ -11123,7 +11123,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mts",
                 "anchor": "attestation signs no grant and uses no credential"
               }
             ]
@@ -11394,7 +11394,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mts",
                 "anchor": "installed Salesforce peek describes only its Resource in a larger org"
               },
               {
@@ -11476,7 +11476,7 @@
                 "anchor": "- Live publication verification:"
               },
               {
-                "path": "adapters/connectors/salesforce/test/publication-originals.test.mjs",
+                "path": "adapters/connectors/salesforce/test/publication-originals.test.mts",
                 "anchor": "actual Salesforce publication retains its same Describe response claim and original declaration"
               }
             ]
@@ -11604,7 +11604,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mts",
                 "anchor": "Site does not promote rejected or malformed writes to Effect success"
               }
             ]
@@ -11671,11 +11671,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mts",
                 "anchor": "Site does not promote rejected or malformed writes to Effect success"
               },
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-effect-recovery.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-effect-recovery.test.mts",
                 "anchor": "an unknown row is never resent after a restart"
               }
             ]
@@ -11904,27 +11904,27 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mts",
                 "anchor": "target read cannot turn absence or a foreign record into a guard"
               },
               {
-                "path": "adapters/connectors/salesforce/test/account-target-original.test.mjs",
+                "path": "adapters/connectors/salesforce/test/account-target-original.test.mts",
                 "anchor": "Account target original refuses an earlier confirmed response substituted for a different use"
               },
               {
-                "path": "adapters/connectors/salesforce/test/account-target-original.test.mjs",
+                "path": "adapters/connectors/salesforce/test/account-target-original.test.mts",
                 "anchor": "Account target original detects finisher mutation"
               },
               {
-                "path": "adapters/connectors/salesforce/test/account-target-original.test.mjs",
+                "path": "adapters/connectors/salesforce/test/account-target-original.test.mts",
                 "anchor": "Account target original rejects missing weak wildcard"
               },
               {
-                "path": "adapters/connectors/salesforce/test/account-target-original.test.mjs",
+                "path": "adapters/connectors/salesforce/test/account-target-original.test.mts",
                 "anchor": "Account target original refuses retirement"
               },
               {
-                "path": "adapters/connectors/salesforce/test/account-target-original.test.mjs",
+                "path": "adapters/connectors/salesforce/test/account-target-original.test.mts",
                 "anchor": "Account target original keeps cancellation"
               }
             ]
@@ -12146,7 +12146,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-effect-recovery.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-effect-recovery.test.mts",
                 "anchor": "a restart after a partial apply sends only the unsent rows"
               },
               {

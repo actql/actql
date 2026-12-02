@@ -1,5 +1,6 @@
 import {boundConstructionActualFixture} from './fixtures/bound-construction-actual.fixture.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
+import {installedScope} from '../../scripts/fixtures/host-capacity-policy-scope.mjs';
 import {composeInstalledSourceEnvironment, readInstalledHostEnvironment}
   from './installed-funded-environment.mjs';
 import {installedSourceConfigurationReader, completeInstalledSourceInitialization}
@@ -129,10 +130,16 @@ for (const initial of ['absent', 'undefined']) {
     installation.hostCapacityPolicy = {...policy, max_effect_items: 4321};
     const client = await opening;
     t.after(async () => {await client.close(); await rm(directory, {recursive: true, force: true});});
-    assert.equal(client.profile.scopeRef, expectedScope(directory, undefined));
+    const scope = await installedScope(directory);
+    assert.equal(client.profile.scopeRef, scope);
     const run = await submit(client, client.newSubmission({nonce: 'policy-request'}));
-    assert.equal(run.ref.authorityScopeCid, expectedScope(directory, undefined),
+    assert.equal(run.ref.authorityScopeCid, scope,
       '[host-policy:local-captured-absence]');
+    const same = await connect({mode: 'local', owner: 'local', installation: {directory}});
+    try {assert.equal(same.profile.scopeRef, scope);}
+    finally {await same.close();}
+    await assert.rejects(connect({mode: 'local', owner: 'local', installation}),
+      {message: 'InstalledHostConfigurationMismatch'});
   });
 }
 
@@ -178,10 +185,11 @@ test('public Embedded Local binds a pre-await policy snapshot and refuses a chan
   Object.defineProperty(original, 'max_effect_items', {value: 4321});
   const client = await opening;
   t.after(() => client.close());
-  assert.equal(client.profile.scopeRef, expectedScope(directory, selected));
+  const scope = await installedScope(directory);
+  assert.equal(client.profile.scopeRef, scope);
   const submissionRef = client.newSubmission({nonce: 'policy-request'});
   const run = await submit(client, submissionRef);
-  assert.equal(run.ref.authorityScopeCid, expectedScope(directory, selected), '[host-policy:scope-binding]');
+  assert.equal(run.ref.authorityScopeCid, scope, '[host-policy:scope-binding]');
   const equivalent = Object.fromEntries(Object.entries(selected).reverse());
   const same = await connect({mode: 'local', owner: 'local', installation: {directory, hostCapacityPolicy: equivalent}});
   t.after(() => same.close());
@@ -310,15 +318,18 @@ test('default Local connection scopes separate roots and survive the same-root r
   clients.push(first);
   const second = await connect({mode: 'local', owner: 'local', installation: {directory: secondRoot}});
   clients.push(second);
-  assert.equal(first.profile.scopeRef, expectedScope(firstRoot, undefined));
-  assert.equal(second.profile.scopeRef, expectedScope(secondRoot, undefined));
+  const [firstScope, secondScope] = await Promise.all([
+    installedScope(firstRoot), installedScope(secondRoot),
+  ]);
+  assert.equal(first.profile.scopeRef, firstScope);
+  assert.equal(second.profile.scopeRef, secondScope);
   assert.notEqual(first.profile.scopeRef, second.profile.scopeRef);
   const submissionRef = first.newSubmission({nonce: 'same-id'});
   const original = await submit(first, submissionRef);
   const unrelated = await submit(second, second.newSubmission({nonce: 'same-id'}));
   assert.notEqual(original.ref.authorityScopeCid, unrelated.ref.authorityScopeCid);
-  assert.equal(original.ref.authorityScopeCid, expectedScope(firstRoot, undefined));
-  assert.equal(unrelated.ref.authorityScopeCid, expectedScope(secondRoot, undefined));
+  assert.equal(original.ref.authorityScopeCid, firstScope);
+  assert.equal(unrelated.ref.authorityScopeCid, secondScope);
   await first.close();
   const reopened = await connect({mode: 'local', owner: 'local', installation: {directory: firstRoot}});
   clients.push(reopened);

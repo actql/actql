@@ -1,3 +1,4 @@
+import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {bindDeliveryStorageRead, encodeJournalWord64, journalNonnegativeI64}
@@ -124,7 +125,7 @@ export function bindNodeValuesDeliveryRuntime(moon: unknown) {
       const port = bindNodeValuesDeliveryWrite(rows, fundBody);
       const {saved, account, owner, view} = logical;
       const {clock, requestedAt, resultName, format, principal, purpose, attemptId, maxBytes, maxResults} = operation;
-      const result = checked(runtime.clientStageNodeValuesSdkFirstDelivery(saved, account, owner, view,
+      const staged = checked(runtime.clientStageNodeValuesSdkFirstDelivery(saved, account, owner, view,
         clock, requestedAt, resultName, format, principal, purpose, attemptId, maxBytes, maxResults,
         localSqliteFormat.ordinaryReservationLimit,
         (namespace, key, low, high, present, missing) => {
@@ -154,6 +155,10 @@ export function bindNodeValuesDeliveryRuntime(moon: unknown) {
           return port.stageMutations(mutations).flat();
         },
         current));
+      const result = runtimeUnboxedReferenceOption(staged);
+      if (result === undefined) {
+        throw Object.assign(new Error('ResultUnavailable'), {code: 'ResultUnavailable'});
+      }
       if (typeof result !== 'object' || result === null || Reflect.has(result, 'then')) return fail();
       return result as OriginalDeliveryPreparation;
     },
