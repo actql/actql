@@ -2209,7 +2209,7 @@ fn collection_request_publication_case(
     prepare_program_check_input(check).unwrap()
     prepare_program_check_prelude(check).unwrap() |> ignore
     prepare_program_check_registry(check).unwrap() |> ignore
-    prepare_program_check_contents(check).unwrap() |> ignore
+    prepare_program_check_contents(check).0.unwrap() |> ignore
     prepare_program_check_references(check).unwrap() |> ignore
     prepare_program_check_policies(check).unwrap() |> ignore
     prepare_program_check_values(check).unwrap() |> ignore

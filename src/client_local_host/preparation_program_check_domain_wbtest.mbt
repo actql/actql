@@ -84,9 +84,23 @@ test "later Catalog domain preserves Source-only packet and funds every original
   )
   prepare_program_check_prelude(owner).unwrap() |> ignore
   let original = prepare_program_check_registry(owner).unwrap()
+  reconcile_program_check_registry(owner).unwrap()
+  let limits = @resources.ledger_limits(ledger)
+  let usage = @resources.ledger_usage(ledger)
+  let blocker = @resources.reserve_capacity(
+    ledger,
+    limits.retained_bytes - usage.held_bytes - usage.reserved_retention_bytes,
+    0L,
+  ).unwrap()
+  let blocked = prepare_program_check_contents(owner)
+  assert_true(blocked.0 is Err(Capacity(Resource(RetentionLimit))))
+  assert_true(
+    owner.phase == ContentsInspected && !owner.busy && owner.work is None,
+  )
+  @resources.settle_capacity(ledger, blocker).unwrap()
   for step in [0, 1, 2, 3, 4, 5, 6] {
     let actual = match step {
-      0 => prepare_program_check_contents(owner).unwrap()
+      0 => prepare_program_check_contents(owner).0.unwrap()
       1 => prepare_program_check_references(owner).unwrap()
       2 => prepare_program_check_policies(owner).unwrap()
       3 => prepare_program_check_values(owner).unwrap()

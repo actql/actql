@@ -1350,7 +1350,7 @@ fn managed_capture_fixture_work(
     "original stage 128",
   )
   |> ignore
-  @local.prepare_program_check_contents(check).managed_capture_stage(
+  @local.prepare_program_check_contents(check).0.managed_capture_stage(
     "original stage 129",
   )
   |> ignore

@@ -995,7 +995,7 @@ pub fn client_program_prepare_program_check_contents(
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.prepare_program_check_contents(owner)
+  let result = @client_local_host.prepare_program_check_contents(owner).0
   ClientNodeReply(result)
 }
 

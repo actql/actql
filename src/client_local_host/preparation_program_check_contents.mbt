@@ -1,13 +1,19 @@
 ///|
+/// A Program Check reply retained by a caller as typed data.
+pub struct ClientProgramCheckReply[T](
+  Result[T, ClientProgramCheckPreparationIssue],
+)
+
+///|
 /// Existing parent/holder through the next actual Catalog reader. Registry
 /// scratch is reconciled only after its frame returned; failed growth retains
 /// its SAME observed Contents inputs, without a registry/body replay.
 pub fn[I, P] prepare_program_check_contents(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
+) -> ClientProgramCheckReply[@checked.ParsedCheckRegistry] {
   if owner.phase == RegistryPrepared {
     match reconcile_program_check_registry(owner) {
-      Err(issue) => return Err(issue)
+      Err(issue) => return ClientProgramCheckReply(Err(issue))
       Ok(_) => ()
     }
   }
@@ -15,12 +21,12 @@ pub fn[I, P] prepare_program_check_contents(
     (owner.phase == RegistryRetained || owner.phase == ContentsInspected) &&
     owner.input is Some(input) &&
     owner.check_registry is Some(original) else {
-    return Err(WrongPhase)
+    return ClientProgramCheckReply(Err(WrongPhase))
   }
   owner.busy = true
   let result = prepare_program_check_contents_owned(owner, input, original)
   owner.busy = false
-  result
+  ClientProgramCheckReply(result)
 }
 
 ///|

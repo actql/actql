@@ -388,7 +388,7 @@ fn[I] prepare_request_original_computation_check_owned(
     Err(issue) => raise Preparation(ProgramCheck(issue))
     Ok(_) => ()
   }
-  match prepare_program_check_contents(child) {
+  match prepare_program_check_contents(child).0 {
     Err(issue) => raise Preparation(ProgramCheck(issue))
     Ok(_) => ()
   }
