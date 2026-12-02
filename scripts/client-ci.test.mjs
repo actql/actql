@@ -24,6 +24,7 @@ import {CLIENT_PACKAGES} from './packed-client-packages.mjs';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 import {packedRecordApprovalInvocation, stagePackedRecordApprovalFixtures} from './record-approval-ci-input.mjs';
 import {optionalEffectCases} from './fixtures/two-source-optional-effect.mjs';
+import {assertCompletedComputationCleanup} from './fixtures/graph-infer-effect-input.mjs';
 import {compositionProgram, compositionTemplate, compositionExpectations, compositionText, compositionTextTemplate,
   publicFixtureEnvironment} from
   './fixtures/composed-infer-effect-input.mjs';
@@ -2058,31 +2059,24 @@ test('packed expired recovery supplies its original unresolved lookup before SDK
     'ordinary requestId-only first binding keeps its separate legitimate Host operation');
 });
 
-test('computation cleanup keeps shared reservations and cumulative use', async () => {
-  const source = await readFile(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
-  const declarations = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body;
-  const functions = ['assertReleasedComputationCleanup', 'assertCompletedComputationCleanup']
-    .map(name => declarations.find(node => node.type === 'FunctionDeclaration' && node.id.name === name));
-  assert.ok(functions.every(Boolean));
-  const check = new Function('assert', functions.map(node => source.slice(node.start, node.end)).join('\n') +
-    '; return assertCompletedComputationCleanup;')(assert);
+test('computation cleanup keeps shared reservations and cumulative use', () => {
   const snapshot = (heldBytes, transferredBytes, planningWork) => ({resourceUsage: {
     reservedExecutionBytes: '100', reservedRetentionBytes: '50', reservedTransferBytes: '10',
     heldBytes, transferredBytes, planningWork,
   }});
   const completed = snapshot('40', '3', '7'), pending = snapshot('20', '4', '8');
   const released = snapshot('0', '6', '9');
-  check(completed, pending, released);
+  assertCompletedComputationCleanup(completed, pending, released);
   for (const key of ['transferredBytes', 'planningWork']) {
     const regressedPending = structuredClone(pending);
     regressedPending.resourceUsage[key] = '0';
-    assert.throws(() => check(completed, regressedPending, released));
+    assert.throws(() => assertCompletedComputationCleanup(completed, regressedPending, released));
     const regressedRelease = structuredClone(released);
     regressedRelease.resourceUsage[key] = '0';
-    assert.throws(() => check(completed, pending, regressedRelease));
+    assert.throws(() => assertCompletedComputationCleanup(completed, pending, regressedRelease));
   }
-  assert.throws(() => check(completed, pending, snapshot('1', '6', '9')));
-  assert.throws(() => check(completed, pending, undefined));
+  assert.throws(() => assertCompletedComputationCleanup(completed, pending, snapshot('1', '6', '9')));
+  assert.throws(() => assertCompletedComputationCleanup(completed, pending, undefined));
 });
 import './packed-duckdb-capability-input.test.mjs';
 import './historical-typed-values-binding.test.mjs';

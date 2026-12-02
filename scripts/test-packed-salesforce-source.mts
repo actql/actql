@@ -23,7 +23,7 @@ import {canonicalJson} from '../adapters/host-node/local-account-config.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {readTwoSourceJournal} from './fixtures/two-source-public-query.mjs';
 import {graphCompositionExpectations, graphResultDataPolicy,
-  computationCustodySince, assertReleasedComputationCleanup, observeGraphCompositionAcceptance,
+  computationCustodySince, assertCompletedComputationCleanup, observeGraphCompositionAcceptance,
   type ComputationCustody} from './fixtures/graph-infer-effect-input.mjs';
 import {optionalEffectCases, optionalEffectFixtureFiles, optionalEffectExpectations} from
   './fixtures/two-source-optional-effect.mjs';
@@ -106,17 +106,6 @@ let childBoundary = {source: 'publication', protocol: 'local'};
 function runChild(script: string, env: NodeJS.ProcessEnv, args: readonly string[] = [], expectedExit = 0) {
   return runPackedCompositionChild({script, cwd: root, env, args, expectedExit,
     ...childBoundary});
-}
-
-function assertCompletedComputationCleanup(completed: ComputationCustody | undefined, pending: ComputationCustody | undefined, released: ComputationCustody | undefined) {
-  assert.ok(completed && pending && released,
-    'the original completed computation must report pending and then actual release');
-  assert.ok(BigInt(pending.resourceUsage.reservedExecutionBytes) > 0n);
-  assertReleasedComputationCleanup(pending, released);
-  for (const name of ['transferredBytes', 'planningWork'] as const) {
-    assert.ok(BigInt(pending.resourceUsage[name]) >= BigInt(completed.resourceUsage[name]),
-      name + ' must not be refunded while cleanup is pending');
-  }
 }
 
 const server = await (async () => {
