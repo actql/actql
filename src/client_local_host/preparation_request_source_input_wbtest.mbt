@@ -76,16 +76,23 @@ fn compile_funded_request_source(
   let (text, format, declarations, _) = request_source_input_parts(
     parent, input,
   ).unwrap()
-  parse_request_query_syntax(parent, input, text, format).unwrap() |> ignore
-  lower_request_published_query(
-    parent,
-    input,
-    selected,
-    environment,
-    declarations,
-    public_primary=true,
-  ).unwrap()
-  |> ignore
+  let parsed = Ok(parse_request_query_syntax(parent, input, text, format)) catch {
+    issue => Err(issue)
+  }
+  parsed.unwrap() |> ignore
+  let lowered = Ok(
+    lower_request_published_query(
+      parent,
+      input,
+      selected,
+      environment,
+      declarations,
+      public_primary=true,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  lowered.unwrap() |> ignore
   let checked = Ok(
     prepare_request_original_computation_check(
       parent,
@@ -313,7 +320,11 @@ test "funded Source Request one-short intake refuses before constructor and cann
   assert_false(context.attempted)
   assert_true(context.outcome is None && parent.query_syntax is None)
   assert_true(
-    parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql)
+    (Ok(
+      parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Request(ForeignOriginal)),
   )
   assert_true(parent.query_syntax is None)
@@ -333,7 +344,11 @@ test "funded Source Request failed parser retains original prefix and child unti
   let source = request_source_input_original(parent).unwrap()
   let (text, format, _, _) = request_source_input_parts(parent, input).unwrap()
   assert_true(
-    parse_request_query_syntax(parent, input, text, format) is Err(Frontend(_)),
+    (Ok(
+      parse_request_query_syntax(parent, input, text, format),
+    ) catch {
+      issue => Err(issue)
+    }) is Err(Frontend(_)),
   )
   assert_true(parent.phase == QuerySyntaxFailed)
   let (known, _) = request_query_syntax_work(parent, input)
@@ -371,7 +386,7 @@ test "funded Source terminal refuses resolved nested ARRAY before body consumer"
     let (text, actual_format, declarations, _) = request_source_input_parts(
       parent, input,
     ).unwrap()
-    parse_request_query_syntax(parent, input, text, actual_format).unwrap()
+    parse_request_query_syntax(parent, input, text, actual_format)
     |> ignore
     lower_request_published_query(
       parent,
@@ -380,7 +395,7 @@ test "funded Source terminal refuses resolved nested ARRAY before body consumer"
       environment,
       declarations,
       public_primary=true,
-    ).unwrap()
+    )
     |> ignore
     prepare_request_original_computation_check(
       parent,

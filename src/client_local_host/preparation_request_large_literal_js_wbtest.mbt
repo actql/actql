@@ -9,7 +9,7 @@ test "funded Request parses and lowers a large literal under its existing Progra
     client_local_resource_policy(),
   ).unwrap()
   reserve_request_snapshot(parent, input, 100L, 100L).unwrap()
-  let query = parse_request_query_syntax(parent, input, document, @frontend.Sql).unwrap()
+  let query = parse_request_query_syntax(parent, input, document, @frontend.Sql)
   assert_true(
     @query_syntax.token_count(@query_syntax.query_source(query)) > 40000,
   )
@@ -20,7 +20,7 @@ test "funded Request parses and lowers a large literal under its existing Progra
     environment,
     None,
     public_primary=true,
-  ).unwrap()
+  )
   assert_true(lowered.0.program is Some(_))
   assert_true(
     physical_equal(parent.held_program.unwrap(), lowered.0.program.unwrap()),

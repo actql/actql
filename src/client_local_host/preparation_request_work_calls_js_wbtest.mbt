@@ -101,7 +101,11 @@ test "Request actual work calls exclude foreign and declined parse work but coun
     client_local_resource_policy(),
   ).unwrap()
   assert_true(
-    parse_request_query_syntax(owner, [1], "SELECT (", @frontend.Sql)
+    (Ok(
+      parse_request_query_syntax(owner, [1], "SELECT (", @frontend.Sql),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Request(ForeignOriginal)),
   )
   let before = @resources.ledger_usage(owner.ledger)
@@ -112,13 +116,21 @@ test "Request actual work calls exclude foreign and declined parse work but coun
     limits.execution_bytes - before.reserved_execution_bytes,
   ).unwrap()
   assert_true(
-    parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)
+    (Ok(
+      parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Request(Capacity(_))),
   )
   assert_eq(request_preparation_work_calls(owner), (0L, 0L, 0L, 0L))
   @resources.settle_capacity(owner.ledger, blocker).unwrap()
   assert_true(
-    parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)
+    (Ok(
+      parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(_),
   )
   assert_eq(request_preparation_work_calls(owner), (1L, 0L, 0L, 0L))
@@ -126,7 +138,11 @@ test "Request actual work calls exclude foreign and declined parse work but coun
   assert_eq(request_preparation_work_calls(owner), (1L, 0L, 0L, 0L))
   assert_eq(current.val, calls)
   assert_true(
-    parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)
+    (Ok(
+      parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Request(WrongPhase)),
   )
   assert_eq(request_preparation_work_calls(owner), (1L, 0L, 0L, 0L))

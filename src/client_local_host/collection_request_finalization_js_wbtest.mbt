@@ -2186,7 +2186,7 @@ fn collection_request_publication_case(
     |> ignore
     parent.compiled_program.unwrap()
   } else {
-    parse_request_query_syntax(parent, input, sql, @frontend.Sql).unwrap()
+    parse_request_query_syntax(parent, input, sql, @frontend.Sql)
     |> ignore
     lower_request_published_query(
       parent,
@@ -2195,7 +2195,7 @@ fn collection_request_publication_case(
       environment,
       None,
       public_primary=true,
-    ).unwrap()
+    )
     |> ignore
     let limits = @publication_host.client_standard_program_preparation_limits()
     let check = prepare_request_program_check_preparation(

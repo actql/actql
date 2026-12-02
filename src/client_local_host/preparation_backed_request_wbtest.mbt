@@ -92,7 +92,7 @@ test "portable backed Request keeps original compiler body Run and pending physi
   let frame = @resources.backed_preparation_original_frame(initial, input).unwrap()
   let (environment, publication) = backed_request_publication()
   reserve_request_snapshot(parent, input, 64L, 32L).unwrap()
-  parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql).unwrap()
+  parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql)
   |> ignore
   lower_request_published_query(
     parent,
@@ -101,7 +101,7 @@ test "portable backed Request keeps original compiler body Run and pending physi
     environment,
     None,
     public_primary=true,
-  ).unwrap()
+  )
   |> ignore
   prepare_request_original_computation_check(
     parent,
@@ -178,7 +178,9 @@ test "portable backed Request failed syntax retains original child and actual AC
   let frame = @resources.backed_preparation_original_frame(initial, input).unwrap()
   reserve_request_snapshot(parent, input, 64L, 32L).unwrap()
   assert_true(
-    parse_request_query_syntax(parent, input, "SELECT (", @frontend.Sql)
+    (Ok(parse_request_query_syntax(parent, input, "SELECT (", @frontend.Sql)) catch {
+      issue => Err(issue)
+    })
     is Err(_),
   )
   assert_true(
@@ -333,7 +335,9 @@ test "backed Request demand retains exact funded snapshot and refuses unfunded s
   assert_eq(retained.reserved_retention_bytes, controls + data)
   assert_eq(retained.reserved_execution_bytes, data)
   assert_true(
-    parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql)
+    (Ok(parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql)) catch {
+      issue => Err(issue)
+    })
     is Err(Request(Capacity(_))),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), retained)

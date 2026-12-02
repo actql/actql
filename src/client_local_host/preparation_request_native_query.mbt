@@ -209,12 +209,10 @@ fn[I, T] prepare_request_native_query_computation_input(
   // Borrow the SAME immutable selection already used by the input owner.
   // This existing parent slot later transfers to checking/compiler use.
   owner.computation_limits = Some(program_limits)
-  match
-    parse_request_query_syntax(owner, input, document, format, lexical_work~) {
-    Err(issue) => raise QuerySyntax(issue)
-    Ok(_) => ()
+  ignore(parse_request_query_syntax(owner, input, document, format, lexical_work~)) catch {
+    issue => raise QuerySyntax(issue)
   }
-  match
+  ignore(
     lower_request_published_query(
       owner,
       input,
@@ -223,9 +221,9 @@ fn[I, T] prepare_request_native_query_computation_input(
       None,
       public_primary~,
       binding_limits~,
-    ) {
-    Err(issue) => raise QueryLowering(issue)
-    Ok(_) => ()
+    ),
+  ) catch {
+    issue => raise QueryLowering(issue)
   }
 }
 

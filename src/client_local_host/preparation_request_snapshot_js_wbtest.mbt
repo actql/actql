@@ -32,7 +32,7 @@ test "Request snapshot grows the same original only on expansion and keeps its d
     input,
     "SELECT 1 AS n",
     @frontend.Sql,
-  ).unwrap()
+  )
   assert_true(
     physical_equal(prepared_request_query_syntax(parent, input), query),
   )

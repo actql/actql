@@ -197,54 +197,51 @@ pub fn[I] lower_request_published_query(
   declarations : String?,
   public_primary? : Bool = false,
   binding_limits? : @admitted.Limits? = None,
-) -> Result[
-  (
-    @frontend.Lowered,
-    @checked.PreparedSourceCatalog,
-    @frontend.DiagnosticSource,
-  ),
-  ClientRequestQueryLoweringIssue,
-] {
+) -> (
+  @frontend.Lowered,
+  @checked.PreparedSourceCatalog,
+  @frontend.DiagnosticSource,
+) raise ClientRequestQueryLoweringIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Request(ForeignOriginal))
+    raise Request(ForeignOriginal)
   }
   guard (owner.phase == QuerySyntaxParsed || owner.phase == QueryLoweringQuoted) &&
     owner.query_syntax is Some(query) &&
     query.query is Some(Ok(parsed)) else {
-    return Err(Request(WrongPhase))
+    raise Request(WrongPhase)
   }
   let source = if owner.source_input is Some(context) {
     guard request_source_input_original(owner) is Some(source) &&
       physical_equal(context.environment, environment) else {
-      return Err(Request(ForeignOriginal))
+      raise Request(ForeignOriginal)
     }
     let parts = match @publication_host.client_source_input_parts(source) {
-      Err(issue) => return Err(Request(SourceInput(Source(issue))))
+      Err(issue) => raise Request(SourceInput(Source(issue)))
       Ok(parts) => parts
     }
     if parts.2 != declarations {
-      return Err(Request(ForeignOriginal))
+      raise Request(ForeignOriginal)
     }
     Some(source)
   } else {
     None
   }
   if source is None && owner.native_parameters_ready && declarations is Some(_) {
-    return Err(Request(ForeignOriginal))
+    raise Request(ForeignOriginal)
   }
   if owner.phase == QuerySyntaxParsed {
     let catalog = match
       @source_publication.prepared_published_query_catalog(
         publication, environment,
       ) {
-      Err(issue) => return Err(Publication(issue))
+      Err(issue) => raise Publication(issue)
       Ok(value) => value
     }
     let request_copy = match
       @source_publication.prepared_published_request_copy_geometry(
         publication, environment,
       ) {
-      Err(issue) => return Err(Publication(issue))
+      Err(issue) => raise Publication(issue)
       Ok(value) => value
     }
     let control = if owner.native_query_declarations is Some(_) &&
@@ -261,16 +258,16 @@ pub fn[I] lower_request_published_query(
       control is Some(control) &&
       @execution.checked_preparation_add_product(data, control, 1L)
       is Some(bytes) else {
-      return Err(Overflow)
+      raise Overflow
     }
     let (r, e) = match
       @resources.preparation_capacity_working_extents(owner.capacity, input) {
-      Err(issue) => return Err(Request(Capacity(issue)))
+      Err(issue) => raise Request(Capacity(issue))
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
       @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-      return Err(Overflow)
+      raise Overflow
     }
     query.lowering = Some({
       publication,
@@ -290,7 +287,7 @@ pub fn[I] lower_request_published_query(
     selected.declarations == declarations &&
     selected.public_primary == public_primary &&
     selected.binding_limits == binding_limits else {
-    return Err(Request(ForeignOriginal))
+    raise Request(ForeignOriginal)
   }
   owner.phase = Selecting
   match
@@ -302,12 +299,12 @@ pub fn[I] lower_request_published_query(
     ) {
     Err(issue) => {
       owner.phase = QueryLoweringQuoted
-      return Err(Request(Capacity(issue)))
+      raise Request(Capacity(issue))
     }
     Ok(_) => ()
   }
   guard owner.computation_limits is Some(program_limits) else {
-    return Err(Request(WrongPhase))
+    raise Request(WrongPhase)
   }
   let limits = @publication_host.client_program_query_lowering_limits(
     program_limits,
@@ -354,7 +351,7 @@ pub fn[I] lower_request_published_query(
       if owner.native_query_declarations is None ||
         owner.native_parameters is None ||
         selected.binding_limits is None {
-        return Err(issue)
+        raise issue
       }
       match
         query_binding_protected_call(
@@ -366,15 +363,15 @@ pub fn[I] lower_request_published_query(
             }
           },
         ) {
-        Ok(Ok(Some(binding))) => Err(WithBinding(issue, binding))
-        Ok(Ok(None)) => Err(issue)
-        Ok(Err(failure)) => Err(BindingFailure(issue, failure))
-        Err(failure) => Err(BindingException(issue, failure))
+        Ok(Ok(Some(binding))) => raise WithBinding(issue, binding)
+        Ok(Ok(None)) => raise issue
+        Ok(Err(failure)) => raise BindingFailure(issue, failure)
+        Err(failure) => raise BindingException(issue, failure)
       }
     }
     Ok(output) => {
       guard output.0.program is Some(program) else {
-        return Err(Request(WrongPhase))
+        raise Request(WrongPhase)
       }
       owner.held_program = Some(program)
       // The parser consumed the original SQL/Pipe wire envelope. The checker
@@ -385,7 +382,7 @@ pub fn[I] lower_request_published_query(
         checking: { ..program_limits.checking, input: limits.program, },
       })
       owner.phase = QueryLowered
-      Ok(output)
+      output
     }
   }
 }

@@ -900,19 +900,23 @@ test "refused Query binding retains the original failure and pending work on sho
       @resources.settle_capacity(parent.ledger, blocker.val.unwrap()).unwrap()
     }
     assert_true(
-      lower_request_published_query(
-        parent,
-        input,
-        publication,
-        environment,
-        None,
-        public_primary=true,
-        binding_limits=Some(
-          request_query_binding_limits(
-            @publication_host.client_standard_program_preparation_limits().checking,
+      (Ok(
+        lower_request_published_query(
+          parent,
+          input,
+          publication,
+          environment,
+          None,
+          public_primary=true,
+          binding_limits=Some(
+            request_query_binding_limits(
+              @publication_host.client_standard_program_preparation_limits().checking,
+            ),
           ),
         ),
-      )
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(WrongPhase)),
     )
     assert_true(

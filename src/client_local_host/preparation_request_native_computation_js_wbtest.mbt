@@ -388,7 +388,7 @@ test "Query input controls absent native data adds no current callback before th
     parent.native_parameters is None &&
     parent.native_query_declarations is None,
   )
-  parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql).unwrap()
+  parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql)
   |> ignore
   assert_eq(calls.val - observed, 1)
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -522,7 +522,7 @@ test "Query input controls keep the selected reuse wrapper and refuse a foreign 
   let (environment, publication) = request_query_publication_fixture()
   let (_, foreign_publication) = request_query_publication_fixture()
   let (parent, input) = native_driver_parent("SELECT 1 AS n")
-  parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql).unwrap()
+  parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql)
   |> ignore
   let lowered = lower_request_published_query(
     parent,
@@ -530,7 +530,7 @@ test "Query input controls keep the selected reuse wrapper and refuse a foreign 
     publication,
     environment,
     None,
-  ).unwrap()
+  )
   let (foreign_environment, _) = request_query_publication_fixture()
   // This second publication has a separately admitted Environment/Catalog,
   // despite the exact same authored immutable product documents/CID.

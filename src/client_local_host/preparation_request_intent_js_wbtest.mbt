@@ -139,7 +139,9 @@ test "Request native intent refuses one-byte-short before reader construction on
       is Err(WrongPhase),
     )
     assert_true(
-      parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql)
+      (Ok(parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql)) catch {
+        issue => Err(issue)
+      })
       is Err(Request(WrongPhase)),
     )
     assert_eq(reads.val, 0)

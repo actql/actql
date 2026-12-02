@@ -545,7 +545,7 @@ fn request_model_guard_distinct_input() -> (
     client_local_resource_policy(),
   ).unwrap()
   reserve_request_snapshot(parent, input, document.length().to_int64(), 0L).unwrap()
-  parse_request_query_syntax(parent, input, document, @frontend.Text).unwrap()
+  parse_request_query_syntax(parent, input, document, @frontend.Text)
   |> ignore
   lower_request_published_query(
     parent,
@@ -554,7 +554,7 @@ fn request_model_guard_distinct_input() -> (
     environment,
     None,
     public_primary=true,
-  ).unwrap()
+  )
   |> ignore
   let child = prepare_request_program_check_preparation(
     parent,

@@ -812,9 +812,11 @@ pub fn client_program_parse_request_query_syntax(
       )
     Ok(value) => value
   }
-  let result = @client_local_host.parse_request_query_syntax(
-    parent, input, document, format,
-  )
+  let result = Ok(
+    @client_local_host.parse_request_query_syntax(parent, input, document, format),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -837,14 +839,18 @@ pub fn client_program_lower_request_published_query(
   ),
   @client_local_host.ClientRequestQueryLoweringIssue,
 ] {
-  let result = @client_local_host.lower_request_published_query(
-    parent,
-    input,
-    publication,
-    environment,
-    declarations,
-    public_primary~,
-  )
+  let result = Ok(
+    @client_local_host.lower_request_published_query(
+      parent,
+      input,
+      publication,
+      environment,
+      declarations,
+      public_primary~,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

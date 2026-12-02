@@ -27,12 +27,16 @@ test "same Request query syntax uses one original current and refuses reentry wi
     client_local_resource_policy(),
   ).unwrap()
   action.val = Some(() => {
-    if parse_request_query_syntax(
-        parent,
-        input,
-        "SELECT 1 AS id",
-        @frontend.Sql,
-      )
+    if (Ok(
+      parse_request_query_syntax(
+          parent,
+          input,
+          "SELECT 1 AS id",
+          @frontend.Sql,
+        ),
+    ) catch {
+      issue => Err(issue)
+    })
       is Err(Request(WrongPhase)) {
       flags.val += 1
     }
@@ -46,7 +50,7 @@ test "same Request query syntax uses one original current and refuses reentry wi
     input,
     "SELECT 1 AS id",
     @frontend.Sql,
-  ).unwrap()
+  )
   action.val = None
   assert_eq(calls.val - before, 1)
   assert_eq(flags.val, 3)
@@ -66,7 +70,11 @@ test "same Request query syntax uses one original current and refuses reentry wi
     selected.counters_complete,
   )
   assert_true(
-    parse_request_query_syntax(parent, input, "SELECT 1 AS id", @frontend.Sql)
+    (Ok(
+      parse_request_query_syntax(parent, input, "SELECT 1 AS id", @frontend.Sql),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Request(WrongPhase)),
   )
   assert_true(
@@ -113,17 +121,25 @@ test "same Request query syntax preserves short grow quote input and original fa
       },
     ).unwrap()
     assert_true(
-      parse_request_query_syntax(parent, input, source, @frontend.Sql)
+      (Ok(
+        parse_request_query_syntax(parent, input, source, @frontend.Sql),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(Capacity(_))),
     )
     let original = parent.query_syntax.unwrap()
     assert_true(parent.phase == QuerySyntaxQuoted && original.query is None)
     assert_true(
-      parse_request_query_syntax(parent, input, "SELECT 2 AS id", @frontend.Sql)
+      (Ok(
+        parse_request_query_syntax(parent, input, "SELECT 2 AS id", @frontend.Sql),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(ForeignOriginal)),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    parse_request_query_syntax(parent, input, source, @frontend.Sql).unwrap()
+    parse_request_query_syntax(parent, input, source, @frontend.Sql)
     |> ignore
     assert_true(physical_equal(parent.query_syntax.unwrap(), original))
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -136,7 +152,11 @@ test "same Request query syntax preserves short grow quote input and original fa
     client_local_resource_policy(),
   ).unwrap()
   assert_true(
-    parse_request_query_syntax(parent, input, "SELECT (1 +", @frontend.Sql)
+    (Ok(
+      parse_request_query_syntax(parent, input, "SELECT (1 +", @frontend.Sql),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Frontend(_)),
   )
   assert_true(
@@ -186,13 +206,17 @@ test "selected lexical work retains same quote and refuses replacement before pa
         limits.execution_bytes - base.1 - bytes + 1L
       },
     ).unwrap()
-    let refusal = parse_request_query_syntax(
-      parent,
-      input,
-      source,
-      @frontend.Sql,
-      lexical_work=Some(64),
-    )
+    let refusal = Ok(
+      parse_request_query_syntax(
+        parent,
+        input,
+        source,
+        @frontend.Sql,
+        lexical_work=Some(64),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refusal is Err(Request(Capacity(Resource(RetentionLimit))))
@@ -205,13 +229,17 @@ test "selected lexical work retains same quote and refuses replacement before pa
     assert_true(original.query is None)
     assert_eq(parent._observed_query_parse_calls, 0L)
     assert_true(
-      parse_request_query_syntax(
-        parent,
-        input,
-        source,
-        @frontend.Sql,
-        lexical_work=Some(65),
-      )
+      (Ok(
+        parse_request_query_syntax(
+          parent,
+          input,
+          source,
+          @frontend.Sql,
+          lexical_work=Some(65),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(ForeignOriginal)),
     )
     assert_true(physical_equal(parent.query_syntax.unwrap(), original))
@@ -222,7 +250,7 @@ test "selected lexical work retains same quote and refuses replacement before pa
       source,
       @frontend.Sql,
       lexical_work=Some(64),
-    ).unwrap()
+    )
     |> ignore
     assert_true(physical_equal(parent.query_syntax.unwrap(), original))
     assert_eq(parent._observed_query_parse_calls, 1L)

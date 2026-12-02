@@ -162,18 +162,18 @@ pub fn[I] prepare_request_native_document_check(
     )
   } else {
     owner.computation_limits = Some(program_limits)
-    match
+    ignore(
       parse_request_query_syntax(
         owner,
         input,
         document,
         format,
         lexical_work=request_source_lexical_work(document),
-      ) {
-      Err(issue) => raise QuerySyntax(issue)
-      Ok(_) => ()
-    }
-    match
+      ) catch {
+        issue => raise QuerySyntax(issue)
+      },
+    )
+    ignore(
       lower_request_published_query(
         owner,
         input,
@@ -182,10 +182,10 @@ pub fn[I] prepare_request_native_document_check(
         None,
         public_primary=false,
         binding_limits=Some(request_query_binding_limits(standard.checking)),
-      ) {
-      Err(issue) => raise QueryLowering(issue)
-      Ok(_) => ()
-    }
+      ) catch {
+        issue => raise QueryLowering(issue)
+      },
+    )
   }
   let catalog = match
     @source_publication.prepared_published_query_catalog(
