@@ -629,9 +629,9 @@ test "static Native UPDATE quote keeps its original before exact or one-short Ma
           limits.execution_bytes - expected.1 + (if short { 1L } else { 0L })
         },
       ).unwrap()
-      let result = prepare_request_static_effect_check(
-        parent, input, publication,
-      )
+      let result = Ok(prepare_request_static_effect_check(parent, input, publication)) catch {
+        issue => Err(issue)
+      }
       let original = child.static_effect_check.unwrap()
       assert_true(physical_equal(original.publication, publication))
       assert_eq(child.compilation_quote, Some(expected))
@@ -658,7 +658,7 @@ test "static Native UPDATE quote keeps its original before exact or one-short Ma
       }
       @resources.settle_capacity(parent.ledger, blocker).unwrap()
       if short {
-        prepare_request_static_effect_check(parent, input, publication).unwrap()
+        prepare_request_static_effect_check(parent, input, publication)
       }
       assert_true(physical_equal(child.static_effect_check.unwrap(), original))
       assert_true(physical_equal(child.effect_candidate.unwrap(), candidate))

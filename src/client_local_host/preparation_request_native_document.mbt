@@ -257,7 +257,9 @@ pub fn[I] prepare_request_native_document_check(
       checked
     }
     Ok(_) if static_check =>
-      prepare_request_static_effect_check(owner, input, publication)
+      Ok(prepare_request_static_effect_check(owner, input, publication)) catch {
+        issue => Err(issue)
+      }
     _ => checked
   }
 }
@@ -270,25 +272,25 @@ fn[I] prepare_request_static_effect_check(
   owner : ClientRequestPreparation[I],
   input : I,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.program_check is Some(child) &&
     !child.busy &&
     child.arguments is Some(arguments) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  guard child.effect_limits is Some(limits) else { return Ok(()) }
+  guard child.effect_limits is Some(limits) else { return }
   guard child.effect_candidate is Some(candidate) &&
     child.check_data is Some(data) &&
     (child.phase == SemanticCheckComplete || child.phase == CompilationQuoted) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   let selected = match child.static_effect_check {
     Some(selected) => {
       if !physical_equal(selected.publication, publication) {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       selected
     }
@@ -304,13 +306,14 @@ fn[I] prepare_request_static_effect_check(
     }
   }
   if selected.result is Some(result) {
-    return result
-      .map(_ => ())
-      .map_err(issue => Preparation(ProgramCheck(EffectCompilation(issue))))
+    match result {
+      Err(issue) => raise Preparation(ProgramCheck(EffectCompilation(issue)))
+      Ok(_) => return
+    }
   }
   owner.phase = Selecting
   child.busy = true
-  preparation_module_call(
+  let result : Result[Unit, ClientRequestTerminalIssue] = preparation_module_call(
     () => {
       let checked = @checked.effect_computation_checked_program(candidate)
       reserve_program_compilation_quote(child, input, checked, data, limits.program) catch {
@@ -363,6 +366,10 @@ fn[I] prepare_request_static_effect_check(
       }
     },
   )
+  match result {
+    Err(issue) => raise issue
+    Ok(_) => ()
+  }
 }
 
 ///|

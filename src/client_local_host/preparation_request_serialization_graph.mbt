@@ -89,20 +89,24 @@ pub fn[I] prepare_request_serialization_graph(
   @publication_host.ClientSerializationPlanGraph,
   ClientRequestProgramPlanIssue,
 ] {
-  prepare_request_serialization_graph_owned(
-    owner,
-    input,
-    task,
-    step,
-    Some((policy_cid, policy_wire)),
-    max_rows,
-    max_bytes,
-    include_results,
-    contracts,
-    manifests~,
-    compilation_limits~,
-    model_occurrence~,
-  )
+  Ok(
+    prepare_request_serialization_graph_owned(
+      owner,
+      input,
+      task,
+      step,
+      Some((policy_cid, policy_wire)),
+      max_rows,
+      max_bytes,
+      include_results,
+      contracts,
+      manifests~,
+      compilation_limits~,
+      model_occurrence~,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -124,20 +128,24 @@ pub fn[I] prepare_request_acquired_serialization_graph(
   @publication_host.ClientSerializationPlanGraph,
   ClientRequestProgramPlanIssue,
 ] {
-  prepare_request_serialization_graph_owned(
-    owner,
-    input,
-    task,
-    step,
-    None,
-    max_rows,
-    max_bytes,
-    include_results,
-    contracts,
-    manifests~,
-    compilation_limits~,
-    model_occurrence~,
-  )
+  Ok(
+    prepare_request_serialization_graph_owned(
+      owner,
+      input,
+      task,
+      step,
+      None,
+      max_rows,
+      max_bytes,
+      include_results,
+      contracts,
+      manifests~,
+      compilation_limits~,
+      model_occurrence~,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -154,10 +162,7 @@ fn[I] prepare_request_serialization_graph_owned(
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
   model_occurrence~ : @publication_host.ClientInferOccurrence?,
-) -> Result[
-  @publication_host.ClientSerializationPlanGraph,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue {
   guard (
       owner.phase == ContentPlanReserved ||
       owner.phase == ModelPlanReserved ||
@@ -169,7 +174,7 @@ fn[I] prepare_request_serialization_graph_owned(
     owner.program_domain_quote is None &&
     owner.program_compilation is None &&
     !owner.program_body_attempted else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let selected : (
     ClientLocalSequenceOwner,
@@ -179,7 +184,7 @@ fn[I] prepare_request_serialization_graph_owned(
       guard model_occurrence is None &&
         owner.compiled_program is Some(prepared) &&
         owner.program_capacity is Some(_) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       (Pure(prepared), prepared)
     }
@@ -198,11 +203,11 @@ fn[I] prepare_request_serialization_graph_owned(
         @publication_host.client_infer_occurrence_coordinates(occurrence).1 &&
         step <
         @publication_host.client_infer_occurrence_coordinates(occurrence).2 else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       (Effect(effect), occurrence.owner)
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   let (sequence_owner, prepared) = selected
   guard (
@@ -213,11 +218,14 @@ fn[I] prepare_request_serialization_graph_owned(
       source_free_policy is None &&
       @publication_host.prepared_client_acquisition_count(prepared) > 0
     ) else {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   let previous = owner.phase
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[
+    @publication_host.ClientSerializationPlanGraph,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       // This returned inventory contains actual task/Result/port counts. The
       // original Plan input envelope already backs nested lowering helpers.
@@ -406,4 +414,8 @@ fn[I] prepare_request_serialization_graph_owned(
       }
     },
   )
+  match result {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }
