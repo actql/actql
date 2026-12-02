@@ -26,8 +26,8 @@ pub fn retained_frames_prepare(
 pub fn retained_frames_feed(
   frames : @publication.DurableResultRowFrames,
   chunk : Bytes,
-) -> Array[String] raise RetainedFrameFailure {
-  match @publication.feed_durable_result_row_frames(frames, chunk) {
+) -> @publication_js.JsDurableResultRows raise RetainedFrameFailure {
+  match @publication_js.feed_durable_result_row_frames(frames, chunk) {
     Ok(value) => value
     Err(issue) => raise Frame(issue)
   }
