@@ -169,9 +169,13 @@ pub fn client_program_prepare_request_effect_keyed_plan(
   @publication_host.ClientEffectKeyedPlanGraph,
   @client_local_host.ClientRequestProgramPlanIssue,
 ] {
-  let result = @client_local_host.prepare_request_effect_keyed_plan(
-    parent, input, keyed, contracts, declarations,
-  )
+  let result = Ok(
+    @client_local_host.prepare_request_effect_keyed_plan(
+      parent, input, keyed, contracts, declarations,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

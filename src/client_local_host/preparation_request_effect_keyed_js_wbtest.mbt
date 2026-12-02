@@ -113,7 +113,7 @@ test "Source-only Effect Request retains its actual measured keyed graph without
     keyed,
     contracts,
     [declaration],
-  ).unwrap()
+  )
   assert_true(
     @publication_host.client_effect_keyed_plan_graph_matches(
       graph, prepared, keyed,
@@ -136,9 +136,13 @@ test "Source-only Effect Request retains its actual measured keyed graph without
   ).unwrap()
   assert_true(after.0 > before.0 && after.1 > before.1)
   assert_true(
-    prepare_request_effect_keyed_plan(parent, input, keyed, contracts, [
-      declaration,
-    ])
+    (Ok(
+      prepare_request_effect_keyed_plan(parent, input, keyed, contracts, [
+        declaration,
+      ]),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(_),
   )
   abort_request_preparation_after_cleanup(parent).unwrap() |> ignore
@@ -153,9 +157,13 @@ test "Source-only Effect Request rejects a separately prepared keyed original be
     input,
   ).unwrap()
   assert_true(
-    prepare_request_effect_keyed_plan(parent, input, keyed, contracts, [
-      declaration,
-    ])
+    (Ok(
+      prepare_request_effect_keyed_plan(parent, input, keyed, contracts, [
+        declaration,
+      ]),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(
@@ -185,7 +193,7 @@ test "generic Source-only Effect Request uses actual content_ref facts without a
     keyed,
     contracts,
     [],
-  ).unwrap()
+  )
   assert_true(
     @publication_host.client_effect_keyed_plan_graph_is_generic(graph),
   )
@@ -210,7 +218,9 @@ test "generic Source-only Effect Request uses actual content_ref facts without a
   ).unwrap()
   assert_true(after.0 > before.0 && after.1 > before.1)
   assert_true(
-    prepare_request_effect_keyed_plan(parent, input, keyed, contracts, [])
+    (Ok(prepare_request_effect_keyed_plan(parent, input, keyed, contracts, [])) catch {
+      issue => Err(issue)
+    })
     is Err(_),
   )
   abort_request_preparation_after_cleanup(parent).unwrap() |> ignore
@@ -229,7 +239,9 @@ test "generic Source-only Effect Request refuses a foreign acquisition before co
     input,
   ).unwrap()
   assert_true(
-    prepare_request_effect_keyed_plan(parent, input, foreign, contracts, [])
+    (Ok(prepare_request_effect_keyed_plan(parent, input, foreign, contracts, [])) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(
@@ -261,7 +273,7 @@ fn request_generic_keyed_bound_parent_fixture() -> (
     keyed,
     contracts,
     [],
-  ).unwrap()
+  )
   let request = @publication_host.prepare_client_effect_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
