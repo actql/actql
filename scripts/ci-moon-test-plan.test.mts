@@ -10,7 +10,7 @@ import {parse} from 'yaml';
 import {moonGraphCandidate, nonMoonRequirements, normalizeMoonGraph, planMoonTests,
   validateMoonTestPlan, readMoonTestPlan} from './ci-moon-test-plan.mjs';
 import type {MoonTestPlan} from './ci-moon-test-plan.mjs';
-import {selectTargets, validateSelection, gateJobRequired, deepProofRequired, verifyGate, gateJobs,
+import {selectTargets, validateSelection, gateJobRequired, deepProofRequired, verifyGate, gateJobs, advisoryGateJobs,
   maintenanceFiles, documentationFiles, readChanges} from './ci-targets.mjs';
 import {runCoreWasmTests, runMoonTests, nativeMoonPackages} from './ci-moon-tests.mjs';
 import {nativeCoreTestSelection, nativeCoreTestSelectionOptions, nativeScopedTestFiles, portableMoonTestCount, portableMoonTestFiles} from './native-core-test-selection.mjs';
@@ -143,7 +143,7 @@ test('the same final gate rejects every failed/cancelled/missing selected owner 
   outcomes['python-wheels'].outputs = {'linux-x64': hash};
   const envelope = {sourceRevision:hash, selection}, context = {sourceRevision:hash, event:'pull_request'};
   assert.doesNotThrow(() => verifyGate(envelope, outcomes, context));
-  for (const name of gateJobs.filter(name => gateJobRequired(selection, name))) {
+  for (const name of gateJobs.filter(name => gateJobRequired(selection, name) && !advisoryGateJobs.has(name))) {
     for (const result of ['failure', 'cancelled', 'skipped', undefined]) {
       const changed = structuredClone(outcomes); changed[name].result = result;
       assert.throws(() => verifyGate(envelope, changed, context), name);
