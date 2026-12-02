@@ -175,6 +175,17 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       catch {return true;}
     });
   };
+  function reserveConstruction(request: Request, peak: number, optional: boolean): boolean {
+    const entry = original(request);
+    if (!entry.active || typeof construction !== 'function' ||
+        !Number.isSafeInteger(peak) || peak < 1 || peak > 2147483647) unavailable();
+    assertCurrent();
+    const result = Reflect.apply(construction!, runtime, [entry.state.parent, request, peak]);
+    if (optional && runtimeIsError(result)) return false;
+    checked(result);
+    entry.metadataActive = true;
+    return true;
+  }
   function retire(entry: Entry) {
     if (pending(entry)) return false;
     // These semantic aliases must disappear before the existing Request can
@@ -350,12 +361,10 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       entry.metadataActive = true;
     },
     construction(request: Request, peak: number): undefined {
-      const entry = original(request);
-      if (!entry.active || typeof construction !== 'function' ||
-          !Number.isSafeInteger(peak) || peak < 1 || peak > 2147483647) unavailable();
-      assertCurrent();
-      checked(Reflect.apply(construction, runtime, [entry.state.parent, request, peak]));
-      entry.metadataActive = true;
+      reserveConstruction(request, peak, false);
+    },
+    tryRetainCapture(request: ResultRequest, bytes: number): boolean {
+      return bytes !== 0 && reserveConstruction(request, bytes, true);
     },
     withCaptureScratch<Value extends SynchronousRuntimeData>(
       request: ResultRequest, use: (reserve: ReserveCaptureScratch) => Value,

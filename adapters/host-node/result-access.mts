@@ -33,7 +33,7 @@ type ResultReadWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace
 type PayloadIO = Parameters<Publication['deliverPayload']>[5];
 type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
   'begin' | 'close' | 'journalDecode' | 'journalConstruction' | 'construction' | 'metadata' |
-  'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'withCaptureScratch'>;
+  'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'withCaptureScratch' | 'tryRetainCapture'>;
 type DeliveryLimits = Parameters<DeliveryWorkspace['prepare']>[2];
 type FrameLimits = Parameters<DeliveryWorkspace['prepare']>[3];
 
@@ -241,6 +241,7 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
     const fund = Object.freeze({...bindNodeJournalReadFunding(workspace, request),
       withCaptureScratch: <Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value) =>
         workspace.withCaptureScratch(request, use),
+      tryRetainCapture: (bytes: number) => workspace.tryRetainCapture(request, bytes),
     });
     let workspaceOpened = false;
     let failure;

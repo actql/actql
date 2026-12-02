@@ -56,9 +56,7 @@ fn[E] validate_node_values_sdk_delivery_binding(
   LocalSDKReadPayloadCodecIssue[E],
 ] {
   let first = delivery.progress.first
-  guard first.first_phase is CommittedFirstDelivery &&
-    first.account_cid == account.configuration_cid() &&
-    first.attempt_key == @publication.delivery_attempt_storage_key(attempt_id) else {
+  guard node_values_sdk_delivery_matches(first, account, attempt_id) else {
     return Err(ChangedOriginal)
   }
   let (request, materials) = match
@@ -87,6 +85,17 @@ fn[E] validate_node_values_sdk_delivery_binding(
 }
 
 ///|
+fn node_values_sdk_delivery_matches(
+  first : LocalSDKReadDeliveryPreparation,
+  account : @authorization.AdmittedAccountConfiguration,
+  attempt_id : String,
+) -> Bool {
+  first.first_phase is CommittedFirstDelivery &&
+  first.account_cid == account.configuration_cid() &&
+  first.attempt_key == @publication.delivery_attempt_storage_key(attempt_id)
+}
+
+///|
 /// The Host reopens the same authorized Run and Publication Store in each
 /// physical read scope. Its logical view may be new; the committed originals
 /// and the first delivery owner must remain the same.
@@ -107,7 +116,6 @@ fn[E] observe_node_values_sdk_payload_current(
     Err(issue) => return Err(Original(Observation(issue)))
     Ok(_) => ()
   }
-  let first = delivery.progress.first
   let materials = match
     validate_node_values_sdk_delivery_binding(
       delivery, saved, account, owner, view, attempt_id, max_results,
@@ -115,6 +123,21 @@ fn[E] observe_node_values_sdk_payload_current(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  observe_node_values_sdk_delivery_rows_current(
+    delivery, materials, observed_at, read, current, custody_lost,
+  )
+}
+
+///|
+fn[E] observe_node_values_sdk_delivery_rows_current(
+  delivery : LocalNodeValuesSDKDelivery,
+  materials : @publication.ObservedResultReadMaterials,
+  observed_at : String,
+  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  current : () -> Result[Unit, E],
+  custody_lost : E,
+) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
+  let first = delivery.progress.first
   let (_, expires_at) = delivery.clock.selection()
   match
     sdk_read_original_available(
@@ -275,6 +298,51 @@ pub fn[E] validate_local_node_values_sdk_payload_current(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  observe_node_values_sdk_payload_rows(payload, read, current)
+}
+
+///|
+/// The Host must first reopen both Stores and match the exact originals it
+/// borrowed while preparing this payload. Mutable delivery and payload rows
+/// are still observed against the current Account, clock and physical Read.
+pub fn[E] validate_local_node_values_sdk_payload_original_current(
+  delivery : LocalNodeValuesSDKDelivery,
+  payload : LocalNodeValuesSDKPayload,
+  account : @authorization.AdmittedAccountConfiguration,
+  attempt_id : String,
+  observed_at : String,
+  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  current : () -> Result[Unit, E],
+  custody_lost : E,
+) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
+  guard delivery.progress.payload_encoding() is Some(encoding) &&
+    physical_equal(encoding, payload.encoding) else {
+    return Err(ChangedOriginal)
+  }
+  match current() {
+    Err(issue) => return Err(Original(Observation(issue)))
+    Ok(_) => ()
+  }
+  let first = delivery.progress.first
+  guard node_values_sdk_delivery_matches(first, account, attempt_id) else {
+    return Err(ChangedOriginal)
+  }
+  observe_node_values_sdk_delivery_rows_current(
+    delivery,
+    first.materials,
+    observed_at,
+    read,
+    current,
+    custody_lost,
+  ).bind(_ => observe_node_values_sdk_payload_rows(payload, read, current))
+}
+
+///|
+fn[E] observe_node_values_sdk_payload_rows(
+  payload : LocalNodeValuesSDKPayload,
+  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  current : () -> Result[Unit, E],
+) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
   match
     match_local_sdk_payload_row(
       payload.sealed_row,

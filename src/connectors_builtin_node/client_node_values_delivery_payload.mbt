@@ -26,6 +26,13 @@ pub fn client_prepare_node_values_sdk_payload(
     String,
     String,
     Array[Double],
+    (
+      @authorization.AdmittedAccountConfiguration,
+      String,
+      String,
+      ClientNodeSubmissionPhysicalRead,
+      () -> Bool,
+    ) -> Result[Unit, @client_local_run.LocalSDKReadPayloadCodecIssue[Int]],
   ),
   @client_local_run.LocalSDKPayloadPreparationIssue[Int],
 ] {
@@ -67,6 +74,25 @@ pub fn client_prepare_node_values_sdk_payload(
         generation.device.reinterpret_as_int64(),
         generation.inode.reinterpret_as_int64(),
       ]),
+      (account, attempt_id, observed_at, read, current) => {
+        @client_local_run.validate_local_node_values_sdk_payload_original_current(
+          delivery,
+          payload,
+          account,
+          attempt_id,
+          observed_at,
+          (namespace_name, key, extent) => {
+            client_node_submission_read_point(
+              read,
+              namespace_name,
+              key,
+              extent.to_int64(),
+            )
+          },
+          () => if current() { Ok(()) } else { Err(1) },
+          2,
+        )
+      },
     )
   })
 }

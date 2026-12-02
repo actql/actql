@@ -411,6 +411,8 @@ pub fn[Store, E] validate_local_captured_task_start_step(LocalCapturedTaskStartS
 
 pub fn[E] validate_local_node_values_sdk_payload_current(LocalNodeValuesSDKDelivery, LocalNodeValuesSDKPayload, @run_publication_host.ClientLocalSavedRunOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, Int, (String, String, Int) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]]
 
+pub fn[E] validate_local_node_values_sdk_payload_original_current(LocalNodeValuesSDKDelivery, LocalNodeValuesSDKPayload, @execution_authorization.AdmittedAccountConfiguration, String, String, (String, String, Int) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]]
+
 pub fn validate_local_preflight_commit_binding(LocalPublicationPreflight, Int, LocalResultPublication, @publication_payload.PublicationPayloadRecord, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationContract, Int, Int, Int) -> Result[Unit, LocalResultCommitBindingIssue]
 
 pub fn validate_local_preflight_result_read_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[Unit, LocalPublicationIntentIssue]
