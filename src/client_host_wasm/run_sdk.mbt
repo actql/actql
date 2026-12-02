@@ -542,42 +542,38 @@ pub fn prepare_sdk_run(nonce : Int64, handle : Int, submission : Int) -> Int {
   let (plan, portable_submission) = if portable
     is Some({ parent: Some(parent), .. } as original) {
     let slot = preparation.slot
-    match
-      @local_host.reserve_request_portable_model_run_metadata(
-        parent,
-        slot,
-        request,
-        configuration.context_cid,
-        configuration.policy_cid,
-        configuration.run_namespace,
-        run_id,
-        at,
-        until,
-      ) {
-      Ok(_) => ()
-      Err(Preparation(issue)) => return mock_project_request_issue(issue)
-      Err(_) => return -31
-    }
-    match
-      @local_host.issue_request_portable_model_run_metadata(
-        parent,
-        slot,
-        permit,
-        configuration.account,
-        configuration.tuple,
-      ) {
-      Ok(_) => ()
-      Err(MetadataPreparation(issue)) =>
+    @local_host.reserve_request_portable_model_run_metadata(
+      parent,
+      slot,
+      request,
+      configuration.context_cid,
+      configuration.policy_cid,
+      configuration.run_namespace,
+      run_id,
+      at,
+      until,
+    ) catch {
+      @local_host.ClientRequestProgramPlanIssue::Preparation(issue) =>
         return mock_project_request_issue(issue)
-      Err(_) => return -31
+      _ => return -31
     }
-    match
-      @local_host.prepare_request_portable_model_run_materials(
-        parent, slot, policy,
-      ) {
-      Ok(_) => ()
-      Err(Preparation(issue)) => return mock_project_request_issue(issue)
-      Err(_) => return -31
+    @local_host.issue_request_portable_model_run_metadata(
+      parent,
+      slot,
+      permit,
+      configuration.account,
+      configuration.tuple,
+    ) catch {
+      @local_host.ClientRequestPortableModelMetadataIssue::MetadataPreparation(issue) =>
+        return mock_project_request_issue(issue)
+      _ => return -31
+    }
+    @local_host.prepare_request_portable_model_run_materials(
+      parent, slot, policy,
+    ) catch {
+      @local_host.ClientRequestProgramPlanIssue::Preparation(issue) =>
+        return mock_project_request_issue(issue)
+      _ => return -31
     }
     if @checked.source_execution_count(
         @strategy.graph_program(@host.prepared_client_graph(prepared)),

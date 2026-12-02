@@ -246,14 +246,14 @@ pub fn[I] reserve_request_portable_model_run_metadata(
   run_id : String,
   created_at : String,
   valid_until : String,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.program_capacity is Some(capacity) &&
     owner.compiled_program is Some(prepared) &&
     owner.program_compilation is Some(@publication_host.Tasks(artifact)) &&
     !owner.program_body_attempted else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let identity = @publication_host.prepared_client_identity(prepared)
   guard @publication_host.client_request_program_cid(request) ==
@@ -268,7 +268,7 @@ pub fn[I] reserve_request_portable_model_run_metadata(
         @publication_host.client_submitted_intent_cid(intent)
       )
     ) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let selection : PortableModelMetadataInputs = {
     request,
@@ -287,10 +287,10 @@ pub fn[I] reserve_request_portable_model_run_metadata(
         request,
       ) &&
       previous == selection => Some((r, e, work))
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[Unit, ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
       let (r, e, work) = match selected_target {
         Some(target) => target
@@ -345,6 +345,7 @@ pub fn[I] reserve_request_portable_model_run_metadata(
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  result.unwrap_or_error()
 }
 
 ///|
@@ -379,7 +380,7 @@ pub fn[I] issue_request_portable_model_run_metadata(
   permit : @authorization.DispatchAuthorization,
   account : @authorization.AdmittedAccountConfiguration,
   tuple : @authorization.AccessTuple,
-) -> Result[Unit, ClientRequestPortableModelMetadataIssue] {
+) -> Unit raise ClientRequestPortableModelMetadataIssue {
   guard owner.phase is PortableModelMetadataReserved(selection, writer_work) &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -398,13 +399,13 @@ pub fn[I] issue_request_portable_model_run_metadata(
       @publication_host.prepared_client_identity(prepared).program_definition_cid,
       selection.context,
     ) else {
-    return Err(MetadataPreparation(ForeignOriginal))
+    raise MetadataPreparation(ForeignOriginal)
   }
   owner.phase = Selecting
   // Retire this exact receipt even on an unwinding constructor. A failed
   // constructor leaves the original reservation with normal Request cleanup.
   let active : Ref[@resources.PreparationPhaseWork64?] = Ref(None)
-  preparation_module_call(
+  let result : Result[Unit, ClientRequestPortableModelMetadataIssue] = preparation_module_call(
     () => {
       match
         @resources.check_working_preparation_capacity_current(capacity, input) {
@@ -495,6 +496,7 @@ pub fn[I] issue_request_portable_model_run_metadata(
       }
     },
   )
+  result.unwrap_or_error()
 }
 
 ///|
@@ -506,14 +508,14 @@ pub fn[I] prepare_request_portable_model_run_materials(
   owner : ClientRequestPreparation[I],
   input : I,
   result_policy : (String, String),
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase is PortableModelMetadataIssued(original) &&
     owner.input is Some(selected) &&
     physical_equal(selected, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   if original.materials is Some(_) || original.materials_attempted {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   // A partial encoder may already have grown the original reservation.
   // Keep it for ordinary cleanup rather than restart material construction.
@@ -531,7 +533,7 @@ pub fn[I] prepare_request_portable_model_run_materials(
           captured=false,
         )
         is Some(scratch) else {
-        return Err(Preparation(Policy))
+        raise Preparation(Policy)
       }
       (wire.length().to_int64(), scratch)
     }
@@ -547,7 +549,7 @@ pub fn[I] prepare_request_portable_model_run_materials(
       owned_wire_bytes: 0L,
     })
     is Some(controls) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   match
     construct_request_model_run_materials_on_request(
@@ -627,12 +629,11 @@ pub fn[I] prepare_request_portable_model_run_materials(
         Ok((compiled, materials, submission))
       },
     ) {
-    Err(issue) => Err(issue)
+    Err(issue) => raise issue
     Ok((compiled, materials, submission)) => {
       original.compiled = compiled
       original.materials = Some(materials)
       original.submission = submission
-      Ok(())
     }
   }
 }
