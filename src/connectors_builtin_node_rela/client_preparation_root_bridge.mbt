@@ -239,7 +239,7 @@ pub fn client_program_prepare_request_model_source_free_module(
   @client_local_host.ClientInstalledManagedSourceFreePreparation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  let result = @client_local_host.prepare_request_model_source_free_module(
+  let prepared = @client_local_host.prepare_request_model_source_free_module(
     parent,
     input,
     request,
@@ -251,8 +251,13 @@ pub fn client_program_prepare_request_model_source_free_module(
     installed_client_family_provider_count(),
     installed_client_family_providers,
     query_time~,
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
@@ -1976,10 +1981,10 @@ pub fn client_program_prepare_request_native_computation(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   values_max_rows : Int?,
 ) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
-  let selected = match
-    @client_local_host.request_default_program_preparation_limits(parent, input) {
-    Ok(limits) => limits
-    Err(issue) => return ClientNodeReply(Err(issue))
+  let selected = @client_local_host.request_default_program_preparation_limits(
+    parent, input,
+  ) catch {
+    issue => return ClientNodeReply(Err(issue))
   }
   let result = Ok(
     @client_local_host.prepare_request_native_computation_check(
