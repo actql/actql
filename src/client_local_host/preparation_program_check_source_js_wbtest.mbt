@@ -89,7 +89,7 @@ fn registration_parent_fixture(
       }
   }
   let source = owner.arguments.unwrap().source_preparation.unwrap()
-  prepare_program_check_input(owner).unwrap()
+  prepare_program_check_input(owner)
   prepare_program_check_prelude(owner).unwrap() |> ignore
   prepare_program_check_registry(owner).unwrap() |> ignore
   prepare_program_check_contents(owner).0.unwrap() |> ignore
@@ -97,7 +97,7 @@ fn registration_parent_fixture(
   prepare_program_check_policies(owner).unwrap() |> ignore
   prepare_program_check_values(owner).unwrap() |> ignore
   prepare_program_check_views(owner).unwrap() |> ignore
-  prepare_program_check_carriers(owner).unwrap() |> ignore
+  prepare_program_check_carriers(owner) |> ignore
   prepare_program_check_requests(owner).unwrap() |> ignore
   reconcile_program_check_requests(owner).unwrap()
   (parent, owner, source, input)

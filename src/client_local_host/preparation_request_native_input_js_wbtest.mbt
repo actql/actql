@@ -357,7 +357,7 @@ test "Request native input reaches the existing Program and original checker on 
   ).unwrap()
   assert_true(physical_equal(child.arguments.unwrap().program, program))
   assert_true(physical_equal(child.capacity, parent.capacity))
-  prepare_program_check_input(child).unwrap()
+  prepare_program_check_input(child)
   prepare_program_check_prelude(child).unwrap() |> ignore
   prepare_program_check_registry(child).unwrap() |> ignore
   prepare_program_check_contents(child).0.unwrap() |> ignore
@@ -365,7 +365,7 @@ test "Request native input reaches the existing Program and original checker on 
   prepare_program_check_policies(child).unwrap() |> ignore
   prepare_program_check_values(child).unwrap() |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
-  prepare_program_check_carriers(child).unwrap() |> ignore
+  prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child).unwrap() |> ignore
   reconcile_program_check_requests(child).unwrap()
   guard finish_program_check_preparation(child).unwrap()
@@ -548,7 +548,7 @@ test "Request captured Parameters keep their original cursor through binding com
   assert_true(
     physical_equal(child.arguments.unwrap().supplied.unwrap(), original),
   )
-  prepare_program_check_input(child).unwrap()
+  prepare_program_check_input(child)
   prepare_program_check_prelude(child).unwrap() |> ignore
   prepare_program_check_registry(child).unwrap() |> ignore
   prepare_program_check_contents(child).0.unwrap() |> ignore
@@ -556,7 +556,7 @@ test "Request captured Parameters keep their original cursor through binding com
   prepare_program_check_policies(child).unwrap() |> ignore
   prepare_program_check_values(child).unwrap() |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
-  prepare_program_check_carriers(child).unwrap() |> ignore
+  prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child).unwrap() |> ignore
   reconcile_program_check_requests(child).unwrap()
   guard finish_program_check_preparation(child).unwrap()

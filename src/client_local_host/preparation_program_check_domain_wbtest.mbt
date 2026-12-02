@@ -67,7 +67,7 @@ test "later Catalog domain preserves Source-only packet and funds every original
   let (owner, ledger, capacity, input) = catalog_domain_fixture()
   let arguments = owner.arguments.unwrap()
   let original_program = arguments.program
-  prepare_program_check_input(owner).unwrap()
+  prepare_program_check_input(owner)
   assert_true(owner.work is None)
   let captured = owner.check_input.unwrap()
   assert_true(physical_equal(captured.program, original_program))
@@ -105,7 +105,7 @@ test "later Catalog domain preserves Source-only packet and funds every original
       2 => prepare_program_check_policies(owner).unwrap()
       3 => prepare_program_check_values(owner).unwrap()
       4 => prepare_program_check_views(owner).unwrap()
-      5 => prepare_program_check_carriers(owner).unwrap()
+      5 => prepare_program_check_carriers(owner)
       _ => prepare_program_check_requests(owner).unwrap()
     }
     assert_true(physical_equal(original, actual))
@@ -154,7 +154,9 @@ test "binding one-short preserves the original observation and quote without ref
         limits.execution_bytes - e + 1L
       },
     ).unwrap()
-    let failed = prepare_program_check_input(owner)
+    let failed = Ok(prepare_program_check_input(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         failed is Err(Capacity(Resource(RetentionLimit)))
@@ -176,7 +178,7 @@ test "binding one-short preserves the original observation and quote without ref
       is Err(AlreadyClaimed),
     )
     @resources.settle_capacity(ledger, blocker).unwrap()
-    prepare_program_check_input(owner).unwrap()
+    prepare_program_check_input(owner)
     assert_true(physical_equal(inventory, owner.binding_inventory.unwrap()))
     assert_true(physical_equal(quote, owner.binding_quote.unwrap()))
     assert_eq(
@@ -204,7 +206,9 @@ test "later domain foreign input and typed binder refusal retain the original pa
   let (owner, ledger, capacity, input) = catalog_domain_fixture()
   owner.input = Some(input.copy())
   assert_true(
-    prepare_program_check_input(owner) is Err(Capacity(ForeignOriginal)),
+    (Ok(prepare_program_check_input(owner)) catch {
+      issue => Err(issue)
+    }) is Err(Capacity(ForeignOriginal)),
   )
   assert_true(owner.check_input is None && owner.work is None)
   owner.input = Some(input)
@@ -217,7 +221,9 @@ test "later domain foreign input and typed binder refusal retain the original pa
     },
   })
   assert_true(
-    prepare_program_check_input(owner)
+    (Ok(prepare_program_check_input(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Check(CapacityInputs(BudgetExceeded))),
   )
   assert_true(

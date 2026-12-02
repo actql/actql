@@ -950,7 +950,9 @@ pub fn client_program_prepare_program_check_input(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.prepare_program_check_input(owner)
+  let result = Ok(@client_local_host.prepare_program_check_input(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1070,7 +1072,9 @@ pub fn client_program_prepare_program_check_carriers(
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.prepare_program_check_carriers(owner)
+  let result = Ok(@client_local_host.prepare_program_check_carriers(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

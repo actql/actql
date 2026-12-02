@@ -102,7 +102,7 @@ test "request Check parent keeps the exact Source Program and later child on one
     is Err(WrongPhase),
   )
   // Exercise the original binder and Catalog constructor, not only a link.
-  prepare_program_check_input(child).unwrap()
+  prepare_program_check_input(child)
   assert_true(physical_equal(child.check_input.unwrap().program, program))
   prepare_program_check_prelude(child).unwrap() |> ignore
   prepare_program_check_registry(child).unwrap() |> ignore
@@ -303,7 +303,7 @@ test "request Check parent transferred output stays fenced after controller DATA
     [],
     @publication_host.client_standard_program_preparation_limits().checking,
   ).unwrap()
-  prepare_program_check_input(child).unwrap()
+  prepare_program_check_input(child)
   {
     let output = take_program_check_input(child)
     let held = @resources.ledger_usage(parent.ledger)

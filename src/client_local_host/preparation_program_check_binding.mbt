@@ -4,19 +4,18 @@
 /// borrowed arguments immutable and attached to its admitted input.
 pub fn[I, P] prepare_program_check_input(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     (owner.phase == BindingInitial || owner.phase == BindingQuoted) &&
     owner.input is Some(input) &&
     owner.arguments is Some(arguments) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(prepare_program_check_input_owned(owner, input, arguments)) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  prepare_program_check_input_owned(owner, input, arguments)
 }
 
 ///|

@@ -120,7 +120,7 @@ test "Request original Query lowers once and hands the same Program and Catalog 
         original.1,
       ),
     )
-    prepare_program_check_input(child).unwrap()
+    prepare_program_check_input(child)
     assert_true(physical_equal(child.check_input.unwrap().program, program))
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -270,7 +270,7 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
   assert_true(
     physical_equal(child.arguments.unwrap().source_catalog.unwrap(), catalog),
   )
-  prepare_program_check_input(child).unwrap()
+  prepare_program_check_input(child)
   prepare_program_check_prelude(child).unwrap() |> ignore
   prepare_program_check_registry(child).unwrap() |> ignore
   prepare_program_check_contents(child).0.unwrap() |> ignore
@@ -278,7 +278,7 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
   prepare_program_check_policies(child).unwrap() |> ignore
   prepare_program_check_values(child).unwrap() |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
-  prepare_program_check_carriers(child).unwrap() |> ignore
+  prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child).unwrap() |> ignore
   reconcile_program_check_requests(child).unwrap()
   guard finish_program_check_preparation(child).unwrap()
@@ -386,7 +386,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
       [],
       @publication_host.client_standard_program_preparation_limits().checking,
     ).unwrap()
-    prepare_program_check_input(child).unwrap()
+    prepare_program_check_input(child)
     prepare_program_check_prelude(child).unwrap() |> ignore
     prepare_program_check_registry(child).unwrap() |> ignore
     prepare_program_check_contents(child).0.unwrap() |> ignore
@@ -394,7 +394,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
     prepare_program_check_policies(child).unwrap() |> ignore
     prepare_program_check_values(child).unwrap() |> ignore
     prepare_program_check_views(child).unwrap() |> ignore
-    prepare_program_check_carriers(child).unwrap() |> ignore
+    prepare_program_check_carriers(child) |> ignore
     prepare_program_check_requests(child).unwrap() |> ignore
     reconcile_program_check_requests(child).unwrap()
     match finish_program_check_preparation(child).unwrap() {

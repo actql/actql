@@ -4,7 +4,7 @@
 test "Check clear retains actual parsed-input handoff fact" {
   let (owner, ledger, capacity, input) = catalog_domain_fixture()
   let program = owner.arguments.unwrap().program
-  prepare_program_check_input(owner).unwrap()
+  prepare_program_check_input(owner)
   let before = @resources.ledger_usage(ledger)
   {
     let original = take_program_check_input(owner)
@@ -29,7 +29,7 @@ test "Check clear retains actual parsed-input handoff fact" {
 ///|
 test "Check clear retains actual Catalog handoff fact" {
   let (owner, ledger, capacity, input) = catalog_domain_fixture()
-  prepare_program_check_input(owner).unwrap()
+  prepare_program_check_input(owner)
   prepare_program_check_prelude(owner).unwrap() |> ignore
   let prepared = prepare_program_check_registry(owner).unwrap()
   let before = @resources.ledger_usage(ledger)
@@ -64,8 +64,12 @@ test "Check clear untransferred controls keep typed constructor refusal retired"
     },
   })
   assert_true(
-    prepare_program_check_input(owner)
-    is Err(Check(CapacityInputs(BudgetExceeded))),
+    (try {
+      prepare_program_check_input(owner)
+      Ok(())
+    } catch {
+      issue => Err(issue)
+    }) is Err(Check(CapacityInputs(BudgetExceeded))),
   )
   assert_true(owner.phase == Failed && owner.work is None)
   let before = @resources.ledger_usage(ledger)
@@ -113,7 +117,12 @@ test "Check clear untransferred controls keep one-short original growth retired"
         limits.execution_bytes - required_e + 1L
       },
     ).unwrap()
-    let failed = prepare_program_check_input(owner)
+    let failed = try {
+      prepare_program_check_input(owner)
+      Ok(())
+    } catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         failed is Err(Capacity(Resource(RetentionLimit)))

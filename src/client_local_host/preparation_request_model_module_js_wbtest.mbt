@@ -548,7 +548,7 @@ fn request_model_guard_distinct_input() -> (
     [],
     @publication_host.client_standard_program_preparation_limits().checking,
   ).unwrap()
-  prepare_program_check_input(child).unwrap()
+  prepare_program_check_input(child)
   prepare_program_check_prelude(child).unwrap() |> ignore
   prepare_program_check_registry(child).unwrap() |> ignore
   prepare_program_check_contents(child).0.unwrap() |> ignore
@@ -556,7 +556,7 @@ fn request_model_guard_distinct_input() -> (
   prepare_program_check_policies(child).unwrap() |> ignore
   prepare_program_check_values(child).unwrap() |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
-  prepare_program_check_carriers(child).unwrap() |> ignore
+  prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child).unwrap() |> ignore
   reconcile_program_check_requests(child).unwrap()
   guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {

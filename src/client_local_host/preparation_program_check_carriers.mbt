@@ -4,23 +4,16 @@
 /// or original semantic work. Current/retirement remain Resource boundaries.
 pub fn[I, P] prepare_program_check_carriers(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   if owner.phase == ViewsPrepared {
-    match reconcile_program_check_views(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_views(owner).unwrap_or_error()
   }
   if owner.phase == CarriersInspected {
-    match
-      reconcile_program_check_environment_scratch(
-        owner,
-        CarriersInspected,
-        CarriersMetadataRetained,
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_environment_scratch(
+      owner,
+      CarriersInspected,
+      CarriersMetadataRetained,
+    ).unwrap_or_error()
   }
   guard !owner.busy &&
     (
@@ -30,36 +23,28 @@ pub fn[I, P] prepare_program_check_carriers(
     ) &&
     owner.input is Some(input) &&
     owner.check_registry is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
-  owner.busy = true
-  let observed = Ok(
-    prepare_program_check_carriers_owned(owner, input, original),
-  ) catch {
-    issue => Err(issue)
-  }
-  owner.busy = false
-  if observed is Err(issue) {
-    return Err(issue)
+  let observed = {
+    owner.busy = true
+    defer {
+      owner.busy = false
+    }
+    prepare_program_check_carriers_owned(owner, input, original)
   }
   if owner.phase != CarriersInspected {
     return observed
   }
-  match
-    reconcile_program_check_environment_scratch(
-      owner,
-      CarriersInspected,
-      CarriersMetadataRetained,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  reconcile_program_check_environment_scratch(
+    owner,
+    CarriersInspected,
+    CarriersMetadataRetained,
+  ).unwrap_or_error()
   owner.busy = true
-  let result = Ok(prepare_program_check_carriers_owned(owner, input, original)) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  prepare_program_check_carriers_owned(owner, input, original)
 }
 
 ///|

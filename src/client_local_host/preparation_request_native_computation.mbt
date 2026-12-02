@@ -372,9 +372,8 @@ fn[I] prepare_request_original_computation_check_owned(
     Err(issue) => raise Preparation(issue)
     Ok(original) => original
   }
-  match prepare_program_check_input(child) {
-    Err(issue) => raise Preparation(ProgramCheck(issue))
-    Ok(_) => ()
+  prepare_program_check_input(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
   match prepare_program_check_prelude(child) {
     Err(issue) => raise Preparation(ProgramCheck(issue))
@@ -427,9 +426,8 @@ fn[I] prepare_request_original_computation_check_owned(
     Err(issue) => raise Preparation(ProgramCheck(issue))
     Ok(_) => ()
   }
-  match prepare_program_check_carriers(child) {
-    Err(issue) => raise Preparation(ProgramCheck(issue))
-    Ok(_) => ()
+  ignore(prepare_program_check_carriers(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
   reconcile_program_check_carriers(child) catch {
     issue => raise Preparation(ProgramCheck(issue))

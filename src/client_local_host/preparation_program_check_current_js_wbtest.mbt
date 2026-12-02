@@ -72,12 +72,14 @@ test "actual original binder current boundaries reject synchronous controller re
     if clear_program_check_preparation(owner) is Err(WrongPhase) {
       flags.val += 1
     }
-    if prepare_program_check_input(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_input(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       flags.val += 1
     }
   })
   let before = calls.val
-  prepare_program_check_input(owner).unwrap()
+  prepare_program_check_input(owner)
   // Observer backing then actual binder growth are distinct boundaries, with
   // no added check-current call inside either original allocation operation.
   assert_eq(calls.val - before, 2)
@@ -116,7 +118,9 @@ test "actual original current callback cannot allocate changed evidence under th
     entries,
   )
   armed.val = true
-  assert_true(prepare_program_check_input(owner) is Err(ChangedInputs))
+  assert_true((Ok(prepare_program_check_input(owner)) catch {
+    issue => Err(issue)
+  }) is Err(ChangedInputs))
   assert_eq(calls.val, 2)
   assert_true(
     owner.phase == Failed && owner.check_input is None && owner.work is None,
@@ -155,7 +159,9 @@ test "actual stopping original refuses before binder observation without replaci
   let count = calls.val
   stop.val = true
   assert_true(
-    prepare_program_check_input(owner)
+    (Ok(prepare_program_check_input(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   assert_eq(calls.val - count, 1)

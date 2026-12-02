@@ -1339,9 +1339,10 @@ fn managed_capture_fixture_work(
     [],
     limits.checking,
   ).managed_capture_stage("original stage 125")
-  @local.prepare_program_check_input(check).managed_capture_stage(
-    "original stage 126",
-  )
+  let prepared_input = Ok(@local.prepare_program_check_input(check)) catch {
+    issue => Err(issue)
+  }
+  prepared_input.managed_capture_stage("original stage 126")
   @local.prepare_program_check_prelude(check).managed_capture_stage(
     "original stage 127",
   )
@@ -1370,9 +1371,10 @@ fn managed_capture_fixture_work(
     "original stage 133",
   )
   |> ignore
-  @local.prepare_program_check_carriers(check).managed_capture_stage(
-    "original stage 134",
-  )
+  let prepared_carriers = Ok(@local.prepare_program_check_carriers(check)) catch {
+    issue => Err(issue)
+  }
+  prepared_carriers.managed_capture_stage("original stage 134")
   |> ignore
   @local.prepare_program_check_requests(check).managed_capture_stage(
     "original stage 135",
