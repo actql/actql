@@ -559,7 +559,7 @@ fn request_model_guard_distinct_input() -> (
   prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child).unwrap() |> ignore
   reconcile_program_check_requests(child).unwrap()
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("guard-distinct original checker")
   }
   let prepared = compile_program_check_preparation(

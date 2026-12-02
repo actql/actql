@@ -23,7 +23,7 @@ test "original Source normalization reserves its audit before construction at ex
       ),
     )
     assert_true(
-      finish_program_check_preparation(child).unwrap() is @checked.Checked(_),
+      finish_program_check_preparation(child) is @checked.Checked(_),
     )
     let prepared = compile_program_check_preparation(
       child,

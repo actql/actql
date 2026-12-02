@@ -1383,10 +1383,10 @@ fn managed_capture_fixture_work(
   @local.reconcile_program_check_requests(check).managed_capture_stage(
     "original stage 136",
   )
-  match
-    @local.finish_program_check_preparation(check).managed_capture_stage(
-      "original stage 137",
-    ) {
+  let finished = Ok(@local.finish_program_check_preparation(check)) catch {
+    issue => Err(issue)
+  }
+  match finished.managed_capture_stage("original stage 137") {
     @checked.Checked(_) => ()
     @checked.Rejected(diagnostic) =>
       fail(

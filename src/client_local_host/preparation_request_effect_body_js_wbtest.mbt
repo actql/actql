@@ -136,7 +136,11 @@ test "actual Effect Request keeps original headers Parameters checked Program an
   let program = parent.held_program.unwrap()
   let registry = child.check_registry.unwrap()
   assert_eq(@syntax.program_preparation_data(program).effect_members, 1)
-  assert_true(finish_program_check_preparation(child) is Err(WrongPhase))
+  assert_true(
+    (Ok(finish_program_check_preparation(child)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase),
+  )
   let candidate = finish_effect_program_check_preparation(child)
   assert_true(
     @checked.finish_parsed_effect_check_registry(registry)

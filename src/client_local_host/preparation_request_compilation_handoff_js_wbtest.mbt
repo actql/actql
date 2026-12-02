@@ -278,7 +278,7 @@ test "single Values compilation uses the same original output slot through modul
   let document =
     #|{"version":"actql/0.1","id":"single-values-compilation","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
   let (parent, check, _, input) = registration_parent_fixture(text=document)
-  finish_program_check_preparation(check).unwrap() |> ignore
+  finish_program_check_preparation(check) |> ignore
   let prepared = compile_program_check_preparation(
     check,
     @publication_host.client_standard_program_preparation_limits(),

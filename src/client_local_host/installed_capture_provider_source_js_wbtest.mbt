@@ -150,7 +150,7 @@ fn pure_provider_capture_fixture(
     text=document,
     environment=Some(environment),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("fixture checked Pure provider Source")
   }
   let prepared = compile_program_check_preparation(

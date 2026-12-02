@@ -10,7 +10,7 @@ test "whole Source timed Plan and module retain the first original invocation" {
     text=document,
     environment=Some(pure_provider_environment(declaration)),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("original unfiltered timed Source must check")
   }
   let prepared = compile_program_check_preparation(

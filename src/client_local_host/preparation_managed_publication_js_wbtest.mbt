@@ -159,7 +159,7 @@ test "managed source-free Tasks bind original invocation before execution and pu
   let text =
     #|{"version":"actql/0.1","id":"managed-tasks-publication","stages":[{"id":"first","inputs":{},"steps":[{"as":"v","values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":7}]}}],"results":{"rows":{"from":"v","fields":["id"]}}},{"id":"second","inputs":{"x":{"result":{"stage":"first","result":"rows"}}},"steps":[{"as":"out","select":["id"]}],"results":{"rows":{"from":"out","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"second","result":"rows"}}}}
   let (parent, child, _, input) = registration_parent_fixture(text~)
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("original Tasks Program must check")
   }
   let compiled_prepared = compile_program_check_preparation(
@@ -241,7 +241,7 @@ test "same authored Unicode sort Program reserves publication on its original ch
   let text =
     #|{"version":"actql/0.1","id":"root.normal_source_free","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"label":{"type":"string","nullable":false}},"rows":[{"id":2,"label":"東京"},{"id":1,"label":"é"}]},"as":"rows"},{"from":"rows","sort":[{"field":"id","dir":"asc","nulls":"first"}],"as":"ordered"}],"results":{"rows":{"from":"ordered","fields":["id","label"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let (parent, child, _, input) = registration_parent_fixture(text~)
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("same authored Unicode sort Program must check")
   }
   let compiled_prepared = compile_program_check_preparation(
@@ -443,7 +443,7 @@ test "same original Request publishes nested Array Result without flat leaf proo
   let text =
     #|{"version":"actql/0.1","id":"fixture.query_pair","stages":[{"id":"main","inputs":{},"steps":[{"as":"aql_source_free","values":{"schema":{"aql_source_free_unit":{"type":"boolean","nullable":false}},"rows":[{"aql_source_free_unit":true}]}},{"from":"aql_source_free","derive":{"aql_query_expr_0":{"array":[{"literal":2},{"literal":1},{"literal":2}]}}},{"select":[{"items":"aql_query_expr_0"}],"as":"aql_gen_0"}],"results":{"rows":{"from":"aql_gen_0","fields":["items"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let (parent, child, _, input) = registration_parent_fixture(text~)
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("authored nested Array Program must check")
   }
   let compiled_prepared = compile_program_check_preparation(
@@ -655,7 +655,7 @@ test "recursive Struct Results preserve repeated occurrences reentry and cancell
     }
     true
   })
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("authored nested Array Program must check")
   }
   let compiled_prepared = compile_program_check_preparation(

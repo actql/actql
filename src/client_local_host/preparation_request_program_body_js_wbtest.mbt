@@ -8,7 +8,7 @@ fn request_program_body_fixture(
   @publication_host.PreparedClientProgram,
 ) raise {
   let (parent, child, _, input) = registration_parent_fixture(current~, text~)
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("original Request must finish its supported check")
   }
   let prepared = compile_program_check_preparation(
@@ -635,7 +635,7 @@ test "actual Request continues original compiler to the same typed reservation a
     }
     true
   })
-  finish_program_check_preparation(child).unwrap() |> ignore
+  finish_program_check_preparation(child) |> ignore
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
@@ -878,7 +878,7 @@ test "retained original dimensions keep a large scalar literal and long projecti
     physical_equal(retained, @syntax.program_preparation_data(program)),
   )
   assert_true(
-    finish_program_check_preparation(child).unwrap() is @checked.Checked(_),
+    finish_program_check_preparation(child) is @checked.Checked(_),
   )
   let prepared = compile_program_check_preparation(
     child,
@@ -903,7 +903,7 @@ test "Request installed module keeps Unicode Text outside the old numeric constr
     .replace(old="\"type\":\"number\"", new="\"type\":\"string\"")
     .replace(old="\"rows\":[]", new="\"rows\":[{\"id\":\"é😀\"}]")
   let (parent, child, _, input) = registration_parent_fixture(text~)
-  finish_program_check_preparation(child).unwrap() |> ignore
+  finish_program_check_preparation(child) |> ignore
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),

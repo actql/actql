@@ -21,7 +21,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
     environment=Some(environment),
     initial_limits=Some(@resources.add_ledger_limits(ordinary, domain).unwrap()),
   )
-  let outcome = finish_program_check_preparation(child).unwrap()
+  let outcome = finish_program_check_preparation(child)
   let semantic = match outcome {
     @checked.Checked(_) => "checked"
     @checked.NeedsInputs(_) => "needs-inputs"

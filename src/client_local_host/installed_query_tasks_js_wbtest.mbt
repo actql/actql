@@ -131,7 +131,7 @@ fn installed_query_tasks_fixture(
       text=installed_query_tasks_document,
       environment=Some(environment),
     )
-    guard finish_program_check_preparation(child).unwrap()
+    guard finish_program_check_preparation(child)
       is @checked.Checked(_) else {
       fail("original Query fixture must check")
     }
@@ -856,7 +856,7 @@ test "installed Query protocol constructor refuses one-short before contract adm
         text=installed_query_tasks_document,
         environment=Some(pure_provider_environment(declaration)),
       )
-      guard finish_program_check_preparation(child).unwrap()
+      guard finish_program_check_preparation(child)
         is @checked.Checked(_) else {
         fail("checked original required")
       }

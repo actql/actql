@@ -9,7 +9,7 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
     text=document,
     environment=Some(pure_provider_environment(declaration)),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("unfiltered whole Source must check")
   }
   let prepared = compile_program_check_preparation(
@@ -317,7 +317,7 @@ fn whole_source_selected_capture_bytes_fixture(
       pure_provider_environment(declaration, artifact_bytes=Some(1000)),
     ),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("whole Source must check under its selected original Host policy")
   }
   let prepared = compile_program_check_preparation(

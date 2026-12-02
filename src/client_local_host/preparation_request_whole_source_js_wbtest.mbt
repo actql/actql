@@ -19,7 +19,7 @@ fn request_whole_source_fixture(
     environment=Some(pure_provider_environment(declaration)),
     current~,
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("the original Whole Program must check")
   }
   let prepared = compile_program_check_preparation(

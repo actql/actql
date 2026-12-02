@@ -66,9 +66,8 @@ pub fn[I] finish_request_computation_check(
         issue => return Err(Preparation(ProgramCheck(issue)))
       }
     } else {
-      match finish_program_check_preparation(child) {
-        Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-        Ok(_) => ()
+      ignore(finish_program_check_preparation(child)) catch {
+        issue => return Err(Preparation(ProgramCheck(issue)))
       }
     }
   }

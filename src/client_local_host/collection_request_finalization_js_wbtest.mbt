@@ -2218,7 +2218,7 @@ fn collection_request_publication_case(
     prepare_program_check_requests(check).unwrap() |> ignore
     reconcile_program_check_requests(check).unwrap()
     assert_true(
-      finish_program_check_preparation(check).unwrap() is @checked.Checked(_),
+      finish_program_check_preparation(check) is @checked.Checked(_),
     )
     compile_program_check_preparation(
       check,

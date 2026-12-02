@@ -16,7 +16,7 @@ fn request_text_bound_views_fixture(
     expression +
     "\"},\"as\":\"derived\"}],\"results\":{\"r\":{\"from\":\"derived\",\"fields\":[\"value\"]}}}],\"results\":{\"r\":{\"from\":{\"stage\":\"main\",\"result\":\"r\"}}}}"
   let (parent, child, _, input) = registration_parent_fixture(text=document)
-  guard finish_program_check_preparation(child).unwrap()
+  guard finish_program_check_preparation(child)
     is @checked.Checked(checked) else {
     fail("original text-bound Program must check")
   }

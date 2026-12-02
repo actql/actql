@@ -109,7 +109,7 @@ fn whole_source_result_publication_fixture(
       environment=Some(pure_provider_environment(declaration)),
       original_parent=backed.map(value => (value.3, value.4)),
     )
-    guard finish_program_check_preparation(child).unwrap()
+    guard finish_program_check_preparation(child)
       is @checked.Checked(_) else {
       fail("unfiltered whole Source must check")
     }

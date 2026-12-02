@@ -18,7 +18,7 @@ fn request_content_graph_fixture(
     text=request_serialization_document,
     current~,
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("authored Serialization must check")
   }
   let prepared = compile_program_check_preparation(

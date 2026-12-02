@@ -30,7 +30,7 @@ fn keyed_capture_parent_fixture(
     text=document,
     environment=Some(environment),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("unknown-row keyed Source must check")
   }
   let prepared = compile_program_check_preparation(

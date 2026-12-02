@@ -20,7 +20,7 @@ test "explicit Debug original Values graph is reserved at exact and one-short be
       let (parent, owner, _, input) = registration_parent_fixture(
         text=debug_original_values_document,
       )
-      guard finish_program_check_preparation(owner).unwrap()
+      guard finish_program_check_preparation(owner)
         is @checked.Checked(checked) else {
         fail("original timed Values check must complete")
       }
@@ -145,7 +145,7 @@ test "explicit Debug geometry exhaustion stays before compiler without pretendin
       text=debug_original_values_document,
     )
     assert_true(
-      finish_program_check_preparation(owner).unwrap() is @checked.Checked(_),
+      finish_program_check_preparation(owner) is @checked.Checked(_),
     )
     let original = @publication_host.client_standard_program_preparation_limits()
     let limits = if work {
@@ -186,7 +186,7 @@ test "explicit Debug returned topology work survives declined grow until actual 
   let (parent, owner, _, input) = registration_parent_fixture(
     text=debug_original_values_document,
   )
-  guard finish_program_check_preparation(owner).unwrap()
+  guard finish_program_check_preparation(owner)
     is @checked.Checked(checked) else {
     fail("original checked input required")
   }
@@ -250,7 +250,7 @@ test "explicit Debug selected graph grow fences callback reentry on the same ori
     },
   )
   assert_true(
-    finish_program_check_preparation(owner).unwrap() is @checked.Checked(_),
+    finish_program_check_preparation(owner) is @checked.Checked(_),
   )
   let limits = @publication_host.client_standard_program_preparation_limits()
   action.val = Some(() => {
@@ -373,7 +373,7 @@ test "same Request compiles its retained check and declared Results without a se
     }
     true
   })
-  guard finish_program_check_preparation(owner).unwrap()
+  guard finish_program_check_preparation(owner)
     is @checked.Checked(checked) else {
     fail("original complete check expected")
   }
@@ -444,7 +444,7 @@ test "same Request compiles its retained check and declared Results without a se
 test "same compiler quote preserves original configuration and checked Program across declined admission" {
   let (parent, owner, _, input) = registration_parent_fixture()
   assert_true(
-    finish_program_check_preparation(owner).unwrap() is @checked.Checked(_),
+    finish_program_check_preparation(owner) is @checked.Checked(_),
   )
   let original = owner.check_outcome.unwrap()
   let before = @resources.preparation_capacity_working_extents(
@@ -483,7 +483,7 @@ test "same compiler quote preserves original configuration and checked Program a
 test "same retained compiler preserves original lower and graph typed refusals without rechecking or success substitution" {
   for graph in [false, true] {
     let (parent, owner, _, _) = registration_parent_fixture()
-    let outcome = finish_program_check_preparation(owner).unwrap()
+    let outcome = finish_program_check_preparation(owner)
     let original = @publication_host.client_standard_program_preparation_limits()
     let limits = if graph {
       { ..original, max_tasks: 0, }
@@ -532,7 +532,7 @@ test "same Request compiler retains original default Parameter binding and Unico
       new="\"from\":\"t\",\"fields\":[\"id\",\"値\"]",
     )
   let (parent, owner, _, _) = registration_parent_fixture(text~)
-  guard finish_program_check_preparation(owner).unwrap()
+  guard finish_program_check_preparation(owner)
     is @checked.Checked(checked) else {
     fail("original default Parameter and Unicode Program must finish check")
   }

@@ -66,7 +66,11 @@ test "Request actual work calls distinguish checking compilation getters and ret
   ).unwrap()
   assert_eq(request_preparation_work_calls(owner), (1L, 1L, 1L, 0L))
   let child = owner.program_check.unwrap()
-  assert_true(finish_program_check_preparation(child) is Err(WrongPhase))
+  assert_true(
+    (Ok(finish_program_check_preparation(child)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase),
+  )
   assert_eq(request_preparation_work_calls(owner), (1L, 1L, 1L, 0L))
   assert_true(
     finish_request_checked_computation(owner, input, environment, publication)
@@ -136,11 +140,15 @@ test "Request actual work calls exclude declined semantic and compiler grows and
     limits.retained_bytes - usage.reserved_retention_bytes,
     limits.execution_bytes - usage.reserved_execution_bytes,
   ).unwrap()
-  assert_true(finish_program_check_preparation(child) is Err(Capacity(_)))
+  assert_true(
+    (Ok(finish_program_check_preparation(child)) catch {
+      issue => Err(issue)
+    }) is Err(Capacity(_)),
+  )
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 0L, 0L))
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
   assert_true(
-    finish_program_check_preparation(child).unwrap() is @checked.Checked(_),
+    finish_program_check_preparation(child) is @checked.Checked(_),
   )
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 1L, 0L))
   let usage = @resources.ledger_usage(parent.ledger)

@@ -114,7 +114,7 @@ fn request_model_input_fixture(
       (profile, @publication_host.client_standard_effect_computation_limits())
     }),
   )
-  finish_program_check_preparation(child).unwrap() |> ignore
+  finish_program_check_preparation(child) |> ignore
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),

@@ -9,7 +9,7 @@ test "whole input publication binds the same RowRun originals and one adopted in
     text=document,
     environment=Some(pure_provider_environment(declaration)),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("unfiltered whole Source must check")
   }
   let prepared = compile_program_check_preparation(

@@ -65,7 +65,7 @@ fn request_invocation_fixture(
       text=source_free_document,
       current~,
     )
-    finish_program_check_preparation(check).unwrap() |> ignore
+    finish_program_check_preparation(check) |> ignore
     let prepared = compile_program_check_preparation(
       check,
       @publication_host.client_standard_program_preparation_limits(),

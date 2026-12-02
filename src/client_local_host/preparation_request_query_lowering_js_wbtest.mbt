@@ -281,7 +281,7 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
   prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child).unwrap() |> ignore
   reconcile_program_check_requests(child).unwrap()
-  guard finish_program_check_preparation(child).unwrap()
+  guard finish_program_check_preparation(child)
     is @checked.Checked(checked) else {
     fail("the original bound SQL must finish its existing checker")
   }
@@ -397,7 +397,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
     prepare_program_check_carriers(child) |> ignore
     prepare_program_check_requests(child).unwrap() |> ignore
     reconcile_program_check_requests(child).unwrap()
-    match finish_program_check_preparation(child).unwrap() {
+    match finish_program_check_preparation(child) {
       @checked.Checked(_) => ()
       @checked.NeedsInputs(_) => fail("boundary fixture needs inputs: " + query)
       @checked.Rejected(_) => fail("boundary fixture rejected: " + query)

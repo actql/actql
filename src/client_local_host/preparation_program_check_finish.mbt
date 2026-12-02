@@ -4,27 +4,25 @@
 /// existing trusted Host overhead. No per-wrapper or per-operation callback.
 pub fn[I, P] finish_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[@checked.CheckOutcome, ClientProgramCheckPreparationIssue] {
+) -> @checked.CheckOutcome raise ClientProgramCheckPreparationIssue {
   if owner.effect_limits is Some(_) {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   if owner.phase == RequestsPrepared {
-    match reconcile_program_check_requests(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_requests(owner).unwrap_or_error()
   }
   guard !owner.busy &&
     (owner.phase == RequestsRetained || owner.phase == SemanticCheckQuoted) &&
     owner.input is Some(input) &&
     owner.check_registry is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    finish_program_check_preparation_owned(owner, input, original),
-  ) catch {
-    issue => Err(issue)
+  let result = finish_program_check_preparation_owned(owner, input, original) catch {
+    issue => {
+      owner.busy = false
+      raise issue
+    }
   }
   owner.busy = false
   result

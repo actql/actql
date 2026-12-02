@@ -30,7 +30,7 @@ fn request_serialization_plan_fixture(
   max_rows? : Int = 2,
 ) -> RequestSerializationPlanFixture raise {
   let (parent, child, _, input) = registration_parent_fixture(text~, current~)
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("authored terminal Serialization check")
   }
   let prepared = compile_program_check_preparation(
@@ -474,7 +474,7 @@ test "source-free Serialization compilation remains on original Request capacity
   let (parent, child, _, input) = registration_parent_fixture(
     text=request_serialization_document,
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("authored source-free Serialization check")
   }
   let prepared = compile_program_check_preparation(
