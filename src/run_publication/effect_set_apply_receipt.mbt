@@ -108,6 +108,25 @@ pub fn issue_effect_set_apply_receipt_from_members(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[PublicationContract, EffectSetApplyReceiptIssuanceIssue] {
+  issue_effect_set_apply_receipt_from_members_view(
+    preview,
+    member_receipts,
+    replayed[:],
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn issue_effect_set_apply_receipt_from_members_view(
+  preview : EffectPreviewIdentity,
+  member_receipts : Array[PublicationContract],
+  replayed : ArrayView[Bool],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[PublicationContract, EffectSetApplyReceiptIssuanceIssue] {
   let count = effect_preview_member_count(preview)
   if count < 1 ||
     member_receipts.length() != count ||

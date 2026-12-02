@@ -1262,8 +1262,8 @@ pub fn strategy_issue_effectful_final_run_receipt(
 #export_name("strategyIssueEffectSetApplyReceiptFromMembers")
 pub fn strategy_issue_effect_set_apply_receipt_from_members(
   preview : @publication.EffectPreviewIdentity,
-  member_receipt_wires : Array[String],
-  replayed : Array[Bool],
+  member_receipt_wires : FixedArray[String],
+  replayed : FixedArray[Bool],
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -1279,8 +1279,13 @@ pub fn strategy_issue_effect_set_apply_receipt_from_members(
     }
   }
   match
-    @publication.issue_effect_set_apply_receipt_from_members(
-      preview, members, replayed, max_wire_bytes, max_nodes, max_depth,
+    @publication.issue_effect_set_apply_receipt_from_members_view(
+      preview,
+      members,
+      replayed[:],
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
