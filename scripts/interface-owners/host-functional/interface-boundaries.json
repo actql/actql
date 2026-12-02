@@ -160847,7 +160847,7 @@
             "extension": [
               {
                 "path": "adapters/host-node/client-values-publication-installation.mts",
-                "anchor": "physicalWords(database), read, scopedCurrent, (owner, view, index) =>"
+                "anchor": "observeAuthority(), physicalWords(database), read, scopedCurrent, maxResults, maxCaptureBytes,"
               }
             ],
             "verification": [
