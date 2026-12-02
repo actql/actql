@@ -157,7 +157,7 @@ pub fn observe_native_salesforce_named_catalog(
       scope,
       Get,
       path,
-      Bytes::new(0),
+      Bytes::make(0, b'\x00'),
       current,
     ) {
     Ok(value) => value

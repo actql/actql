@@ -40,8 +40,9 @@ test "generated JSON codec honors explicit depth below and above the core defaul
       let _ = parse_generated_with_depth(text, depth - 1)
       false
     } catch {
-      @json.DepthLimitExceeded => true
-      _ => false
+      issue =>
+        issue.to_string() ==
+        "Depth limit exceeded, please increase the max_nesting_depth parameter"
     }
     assert_true(rejected)
   }

@@ -137,7 +137,7 @@ fn prepare_local_raw_custody(
       store,
       crypto,
       key: key[:].to_owned(),
-      envelope: Bytes::new(0),
+      envelope: Bytes::make(0, b'\x00'),
       reservation_bytes: bytes,
       reservation_objects: 2L,
       preparation: Some({

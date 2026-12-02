@@ -27,11 +27,11 @@ fn split_on(text : String, separator : Char) -> Array[String] {
   let mut start = 0
   for index = 0; index < text.length(); index = index + 1 {
     if text[index] == separator.to_int().to_uint16() {
-      parts.push(text.view(start_offset=start, end_offset=index).to_owned())
+      parts.push(text.unsafe_view(start=start, end=index).to_owned())
       start = index + 1
     }
   }
-  parts.push(text.view(start_offset=start).to_owned())
+  parts.push(text.unsafe_view(start~, end=text.length()).to_owned())
   parts
 }
 
@@ -119,7 +119,7 @@ fn parse_link_values(text : String) -> Result[Array[LinkValue], LinkIssue] {
       return Err(MalformedLink)
     }
     let target = text
-      .view(start_offset=target_start, end_offset=index)
+      .unsafe_view(start=target_start, end=index)
       .to_owned()
     index = index + 1
     let mut relations : Array[String]? = None
@@ -140,7 +140,7 @@ fn parse_link_values(text : String) -> Result[Array[LinkValue], LinkIssue] {
         return Err(MalformedLink)
       }
       let name = lowercase_ascii(
-        text.view(start_offset=name_start, end_offset=index).to_owned(),
+        text.unsafe_view(start=name_start, end=index).to_owned(),
       )
       index = skip_ows(text, index)
       let mut value : String? = None
@@ -183,7 +183,7 @@ fn parse_link_values(text : String) -> Result[Array[LinkValue], LinkIssue] {
             return Err(MalformedLink)
           }
           value = Some(
-            text.view(start_offset=value_start, end_offset=index).to_owned(),
+            text.unsafe_view(start=value_start, end=index).to_owned(),
           )
         }
       }
@@ -196,7 +196,7 @@ fn parse_link_values(text : String) -> Result[Array[LinkValue], LinkIssue] {
             if position > start {
               parsed.push(
                 lowercase_ascii(
-                  types.view(start_offset=start, end_offset=position).to_owned(),
+                  types.unsafe_view(start=start, end=position).to_owned(),
                 ),
               )
             }
@@ -355,7 +355,9 @@ pub fn next_page(
   if !target.has_prefix(origin + "/") {
     return Err(ForeignOrigin)
   }
-  let relative = target.view(start_offset=origin.length()).to_owned()
+  let relative = target
+    .unsafe_view(start=origin.length(), end=target.length())
+    .to_owned()
   let pieces = split_on(relative, '?')
   if pieces.length() != 2 {
     return Err(MalformedLink)

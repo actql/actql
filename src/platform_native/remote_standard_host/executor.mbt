@@ -595,7 +595,7 @@ fn native_remote_standard_reader_next(
     }
     if state.replay_finished {
       state.eof_reported = true
-      return Ok({ bytes: Bytes::new(0), eof: true, })
+      return Ok({ bytes: Bytes::make(0, b'\x00'), eof: true, })
     }
     match state.replay.next() {
       Err(_) => return Err("output-replay-read")

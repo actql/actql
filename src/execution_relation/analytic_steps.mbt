@@ -512,7 +512,7 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
       if count > s.max_rows {
         return Err(RowLimit)
       }
-      if s.envelope is Some(value) && Int64::from_int(count) > value.output_rows {
+      if s.envelope is Some(value) && count.to_int64() > value.output_rows {
         return Err(AnalyticEnvelope(OutputRows))
       }
       match s.envelope {
@@ -977,14 +977,14 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
         let call = @lower.analytic_call_at(analytic, call_index).unwrap()
         let reference = match @lower.analytic_call_function(call) {
           PreparedLag(_, offset) =>
-            if offset <= Int64::from_int(relative) {
+            if offset <= relative.to_int64() {
               s.sorted[position - offset.to_int()]
             } else {
               -1
             }
           PreparedLead(_, offset) => {
             let remaining = length - relative - 1
-            if offset <= Int64::from_int(remaining) {
+            if offset <= remaining.to_int64() {
               s.sorted[position + offset.to_int()]
             } else {
               -1
@@ -1025,7 +1025,7 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
                 Some(frame) =>
                   match analytic_frame_range(frame, relative, length) {
                     None => 0L
-                    Some((first, end)) => Int64::from_int(end - first)
+                    Some((first, end)) => (end - first).to_int64()
                   }
                 None => 0L // default memberships are metered with the peer ends
               }

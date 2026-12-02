@@ -187,7 +187,8 @@ fn graphql_pull_request_fixture(
     [("state", Json(state).stringify()), ..fields],
   ).replace_all(old="\"stateReason\":null,", new="")
   let native = "\"__typename\":\"PullRequest\",\"baseRefName\":\"main\",\"headRefName\":\"deleted/original\",\"isDraft\":false,\"mergeable\":\"UNKNOWN\",\"mergedAt\":null,\"mergedBy\":null,\"reviewDecision\":null,"
-  (native + common.view(start_offset=1).to_owned()) |> fn(row) { "{" + row }
+  let fields = common.unsafe_view(start=1, end=common.length()).to_owned()
+  "{" + (native + fields)
 }
 
 ///|

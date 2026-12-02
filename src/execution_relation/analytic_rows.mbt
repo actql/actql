@@ -84,8 +84,8 @@ fn analytic_frame_range(
   if position < 0 || position >= length || length <= 0 {
     return None
   }
-  let current = Int64::from_int(position)
-  let last = Int64::from_int(length - 1)
+  let current = position.to_int64()
+  let last = (length - 1).to_int64()
   let boundary = fn(value : @lower.PreparedFrameBoundary) -> Int64 {
     match value {
       PreparedUnboundedPreceding => 0L

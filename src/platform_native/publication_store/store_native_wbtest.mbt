@@ -2407,7 +2407,7 @@ test "independent Native Store fixtures cannot consume another case retained cap
   }
   let request = native_payload_request(authority, "retained-fixture", 128L)
   let writer = first.begin_payload(request).unwrap()
-  writer.append(Bytes::new(128)).unwrap()
+  writer.append(Bytes::make(128, b'\x00')).unwrap()
   let retained = writer.seal().unwrap()
   assert_eq(first.capacity_usage().unwrap().reserved_bytes, 128L)
   assert_true(first.close().unwrap())

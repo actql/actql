@@ -187,7 +187,10 @@ fn integer(s : Scanner) -> Double raise Stop {
   if @scalar.read_integer_number(value) is None {
     raise Stop(QuantifierOutOfRange(start))
   }
-  let exact = @bigint.BigInt::from_string(text)
+  let exact = @string.parse_bigint(text) catch {
+    Failure(message) => abort(message)
+    _ => abort("invalid syntax")
+  }
   let represented = if value == 0.0 {
     @bigint.BigInt::from_int(0)
   } else {

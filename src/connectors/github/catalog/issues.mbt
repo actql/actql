@@ -325,7 +325,7 @@ pub fn canonical_timestamp(text : String) -> String? {
       return None
     }
   }
-  Some(text.view(start_offset=0, end_offset=19).to_owned() + ".000Z")
+  Some(text.unsafe_view(start=0, end=19).to_owned() + ".000Z")
 }
 
 ///|

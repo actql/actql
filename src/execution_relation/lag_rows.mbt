@@ -108,7 +108,7 @@ fn[T : RelationRows] evaluate_lag_rows(
       }
     }
     let within = position - start
-    if Int64::from_int(within) >= offset {
+    if within.to_int64() >= offset {
       lagged[sorted[position]] = IndexedRows::read_cell(
         input,
         sorted[position - offset.to_int()],

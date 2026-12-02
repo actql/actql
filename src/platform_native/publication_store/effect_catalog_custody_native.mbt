@@ -165,7 +165,7 @@ fn Store::restore_effect_catalog_custody_in_scope(
         store: self,
         crypto,
         key: key[:].to_owned(),
-        envelope: Bytes::new(0),
+        envelope: Bytes::make(0, b'\x00'),
         reservation_bytes: bytes,
         reservation_objects: 1L,
         preparation: None,

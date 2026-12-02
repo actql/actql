@@ -79,7 +79,8 @@ pub fn scalbn(x : Double, exp : Int) -> Double {
 ///   inspect(@scalar_numeric_kernel.scalbnf(1, 128), content="Infinity")
 ///   inspect(@scalar_numeric_kernel.scalbnf(1, -150), content="0")
 ///   inspect(@scalar_numeric_kernel.scalbnf(1, 254), content="Infinity")
-///   inspect(@scalar_numeric_kernel.scalbnf(@float.not_a_number, 1), content="NaN")
+///   let nan = (0.0 : Float) / 0.0
+///   inspect(@scalar_numeric_kernel.scalbnf(nan, 1), content="NaN")
 ///   inspect(@scalar_numeric_kernel.scalbnf(-2, 1), content="-4")
 ///   inspect(@scalar_numeric_kernel.scalbnf(-2, 128), content="-Infinity")
 /// }

@@ -15,7 +15,11 @@ fn integer_text(text : String) -> @bigint.BigInt? {
       return None
     }
   }
-  Some(@bigint.BigInt::from_string(text))
+  let integer = @string.parse_bigint(text) catch {
+    Failure(message) => abort(message)
+    _ => abort("invalid syntax")
+  }
+  Some(integer)
 }
 
 ///|

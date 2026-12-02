@@ -245,7 +245,7 @@ pub fn InstalledArenaDomainReply::material_recipe(
   self : InstalledArenaDomainReply,
 ) -> Bytes {
   match self.material {
-    None => Bytes::new(0)
+    None => Bytes::make(0, b'\x00')
     Some(material) => material.extent.recipe
   }
 }
