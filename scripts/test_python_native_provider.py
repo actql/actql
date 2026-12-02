@@ -181,7 +181,7 @@ class NativeProviderRecipeTests(unittest.TestCase):
         lines = self.lines[:-1] + [self.lines[-1].replace(
             ' -all-pkgs absent-debug-registry.json', '')]
         commands = self.parse(lines)
-        self.assertEqual(len(commands), 165)
+        self.assertEqual(len(commands), len(lines))
         self.assertEqual(commands[-1][1], 'link-core')
         self.assertNotIn('-all-pkgs', commands[-1])
         self.assertTrue(all('-all-pkgs' in c for c in commands[:-1]))

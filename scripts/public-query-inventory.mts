@@ -20,7 +20,7 @@ export async function registeredPublicQueryInventory({includeInputs = false} = {
   const root = new URL('../', import.meta.url);
   const fixtureRoot = new URL('scripts/fixtures/', root);
   const read = (path: string) => readFile(new URL(path, root), 'utf8');
-  const packed = await read('scripts/fixtures/packed-public-query.mjs');
+  const packed = await read('scripts/fixtures/packed-public-query.mts');
   const marker = 'refusals: scope.refusals} : {successes: [';
   const start = packed.indexOf(marker);
   assert.ok(start >= 0, 'recognize the full-corpus fallback explicitly');

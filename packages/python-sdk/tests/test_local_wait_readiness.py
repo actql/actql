@@ -34,6 +34,7 @@ class LocalWaitReadinessTests(unittest.IsolatedAsyncioTestCase):
         run = SimpleNamespace(handle=17)
         reference = {'fixture': 'same retained reference DATA, not an admission'}
         source, output, current = object(), SimpleNamespace(ticket=19), object()
+        publication_current, write_reader = object(), object()
         events, streams = [], []
         options = {'state': state, 'close': True, 'kind': 'retained',
                    'confirm_error': None, 'commit_error': None, 'run_read_error': None}
@@ -59,19 +60,25 @@ class LocalWaitReadinessTests(unittest.IsolatedAsyncioTestCase):
             events.append('current')
             return consume(current)
 
+        def inspect_publication(consume, *, journal_reader=None):
+            if journal_reader is not None:
+                self.assertIs(journal_reader, write_reader)
+            events.append('publication-current')
+            return consume(publication_current)
+
         def commit(writes, fences, *, inspect, current):
             events.append('commit')
-            inspect(object())
+            inspect(write_reader)
             if options['commit_error'] is not None:
                 raise options['commit_error']
             return object()
 
         store = SimpleNamespace(namespaced_key=lambda *args: '/'.join(args),
             compare_exchange_many_inspected=commit)
-        binding = SimpleNamespace(inspect=inspect, fenced=lambda: nullcontext(()),
-            inspect_reader=lambda reader, consume: consume(current),
+        binding = SimpleNamespace(inspect=inspect, inspect_publication_observation=inspect_publication,
+            fenced=lambda: nullcontext(()), inspect_reader=lambda reader, consume: consume(current),
             _current_observer=lambda: None)
-        installation = SimpleNamespace(_store=store, binding=binding)
+        installation = SimpleNamespace(_store=store, _publication_store=object(), binding=binding)
         host._active = lambda: installation
 
         def selected(candidate):

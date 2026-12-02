@@ -568,6 +568,7 @@ class LocalFencedBatchTests(unittest.TestCase):
         physical_key = LocalByteStore.namespaced_key(namespace, slot)
         with TemporaryDirectory(prefix='actql-local-task-points-') as directory:
             with self.store(Path(directory) / 'core.sqlite') as store:
+                self.initialize(store)
                 self.assertEqual(store.compare_exchange(physical_key, None, b'first'), 0)
                 backend = type(store._physical)
                 scan = backend.scan_range
@@ -593,12 +594,8 @@ class LocalFencedBatchTests(unittest.TestCase):
                         self.assertEqual(query(reader, 1, namespace, slot, current),
                                          (slot, expected))
 
-                    store._physical.begin_read()
-                    try:
-                        store._inspect_namespace_locked(consume, (), self.current,
-                                                         _retain_task_points=True)
-                    finally:
-                        store._physical.finish_read()
+                    store.inspect_namespaces(_FENCES[:2], inspect=consume, current=self.current,
+                                             _retain_task_points=True)
 
                 with patch.object(backend, 'scan_range', count):
                     inspect(StoredBytes(0, b'first'))

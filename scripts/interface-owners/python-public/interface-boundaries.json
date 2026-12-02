@@ -9304,11 +9304,11 @@
                 "anchor": "actual generated structural type validator keeps enum shape"
               },
               {
-                "path": "scripts/signed64-contract.test.mjs",
+                "path": "scripts/signed64-contract.test.mts",
                 "anchor": "test('Signed64 check facts extend exactly"
               },
               {
-                "path": "scripts/check-consumer-condition.test.mjs",
+                "path": "scripts/check-consumer-condition.test.mts",
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {
@@ -9470,7 +9470,7 @@
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {

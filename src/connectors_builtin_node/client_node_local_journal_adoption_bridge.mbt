@@ -4,6 +4,7 @@ struct ClientNodeLocalJournalInstallation {
   installation : @publication_host.ClientLocalJournalInstallationOriginal
   initialization : Bytes
   account_bytes : Int64
+  settings : @publication_host.ClientLocalJournalSettingsOriginal
 }
 
 ///|
@@ -26,7 +27,7 @@ fn node_local_journal_identity(
 pub fn client_select_node_local_journal_installation(
   account : AuthorizationAccount,
   account_original : Bytes,
-  settings_original : Bytes,
+  settings : @publication_host.ClientLocalJournalSettingsOriginal,
   nonce : String,
   source_file : String,
   source_path : String,
@@ -60,6 +61,7 @@ pub fn client_select_node_local_journal_installation(
   if state_name != "state" {
     return Err(@publication_host.ForeignState)
   }
+  let settings_original = settings.manifest()
   guard @publication_host.client_local_initialization_body(
       original, account_original, settings_original, physical,
     )
@@ -73,6 +75,7 @@ pub fn client_select_node_local_journal_installation(
     installation,
     initialization,
     account_bytes: account_original.length().to_int64(),
+    settings,
   })
 }
 
@@ -85,8 +88,11 @@ pub fn client_select_node_local_journal_adoption(
   requested : String,
   words : Array[Double],
   observe : (Bytes, Bytes) -> (String, Bytes, Bytes, Bytes),
-  visit : (Bool, String, String, Double, Double, Bytes) -> Bool,
-) -> Result[Unit, @publication_host.ClientLocalJournalAdoptionIssue] {
+  visit : (String, String, Double, Double, Bytes) -> Bool,
+) -> Result[
+  @publication_host.ClientLocalJournalFirstAdoption?,
+  @publication_host.ClientLocalJournalAdoptionIssue,
+] {
   guard words.length() == 16 &&
     node_local_journal_identity(words, 0) is Some(state) &&
     node_local_journal_identity(words, 4) is Some((config_dev, config_ino)) &&
@@ -141,28 +147,55 @@ pub fn client_select_node_local_journal_adoption(
     config_body,
     journal_body,
     observation,
+    first_settings=Some(selected.settings),
   ).bind(adoption => {
-    let (initialize, exact) = match adoption {
-      @publication_host.InitializeOriginal(row) => (true, row)
-      @publication_host.ObserveRetainedOriginal(row) => (false, row)
+    let (first, exact) = match adoption {
+      @publication_host.InitializeOriginal(first) =>
+        (Some(first), first.exact_row())
+      @publication_host.ObserveRetainedOriginal(row) => (None, row)
     }
     let target = @publication_host.client_local_journal_adoption_point()
     let bound = @publication_host.client_journal_physical_split_word64(
       target.max_body_bytes.reinterpret_as_uint64(),
     )
     if visit(
-        initialize,
         exact.namespace_name,
         exact.row.key,
         bound.low.to_double(),
         bound.high.to_double(),
         exact.row.body,
       ) {
-      Ok(())
+      Ok(first)
     } else {
       Err(@publication_host.ChangedOriginal)
     }
   })
+}
+
+///|
+/// Borrow the shared first-installation mutations inside the original Write.
+#export_name("clientVisitNodeLocalJournalFirstWrite")
+pub fn client_visit_node_local_journal_first_write(
+  first : @publication_host.ClientLocalJournalFirstAdoption,
+  authentication_key : Bytes,
+  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
+) -> Bool {
+  guard @publication_host.prepare_client_local_journal_first_write(
+      first, authentication_key,
+    )
+    is Ok((genesis, installation)) else {
+    return false
+  }
+  let write = (row : @publication_host.ClientJournalPhysicalMutation) => {
+    client_visit_node_submission_mutation(
+      row.target.namespace_name,
+      row.target.key,
+      row.expected_revision,
+      row.body,
+      mutation,
+    )
+  }
+  genesis.all(write) && installation.all(write)
 }
 
 ///|
@@ -172,41 +205,55 @@ pub fn client_project_node_local_settings(
   files : Array[(String, Bytes, Array[Double])],
   managed_path : String,
   managed_identity : Array[Double],
-  visit : (String, String, Bytes) -> Bool,
-) -> Result[Bytes, @publication_host.ClientLocalOriginalCodecIssue] {
+  digest : (Bytes) -> String,
+  visit : ((String, String, Bytes) -> Bool)?,
+) -> Result[
+  @publication_host.ClientLocalJournalSettingsOriginal,
+  @publication_host.ClientLocalOriginalCodecIssue,
+] {
   guard files.length() == 8 &&
     managed_identity.length() == 4 &&
     node_local_journal_identity(managed_identity, 0) is Some((device, inode)) else {
     return Err(InvalidOriginal)
   }
-  let originals : Array[(String, Bytes, UInt64, UInt64, Int64)] = []
-  for index in 0..<files.length() {
-    let (name, body, words) = files[index]
+  let originals : Array[@publication_host.ClientLocalJournalSettingsFile] = []
+  for file in files {
+    let (name, body, words) = file
     guard words.length() == 6 &&
       node_local_journal_identity(words, 0) is Some((device, inode)) &&
       client_node_submission_nonnegative_word64(words[4], words[5])
       is Some(size) &&
-      size > 0L &&
-      (index == 0 || files[index - 1].0.lexical_compare(name) < 0) else {
+      size > 0L else {
       return Err(InvalidOriginal)
     }
-    originals.push((name, body, device, inode, size))
+    match
+      @publication_host.select_client_local_journal_settings_file(
+        name,
+        body,
+        (device, inode, size),
+        bytes => Ok(digest(bytes)),
+        @publication_host.ClientLocalOriginalCodecIssue::InvalidOriginal,
+      ) {
+      Ok(original) => originals.push(original)
+      Err(issue) => return Err(issue)
+    }
   }
-  let (manifest, rows) = match
-    @publication_host.client_local_configuration_storage_rows(originals, {
-      device,
-      inode,
-      path: managed_path,
-    }) {
+  let settings = match
+    @publication_host.prepare_client_local_journal_settings_original(
+      originals,
+      Some({ device, inode, path: managed_path, }),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  for row in rows {
-    if !visit(row.target.namespace_name, row.target.key, row.body) {
-      return Err(ConfigurationLimit)
+  if visit is Some(visit) {
+    for row in settings.rows() {
+      if !visit(row.target.namespace_name, row.target.key, row.body) {
+        return Err(ConfigurationLimit)
+      }
     }
   }
-  Ok(manifest)
+  Ok(settings)
 }
 
 ///|
@@ -322,4 +369,17 @@ pub fn client_select_node_values_installed_policy(
       named_result,
     )
   })
+}
+
+///|
+#export_name("clientAuthorizeNodeLocalSubmission")
+pub fn client_authorize_node_local_submission(
+  selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  current : AuthorizationAccount,
+  named_realization : String,
+) -> Bool {
+  guard current.state is @authorization.Admitted(account) else { return false }
+  @publication_host.client_local_node_values_allows_submission(
+    selected, account, named_realization,
+  )
 }

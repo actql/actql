@@ -7,8 +7,18 @@ fn local_journal_test_library() -> @sqlite.Library {
 
 ///|
 fn local_journal_test_connection(name : String) -> NativeLocalHostConnection {
-  let (path, source_name, _, _) = local_selected_source(name)
   let crypto = epoch_test_crypto()
+  local_journal_test_session(name, crypto)
+  .open_journal(local_journal_test_library(), crypto, 100.0, 8, 8388608L)
+  .unwrap()
+}
+
+///|
+fn local_journal_test_session(
+  name : String,
+  crypto : @crypto.Library,
+) -> NativeLocalAdoptionSession {
+  let (path, source_name, _, _) = local_selected_source(name)
   begin_native_local_host_adoption(
     path,
     name + ".host",
@@ -16,10 +26,39 @@ fn local_journal_test_connection(name : String) -> NativeLocalHostConnection {
     source_name,
     "operator",
     crypto,
-  )
-  .unwrap()
-  .open_journal(local_journal_test_library(), crypto, 100.0, 8, 8388608L)
-  .unwrap()
+  ).unwrap()
+}
+
+///|
+fn local_journal_test_first_adoption(
+  session : NativeLocalAdoptionSession,
+  crypto : @crypto.Library,
+) -> (NativeLocalJournalFileOriginal, @host.ClientLocalJournalFirstAdoption) {
+  let file = session.prepare_journal_file_original(crypto).unwrap()
+  let marker = session
+    .observe_journal_marker(file.ownership, file.journal_custody)
+    .unwrap()
+  guard session.select_journal_adoption(file, marker).unwrap()
+    is @host.InitializeOriginal(first) else {
+    abort("expected a newly selected Journal")
+  }
+  (file, first)
+}
+
+///|
+fn local_journal_test_open_first(
+  session : NativeLocalAdoptionSession,
+  crypto : @crypto.Library,
+) -> (@sqlite.Database, @host.ClientLocalJournalFirstAdoption) {
+  let (file, first) = local_journal_test_first_adoption(session, crypto)
+  let database = local_journal_test_library()
+    .initialize_owned_database(
+      session.state_path + "/" + session.journal_filename(),
+      file.ownership,
+      131072L,
+    )
+    .unwrap()
+  (database, first)
 }
 
 ///|
@@ -113,16 +152,15 @@ test "Native Local atomic adoption refuses preexisting custody before generating
       "client_local_adoption", "client_local_read_custody", "client_local_read_evidence",
       "client_local_grant_custody", "client_local_grant_originals", "client_local_preparation_target_originals",
     ] {
-    let database = epoch_test_database(
+    let crypto = epoch_test_crypto()
+    let session = local_journal_test_session(
       "local-final-foreign-" + index.to_string(),
+      crypto,
     )
+    let (database, first) = local_journal_test_open_first(session, crypto)
     database.insert(record_namespace, "foreign", b"original").unwrap() |> ignore
     assert_true(
-      initialize_native_local_client_custody(
-        database,
-        epoch_test_crypto(),
-        b"adoption",
-      )
+      initialize_native_local_client_custody(database, crypto, first)
       is Err(CustodyLost),
     )
     assert_true(
@@ -134,6 +172,7 @@ test "Native Local atomic adoption refuses preexisting custody before generating
       b"original",
     )
     database.close_checked().unwrap()
+    assert_true(session.close())
   }
 }
 
@@ -141,28 +180,22 @@ test "Native Local atomic adoption refuses preexisting custody before generating
 test "Native Local commit response loss preserves all original custody in one transaction" {
   for reply_lost in [false, true] {
     let name = "local-final-commit-" + reply_lost.to_string()
-    let database = epoch_test_database(name)
+    let crypto = epoch_test_crypto()
+    let session = local_journal_test_session(name, crypto)
+    let (database, first) = local_journal_test_open_first(session, crypto)
     if reply_lost {
       client_test_fail_commit_reply(database, 1)
     } else {
       client_test_fail_commit(database, 1)
     }
     assert_true(
-      initialize_native_local_client_custody(
-        database,
-        epoch_test_crypto(),
-        b"exact-adoption",
-      )
+      initialize_native_local_client_custody(database, crypto, first)
       is Err(JournalStepFailed(step, None)) &&
       journal_test_original_commit_failure(step, reply_lost),
     )
     assert_true(database.transaction_fenced())
     assert_true(
-      initialize_native_local_client_custody(
-        database,
-        epoch_test_crypto(),
-        b"replacement",
-      )
+      initialize_native_local_client_custody(database, crypto, first)
       is Err(Fenced),
     )
     if !reply_lost {
@@ -171,10 +204,7 @@ test "Native Local commit response loss preserves all original custody in one tr
     database.close_checked().unwrap()
     let restored = local_journal_test_library()
       .open_existing_database(
-        @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap() +
-        "/" +
-        name +
-        ".sqlite3",
+        session.state_path + "/" + session.journal_filename(),
         65536L,
       )
       .unwrap()
@@ -197,18 +227,15 @@ test "Native Local commit response loss preserves all original custody in one tr
     if reply_lost {
       assert_eq(
         restored.read("client_local_adoption", "adoption").unwrap().body,
-        b"exact-adoption",
+        first.exact_row().row.body,
       )
       assert_true(
-        initialize_native_local_client_custody(
-          restored,
-          epoch_test_crypto(),
-          b"replacement",
-        )
+        initialize_native_local_client_custody(restored, crypto, first)
         is Err(CustodyLost),
       )
     }
     restored.close_checked().unwrap()
+    assert_true(session.close())
   }
 }
 
