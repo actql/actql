@@ -821,7 +821,7 @@ pub fn strategy_remote_bundle_signature_envelope_manifest(@remote_bundle.RemoteB
 
 pub fn strategy_remote_bundle_signature_envelope_prepare(@remote_bundle.RemoteBundleManifest, String, String) -> @remote_bundle.RemoteBundleSignatureEnvelope raise NodeHostFailure
 
-pub fn strategy_remote_bundle_signature_envelope_projection(@remote_bundle.RemoteBundleSignatureEnvelope) -> Array[String]
+pub fn strategy_remote_bundle_signature_envelope_projection(@remote_bundle.RemoteBundleSignatureEnvelope) -> FixedArray[String]
 
 pub fn strategy_remote_bundle_signature_preimage(@remote_bundle.RemoteBundleManifest) -> Bytes raise NodeHostFailure
 
@@ -939,7 +939,7 @@ pub fn strategy_remote_credential_signature_envelope_grant(@remote_credential.Re
 
 pub fn strategy_remote_credential_signature_envelope_prepare(@remote_credential.RemoteCredentialGrant, String, String) -> @remote_credential.RemoteCredentialSignatureEnvelope raise NodeHostFailure
 
-pub fn strategy_remote_credential_signature_envelope_projection(@remote_credential.RemoteCredentialSignatureEnvelope) -> Array[String]
+pub fn strategy_remote_credential_signature_envelope_projection(@remote_credential.RemoteCredentialSignatureEnvelope) -> FixedArray[String]
 
 pub fn strategy_remote_credential_signature_preimage(@remote_credential.RemoteCredentialGrant) -> Bytes raise NodeHostFailure
 

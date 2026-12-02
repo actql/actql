@@ -100,7 +100,7 @@ pub fn bundle_record_projection(RemoteBundleRecord) -> Array[String]
 
 pub fn bundle_signature_envelope_manifest(RemoteBundleSignatureEnvelope) -> RemoteBundleManifest
 
-pub fn bundle_signature_envelope_projection(RemoteBundleSignatureEnvelope) -> Array[String]
+pub fn bundle_signature_envelope_projection(RemoteBundleSignatureEnvelope) -> FixedArray[String]
 
 pub fn bundle_signature_preimage(RemoteBundleManifest) -> Result[Bytes, RemoteBundleIssue]
 

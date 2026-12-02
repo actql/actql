@@ -64,7 +64,7 @@ pub fn credential_grant_signature_preimage(RemoteCredentialGrant) -> Result[Byte
 
 pub fn credential_signature_envelope_grant(RemoteCredentialSignatureEnvelope) -> RemoteCredentialGrant
 
-pub fn credential_signature_envelope_projection(RemoteCredentialSignatureEnvelope) -> Array[String]
+pub fn credential_signature_envelope_projection(RemoteCredentialSignatureEnvelope) -> FixedArray[String]
 
 pub fn credential_use_cid(RemoteCredentialUse) -> String
 
