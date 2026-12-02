@@ -3252,7 +3252,7 @@ pub fn client_program_observe_original_dispatch_failure(
   original : @client_local_host.ClientOriginalExplanationCapture,
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
 ) -> Result[
-  (String, String, Int, Int, Bool, Bool, Array[(Int, String?)], String)?,
+  (String, String, Int, Int, Bool, Bool, FixedArray[(Int, String?)], String)?,
   @client_local_host.ClientOriginalExplanationCaptureIssue,
 ] {
   @client_local_host.observe_installed_original_dispatch_failure(original, host)

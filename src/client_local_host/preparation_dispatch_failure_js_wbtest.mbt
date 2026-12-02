@@ -74,7 +74,7 @@ extern "js" fn original_dispatch_imported_consumer(
     Int,
     Bool,
     Bool,
-    Array[(Int, String?)],
+    FixedArray[(Int, String?)],
     String,
   )?,
 ) -> Bool =
@@ -108,7 +108,7 @@ extern "js" fn original_estimate_imported_consumer(
     Int,
     Bool,
     Bool,
-    Array[(Int, String?)],
+    FixedArray[(Int, String?)],
     String,
   )?,
 ) -> Bool =

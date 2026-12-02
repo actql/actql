@@ -13,7 +13,7 @@ extern "js" fn preadopted_failure_imported_consumer(
     Int,
     Bool,
     Bool,
-    Array[(Int, String?)],
+    FixedArray[(Int, String?)],
     String,
   )?,
 ) -> Bool =
