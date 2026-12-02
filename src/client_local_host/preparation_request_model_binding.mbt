@@ -80,10 +80,8 @@ pub fn[I] prepare_request_model_provider_binding(
       guard request_model_binding_output_bytes(provider_id) is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(owner, input, prepared, bytes) catch {
+        issue => return Err(issue)
       }
       let value = match
         @publication_host.issue_client_model_provider_binding(

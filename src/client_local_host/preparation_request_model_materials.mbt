@@ -296,20 +296,16 @@ pub fn[I] prepare_request_model_contract_materials(
   owner.phase = Selecting
   preparation_module_call(
     () => {
-      match
-        reserve_request_model_graph_construction(
-          owner, input, prepared, collections,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(
+        owner, input, prepared, collections,
+      ) catch {
+        issue => return Err(issue)
       }
       guard request_model_material_body_bytes(count, wire_at) is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(owner, input, prepared, bytes) catch {
+        issue => return Err(issue)
       }
       // Every distinct original reader grows for its actual inputs before entry.
       // Retain the actual capacity debit; drop only this completed quote alias.

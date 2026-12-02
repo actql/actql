@@ -6,10 +6,10 @@ fn[I] reserve_request_model_graph_construction(
   input : I,
   prepared : ClientLocalSequenceOwner,
   bytes : Int64,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   match prepared {
     Pure(original) =>
-      reserve_request_domain_graph_construction(owner, input, original, bytes)
+      reserve_request_domain_graph_construction(owner, input, original, bytes).unwrap_or_error()
     Effect(original) => {
       guard bytes >= 0L &&
         owner.phase == Selecting &&
@@ -18,16 +18,16 @@ fn[I] reserve_request_model_graph_construction(
         owner.compiled_effect is Some(body) &&
         physical_equal(body, original) &&
         owner.effect_capacity is Some(capacity) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       let (r, e) = match
         @resources.preparation_capacity_working_extents(capacity, input) {
-        Err(issue) => return Err(Preparation(Capacity(issue)))
+        Err(issue) => raise Preparation(Capacity(issue))
         Ok(value) => value
       }
       guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
         @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-        return Err(Preparation(Policy))
+        raise Preparation(Policy)
       }
       owner.program_domain_quote = Some((r, e))
       let result = @resources.reserve_working_preparation_phase(
@@ -41,9 +41,12 @@ fn[I] reserve_request_model_graph_construction(
         owner.effect_capacity is Some(selected_capacity) &&
         physical_equal(selected_capacity, capacity) &&
         owner.program_domain_quote == Some((r, e)) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
-      result.map_err(issue => Preparation(Capacity(issue)))
+      match result {
+        Err(issue) => raise Preparation(Capacity(issue))
+        Ok(_) => ()
+      }
     }
   }
 }
@@ -332,10 +335,8 @@ pub fn[I] prepare_request_model_graph(
       } else {
         bytes
       }
-      match
-        reserve_request_model_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(owner, input, prepared, bytes) catch {
+        issue => return Err(issue)
       }
       if keyed_native_profile is Some(_) {
         // This existing inventory describes the same provenance walker; it
@@ -349,12 +350,10 @@ pub fn[I] prepare_request_model_graph(
           model_keyed_policy_construction_cost(policy) is Some(bytes) else {
           return Err(Preparation(Policy))
         }
-        match
-          reserve_request_model_graph_construction(
-            owner, input, prepared, bytes,
-          ) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
+        reserve_request_model_graph_construction(
+          owner, input, prepared, bytes,
+        ) catch {
+          issue => return Err(issue)
         }
       }
       // Selection itself allocates the original acquisition holder only AFTER
@@ -397,10 +396,8 @@ pub fn[I] prepare_request_model_graph(
       guard model_graph_construction_cost(geometry) is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(owner, input, prepared, bytes) catch {
+        issue => return Err(issue)
       }
       guard owner.program_domain_compilation_inputs
         is Some(

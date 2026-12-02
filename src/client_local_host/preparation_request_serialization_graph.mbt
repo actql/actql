@@ -266,12 +266,10 @@ fn[I] prepare_request_serialization_graph_owned(
         is Some(storage) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(
-          owner, input, sequence_owner, storage,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(
+        owner, input, sequence_owner, storage,
+      ) catch {
+        issue => return Err(issue)
       }
       let geometry = match
         @publication_host.measure_prepared_client_serialization_graph_construction(
@@ -304,12 +302,10 @@ fn[I] prepare_request_serialization_graph_owned(
         is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(
-          owner, input, sequence_owner, bytes,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(
+        owner, input, sequence_owner, bytes,
+      ) catch {
+        issue => return Err(issue)
       }
       let selected = match source_free_policy {
         Some((policy_cid, policy_wire)) => {

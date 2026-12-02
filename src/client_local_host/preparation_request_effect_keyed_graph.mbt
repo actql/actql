@@ -80,15 +80,13 @@ pub fn[I] prepare_request_effect_keyed_plan(
         is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(
-          owner,
-          input,
-          Effect(prepared),
-          bytes,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(
+        owner,
+        input,
+        Effect(prepared),
+        bytes,
+      ) catch {
+        issue => return Err(issue)
       }
       let measurement = match profile {
         Some(profile) =>
@@ -125,15 +123,13 @@ pub fn[I] prepare_request_effect_keyed_plan(
       guard effect_keyed_graph_construction_cost(measured) is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(
-          owner,
-          input,
-          Effect(prepared),
-          bytes,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(
+        owner,
+        input,
+        Effect(prepared),
+        bytes,
+      ) catch {
+        issue => return Err(issue)
       }
       guard owner.program_domain_compilation_inputs
         is Some(RequestEffectKeyedGraphConstruction(p, k, c, original)) &&
