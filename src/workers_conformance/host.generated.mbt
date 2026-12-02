@@ -1905,45 +1905,66 @@ pub fn strategy_publication_evidence_workspace(max_nodes : Int32) -> Int32 {
 }
 
 ///|
+pub type StrategyHostPublicationInputArray = (
+  Int32,
+  (Int32) -> @publication.PublicationContract,
+) -> Array[@publication.PublicationContract]
+
+///|
+pub type StrategyHostStartEffectFreeChainCheck = (
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+) -> @publication.ComputationEvidenceCheck
+
+///|
 #export_name("strategyBeginEffectFreeChainCheck")
 pub fn strategy_begin_effect_free_chain_check(
-  run_definition : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  manifest : @publication.PublicationContract,
-  receipt : @publication.PublicationContract,
-  captured_run : @publication.PublicationContract,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_workspace : Int32,
+  prepare : (
+    StrategyHostStartEffectFreeChainCheck,
+    StrategyHostPublicationInputArray,
+  ) -> @publication.ComputationEvidenceCheck,
 ) -> @publication.ComputationEvidenceCheck {
-  @publication.start_effect_free_run_evidence_check(
-    run_definition, invocation, definitions, artifacts, manifest, receipt, captured_run,
-    max_wire_bytes, max_nodes, max_depth, max_workspace,
-  )
+  prepare(@publication.start_effect_free_run_evidence_check, Array::makei)
 }
 
 ///|
 #export_name("strategyBeginEffectFreeChainCheckRetained")
 pub fn strategy_begin_effect_free_chain_check_retained(
   original : @publication.CapturedRunIssuancePreparation,
-  run_definition : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  manifest : @publication.PublicationContract,
-  receipt : @publication.PublicationContract,
-  captured_run : @publication.PublicationContract,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_workspace : Int32,
+  prepare : (
+    StrategyHostStartEffectFreeChainCheck,
+    StrategyHostPublicationInputArray,
+  ) -> @publication.ComputationEvidenceCheck,
 ) -> @publication.ComputationEvidenceCheck {
-  @publication.start_effect_free_run_evidence_check_retained(
-    original, run_definition, invocation, definitions, artifacts, manifest, receipt,
-    captured_run, max_wire_bytes, max_nodes, max_depth, max_workspace,
+  prepare(
+    (
+      run_definition,
+      invocation,
+      definitions,
+      artifacts,
+      manifest,
+      receipt,
+      captured_run,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      max_workspace,
+    ) => {
+      @publication.start_effect_free_run_evidence_check_retained(
+        original, run_definition, invocation, definitions, artifacts, manifest, receipt,
+        captured_run, max_wire_bytes, max_nodes, max_depth, max_workspace,
+      )
+    },
+    Array::makei,
   )
 }
 
@@ -9505,18 +9526,19 @@ pub fn strategy_effect_preview_identities(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Array[String] raise NodeHostFailure {
+) -> FixedArray[String] raise NodeHostFailure {
   match
     @publication.derive_effect_preview_identities(
       preview_wire, max_wire_bytes, max_nodes, max_depth,
     ) {
-    Ok((preview_cid, member_cids)) => {
-      let identities = [preview_cid]
-      for cid in member_cids {
-        identities.push(cid)
-      }
-      identities
-    }
+    Ok((preview_cid, member_cids)) =>
+      FixedArray::makei(member_cids.length() + 1, index => {
+        if index == 0 {
+          preview_cid
+        } else {
+          member_cids[index - 1]
+        }
+      })
     Err(issue) => raise EffectPreviewIdentity(@effect.Preview(issue))
   }
 }
@@ -12394,45 +12416,66 @@ pub fn async_strategy_publication_evidence_workspace(
 }
 
 ///|
+pub type AsyncStrategyHostPublicationInputArray = (
+  Int32,
+  (Int32) -> @publication.PublicationContract,
+) -> Array[@publication.PublicationContract]
+
+///|
+pub type AsyncStrategyHostStartEffectFreeChainCheck = (
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+) -> @publication.ComputationEvidenceCheck
+
+///|
 #export_name("asyncStrategyBeginEffectFreeChainCheck")
 pub fn async_strategy_begin_effect_free_chain_check(
-  run_definition : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  manifest : @publication.PublicationContract,
-  receipt : @publication.PublicationContract,
-  captured_run : @publication.PublicationContract,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_workspace : Int32,
+  prepare : (
+    AsyncStrategyHostStartEffectFreeChainCheck,
+    AsyncStrategyHostPublicationInputArray,
+  ) -> @publication.ComputationEvidenceCheck,
 ) -> @publication.ComputationEvidenceCheck {
-  @publication.start_effect_free_run_evidence_check(
-    run_definition, invocation, definitions, artifacts, manifest, receipt, captured_run,
-    max_wire_bytes, max_nodes, max_depth, max_workspace,
-  )
+  prepare(@publication.start_effect_free_run_evidence_check, Array::makei)
 }
 
 ///|
 #export_name("asyncStrategyBeginEffectFreeChainCheckRetained")
 pub fn async_strategy_begin_effect_free_chain_check_retained(
   original : @publication.CapturedRunIssuancePreparation,
-  run_definition : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  manifest : @publication.PublicationContract,
-  receipt : @publication.PublicationContract,
-  captured_run : @publication.PublicationContract,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_workspace : Int32,
+  prepare : (
+    AsyncStrategyHostStartEffectFreeChainCheck,
+    AsyncStrategyHostPublicationInputArray,
+  ) -> @publication.ComputationEvidenceCheck,
 ) -> @publication.ComputationEvidenceCheck {
-  @publication.start_effect_free_run_evidence_check_retained(
-    original, run_definition, invocation, definitions, artifacts, manifest, receipt,
-    captured_run, max_wire_bytes, max_nodes, max_depth, max_workspace,
+  prepare(
+    (
+      run_definition,
+      invocation,
+      definitions,
+      artifacts,
+      manifest,
+      receipt,
+      captured_run,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      max_workspace,
+    ) => {
+      @publication.start_effect_free_run_evidence_check_retained(
+        original, run_definition, invocation, definitions, artifacts, manifest, receipt,
+        captured_run, max_wire_bytes, max_nodes, max_depth, max_workspace,
+      )
+    },
+    Array::makei,
   )
 }
 
@@ -19999,18 +20042,19 @@ pub fn async_strategy_effect_preview_identities(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Array[String] raise AsyncHostFailure {
+) -> FixedArray[String] raise AsyncHostFailure {
   match
     @publication.derive_effect_preview_identities(
       preview_wire, max_wire_bytes, max_nodes, max_depth,
     ) {
-    Ok((preview_cid, member_cids)) => {
-      let identities = [preview_cid]
-      for cid in member_cids {
-        identities.push(cid)
-      }
-      identities
-    }
+    Ok((preview_cid, member_cids)) =>
+      FixedArray::makei(member_cids.length() + 1, index => {
+        if index == 0 {
+          preview_cid
+        } else {
+          member_cids[index - 1]
+        }
+      })
     Err(issue) => raise EffectPreviewIdentity(@effect.Preview(issue))
   }
 }

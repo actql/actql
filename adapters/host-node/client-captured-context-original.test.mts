@@ -121,7 +121,22 @@ test('retained chain and commit verification project the same completed original
         assert(method);
         const captured = {}, original = {}, next = {}, metadata = { maxWireBytes: 11, maxNodes: 13, maxDepth: 17 }, derived = { maxWireBytes: 2000003, maxNodes: 300007, maxDepth: 73 }, seen: unknown[][] = [];
         const originals = new WeakMap([[captured, original]]);
-        const moon = { strategyPublicationEvidenceWorkspace(n: number) { seen.push(['workspace', n]); return n + 1; }, strategyBeginEffectFreeChainCheckRetained(owner: unknown, ...args: unknown[]) { assert.equal(owner, original); assert.deepEqual(args.slice(-4), [2000003, 300007, 73, 300008]); return next; }, strategyBeginEffectFreeCommitCheckRetained(owner: unknown, ...args: unknown[]) { assert.equal(owner, original); assert.deepEqual(args.slice(-4), [2000003, 300007, 73, 300008]); return next; } };
+        const verifyOriginalExtent = (owner: unknown, ...args: unknown[]) => {
+            assert.equal(owner, original);
+            assert.deepEqual(args.slice(-4), [2000003, 300007, 73, 300008]);
+            return next;
+        };
+        const moon = {
+            strategyPublicationEvidenceWorkspace(n: number) { seen.push(['workspace', n]); return n + 1; },
+            strategyBeginEffectFreeChainCheckRetained(owner: unknown, prepare: (
+                start: (...args: unknown[]) => unknown,
+                build: (count: number, at: (index: number) => unknown) => unknown,
+            ) => unknown) {
+                return prepare((...args) => verifyOriginalExtent(owner, ...args),
+                    (count, at) => Array.from({length: count}, (_, index) => at(index)));
+            },
+            strategyBeginEffectFreeCommitCheckRetained: verifyOriginalExtent,
+        };
         const fn = new Function('issuanceLimits', 'capturedComputationPreparations', 'capturedPreparationLimits', 'token', 'moon', 'finishPublicationValidation', `return async function(${method.params.map(p => p.name).join(',')})${validationSource.slice(method.body.start, method.body.end)}`)(() => { }, originals, (owner: unknown) => { assert.equal(owner, original); seen.push(['original']); return derived; }, (x: unknown) => x, moon, async (p: unknown) => { assert.equal(p, next); return true; });
         const args = methodName === 'effectFreeChainValid' ? [{}, {}, [], [], {}, {}, captured, metadata] : [{}, {}, [], [], [], [], [], [], {}, {}, captured, {}, {}, {}, metadata];
         assert.equal(await fn(...args), true);

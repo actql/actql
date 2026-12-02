@@ -36,6 +36,12 @@ type EffectCommitReceipts = Readonly<{
   memberWires: readonly string[];
 }>;
 
+type StartEffectFreeChainCheck = (runDefinition: unknown, invocation: unknown, definitions: unknown,
+  artifacts: unknown, manifest: unknown, receipt: unknown, capturedRun: unknown, maxWireBytes: number,
+  maxNodes: number, maxDepth: number, maxWorkspace: number) => unknown;
+type PrepareEffectFreeChainCheck = (start: StartEffectFreeChainCheck,
+  build: (count: number, at: (index: number) => unknown) => unknown) => unknown;
+
 // Generated Common handles and raw Result variants stay opaque until their existing checks.
 type CommonPublicationValidationBindings = Readonly<{
   clientProgramAdvanceValidation(validation: unknown, quantum: number): unknown;
@@ -61,12 +67,8 @@ type CommonPublicationValidationBindings = Readonly<{
     index: unknown): unknown;
   clientStoreCancelOriginalValidation(value: unknown): undefined;
   clientStoreFinishOriginalValidation(value: unknown): unknown;
-  strategyBeginEffectFreeChainCheck(runDefinition: unknown, invocation: unknown, definitions: unknown,
-    artifacts: unknown, manifest: unknown, receipt: unknown, capturedRun: unknown, maxWireBytes: number,
-    maxNodes: number, maxDepth: number, maxWorkspace: number): unknown;
-  strategyBeginEffectFreeChainCheckRetained(original: unknown, runDefinition: unknown, invocation: unknown,
-    definitions: unknown, artifacts: unknown, manifest: unknown, receipt: unknown, capturedRun: unknown,
-    maxWireBytes: number, maxNodes: number, maxDepth: number, maxWorkspace: number): unknown;
+  strategyBeginEffectFreeChainCheck(prepare: PrepareEffectFreeChainCheck): unknown;
+  strategyBeginEffectFreeChainCheckRetained(original: unknown, prepare: PrepareEffectFreeChainCheck): unknown;
   strategyBeginEffectFreeCommitCheck(runDefinition: unknown, invocation: unknown, definitions: unknown,
     artifacts: unknown, derivations: unknown, orderings: unknown, retentions: unknown, durableBindings: unknown,
     manifest: unknown, receipt: unknown, capturedRun: unknown, request: unknown, attempt: unknown,
@@ -199,11 +201,11 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
         return finishProgramValidation(validation, signal);
       }
       if (original !== undefined) limits = capturedPreparationLimits(original);
-      const args = [
+      const prepare: PrepareEffectFreeChainCheck = (start, build) => start(
         token(runDefinition),
         token(invocation),
-        definitions.map(token),
-        artifacts.map(token),
+        build(definitions.length, index => token(definitions[index])),
+        build(artifacts.length, index => token(artifacts[index])),
         token(manifest),
         token(receipt),
         token(capturedRun),
@@ -211,10 +213,10 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
         limits.maxNodes,
         limits.maxDepth,
         moon.strategyPublicationEvidenceWorkspace(limits.maxNodes),
-      ] as const;
+      );
       const preparation = original === undefined
-        ? moon.strategyBeginEffectFreeChainCheck(...args)
-        : moon.strategyBeginEffectFreeChainCheckRetained(original, ...args);
+        ? moon.strategyBeginEffectFreeChainCheck(prepare)
+        : moon.strategyBeginEffectFreeChainCheckRetained(original, prepare);
       return finishPublicationValidation(preparation,
         moon.strategyEffectFreeChainCheckAdvance,
         moon.strategyEffectFreeChainCheckFinish,

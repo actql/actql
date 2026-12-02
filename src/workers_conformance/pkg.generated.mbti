@@ -63,9 +63,9 @@ pub fn async_strategy_admit_pending_source_state_advance(String, @run_publicatio
 
 pub fn async_strategy_begin_effect_free_captured_run(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], Int32, Int32, Int32, Int32, Array[@run_publication.BoundContentGeneration]) -> @run_publication.CapturedRunIssuancePreparation
 
-pub fn async_strategy_begin_effect_free_chain_check(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck
+pub fn async_strategy_begin_effect_free_chain_check(((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]) -> @run_publication.ComputationEvidenceCheck) -> @run_publication.ComputationEvidenceCheck
 
-pub fn async_strategy_begin_effect_free_chain_check_retained(@run_publication.CapturedRunIssuancePreparation, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck
+pub fn async_strategy_begin_effect_free_chain_check_retained(@run_publication.CapturedRunIssuancePreparation, ((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]) -> @run_publication.ComputationEvidenceCheck) -> @run_publication.ComputationEvidenceCheck
 
 pub fn async_strategy_begin_effect_free_commit_check(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.PublicationCommitPreparation
 
@@ -205,7 +205,7 @@ pub fn async_strategy_effect_preview_apply_identity_admit(String, String, String
 
 pub fn async_strategy_effect_preview_footprint_conflicts_check(String, Array[String], Array[Int32], Array[String], Int32, Int32, Int32, Int32, Int32, Int32) -> Bool raise AsyncHostFailure
 
-pub fn async_strategy_effect_preview_identities(String, Int32, Int32, Int32) -> Array[String] raise AsyncHostFailure
+pub fn async_strategy_effect_preview_identities(String, Int32, Int32, Int32) -> FixedArray[String] raise AsyncHostFailure
 
 pub fn async_strategy_effect_preview_member_kind(@run_publication.EffectPreviewIdentity, Int32) -> String?
 
@@ -1627,9 +1627,9 @@ pub fn strategy_admit_pending_source_state_advance(String, @run_publication.RunE
 
 pub fn strategy_begin_effect_free_captured_run(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], Int32, Int32, Int32, Int32, Array[@run_publication.BoundContentGeneration]) -> @run_publication.CapturedRunIssuancePreparation
 
-pub fn strategy_begin_effect_free_chain_check(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck
+pub fn strategy_begin_effect_free_chain_check(((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]) -> @run_publication.ComputationEvidenceCheck) -> @run_publication.ComputationEvidenceCheck
 
-pub fn strategy_begin_effect_free_chain_check_retained(@run_publication.CapturedRunIssuancePreparation, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck
+pub fn strategy_begin_effect_free_chain_check_retained(@run_publication.CapturedRunIssuancePreparation, ((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]) -> @run_publication.ComputationEvidenceCheck) -> @run_publication.ComputationEvidenceCheck
 
 pub fn strategy_begin_effect_free_commit_check(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.PublicationCommitPreparation
 
@@ -1769,7 +1769,7 @@ pub fn strategy_effect_preview_apply_identity_admit(String, String, String, @log
 
 pub fn strategy_effect_preview_footprint_conflicts_check(String, Array[String], Array[Int32], Array[String], Int32, Int32, Int32, Int32, Int32, Int32) -> Bool raise NodeHostFailure
 
-pub fn strategy_effect_preview_identities(String, Int32, Int32, Int32) -> Array[String] raise NodeHostFailure
+pub fn strategy_effect_preview_identities(String, Int32, Int32, Int32) -> FixedArray[String] raise NodeHostFailure
 
 pub fn strategy_effect_preview_member_kind(@run_publication.EffectPreviewIdentity, Int32) -> String?
 
@@ -3201,5 +3201,12 @@ type StrategyHostReleasableProducerIds
 type StrategyHostResultTransformation
 
 // Type aliases
+pub type AsyncStrategyHostPublicationInputArray = (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]
+
+pub type AsyncStrategyHostStartEffectFreeChainCheck = (@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck
+
+pub type StrategyHostPublicationInputArray = (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]
+
+pub type StrategyHostStartEffectFreeChainCheck = (@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck
 
 // Traits

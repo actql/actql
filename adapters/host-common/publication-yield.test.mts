@@ -125,7 +125,8 @@ function fixture(t: TestContext, {pending = 3, advance, finish, inspect = identi
     cancel: ValidationBindings['strategyEffectFreeChainCheckCancel'], signal?: AbortSignal) => {
     const {effectFreeChainValid} = createPublicationValidationControls({
       strategyPublicationEvidenceWorkspace: identity,
-      strategyBeginEffectFreeChainCheck: () => preparation,
+      strategyBeginEffectFreeChainCheck: (prepare: Parameters<ValidationBindings['strategyBeginEffectFreeChainCheck']>[0]) => prepare(() => preparation,
+        (count, at) => Array.from({length: count}, (_, index) => at(index))),
       strategyEffectFreeChainCheckAdvance: advance,
       strategyEffectFreeChainCheckFinish: finish,
       strategyEffectFreeChainCheckCancel: cancel,
