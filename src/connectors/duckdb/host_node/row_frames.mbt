@@ -32,7 +32,7 @@ pub fn retained_frames_feed(
 #export_name("retainedFramesFinish")
 pub fn retained_frames_finish(
   frames : @publication.DurableResultRowFrames,
-) -> Array[Int] raise NodeHostFailure {
+) -> FixedArray[Int] raise NodeHostFailure {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(issue) => raise Frame(issue)
