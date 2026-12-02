@@ -2204,7 +2204,7 @@ pub fn strategy_result_serialization_contract_cid(
 
 ///|
 #export_name("clientPublicationCapacityFits")
-pub fn client_publication_capacity_fits(values : Array[Int64]) -> Bool {
+pub fn client_publication_capacity_fits(values : FixedArray[Int64]) -> Bool {
   @publication_host.publication_capacity_preflight_fits(values)
 }
 
@@ -2604,7 +2604,7 @@ pub fn strategy_prepare_result_delivery_success(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Array[@publication.PublicationContract] raise NodeHostFailure {
+) -> FixedArray[@publication.PublicationContract] raise NodeHostFailure {
   match
     @publication.prepare_result_delivery_success(
       index, manifest, grant, attempt, streaming, confirmed_bytes, delivered_sha256,
@@ -2744,7 +2744,7 @@ pub fn strategy_feed_durable_result_row_frames(
 #export_name("strategyFinishDurableResultRowFrames")
 pub fn strategy_finish_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
-) -> Array[Int32] raise NodeHostFailure {
+) -> FixedArray[Int32] raise NodeHostFailure {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(_) => raise InvalidCommand
