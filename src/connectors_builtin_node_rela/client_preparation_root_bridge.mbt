@@ -494,15 +494,20 @@ pub fn client_program_prepare_request_model_compilation(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_model_compilation(
+  let compilation = @client_local_host.prepare_request_model_compilation(
     parent,
     input,
     graph,
     contracts,
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(compilation))
 }
 
 ///|
@@ -3085,7 +3090,7 @@ pub fn client_program_read_request_checked_static_plan(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.request_prepared_static_plan_view(
+  let wire = @client_local_host.request_prepared_static_plan_view(
     parent,
     input,
     manifests,
@@ -3094,8 +3099,11 @@ pub fn client_program_read_request_checked_static_plan(
     max_depth,
     infers~,
     inspect_installed~,
-  ).map_err(issue => ClientRequestStaticPlanBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(Err(ClientRequestStaticPlanBridgeIssue::Preparation(issue)))
+  }
+  ClientNodeReply(Ok(wire))
 }
 
 ///|
