@@ -34,7 +34,7 @@ fn registration_local_snapshot_fixture(
   prepare_program_check_source_collection(owner) |> ignore
   inspect_program_check_source_resolution(owner)
   prepare_program_check_source_resolution(owner) |> ignore
-  prepare_program_check_source_pipeline(owner).unwrap() |> ignore
+  prepare_program_check_source_pipeline(owner) |> ignore
   prepare_program_check_source_local_entry(owner) |> ignore
   inspect_program_check_source_local_index(owner)
   prepare_program_check_source_local_index(owner) |> ignore

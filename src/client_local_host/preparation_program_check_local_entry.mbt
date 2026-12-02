@@ -16,7 +16,7 @@ pub fn[I, P] prepare_program_check_source_local_entry(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourcePipelinePrepared {
-    reconcile_program_check_source_pipeline(owner).unwrap_or_error()
+    reconcile_program_check_source_pipeline(owner)
   }
   guard !owner.busy &&
     owner.phase == SourcePipelineRetained &&

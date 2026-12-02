@@ -4,14 +4,9 @@
 /// A failed grow keeps its phase and original quote; no completed work repeats.
 pub fn[I, P] prepare_program_check_source_pipeline(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceResolutionPrepared {
-    reconcile_program_check_source_resolution(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_source_resolution(owner)
   }
   if !owner.busy && owner.phase == SourceResolutionRetained {
     owner.source_body_quote = None
@@ -24,19 +19,18 @@ pub fn[I, P] prepare_program_check_source_pipeline(
     ) &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = try {
-    Ok(
-      prepare_program_check_source_pipeline_owned(
-        owner,
-        input,
-        @checked.parsed_source_registration_read(original),
-      ),
-    )
-  } catch {
-    issue => Err(issue)
+  let result = prepare_program_check_source_pipeline_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  ) catch {
+    issue => {
+      owner.busy = false
+      raise issue
+    }
   }
   owner.busy = false
   result
@@ -144,10 +138,10 @@ fn[I, P] prepare_program_check_source_pipeline_owned(
 /// Only returned quotation/body scratch retires; nested Local is still pending.
 pub fn[I, P] reconcile_program_check_source_pipeline(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourcePipelinePrepared,
     SourcePipelineRetained,
-  )
+  ).unwrap_or_error()
 }

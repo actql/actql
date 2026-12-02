@@ -7,7 +7,7 @@ fn registration_local_index_fixture(
   Array[Int],
 ) raise {
   let (parent, owner, input) = registration_pipeline_fixture(current~)
-  prepare_program_check_source_pipeline(owner).unwrap() |> ignore
+  prepare_program_check_source_pipeline(owner) |> ignore
   prepare_program_check_source_local_entry(owner) |> ignore
   reconcile_program_check_source_local_entry(owner)
   (parent, owner, input)

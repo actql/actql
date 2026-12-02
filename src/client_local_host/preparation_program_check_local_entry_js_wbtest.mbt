@@ -4,8 +4,8 @@ test "same parent backs original Local child before entry across both one-byte-s
   assert_eq(program_source_local_entry_retained_bytes, 416L)
   for retention in [true, false] {
     let (parent, owner, input) = registration_pipeline_fixture()
-    prepare_program_check_source_pipeline(owner).unwrap() |> ignore
-    reconcile_program_check_source_pipeline(owner).unwrap()
+    prepare_program_check_source_pipeline(owner) |> ignore
+    reconcile_program_check_source_pipeline(owner)
     let original = owner.source_registration.unwrap()
     let read = @checked.parsed_source_registration_read(original)
     let prefix = @context.source_registration_pipeline_work(read)
@@ -109,8 +109,8 @@ test "Local entrance current callback cannot reenter or construct a child after 
     }
     !stop.val
   })
-  prepare_program_check_source_pipeline(owner).unwrap() |> ignore
-  reconcile_program_check_source_pipeline(owner).unwrap()
+  prepare_program_check_source_pipeline(owner) |> ignore
+  reconcile_program_check_source_pipeline(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
