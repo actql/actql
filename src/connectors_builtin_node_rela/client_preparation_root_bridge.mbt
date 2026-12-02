@@ -1565,10 +1565,10 @@ pub fn client_program_prepare_request_program_compilation(
   @publication_host.ClientRunCompilation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  let compilation_limits = match
-    @client_local_host.request_program_compilation_limits(parent, input) {
-    Ok(value) => value
-    Err(issue) => return ClientNodeReply(Err(Preparation(issue)))
+  let compilation_limits = @client_local_host.request_program_compilation_limits(
+    parent, input,
+  ) catch {
+    issue => return ClientNodeReply(Err(Preparation(issue)))
   }
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
@@ -1595,9 +1595,13 @@ pub fn client_program_reserve_request_query_time_invocation(
   input : ClientLocalPreparationInputOriginal,
   compilation : @publication_host.ClientRunCompilation,
 ) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue] {
-  let result = @client_local_host.reserve_request_query_time_invocation(
-    parent, input, compilation,
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  let result = Ok(
+    @client_local_host.reserve_request_query_time_invocation(
+      parent, input, compilation,
+    ),
+  ) catch {
+    issue => Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  }
   ClientNodeReply(result)
 }
 
@@ -1618,10 +1622,10 @@ pub fn client_program_prepare_request_program_module_body(
   )?,
   source_free_max_work : Int?,
 ) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue] {
-  let compilation_limits = match
-    @client_local_host.request_program_compilation_limits(parent, input) {
-    Ok(value) => value
-    Err(issue) => return ClientNodeReply(Err(Preparation(issue)))
+  let compilation_limits = @client_local_host.request_program_compilation_limits(
+    parent, input,
+  ) catch {
+    issue => return ClientNodeReply(Err(Preparation(issue)))
   }
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
