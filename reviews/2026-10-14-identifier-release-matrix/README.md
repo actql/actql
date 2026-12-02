@@ -1,5 +1,7 @@
 # Ordinary identifier release acceptance
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-14-identifier-release-matrix/prepared-checks.mjs) refer to the linked historical revision.
+
 This connects the original F06/#1834 cohort to the normal four release packages.
 All 38 normal declarations and 28 static refusals from
 `scripts/fixtures/quoted-identifier-source-input.mjs` remain unchanged, including

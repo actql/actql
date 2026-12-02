@@ -187,7 +187,7 @@ class CollectorTests(unittest.TestCase):
                repeat_reference=False, slow_query=None, failure_chain=False, small_queries=False,
                slow_first_result=False, slow_first_query=False, fail_result_at=None, runtime_image=False,
                new_cold_run=False, fresh_warm=False):
-        root=self.root
+        root=self.root.resolve()
         environment=root/'venv'
         venv.EnvBuilder(with_pip=False, symlinks=True).create(environment)
         paths=json.loads(subprocess.check_output([str(environment/'bin/python'),'-I','-c',

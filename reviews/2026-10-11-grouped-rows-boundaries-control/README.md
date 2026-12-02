@@ -1,5 +1,7 @@
 # Grouped and positive ROWS boundaries
 
+The reproduction commands for [identity-preimage-preparation.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-11-grouped-rows-boundaries-control/identity-preimage-preparation.mjs) refer to the linked historical revision.
+
 Status: parser connection and independent controls prepared. Compile, runtime,
 packed Local/HTTPS and CI are unexecuted by B. This branch retains parent
 #1469 at `03562477d6c5515249203c21205d8926ab0b51aa` and normally merges fetched
@@ -88,7 +90,7 @@ Both predecessor grammar bodies and complete Values preimages are retained:
 and [adopted main](../../scripts/fixtures/pre-grouped-rows-main-values-identities.json).
 Their Runs remain respectively `sha256:6acb90ffeedbff7215c077d01d5c2b5ce346dce5221ada232dde95565c986258`
 and `sha256:eb21384725cf00fd1f92cd651308d9918cd713547fce1aacdd35fb0b34212290`.
-[Independent oracle preparation](identity-preimage-preparation.mjs) uses only
+[Independent oracle preparation](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-11-grouped-rows-boundaries-control/identity-preimage-preparation.mjs) uses only
 normative declarations; [current preimages](current-values-preimages.json)
 determine the new grammar-bound template/executable/compiled/Run expectations.
 The current Run is `sha256:03dd34dc87a2964c94ab03991ba517faba7863ae2faef43cce7664a1b7e4ca8d`.

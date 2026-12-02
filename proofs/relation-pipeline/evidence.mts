@@ -2,7 +2,6 @@ import { coverage, type Registration } from './corpus.mjs';
 import assert from 'node:assert/strict';
 import {inspect, oracle, program, type Case, type Oracle, type Registry, type State} from './engine.mjs';
 import { hash, checkBaseline } from './inventory.mjs';
-// @ts-expect-error TS7016: The relation-chain evidence module is still authored in JavaScript.
 import {premises, modelExecution as chainModelExecution, modelObservationUnits} from '../relation-chain/evidence.mjs';
 import { baseRegistry, registry as reviewedRegistry } from './registry.mjs';
 import { registrations } from './obligations.mjs';

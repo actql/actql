@@ -122,7 +122,7 @@
                 "anchor": "HubSpot shared Source constructor retains exact digest and target quantities"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-installation-materials.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-installation-materials.fixture.mts",
                 "anchor": "HubSpot standard Source consumes the same shared materials before opening its original Site"
               }
             ]
@@ -201,7 +201,7 @@
                 "anchor": "HubSpot shared Source constructor preserves independent response and target bounds"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-installation-materials.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-installation-materials.fixture.mts",
                 "anchor": "HubSpot standard Source consumes the same shared materials before opening its original Site"
               }
             ]
@@ -330,7 +330,7 @@
                 "anchor": "HubSpot shared Source constructor retains exact digest and target quantities"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-installation-materials.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-installation-materials.fixture.mts",
                 "anchor": "HubSpot standard Source consumes the same shared materials before opening its original Site"
               }
             ]
@@ -409,7 +409,7 @@
                 "anchor": "HubSpot shared Source constructor preserves independent response and target bounds"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-installation-materials.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-installation-materials.fixture.mts",
                 "anchor": "HubSpot standard Source consumes the same shared materials before opening its original Site"
               }
             ]

@@ -912,11 +912,11 @@
                 "anchor": "test('actual validated Run selection stays with the original caller preparation through installation checks'"
               },
               {
-                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mjs",
+                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mts",
                 "anchor": "test('actual Local STORE selection reaches its same command Owner without UPDATE substitution'"
               },
               {
-                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mjs",
+                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mts",
                 "anchor": "test('actual Local STORE current selection refuses missing purpose foreign owner and foreign preparation'"
               },
               {

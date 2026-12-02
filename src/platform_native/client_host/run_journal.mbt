@@ -1145,7 +1145,7 @@ fn NativeClientRunJournal::bind_run_locked(
   if self.append_schema != 1 {
     return Err(CustodyLost)
   }
-  let (count, revision) = issuance
+  let (count, _) = issuance
   if count == self.max_records {
     return Err(CapacityExceeded)
   }
@@ -1166,35 +1166,27 @@ fn NativeClientRunJournal::bind_run_locked(
     checkpoint: None,
     checkpoint_companion: false,
   }
-  let body = match
-    run_record_body(
-      record,
+  native_timing_count(45)
+  let append = match
+    @host.prepare_client_run_journal_initial_append(
+      request,
+      definition,
+      issuance,
+      run_observation_originals~,
       before_construction=submitted_encode_construction(
         self.database,
         operations,
       ),
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(@host.Encoding) => return Err(Encoding)
+    Err(@host.CapacityExceeded) => return Err(CapacityExceeded)
   }
+  let (issued, run) = append.mutations()
   let revision = match
-    compare_exchange_client_journal_value(
-      self.database,
-      "client_run_custody",
-      "issued",
-      revision,
-      @utf8.encode((count + 1).to_string()),
-      operations,
-    ) {
+    apply_client_journal_mutation(self.database, issued, operations) {
     Ok(_) =>
-      match
-        insert_client_journal_value(
-          self.database,
-          "client_runs",
-          @host.client_request_scope_cid(request),
-          body,
-          operations,
-        ) {
+      match apply_client_journal_mutation(self.database, run, operations) {
         Ok(value) => value
         Err(@sqlite.Collision) =>
           return Err(

@@ -219,58 +219,110 @@ test "startup selects fixed controls without reading output maxima" {
   assert.match(result.stdout + result.stderr, /Total tests: 2, passed: 2, failed: 0/);
 });
 
-// This executes the exact production exception shell with a controlled close
-// outcome. It proves compiler control-flow/exception precedence, not physical
-// Native Host execution or permission to bypass an unsupported platform guard.
+// Execute the actual CLI cleanup and reply ordering with controlled Native
+// ports. The probe observes what the caller does after a close outcome.
 test('Native reply cleanup preserves one close and one cancellation prefix', {timeout: 90_000}, t => {
-  const source = readFileSync(new URL('../src/cmd/native_client/local_adoption.mbt', import.meta.url), 'utf8');
-  const start = source.indexOf('  let reply = {\n    errdefer');
-  assert.notEqual(start, -1);
-  const body = source.indexOf('      // Static check', start);
-  const tail = source.indexOf('    } catch {\n      ClientStop(reason)', body);
-  const end = source.indexOf('\n  reply\n}', tail) + '\n  reply\n}'.length;
-  assert.ok(start < body && body < tail && tail < end);
-  const shell = source.slice(start, body) + '      operation()\n' + source.slice(tail, end);
-  assert.equal((shell.match(/host\.close\(\)/g) ?? []).length, 2);
-  const operations = readFileSync(new URL('../src/cmd/native_client/local_operations.mbt', import.meta.url), 'utf8');
-  const formatter = operations.split('///|').find(block => block.includes('fn local_cancellation_unknown('));
-  assert.ok(formatter);
+  const read = (name: string) =>
+    readFileSync(new URL(`../src/cmd/native_client/${name}.mbt`, import.meta.url), 'utf8');
+  const pick = (name: string, symbol: string) => {
+    const body = read(name).split('///|').find(block => block.includes(`fn ${symbol}(`));
+    assert.ok(body, symbol);
+    return body;
+  };
+  const main = read('main');
+  const start = main.indexOf('  let command_cleanup = local_finish_command_preparation()');
+  const end = main.indexOf('  command_initial_control_keep_alive(control)', start);
+  assert.ok(start >= 0 && end > start);
+  const shell = main.slice(start, end);
+  const formatter = pick('local_operations', 'local_cancellation_unknown');
+  const recovery = pick('local_command_check', 'local_cancellation_recovery_failure');
+  const commandRecovery = pick('local_command_check', 'local_command_recovery_failure');
+  const finish = pick('local_command_check', 'local_finish_command_preparation');
   const root = mkdtempSync(join(tmpdir(), 'actql-cleanup-order-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
-  mkdirSync(join(root, 'src'));
+  mkdirSync(join(root, 'src', 'arena'), {recursive: true});
   writeFileSync(join(root, 'moon.mod'), 'name = "actql/cleanup-order-probe"\nsource = "src"\n');
-  writeFileSync(join(root, 'src/moon.pkg'), 'supported_targets = "js"\n');
+  writeFileSync(join(root, 'src/arena/moon.pkg'), 'supported_targets = "js"\n');
+  writeFileSync(join(root, 'src/arena/issue.mbt'), 'pub(all) enum Issue { Read(Unit) }\n');
+  writeFileSync(join(root, 'src/moon.pkg'), 'supported_targets = "js"\nimport { "actql/cleanup-order-probe/arena" @initial_arena, "moonbitlang/core/encoding/utf8" } for "wbtest"\n');
   writeFileSync(join(root, 'src/probe_wbtest.mbt'), `
-priv suberror ClientStop { ClientStop(String) }
-fn[T] stop(message : String) -> T raise ClientStop { raise ClientStop(message) }
-priv struct ProbeHost { succeeds : Bool; mut closes : Int }
-fn ProbeHost::close(self : ProbeHost) -> Result[Unit, Unit] {
+priv suberror ProbeExit { Failure; Cleanup(String) }
+priv enum LocalCommandPreparationIssue { CommandPair(@initial_arena.Issue) }
+priv struct LocalCommandPreparationOriginal {
+  succeeds : Bool
+  cancellation_recovery : Ref[String?]
+  cleanup_stage : String
+  mut closes : Int
+  mut primary : LocalCommandPreparationIssue?
+}
+let command_preparation_invocation : Ref[LocalCommandPreparationOriginal?] = Ref(None)
+let stdout : Ref[Array[Bytes]] = Ref([])
+fn LocalCommandPreparationOriginal::close_checked(self : LocalCommandPreparationOriginal) -> Result[Unit, LocalCommandPreparationIssue] {
   self.closes += 1
-  if self.succeeds { Ok(()) } else { Err(()) }
+  if self.succeeds { Ok(()) } else { Err(CommandPair(@initial_arena.Read(()))) }
+}
+fn LocalCommandPreparationOriginal::retain_primary(self : LocalCommandPreparationOriginal, issue : LocalCommandPreparationIssue) -> Unit {
+  self.primary = Some(issue)
+}
+fn LocalCommandPreparationOriginal::cleanup_read_observation(_ : LocalCommandPreparationOriginal) -> String {
+  " observation=still-owned"
+}
+fn command_preparation_cleanup_kind(_ : LocalCommandPreparationIssue) -> String { "pair-read" }
+fn command_preparation_cleanup_cause(_ : LocalCommandPreparationIssue) -> String { "return-pending" }
+fn native_timing_end(_ : Int) -> Unit { () }
+fn fail_cleanup_command(message : String) -> Unit raise ProbeExit { raise Cleanup(message) }
+fn exit_failure_ffi() -> Unit raise ProbeExit { raise Failure }
+fn fail_command(_ : String) -> Unit { abort("unexpected stdout failure") }
+fn write_stdout_ffi(bytes : Bytes, length : Int) -> Bool {
+  if bytes.length() != length { abort("wrong response extent") }
+  if command_preparation_invocation.val is Some(_) { abort("stdout before original close") }
+  stdout.val.push(bytes)
+  true
 }
 ${formatter}
-fn probe(host : ProbeHost, cancellation_recovery : Ref[String?], operation : () -> String raise ClientStop) -> String raise ClientStop {
+${recovery}
+${commandRecovery}
+${finish}
+fn probe(failed : Bool, pending_reply : Ref[String?], pending_jsonl : Bool) -> Unit raise ProbeExit {
 ${shell}
+}
 
-test "exact production exception shell transition matrix" {
+test "exact CLI reply waits for the one original close" {
   for body_success in [false, true] {
     for close_success in [false, true] {
       for reference in [None, Some("original-reference")] {
-        let host = ProbeHost::{ succeeds: close_success, closes: 0 }
-        let actual = try {
-          probe(host, Ref(reference), () => {
-            if body_success { "original-reply" } else { stop("OriginalBodyFailure") }
-          })
-        } catch { ClientStop(reason) => reason }
-        let reason = if !close_success { "LocalHostCleanupPending" } else { "OriginalBodyFailure" }
-        let expected = if body_success && close_success { "original-reply" } else {
-          match reference {
-            None => reason
-            Some(value) => "LocalCancellationUnknown cancel-ref=" + value + " lookup=lookup-cancellation reason=" + reason
-          }
+        let original = LocalCommandPreparationOriginal::{
+          succeeds: close_success, cancellation_recovery: Ref(reference),
+          cleanup_stage: "original-read", closes: 0, primary: None,
         }
-        assert_eq(actual, expected)
-        assert_eq(host.closes, 1)
+        command_preparation_invocation.val = Some(original)
+        stdout.val = []
+        defer { command_preparation_invocation.val = None }
+        let prefix = match reference {
+          None => ""
+          Some(value) => "LocalCancellationUnknown cancel-ref=" + value + " lookup=lookup-cancellation reason="
+        }
+        if !body_success {
+          assert_eq(local_command_recovery_failure("OriginalBodyFailure"), prefix + "OriginalBodyFailure")
+        }
+        let actual = try {
+          probe(!body_success, Ref(if body_success { Some("original-reply") } else { None }), false)
+          "returned"
+        } catch {
+          Failure => "failed"
+          Cleanup(reason) => reason
+        }
+        assert_eq(original.closes, 1)
+        if close_success {
+          assert_true(command_preparation_invocation.val is None)
+          assert_eq(actual, if body_success { "returned" } else { "failed" })
+          assert_eq(stdout.val, if body_success { [@utf8.encode("original-reply\\n")] } else { [] })
+        } else {
+          assert_true(physical_equal(command_preparation_invocation.val.unwrap(), original))
+          assert_true(original.primary is Some(CommandPair(@initial_arena.Read(_))))
+          assert_eq(actual, prefix + "LocalCommandPreparationCleanupPending: original-read: pair-read observation=still-owned cause=return-pending")
+          assert_eq(stdout.val.length(), 0)
+        }
       }
     }
   }
@@ -662,7 +714,11 @@ test('Native Host settings runs original staged decoding only after same Read co
         writeFileSync(join(root, 'src', name, file), read(`src/${name}/${file}`));
     }
   }
-  for (const name of ['execution', 'arena', 'local_host', 'run_host']) mkdirSync(join(root, 'src', name));
+  for (const name of ['execution', 'arena', 'local_host', 'run_host', 'client_local_host'])
+    mkdirSync(join(root, 'src', name));
+  writeFileSync(join(root, 'src/client_local_host/moon.pkg'), 'supported_targets = "js"\nimport { "actql/actql/decode_core" @decode, "actql/actql/decode_shape" @shape }\n');
+  writeFileSync(join(root, 'src/client_local_host/client_local_operator_settings_data.mbt'),
+    read('src/client_local_host/client_local_operator_settings_data.mbt'));
   writeFileSync(join(root, 'src/run_host/moon.pkg'), 'supported_targets = "js"\n');
   writeFileSync(join(root, 'src/run_host/model-settings.mbt'),
     pick('src/run_publication_host/client_local_original_codec.mbt', 'pub fn client_local_model_configuration_limit('));
@@ -684,7 +740,7 @@ pub fn InstalledArenaHost::prepare_domain_original_read_construction(self : Self
   if r > self.ceiling || e > self.ceiling { Err(Refused) } else { Ok(()) }
 }
 `);
-  writeFileSync(join(root, 'src/moon.pkg'), 'supported_targets = "js"\nimport { "actql/actql/arena" @initial_arena, "actql/actql/execution" @execution, "actql/actql/local_host" @local_host, "actql/actql/run_host" @run_host, "actql/actql/source_value" @source, "actql/actql/decode_core" @decode, "actql/actql/decode_shape" @shape, "moonbitlang/core/encoding/utf8" } for "wbtest"\n');
+  writeFileSync(join(root, 'src/moon.pkg'), 'supported_targets = "js"\nimport { "actql/actql/arena" @initial_arena, "actql/actql/execution" @execution, "actql/actql/local_host" @local_host, "actql/actql/run_host" @run_host, "actql/actql/client_local_host" @local_values, "actql/actql/source_value" @source, "actql/actql/decode_core" @decode, "actql/actql/decode_shape" @shape, "moonbitlang/core/encoding/utf8" } for "wbtest"\n');
   const preparation = blocks('src/cmd/native_client/local_host_settings_preparation.mbt')
     .filter(body => !body.includes('fn local_host_configuration_text_file(')).join('///|');
   const settings = ['priv struct LocalHostSettings {', 'priv struct LocalModelHttpInstallationSettings {',

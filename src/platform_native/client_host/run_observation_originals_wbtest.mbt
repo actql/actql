@@ -19,7 +19,7 @@ test "original Run evidence commits with first Submission and reopens without re
     .unwrap()
   let saved = journal.retained(request).unwrap().unwrap()
   let wire = saved.run_observation_originals.unwrap()
-  let original = read_native_run_observation_originals(wire, definition).unwrap()
+  let original = saved.observation_original.unwrap().observation
   assert_eq(
     @publication.run_evidence_value_json(original.prepared()),
     @publication.run_evidence_value_json(
@@ -134,15 +134,4 @@ test "original Run evidence admission refuses current denial and orphan backfill
     None,
   )
   database.close_checked().unwrap()
-}
-
-///|
-fn read_native_run_observation_originals(
-  wire : String,
-  definition : @publication.PublicationContract,
-  program_cid? : String? = None,
-) -> Result[@host.ClientRunObservationOriginals, NativeClientRunJournalIssue] {
-  read_native_stored_run_observation(wire, definition, program_cid).map(value => {
-    value.observation
-  })
 }

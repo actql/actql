@@ -1,0 +1,628 @@
+{
+  "source": "6d2d750040a41e304aeb65f2c4f4107864be4a41",
+  "previousRevision": "deee7321b2361c4a34b4c6024ea3c22958734e4f",
+  "target": "js",
+  "rule": "literal-js-foreign-library-with-bound-source-membership",
+  "configuration": {
+    "path": "src/connectors_builtin_node/moon.pkg",
+    "mode": "100644",
+    "object": "aa27b299b07178947905f2eefcd262cd85f20d46",
+    "bytes": 3928,
+    "sha256": "679a79fa600723a88b4a7507f7baf4737d8b264f00c9ca3417482d8103adaa87"
+  },
+  "previousConfiguration": {
+    "path": "src/connectors_builtin_node/moon.pkg",
+    "mode": "100644",
+    "object": "6655964936b12cb1e813fc16c1b095cc8400c3f1",
+    "bytes": 3857,
+    "sha256": "c36e4e9dd64f86612a3822ecae1875627354168e19f01faa4c534a9083e813a7"
+  },
+  "toolchain": {
+    "path": "toolchain.json",
+    "mode": "100644",
+    "object": "8f3b73c148c66b2d9fca6570d4020af34ddc01ef",
+    "bytes": 753,
+    "sha256": "8a3a1396f02ba4d5d780382960d1bcf95ccc8d6b97c3da446c0899b98874819a"
+  },
+  "addedImports": [
+    "actql/actql/client_local_run",
+    "actql/actql/capacity_arithmetic"
+  ],
+  "directories": [
+    {
+      "directory": "src/connectors_builtin_node",
+      "count": 250,
+      "sha256": "336d0cf5d7f09e172632b15d6593785952608a6072a138059759a55d4f3c8d6c",
+      "manifest": {
+        "path": "src/connectors_builtin_node/moon.pkg",
+        "mode": "100644",
+        "object": "aa27b299b07178947905f2eefcd262cd85f20d46",
+        "bytes": 3928,
+        "sha256": "679a79fa600723a88b4a7507f7baf4737d8b264f00c9ca3417482d8103adaa87"
+      },
+      "localImports": [
+        "actql/actql/bounded_execution",
+        "actql/actql/calendar_profile",
+        "actql/actql/canonical_json",
+        "actql/actql/capacity_arithmetic",
+        "actql/actql/capacity_policy",
+        "actql/actql/check_environment",
+        "actql/actql/client_infer_host",
+        "actql/actql/client_local_host",
+        "actql/actql/client_local_host/installed_families",
+        "actql/actql/client_local_preparation",
+        "actql/actql/client_local_run",
+        "actql/actql/client_row_source_host",
+        "actql/actql/client_source_publication",
+        "actql/actql/connector_sdk",
+        "actql/actql/connectors/bigquery/catalog",
+        "actql/actql/connectors/bigquery/read",
+        "actql/actql/connectors/calendar/catalog",
+        "actql/actql/connectors/duckdb/acquisition",
+        "actql/actql/connectors/duckdb/adapter",
+        "actql/actql/connectors/duckdb/driver",
+        "actql/actql/connectors/duckdb/host",
+        "actql/actql/connectors/gcs/catalog",
+        "actql/actql/connectors/hubspot/catalog",
+        "actql/actql/connectors/kintone/catalog",
+        "actql/actql/connectors/kintone/host",
+        "actql/actql/connectors/local",
+        "actql/actql/connectors/local/driver",
+        "actql/actql/connectors/local/table",
+        "actql/actql/connectors/notion/catalog",
+        "actql/actql/connectors/reference_compute",
+        "actql/actql/connectors/reference_compute/driver",
+        "actql/actql/connectors/salesforce/catalog",
+        "actql/actql/connectors/salesforce/host",
+        "actql/actql/connectors/snowflake/catalog",
+        "actql/actql/connectors/snowflake/description",
+        "actql/actql/connectors/snowflake/read",
+        "actql/actql/connectors_builtin",
+        "actql/actql/decode_core",
+        "actql/actql/effect_application",
+        "actql/actql/effect_program_binding",
+        "actql/actql/encode_core",
+        "actql/actql/execution_authorization",
+        "actql/actql/execution_query",
+        "actql/actql/execution_relation",
+        "actql/actql/execution_site",
+        "actql/actql/frontend_source_map",
+        "actql/actql/graph_contract",
+        "actql/actql/lowering_relation",
+        "actql/actql/managed_carrier_runtime",
+        "actql/actql/model_execution",
+        "actql/actql/physical_cost",
+        "actql/actql/physical_host_dispatch",
+        "actql/actql/physical_manifest",
+        "actql/actql/physical_resources",
+        "actql/actql/physical_strategy_host",
+        "actql/actql/pipeline_check_context",
+        "actql/actql/platform_native/remote_standard_host",
+        "actql/actql/program_check",
+        "actql/actql/publication_payload",
+        "actql/actql/query_planning",
+        "actql/actql/query_program",
+        "actql/actql/query_syntax",
+        "actql/actql/relation_schema",
+        "actql/actql/remote_bundle",
+        "actql/actql/remote_credential",
+        "actql/actql/remote_site_protocol",
+        "actql/actql/remote_transfer",
+        "actql/actql/run_publication",
+        "actql/actql/run_publication_host",
+        "actql/actql/source_frontend",
+        "actql/actql/source_value",
+        "actql/actql/sourceview_resolution",
+        "actql/actql/stage_parameters",
+        "actql/actql/stage_results",
+        "actql/actql/stage_syntax",
+        "actql/actql/value_admission",
+        "actql/actql/value_contract"
+      ]
+    },
+    {
+      "directory": "src/client_local_host/installed_families",
+      "count": 3,
+      "sha256": "366e91a0b84aeb494fe80936d6bfe0603623621919ecc1c23a9df5d9b6cae62c",
+      "manifest": {
+        "path": "src/client_local_host/installed_families/moon.pkg",
+        "mode": "100644",
+        "object": "38a64b76a6ce335a673bddc3a64f233638149ba0",
+        "bytes": 350,
+        "sha256": "0c21538738ce083a72c4f097c078874c5a7c395a642f6e743b1d2e6a0bda6fcc"
+      },
+      "localImports": [
+        "actql/actql/connectors/local",
+        "actql/actql/execution_relation",
+        "actql/actql/local_sga_provider",
+        "actql/actql/local_tea_provider",
+        "actql/actql/local_veca_provider",
+        "actql/actql/managed_graph_storage",
+        "actql/actql/managed_record_storage"
+      ]
+    },
+    {
+      "directory": "src/client_local_run",
+      "count": 94,
+      "sha256": "a5ff15a46b4204e1d6557b169b2f31a2ffb4f43b3ff5a2974f4bfe6745fdffad",
+      "manifest": {
+        "path": "src/client_local_run/moon.pkg",
+        "mode": "100644",
+        "object": "42283b1f320d768efa9780500cb5d0263647240c",
+        "bytes": 1423,
+        "sha256": "5abd8d513ee7bea5794da330d0cb048a6d72a4638cfa3aaaeaa1c24088ae922c"
+      },
+      "localImports": [
+        "actql/actql/canonical_json",
+        "actql/actql/check_environment",
+        "actql/actql/client_infer_host",
+        "actql/actql/client_local_host",
+        "actql/actql/client_local_host/installed_families",
+        "actql/actql/client_local_preparation",
+        "actql/actql/client_row_source_host",
+        "actql/actql/connectors/duckdb/acquisition",
+        "actql/actql/connectors/duckdb/host",
+        "actql/actql/connectors/local/driver",
+        "actql/actql/connectors_builtin",
+        "actql/actql/encode_core",
+        "actql/actql/execution_authorization",
+        "actql/actql/execution_query",
+        "actql/actql/execution_relation",
+        "actql/actql/frontend_source_map",
+        "actql/actql/physical_host_dispatch",
+        "actql/actql/physical_resources",
+        "actql/actql/physical_strategy_host",
+        "actql/actql/program_check",
+        "actql/actql/publication_payload",
+        "actql/actql/query_planning",
+        "actql/actql/run_publication",
+        "actql/actql/run_publication_host",
+        "actql/actql/s7_memory_test_bridge",
+        "actql/actql/sha256",
+        "actql/actql/value_admission"
+      ]
+    },
+    {
+      "directory": "src/capacity_arithmetic",
+      "count": 6,
+      "sha256": "3c04424ee11f23cb62b0d7343d8bb817fc4e0a74576ff4947c5148c2160845d0",
+      "manifest": {
+        "path": "src/capacity_arithmetic/moon.pkg",
+        "mode": "100644",
+        "object": "4ff785d26aad582b393eed2ef8cd66e015f9b85d",
+        "bytes": 38,
+        "sha256": "e709f5a2e5d8a38ff724178e33494c905caa9efb397949bed6f43f85b6927fad"
+      },
+      "localImports": []
+    }
+  ],
+  "currentMembers": [
+    {
+      "revision": "b48266e798540d76f2afc234830ced9990304fc1",
+      "inputs": [
+        {
+          "path": "src/connectors_builtin_node/client_node_local_publication_commit_bridge.mbt",
+          "mode": "100644",
+          "object": "86c9071c86eabe3804a15edf3717eaf7396231e4",
+          "bytes": 3374,
+          "sha256": "1800c72be4efb3b1abd284d463eb6fd8535b127ec2242e86a30654fac66c93d5"
+        }
+      ]
+    },
+    {
+      "revision": "d5c80f7f95516e0548907b691351f5adbeb943cd",
+      "inputs": [
+        {
+          "path": "src/connectors_builtin_node/client_node_submission_preparing_bridge.mbt",
+          "mode": "100644",
+          "object": "ed4775117b8ffc69a5415064444425bb2f536ab2",
+          "bytes": 10684,
+          "sha256": "1aab8e2877f42602cc54d51a347228579d87c6b869bbbbdba5f66d78957c16a4"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_submission_bridge.mbt",
+          "mode": "100644",
+          "object": "da782c0756a3f8c2179163a306f47e18841eaaea",
+          "bytes": 16907,
+          "sha256": "ca1bd006cfce092743f26fd22c9b71afceab5159713160edf3b3e0632a8c50ac"
+        }
+      ]
+    },
+    {
+      "revision": "409584a28f192ab970471a6b3de5b2351b779418",
+      "inputs": [
+        {
+          "path": "src/connectors_builtin_node/client_node_values_delivery_write.mbt",
+          "mode": "100644",
+          "object": "275e652a0741590454b0a59dfd84314e284b6afa",
+          "bytes": 6618,
+          "sha256": "dad0b1318bd955cc67268945f6212e81c86ce9a9064d6e5b41f6b9a6d58bd67c"
+        },
+        {
+          "path": "src/connectors_builtin_node/pkg.generated.mbti",
+          "mode": "100644",
+          "object": "fbb68d9e547a7d954dacc03acdabbf1c809ba8db",
+          "bytes": 785924,
+          "sha256": "237657cbe4b97d6f8537f85086ef4b2ba0b128904cd092d8a8be7639e041c0b2"
+        }
+      ]
+    },
+    {
+      "revision": "5f5b384acb98c8d94206db43afad70adca572dc6",
+      "inputs": [
+        {
+          "path": "src/connectors_builtin_node/client_node_values_result_payload_bridge.mbt",
+          "mode": "100644",
+          "object": "62a3052c5a501bcbaedf03b0e32477b1c606a6cb",
+          "bytes": 6776,
+          "sha256": "5827a3f6620c4d94e8a00effe1ab0c25b9637e3ea5af82327986555660bbfbda"
+        }
+      ]
+    },
+    {
+      "revision": "8fd4a2ca9563e880a60f2576d9e914a4e2f79efa",
+      "inputs": [
+        {
+          "path": "src/connectors_builtin_node/client_node_values_stored_publication.mbt",
+          "mode": "100644",
+          "object": "fc56561a13a7f983720b6522a8cfb1960b97d1ae",
+          "bytes": 13647,
+          "sha256": "d6375dab59c77f6ba47833e3a5416361af8768875af04328c9b6642aa3367f38"
+        }
+      ]
+    },
+    {
+      "revision": "d38d6299699bea0ecc50cd651d012ce2b3ed51e7",
+      "inputs": [
+        {
+          "path": "src/connectors_builtin_node/client_result_read_workspace_bridge.mbt",
+          "mode": "100644",
+          "object": "c6ca1e239766a7b882f1907ee3f64ffd85994af2",
+          "bytes": 8965,
+          "sha256": "c8b99a145a7f41c93ecdd7cf82f551c4c3df3c931a8778fe335720abc497122e"
+        }
+      ]
+    },
+    {
+      "revision": "636bffb95cd2b9cfe13b77b79a4b9246281c5446",
+      "inputs": [
+        {
+          "path": "src/client_local_run/sdk_read_payload_codecs.mbt",
+          "mode": "100644",
+          "object": "25d1f8098fd3c7e815a8b5af3cab3c5305850d60",
+          "bytes": 7005,
+          "sha256": "5cae682fe2e0d30bb77608ad816bc6d35c8a73c9e08c16371fa1174d0e943234"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_journal_read_stamp_bridge.mbt",
+          "mode": "100644",
+          "object": "4096b11e8c163dffaad46e300b55754c79b1ec4a",
+          "bytes": 2405,
+          "sha256": "2efd0e47e8fb9591107c90723d39d6d2be956e7e7c0fb9f52974f036fca31c2a"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_payload_allocation.mbt",
+          "mode": "100644",
+          "object": "0608f482ba3802a933ebbe23dcb848b8430a7691",
+          "bytes": 3979,
+          "sha256": "1bd9b760577f986df3f3e1755bbcd283674a5032961d965e78a51c43763d7ecc"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_result_payload_storage.mbt",
+          "mode": "100644",
+          "object": "750325b2420aaf90076057d7fd74c1fb19d907bd",
+          "bytes": 9344,
+          "sha256": "7d5d3b6eaad47960f98dc200534728a0ba5cab69ea5213099385146217089058"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_program_publication_resource_bridge.mbt",
+          "mode": "100644",
+          "object": "dee9056f2f3c310b6f721b741716e0a775b9c2cb",
+          "bytes": 11774,
+          "sha256": "9d2538b7d4a523128e5a0fbaddb567ec47e801d8c50859f80477993f48a80a54"
+        }
+      ]
+    },
+    {
+      "revision": "b3cc9dece573803cba29fb1a89f54069703bd395",
+      "inputs": [
+        {
+          "path": "src/connectors_builtin_node/client_node_local_journal_adoption_bridge.mbt",
+          "mode": "100644",
+          "object": "fae261aa05f23fea137d7c337b777dea346f3b68",
+          "bytes": 12313,
+          "sha256": "dd218dfde1cb9f61edcd49a65b65edeebca51edcf0d71c93099e055c0f693f0a"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_local_publication_commit_bridge.mbt",
+          "mode": "100644",
+          "object": "c31f51ded7d15f27d0e1951a0f1db885a557ce4b",
+          "bytes": 3387,
+          "sha256": "147cd4e43b6287276a8925dfb4940226dceb219e5c88396fce74eb5bcb48ba00"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_result_payload_bridge.mbt",
+          "mode": "100644",
+          "object": "e05090a90b4e3f2a629166c6b1ce83674608c3ba",
+          "bytes": 6848,
+          "sha256": "dc303adcc96b056ffd5fd1d83fa52d08ca34bc86fd222953eea73f8505ec6efc"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_stored_publication.mbt",
+          "mode": "100644",
+          "object": "8dc27d4e236b35ae8a5986429555dd6e1b7529af",
+          "bytes": 13802,
+          "sha256": "a4f3f8c9738e831e30f0224b732ad6b2b104e7a1d2d44a2cbbcb577838ef93a6"
+        }
+      ]
+    },
+    {
+      "revision": "eec2c3707d6ced3dee28a1079f598cff6cf4a946",
+      "inputs": [
+        {
+          "path": "src/client_local_run/sdk_delivery_terminal_wbtest.mbt",
+          "mode": "100644",
+          "object": "73d3669ef8b4c008fff59e81bc553c1e0e73589f",
+          "bytes": 23580,
+          "sha256": "78898a6472a8be4d7e330d7875d2f3f07c42363fc7c2f990c6615594ae786393"
+        },
+        {
+          "path": "src/client_local_run/sdk_node_values_availability.mbt",
+          "mode": "100644",
+          "object": "7e0af66e1228893bc94608d59d257591403c3941",
+          "bytes": 5138,
+          "sha256": "0c939a4992fcef96528c9a219d312ac64b1f6caf61e1fd2fa76add5249b8b31e"
+        },
+        {
+          "path": "src/client_local_run/sdk_node_values_delivery_terminal.mbt",
+          "mode": "100644",
+          "object": "8a0e5e9a391bfd32d05d482769da2a553f1f41d6",
+          "bytes": 9549,
+          "sha256": "0dcbdf26f6d19223fe182a8f11b7d639e50fc4782beff6476dc1f56361e5d7cd"
+        },
+        {
+          "path": "src/client_local_run/sdk_node_values_payload_encoding.mbt",
+          "mode": "100644",
+          "object": "6bd2626526d97d64cb7dc8c42ec3d36aaad79752",
+          "bytes": 9595,
+          "sha256": "7e90d9828ead4d63943e36d2cea703f6346460afcaac3cdeb8ea90e118e30052"
+        },
+        {
+          "path": "src/client_local_run/sdk_node_values_read_originals.mbt",
+          "mode": "100644",
+          "object": "1423cca6d82c7ffcca477262ef22281f5fb3b19b",
+          "bytes": 9830,
+          "sha256": "2f8c744ce5d3bc6176cb9941bc9214b1bd5cfb418ae46757c676e71ced71edb7"
+        },
+        {
+          "path": "src/client_local_run/sdk_read_delivery.mbt",
+          "mode": "100644",
+          "object": "895dce63f2229fc221ee4dec89fb9572174a5db0",
+          "bytes": 30845,
+          "sha256": "44b9db7f528e51370a395c7d2e5613e9e0c171ba461d533e9d2c27a14b36b9a4"
+        },
+        {
+          "path": "src/client_local_run/sdk_saved_payload_record.mbt",
+          "mode": "100644",
+          "object": "c94b90853133d5215571ae6658ebf733b79df8b3",
+          "bytes": 7828,
+          "sha256": "0babca7194e78c7d952854972a8771de922ce932a6b5070370d46da5d2ad0715"
+        },
+        {
+          "path": "src/client_local_run/sdk_saved_payload_record_wbtest.mbt",
+          "mode": "100644",
+          "object": "3e39df061005d174b8b93e0028fcc48a596218a8",
+          "bytes": 7161,
+          "sha256": "129e62de6e8414181a8e99af338032320470c3245b59366cae47f5e27236d713"
+        },
+        {
+          "path": "src/client_local_run/sdk_saved_read_drive.mbt",
+          "mode": "100644",
+          "object": "c13c23871cab3d416a1bd9a6339c2b7769215de7",
+          "bytes": 17408,
+          "sha256": "2eabe28457cd40841e44801a5b57339c0ee5f3cdd741650929e9253d069ef331"
+        },
+        {
+          "path": "src/client_local_run/sdk_saved_read_source_wbtest.mbt",
+          "mode": "100644",
+          "object": "b4ee07006dc303e60b455c3dff400f964bd03aaf",
+          "bytes": 28420,
+          "sha256": "1e8681aa434e40a2170c433f5a62ad67283b9b2fc33366796ba305921cc2735e"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_local_publication_store_bridge.mbt",
+          "mode": "100644",
+          "object": "ed8f932defe29aef5b4e42a4d65356bd0bc25bf3",
+          "bytes": 2460,
+          "sha256": "e6de8220bb89d37a22965443cae57657d6ed1a07520dbaa9115b451a629ff070"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_run_state_bridge.mbt",
+          "mode": "100644",
+          "object": "5b9dc1760c068a4408e7e0363a7eab6767e98196",
+          "bytes": 8421,
+          "sha256": "10dedf50a9185200e59ea08bdd31334400582991e5f4622c30276620d5e008a0"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_cancellation_bridge.mbt",
+          "mode": "100644",
+          "object": "f712fd6479fbbf3881680672ddadccb6c41d87e9",
+          "bytes": 16148,
+          "sha256": "65ec15016fee7d34c380f8eca376fddb1db27d000e288b9fb6d488b7f14453bd"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_delivery_terminal.mbt",
+          "mode": "100644",
+          "object": "3eaaa7bcf7671450b984a81ccb484a63acd5d711",
+          "bytes": 5661,
+          "sha256": "7b25b05c80c6e74cdfc465aae678d68e977360283068723135c77c73dcf933f9"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_saved_run_original_bridge.mbt",
+          "mode": "100644",
+          "object": "891a85c89629e8338d2b7f70ea16a16ccde35a41",
+          "bytes": 4675,
+          "sha256": "5e43fa9dc2f3a2c294eb952909a790daf3e9ff7cb15cd6a97d5c6369ed824466"
+        }
+      ]
+    },
+    {
+      "revision": "72b5acedaaf1ae6c2cd715e742b25fe91a7a6775",
+      "inputs": [
+        {
+          "path": "src/client_local_run/sdk_read_payload_codecs.mbt",
+          "mode": "100644",
+          "object": "a693d0302700bb8cd449e94b373cfdb40e59d634",
+          "bytes": 7210,
+          "sha256": "c1b5057a3d58d31d0468e7f5631209dade78cb6d96136c3534565506b3ef462f"
+        }
+      ]
+    },
+    {
+      "revision": "9e5004e383fcd378e0c4a98a5ef78db0be99bfa3",
+      "inputs": [
+        {
+          "path": "adapters/host-node/client-values-publication-installation.mts",
+          "mode": "100644",
+          "object": "f0a148eedd81d846f3b42dd5735ec29bc83f277c",
+          "bytes": 58416,
+          "sha256": "3043dddf48ae8340b5ebf32b3fbc0ca284e507e792c6092370352089966c9d73"
+        },
+        {
+          "path": "src/client_local_run/sdk_node_values_availability.mbt",
+          "mode": "100644",
+          "object": "f23b9b750e14f4cd282ab55adca30ab61328c9fc",
+          "bytes": 5205,
+          "sha256": "d042c0065d6cc90a11eb9bdbd0559c1f6839e1d6cfbb4a9d18c250f00691acc0"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_stored_publication.mbt",
+          "mode": "100644",
+          "object": "a89d700dbd08d09b42755969204afaa02af7166d",
+          "bytes": 16493,
+          "sha256": "a4c8b00b0b2b94e57f125b1eaa15609a09ac8c137c5a8911056948f805447c00"
+        },
+        {
+          "path": "src/connectors_builtin_node/pkg.generated.mbti",
+          "mode": "100644",
+          "object": "b6d5fe196fc904b384aebb237bfb9646668e8eb1",
+          "bytes": 786236,
+          "sha256": "d229e78a3f103f5f29d180e34cbcf0e9c76c19255683f052c2181065fd3b981d"
+        }
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "input": {
+        "path": "src/connectors_builtin_node/client_program_selection.mbt",
+        "mode": "100644",
+        "object": "e0a6bfd23842b95c49bd3d82daaff3de52218c51",
+        "bytes": 891,
+        "sha256": "7d1d8abd58d55f855f5e09deb45fefd1785124d013760acfb88e604b1313f52a"
+      },
+      "uses": [
+        "@installed_families.providers(capacity)",
+        "@installed_families.graph_providers"
+      ]
+    },
+    {
+      "input": {
+        "path": "src/connectors_builtin_node/client_node_values_delivery_payload.mbt",
+        "mode": "100644",
+        "object": "3f20bfd6a04413fba7aed060c4999abaa939b9c8",
+        "bytes": 3109,
+        "sha256": "f1e5b6b9b837bb78fa348560e5b59b51b453a2655f6ecb993c8a47049e94a86b"
+      },
+      "uses": [
+        "@client_local_run.prepare_local_node_values_sdk_payload_encoding"
+      ]
+    },
+    {
+      "input": {
+        "path": "src/connectors_builtin_node/client_node_values_delivery_write.mbt",
+        "mode": "100644",
+        "object": "37dde3c9fa486fc1f6c1d76aa9643402f16a09cd",
+        "bytes": 6462,
+        "sha256": "d36a6a476161227da989b07bb07aa7e97c592141c9a87b86779088f774a9c261"
+      },
+      "uses": [
+        "client_node_delivery_reservation_successor(",
+        "@capacity_arithmetic.journal_reservation_fits"
+      ]
+    },
+    {
+      "input": {
+        "path": "src/connectors_builtin_node/client_node_values_result_payload_storage.mbt",
+        "mode": "100644",
+        "object": "47c3c49d0a1bd3c6081e53757a9181d042ca445a",
+        "bytes": 9064,
+        "sha256": "ea923b27d5af8575b30a64b8ee982034c1975df72cd61f7c4ec02000a34eaed4"
+      },
+      "uses": [
+        "@capacity_arithmetic.journal_reservation_fits"
+      ]
+    },
+    {
+      "input": {
+        "path": "src/client_local_run/sdk_node_values_payload_encoding.mbt",
+        "mode": "100644",
+        "object": "eedeaa4d9e4164c449e677dc96db7be17b551f53",
+        "bytes": 9575,
+        "sha256": "b2cf4fdce6a60680844809009090f1b5b3726d6fc84350c414d1d2748ddb98c8"
+      },
+      "uses": [
+        "pub fn[E] prepare_local_node_values_sdk_payload_encoding("
+      ]
+    },
+    {
+      "input": {
+        "path": "src/capacity_arithmetic/journal_capacity.mbt",
+        "mode": "100644",
+        "object": "e2f4dd728d0a53989a1c94e9d6595ec6ea9ab890",
+        "bytes": 4280,
+        "sha256": "9499cc3cbdf8724d123b4eb723ffac300145b35213868528ee38c707a13b0474"
+      },
+      "uses": [
+        "pub fn journal_reservation_fits("
+      ]
+    },
+    {
+      "input": {
+        "path": "src/client_local_host/installed_families/selection.mbt",
+        "mode": "100644",
+        "object": "5d193b38e3f27fbd134d680e0fad60d857211b01",
+        "bytes": 7233,
+        "sha256": "7325a98c001f03bc576866fa13f963b7393ebd856ea7e672506894c5b637a3d1"
+      },
+      "uses": [
+        "pub fn providers(",
+        "pub fn graph_providers("
+      ]
+    },
+    {
+      "input": {
+        "path": "adapters/host-node/client-values-publication-installation.mts",
+        "mode": "100644",
+        "object": "f009831b9e4ce3d59c701483c482815b92d86b26",
+        "bytes": 57969,
+        "sha256": "c36c709915861bcb466977e243783ac548fe4749cfef07a1ce7c9d5e7215d427"
+      },
+      "uses": [
+        "checked(runtime.clientPrepareNodeValuesSdkPayload("
+      ]
+    },
+    {
+      "input": {
+        "path": "adapters/host-node/client-values-payload-storage.mts",
+        "mode": "100644",
+        "object": "dad5884b49900fc6f5896a30e17222ce6af4ca0b",
+        "bytes": 18969,
+        "sha256": "91a234727a6962aa3d272e2c6757ec114a365e369a647b3f7cdccc6e881077f6"
+      },
+      "uses": [
+        "runtime.clientVisitNodeValuesPayloadReservation(original,"
+      ]
+    }
+  ]
+}

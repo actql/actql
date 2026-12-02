@@ -11,16 +11,17 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {installedConnectors} from '../../../connectors-builtin/installations.generated.mjs';
 import {createInstalledConnectorTable,installedConnectorForTable} from '../../../host-node/installed-connectors.mjs';
 import {calendarFixture,calendarReadLimits} from './calendar-list.fixture.mjs';
-// @ts-expect-error TS7016: the shared installation lifetime fixture is still authored JavaScript.
 import {installedSourceFixtureLifetime} from '../../../host-node/fixtures/installed-source-initialization.mjs';
 
-import type {CalendarRowRuntime, CalendarTestContext} from './calendar-list.fixture.mjs';
+import type {TestContext} from 'node:test';
+import type {CalendarRowRuntime} from './calendar-list.fixture.mjs';
 import type {loadInstalledCalendarSource} from '../host/installed-calendar-source.mjs';
 
 type Source = Awaited<ReturnType<typeof loadInstalledCalendarSource>>;
-type CalendarProvider = NonNullable<NonNullable<Parameters<typeof loadInstalledCalendarSource>[1]>['providerMoon']>;
+type CalendarLoadOptions = NonNullable<Parameters<typeof loadInstalledCalendarSource>[1]>;
+type CalendarProvider = NonNullable<CalendarLoadOptions['providerMoon']>;
 type PrepareInput = Parameters<Source['prepare']>[0];
-type InstalledCommon = CalendarRowRuntime & Readonly<{
+type InstalledCommon = CalendarRowRuntime & NonNullable<CalendarLoadOptions['moon']> & Readonly<{
   clientProgramPrepareSourceWithParameters(text: string, format: string, environment: unknown,
     publication: string, declarations: undefined, parameters: undefined): unknown;
   clientProgramPrepareSingleCapturedLocalInstalledLedger(program: unknown, capacity: unknown,
@@ -28,18 +29,12 @@ type InstalledCommon = CalendarRowRuntime & Readonly<{
   clientProgramExportSourceCapture(source: unknown, requirement: unknown, authority: string): unknown;
   clientProgramSourceCaptureExportRows(exported: unknown): string[];
 }>;
-type InitialLifetime = {
-  transportContext: CalendarTestContext;
-  open(input: Readonly<Record<string, unknown>>): {
-    load(factory: typeof loadInstalledCalendarSource, profile: unknown, options: Readonly<Record<string, unknown>>): Promise<Source>;
-  };
-};
 type Environment = Readonly<{evidence_bundle_cid: string; schema_snapshots: readonly Readonly<{
   source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
 }>[]}>;
 const repo=new URL('../../../../',import.meta.url);
-export async function installedCalendarFixture(t: CalendarTestContext,{account='allow',accountResource='calendars'}={}){
-  const lifetime=(installedSourceFixtureLifetime as (context: CalendarTestContext) => InitialLifetime)(t);
+export async function installedCalendarFixture(t: TestContext,{account='allow',accountResource='calendars'}={}){
+  const lifetime=installedSourceFixtureLifetime(t);
   const f=await calendarFixture(lifetime.transportContext,{accounted:false});
   const site={version:'actql-installed-calendar-site/0.1',apiOrigin:f.scope.resourceOrigin,
     credentialAuthorityId:'installed-calendar',credentialKeyId:'key',

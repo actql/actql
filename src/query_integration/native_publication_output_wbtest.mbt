@@ -463,9 +463,13 @@ fn verify_native_publication_run(
     token,
   )
   let authority = native_publication_cid(token + "-store")
+  let parent = @native_filesystem.open_root(root).unwrap()
+  parent.create_directory(token).unwrap() |> ignore
+  parent.close().unwrap()
+  let store_root = root + "/" + token
   let library = @native_sqlite.load_library(sqlite_library_path).unwrap()
   let store = @native_publication_store.open_store(
-    library, root, authority, 1048576L, 16L, 65536L,
+    library, store_root, authority, 1048576L, 16L, 65536L,
   ).unwrap()
   let publication_authority = @native_run_publication.install_native_run_publication_authority(fn(
       _,
@@ -561,7 +565,7 @@ fn verify_native_publication_run(
   @mock.close_mock_query_issuer(query_issuer)
   assert_true(store.close().unwrap())
   let reopened = @native_publication_store.open_store(
-    library, root, authority, 1048576L, 16L, 65536L,
+    library, store_root, authority, 1048576L, 16L, 65536L,
   ).unwrap()
   for name in ["b", "c"] {
     let resolved = reopened

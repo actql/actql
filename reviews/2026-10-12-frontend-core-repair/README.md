@@ -1,5 +1,7 @@
 # Frontend Core repair: Graph source argument-role fixtures
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-12-frontend-core-repair/prepared-checks.mjs) refer to the linked historical revision.
+
 Base main: `08ba746aa8e4d7fba819fbd6f3ed6051a3160647`.
 G's original full-Core source `d62f4de55f98badeb37af933f6fdb0e5dbfeae22` and 92-failure record
 remain unchanged. `failure-scope.json` tracks the 55 assigned frontend failures;
