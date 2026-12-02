@@ -341,7 +341,7 @@ pub fn client_select_node_local_store_authority(
 #export_name("clientSelectNodeValuesInstalledPolicy")
 pub fn client_select_node_values_installed_policy(
   selected : ClientNodeLocalJournalInstallation,
-  originals : Array[Bytes],
+  originals : FixedArray[Bytes],
   principal : String,
   connection : String?,
   adoption : Bytes,
