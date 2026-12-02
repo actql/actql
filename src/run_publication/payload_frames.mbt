@@ -170,10 +170,10 @@ pub fn grow_durable_result_row_frame_buffer(
 }
 
 ///|
-fn durable_row_frame_fail(
+fn[T] durable_row_frame_fail(
   frames : DurableResultRowFrames,
   issue : DurableResultRowFrameIssue,
-) -> Result[Array[String], DurableResultRowFrameIssue] {
+) -> Result[T, DurableResultRowFrameIssue] {
   frames.closed = true
   Err(issue)
 }
@@ -198,6 +198,16 @@ pub fn feed_durable_result_row_frames(
   frames : DurableResultRowFrames,
   chunk : Bytes,
 ) -> Result[Array[String], DurableResultRowFrameIssue] {
+  feed_into(frames, chunk, () => [], (rows, row) => rows.push(row))
+}
+
+///|
+fn[T] feed_into(
+  frames : DurableResultRowFrames,
+  chunk : Bytes,
+  make : () -> T,
+  push : (T, String) -> Unit,
+) -> Result[T, DurableResultRowFrameIssue] {
   if frames.closed {
     return Err(DurableRowFrameClosed)
   }
@@ -206,7 +216,7 @@ pub fn feed_durable_result_row_frames(
     return durable_row_frame_fail(frames, DurableRowFrameByteLimit)
   }
   frames.bytes += chunk.length()
-  let completed : Array[String] = []
+  let completed = make()
   for byte in chunk {
     if frames.state == 0 {
       if byte != 0x5B {
@@ -285,7 +295,7 @@ pub fn feed_durable_result_row_frames(
           Ok(value) => value
           Err(issue) => return durable_row_frame_fail(frames, issue)
         }
-        completed.push(text)
+        push(completed, text)
         frames.rows += 1
         frames.state = 3
         frames.size = 0
