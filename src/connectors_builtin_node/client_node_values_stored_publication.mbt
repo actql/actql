@@ -49,7 +49,9 @@ pub fn client_with_node_values_stored_publication(
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
   max_results : Int,
+  max_capture_bytes : Int,
   reserve : (Int) -> Bool,
+  make_capture_read : (((Double, Double) -> Bool) -> ClientNodeSubmissionPhysicalRead),
   consume : (
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
@@ -59,7 +61,9 @@ pub fn client_with_node_values_stored_publication(
   let (snapshot, _, _) = saved.originals()
   guard current() &&
     saved.publication_binding() is Some(binding) &&
-    binding == @publication_host.client_local_publication_store_binding(store) &&
+    client_node_publication_observes_same_store(
+      store, installation, namespace_id, binding, observed_authority_cid, coordinates,
+    ) &&
     @publication_host.client_saved_submission_run_identity(snapshot)
     is Some((request, definition)) else {
     return Err(OriginalChanged)
@@ -75,7 +79,9 @@ pub fn client_with_node_values_stored_publication(
   }
   with_node_values_stored_publication_original(
     request, definition, binding, fence, installation, store, namespace_id, observed_authority_cid,
-    coordinates, physical_read, current, Some((max_results, reserve)), consume,
+    coordinates, physical_read, current,
+    Some((max_results, max_capture_bytes, reserve, make_capture_read)),
+    consume,
   )
 }
 
@@ -137,7 +143,7 @@ fn with_node_values_stored_publication_original(
   coordinates : Array[Double],
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-  fund_results : (Int, (Int) -> Bool)?,
+  funding : (Int, Int, (Int) -> Bool, (((Double, Double) -> Bool) -> ClientNodeSubmissionPhysicalRead))?,
   consume : (
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
@@ -165,8 +171,8 @@ fn with_node_values_stored_publication_original(
       return Err(Storage(cause))
     Err(_) => return Err(OriginalChanged)
   }
-  let fund_inventory = fund_results.map(funding => {
-    let (default_results, reserve) = funding
+  let fund_inventory = funding.map(original_funding => {
+    let (default_results, _, reserve, _) = original_funding
     let lend = fn(
       original : @publication.PublicationContract,
       extent : (Int64, Int64, Int64),
@@ -192,6 +198,39 @@ fn with_node_values_stored_publication_original(
     }
     (default_results, lend)
   })
+  let capture_read = match funding {
+    None => physical_read
+    Some((_, maximum, reserve, make_read)) =>
+      make_read((low, high) => {
+        guard current() &&
+          client_node_submission_nonnegative_word64(low, high) is Some(bytes) &&
+          bytes <= maximum.to_int64() &&
+          @execution.json_source_preflight_capacity(bytes.to_int())
+          is Some(preflight) else {
+          return false
+        }
+        let peak = @execution.execution_capacity_execution_bytes(preflight) + bytes
+        peak > 0L && peak <= 2147483647L && reserve(peak.to_int())
+      })
+  }
+  let fund_capture = funding.map(original_funding => {
+    let (_, maximum, reserve, _) = original_funding
+    let lend = (extent : @publication.EffectPreviewIdentityConstructionInventory) => {
+      guard current() &&
+        @execution.preparation_representation_cost({
+          record_headers: extent.record_headers,
+          reference_slots: extent.reference_slots,
+          scalar_words: extent.scalar_words,
+          owned_utf16_units: extent.owned_utf16_units,
+          owned_wire_bytes: extent.owned_wire_bytes,
+        }) is Some(bytes) &&
+        bytes > 0L && bytes <= 2147483647L else {
+        return false
+      }
+      reserve(bytes.to_int())
+    }
+    (maximum, lend)
+  })
   let selected = @publication.read_stored_effect_free_publication(
     namespace_id,
     scope,
@@ -208,12 +247,13 @@ fn with_node_values_stored_publication_original(
     131072,
     read_captured_run=Some((key, remaining) => {
       node_values_stored_publication_row(
-        physical_read,
+        capture_read,
         @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
         key,
         max_contract_bytes=remaining,
       )
     }),
+    fund_capture~,
     fund_inventory~,
   )
   let owner = match selected {

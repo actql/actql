@@ -32,6 +32,7 @@ fn[E] load_stored_publication(
   max_workspace : Int,
   effect_preview : String?,
   read_captured_run : ((String, Int) -> Result[Bytes?, E])?,
+  fund_capture : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
   fund_inventory : (Int, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?,
 ) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[E]] {
   if max_contracts < 8 ||
@@ -49,8 +50,7 @@ fn[E] load_stored_publication(
   if projected.namespace_id != namespace_id ||
     projected.authority_scope_cid != authority_scope_cid ||
     projected.run_definition_cid != definition_cid ||
-    (fund_inventory is None &&
-     projected.durable_result_binding_cids.length() > max_contracts) {
+    projected.durable_result_binding_cids.length() > max_contracts {
     return Err(References)
   }
   let retained : Map[String, PublicationContract] = Map([])
@@ -79,8 +79,12 @@ fn[E] load_stored_publication(
       Err(issue) => return Err(Read(issue))
     }
     let bytes = body.length()
-    if bytes > max_total_bytes - used ||
-      (!funded_capture && bytes > max_wire_bytes) {
+    let capture = if funded_capture { fund_capture } else { None }
+    let byte_limit = match capture {
+      Some((limit, _)) => limit
+      None => max_total_bytes - used
+    }
+    if bytes > byte_limit || (!funded_capture && bytes > max_wire_bytes) {
       return Err(Bounds)
     }
     // Each JSON value consumes at least one byte. The physical Read funds
@@ -90,12 +94,22 @@ fn[E] load_stored_publication(
     } else {
       max_wire_bytes
     }
-    let node_bound = if funded_capture {
-      Int::max(max_nodes, bytes)
-    } else {
-      max_nodes
-    }
     let wire = @utf8.decode(body) catch { _ => return Err(References) }
+    let node_bound = match capture {
+      Some((_, reserve)) => {
+        guard review_original_wire_geometry(wire, bytes, bytes, max_depth)
+          is Some(geometry) &&
+          protocol_wire_codec_construction_inventory(
+            bytes, geometry.nodes, geometry.depth, geometry=Some(geometry),
+            live_keys=Some(0),
+          ) is Some(inventory) &&
+          reserve(inventory) else {
+          return Err(Bounds)
+        }
+        geometry.nodes
+      }
+      None => if funded_capture { Int::max(max_nodes, bytes) } else { max_nodes }
+    }
     let original = match
       admit_publication_contract(name, wire, wire_bound, node_bound, max_depth) {
       Ok(value) => value
@@ -112,7 +126,9 @@ fn[E] load_stored_publication(
       chain_nodes = Int::max(max_nodes, nodes)
     }
     retained[cid] = original
-    used += bytes
+    if capture is None {
+      used += bytes
+    }
     Ok(())
   }
   // Every target in a group comes from the already-admitted preceding phase.
@@ -184,7 +200,13 @@ fn[E] load_stored_publication(
               None
             }
             let observed = match selected {
-              Some(read_capture) => read_capture(cid, max_total_bytes - used)
+              Some(read_capture) => {
+                let maximum = match fund_capture {
+                  Some((limit, _)) => limit
+                  None => max_total_bytes - used
+                }
+                read_capture(cid, maximum)
+              }
               None => read(cid)
             }
             if observed is Ok(Some(_)) {
@@ -406,6 +428,7 @@ pub fn[E] read_stored_effect_free_publication(
   max_workspace : Int,
   read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])? = None,
   read_captured_run? : ((String, Int) -> Result[Bytes?, E])? = None,
+  fund_capture? : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)? = None,
   fund_inventory? : (Int, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])? = None,
 ) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
   read_stored_publication(
@@ -423,6 +446,7 @@ pub fn[E] read_stored_effect_free_publication(
     None,
     read_group,
     read_captured_run,
+    fund_capture,
     fund_inventory,
   )
 }
@@ -465,6 +489,7 @@ pub fn[E] read_stored_effect_publication(
     read_group,
     None,
     None,
+    None,
   )
 }
 
@@ -484,6 +509,7 @@ fn[E] read_stored_publication(
   effect_preview : String?,
   read_group : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?,
   read_captured_run : ((String, Int) -> Result[Bytes?, E])?,
+  fund_capture : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
   fund_inventory : (Int, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?,
 ) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
   if max_contracts < 8 ||
@@ -564,6 +590,7 @@ fn[E] read_stored_publication(
     max_workspace,
     effect_preview,
     read_captured_run,
+    fund_capture,
     fund_inventory,
   ).map(owner => Some(owner))
 }
