@@ -3859,7 +3859,7 @@ test "captured reusable inputs retain one owner and fund only missing import cop
     f.prepared,
     f.request,
     sources,
-  ).unwrap()
+  )
   assert_true(physical_equal(@strategy.captured_dag_ledger(dag), ledger))
   for index in 0..<2 {
     let read = @strategy.captured_task_input(
@@ -4043,7 +4043,9 @@ test "captured unavailable originals receive no missing-copy credit or provider 
   retire_installed_source_read(reads[0]).unwrap()
   assert_false(@query.captured_source_available(sources[0]))
   assert_true(
-    open_installed_managed_capture_host(run, f.prepared, f.request, sources)
+    (Ok(open_installed_managed_capture_host(run, f.prepared, f.request, sources)) catch {
+      issue => Err(issue)
+    })
     is Err(_),
   )
   assert_true(run.source_free_captured is None)

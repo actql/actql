@@ -1851,12 +1851,12 @@ fn managed_capture_fixture_work(
       is Some(@admitted.Number(2)),
     )
   }
-  let (_, dag, _) = @local.open_installed_managed_capture_host(
-    owner,
-    prepared,
-    request,
-    [captured],
-  ).managed_capture_stage("original stage 287")
+  let opened = Ok(
+    @local.open_installed_managed_capture_host(owner, prepared, request, [captured]),
+  ) catch {
+    issue => Err(issue)
+  }
+  let (_, dag, _) = opened.managed_capture_stage("original stage 287")
   if query {
     assert_true(@rows.check_row_capture_compute_binding(capture, dag, 0))
     assert_true(@strategy.captured_task_completed(dag, 0))

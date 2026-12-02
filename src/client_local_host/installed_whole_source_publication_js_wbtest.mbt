@@ -288,7 +288,7 @@ test "whole input publication binds the same RowRun originals and one adopted in
     prepared,
     request,
     [captured],
-  ).unwrap()
+  )
   match reserve_program_publication(owner, prepared) {
     Ok(_) => ()
     Err(ForeignOriginal) => fail("reserve publication: ForeignOriginal")

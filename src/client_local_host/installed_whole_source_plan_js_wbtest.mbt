@@ -253,7 +253,7 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
     prepared,
     request,
     [captured],
-  ).unwrap()
+  )
   assert_false(@strategy.captured_task_completed(dag, 0))
   assert_eq(@strategy.next_captured_task(dag), Some(0))
   @row_source_host.check_row_input_compute_binding(capture, dag, 0).unwrap()

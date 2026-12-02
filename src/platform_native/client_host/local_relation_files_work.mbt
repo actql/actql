@@ -346,12 +346,10 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
     is Some((_, rows, entries, evidence_entries)) else {
     return refuse(Configuration)
   }
-  let (setup, _, _) = match
-    @local.open_installed_managed_capture_host(
-      managed, prepared, request, captured_inputs,
-    ) {
-    Err(issue) => return refuse(InstalledCapture(issue))
-    Ok(value) => value
+  let (setup, _, _) = @local.open_installed_managed_capture_host(
+    managed, prepared, request, captured_inputs,
+  ) catch {
+    issue => return refuse(InstalledCapture(issue))
   }
   let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
   let owner : NativeClientRelationFileWork = {

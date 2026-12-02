@@ -398,9 +398,13 @@ pub fn client_program_open_installed_managed_capture_host(
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @client_local_host.ClientInstalledCaptureHostIssue,
 ] {
-  let result = @client_local_host.open_installed_managed_capture_host(
-    owner, prepared, request, sources,
-  ).map(value => value.0)
+  let result = Ok(
+    @client_local_host.open_installed_managed_capture_host(
+      owner, prepared, request, sources,
+    ).0,
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

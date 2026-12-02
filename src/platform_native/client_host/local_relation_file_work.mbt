@@ -589,13 +589,11 @@ fn open_original_relation_file_work_selected(
             ),
           )
       }
-    WholeFileSelection(managed, _, _, _) =>
-      match
-        @local.open_installed_managed_capture_host(managed, prepared, request, [
-          input,
-        ]) {
-        Ok((value, _, _)) => value
-        Err(issue) =>
+    WholeFileSelection(managed, _, _, _) => {
+      let (value, _, _) = @local.open_installed_managed_capture_host(
+        managed, prepared, request, [input],
+      ) catch {
+        issue =>
           return Err(
             relation_file_work_failure(
               InstalledCapture(issue),
@@ -605,6 +603,8 @@ fn open_original_relation_file_work_selected(
             ),
           )
       }
+      value
+    }
   }
   let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
   let computed = match

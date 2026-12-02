@@ -1379,7 +1379,7 @@ fn check_file_named_result_outputs(
     prepared,
     request,
     [captured],
-  ).unwrap()
+  )
   let invocation = owner.publication_invocation.unwrap()
   let definition = owner.publication_definition.unwrap()
   let first = @strategy.next_captured_task(dag)

@@ -614,7 +614,7 @@ fn whole_source_result_publication_fixture(
     prepared,
     request,
     [captured],
-  ).unwrap()
+  )
   if source_free_refusal {
     let before = @resources.ledger_usage(owner.ledger.unwrap()).attempts
     let rejected = execute_source_free_local_tasks_guarded(host, 64, 10000, () => {

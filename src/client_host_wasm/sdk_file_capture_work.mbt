@@ -112,19 +112,20 @@ fn open_sdk_file_capture_work(
   // Place the existing source dependency before the Common open. A failed
   // configuration can already own a captured DAG and must use its cleanup.
   managed.capture_work = Some(work)
-  let opened = match
-    @local_host.open_installed_managed_capture_host(
-      owner,
-      work.prepared,
-      work.request,
-      [acquired],
-    ) {
-    Ok(host) => host
-    Err(Managed(InsufficientCapacity | MetadataCapacityUnavailable)) =>
-      return -4
-    Err(Managed(CleanupPending)) => return -9
-    Err(Managed(ForeignOriginal)) => return -35
-    Err(_) => return -23
+  let opened = @local_host.open_installed_managed_capture_host(
+    owner,
+    work.prepared,
+    work.request,
+    [acquired],
+  ) catch {
+    @local_host.ClientInstalledCaptureHostIssue::Managed(
+      InsufficientCapacity | MetadataCapacityUnavailable,
+    ) => return -4
+    @local_host.ClientInstalledCaptureHostIssue::Managed(CleanupPending) =>
+      return -9
+    @local_host.ClientInstalledCaptureHostIssue::Managed(ForeignOriginal) =>
+      return -35
+    _ => return -23
   }
   work.host = Some(opened)
   let bound = bind_sdk_file_invocation(

@@ -632,16 +632,13 @@ pub fn open_installed_managed_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   sources : Array[@query.CapturedInputSource],
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   if value.source_free_opening || value.source_free_captured is Some(_) {
-    return Err(Managed(AlreadyBound))
+    raise Managed(AlreadyBound)
   }
   guard value.captured_preparation is Some(plan) &&
     plan.configuration is Some(_) &&
@@ -651,23 +648,20 @@ pub fn open_installed_managed_capture_host(
     } else {
       plan.captures.length()
     }) else {
-    return Err(Managed(ForeignOriginal))
+    raise Managed(ForeignOriginal)
   }
   // Bound the snapshot by the retained original occurrence inventory before
   // copying. The subsequent current callback may reenter, not alter this DATA.
   value.source_free_opening = true
-  let result = Ok(
-    open_installed_managed_capture_host_owned(
-      value,
-      prepared,
-      request,
-      sources.copy(),
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    value.source_free_opening = false
   }
-  value.source_free_opening = false
-  result
+  open_installed_managed_capture_host_owned(
+    value,
+    prepared,
+    request,
+    sources.copy(),
+  )
 }
 
 ///|

@@ -293,7 +293,9 @@ test "captured Request refuses foreign equal input inventory and changed selecte
     is Err(ForeignOriginal),
   )
   assert_true(
-    open_installed_managed_capture_host(run, prepared, request, [])
+    (Ok(open_installed_managed_capture_host(run, prepared, request, [])) catch {
+      issue => Err(issue)
+    })
     is Err(Managed(ForeignOriginal)),
   )
   assert_false(run.source_free_opening)
@@ -379,7 +381,7 @@ test "captured Request opens its same accounted capture with retained configurat
     prepared,
     request,
     [source],
-  ).unwrap()
+  )
   assert_true(physical_equal(@strategy.captured_dag_ledger(dag), ledger))
   assert_true(
     physical_equal(
@@ -390,7 +392,9 @@ test "captured Request opens its same accounted capture with retained configurat
   assert_true(physical_equal(sequences, plan.sequences))
   assert_eq(factories.val, 1)
   assert_true(
-    open_installed_managed_capture_host(run, prepared, request, [source])
+    (Ok(open_installed_managed_capture_host(run, prepared, request, [source])) catch {
+      issue => Err(issue)
+    })
     is Err(Managed(AlreadyBound)),
   )
   ignore(reject_client_local_run(dag))
@@ -805,7 +809,7 @@ test "captured Source publication retains original evidence Plan and one invocat
     prepared,
     request,
     [source],
-  ).unwrap()
+  )
   let publication = reserve_program_publication(run, prepared)
   ignore(reject_client_local_run(dag))
   retire_installed_source_read(read).unwrap()
@@ -982,7 +986,7 @@ test "captured Event Program reserves its original first task on the same finite
       prepared,
       request,
       [@row_source_host.row_capture_source(capture).unwrap()],
-    ).unwrap()
+    )
     @row_source_host.retain_row_capture_task(capture, dag, 0).unwrap()
     assert_true(physical_equal(@strategy.captured_dag_ledger(dag), ledger))
     let graph = @strategy.captured_dag_graph(dag)

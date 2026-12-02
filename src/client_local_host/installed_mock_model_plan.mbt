@@ -215,7 +215,9 @@ pub fn open_installed_model_whole_source_compute(
     physical_equal(model.definition, definition) else {
     return Err(Managed(ForeignOriginal))
   }
-  open_installed_managed_capture_host(adopted, prepared, request, [source])
+  Ok(open_installed_managed_capture_host(adopted, prepared, request, [source])) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|

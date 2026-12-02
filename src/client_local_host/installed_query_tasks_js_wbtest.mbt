@@ -347,7 +347,7 @@ fn installed_query_tasks_fixture(
     captures.map(capture => {
       @row_source_host.row_capture_source(capture).unwrap()
     }),
-  ).unwrap()
+  )
   let capacity = installed_captured_local_tasks_control_capacity(plan.graph).unwrap()
   let controls = @resources.reserve_capacity(
     parent.ledger,
