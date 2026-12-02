@@ -541,31 +541,30 @@ fn verify_funded_saved_policy_evidence(
 ) -> Unit raise {
   // Fill the opaque publication field just below the legacy aggregate bound.
   // The independently valid observation takes the full canonical row over it.
+  let legacy_aggregate_bytes = 131072
   let run = { ..original_run, publication_policy_originals: Some(""), }
   let legacy = client_run_journal_row_body(
     run,
     local_run_policy_originals=Some(policy_wire),
   ).unwrap()
-  let companion = "x".repeat(
-    CLIENT_RUN_JOURNAL_BODY_BYTES - legacy.length() - 64,
-  )
+  let companion = "x".repeat(legacy_aggregate_bytes - legacy.length() - 64)
   let body = client_run_journal_row_body(
     { ..run, publication_policy_originals: Some(companion), },
     local_run_policy_originals=Some(policy_wire),
     run_observation_originals=Some(observation_wire),
     measure_construction=true,
     before_construction=Some((extent, _, _) => {
-      if extent <= 2 * CLIENT_RUN_JOURNAL_BODY_BYTES {
+      if extent <= 2 * legacy_aggregate_bytes {
         Ok(())
       } else {
         Err(CapacityExceeded)
       }
     }),
   ).unwrap()
-  assert_true(body.length() > CLIENT_RUN_JOURNAL_BODY_BYTES)
+  assert_true(body.length() > legacy_aggregate_bytes)
   let row = { ..original_row, body, }
   let quotes : Array[Int] = []
-  let (decoded, policy_wire, observation_wire, _, _) = decode_native_client_run_journal_row_with_checkpoint_companion(
+  let (decoded, decoded_policy_wire, observation_wire, _, _) = decode_native_client_run_journal_row_with_checkpoint_companion(
     body,
     Some((run.request, run.definition)),
     before_construction=Some(stage => {
@@ -586,8 +585,8 @@ fn verify_funded_saved_policy_evidence(
   let observed = restore_client_run_observation_originals_wire(
     decoded.definition,
     observation_wire.unwrap(),
-    CLIENT_RUN_JOURNAL_BODY_BYTES,
-    8192,
+    CLIENT_RUN_OBSERVATION_BYTES,
+    CLIENT_RUN_OBSERVATION_NODES,
     64,
     program=Some(client_request_program_cid(decoded.request)),
   ).unwrap()
@@ -596,7 +595,7 @@ fn verify_funded_saved_policy_evidence(
     row,
     decoded.request,
     decoded.definition,
-    policy_wire.unwrap(),
+    decoded_policy_wire.unwrap(),
     () => Ok(observed),
     "foreign",
   ).unwrap()
@@ -610,11 +609,31 @@ fn verify_funded_saved_policy_evidence(
     client_local_run_policy_original_body(admitted),
     client_local_run_policy_original_body(policy),
   )
+  // Write a canonical outer row past the physical ceiling by expanding only
+  // its escaped observation field. The observation must never be decoded.
+  let empty_observation = client_run_journal_row_body(
+    run,
+    local_run_policy_originals=Some(policy_wire),
+    run_observation_originals=Some(""),
+  ).unwrap()
+  let expanded_bytes = CLIENT_RUN_JOURNAL_BODY_BYTES +
+    1 -
+    empty_observation.length()
+  let oversized_body = client_run_journal_row_body(
+    run,
+    local_run_policy_originals=Some(policy_wire),
+    run_observation_originals=Some(
+      "\"".repeat(expanded_bytes / 2) + "x".repeat(expanded_bytes % 2),
+    ),
+    measure_construction=true,
+    before_construction=Some((_, _, _) => Ok(())),
+  ).unwrap()
+  assert_eq(oversized_body.length(), CLIENT_RUN_JOURNAL_BODY_BYTES + 1)
   let cold_constructed = Ref(false)
   assert_true(
     inspect_client_saved_run_original(
       reference,
-      row,
+      { ..row, body: oversized_body, },
       "cold",
       before_construction=Some(_ => {
         cold_constructed.val = true
