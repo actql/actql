@@ -1,11 +1,11 @@
 ///|
 fn node_local_publication_store_physical(
-  words : Array[Double],
+  words : FixedArray[Double],
 ) -> @publication_host.ClientLocalPublicationStorePhysical? {
   guard words.length() == 12 &&
-    node_local_journal_identity(words, 0) is Some(installation_root) &&
-    node_local_journal_identity(words, 4) is Some(managed_root) &&
-    node_local_journal_identity(words, 8) is Some(database) else {
+    node_local_journal_fixed_identity(words, 0) is Some(installation_root) &&
+    node_local_journal_fixed_identity(words, 4) is Some(managed_root) &&
+    node_local_journal_fixed_identity(words, 8) is Some(database) else {
     return None
   }
   Some({ installation_root, managed_root, database, })
@@ -18,7 +18,7 @@ pub fn client_select_node_local_publication_store(
   namespace_id : String,
   authority_cid : String,
   observed_authority_cid : String,
-  words : Array[Double],
+  words : FixedArray[Double],
 ) -> Result[
   @publication_host.ClientLocalPublicationStoreOriginal,
   @publication_host.ClientLocalPublicationStoreIssue,
@@ -44,7 +44,7 @@ pub fn client_node_local_publication_store_matches_run(
   retained_request_cid : String,
   retained_binding : String,
   observed_authority_cid : String,
-  words : Array[Double],
+  words : FixedArray[Double],
 ) -> Bool {
   guard node_local_publication_store_physical(words) is Some(physical) else {
     return false
@@ -67,7 +67,7 @@ fn client_node_publication_observes_same_store(
   namespace_id : String,
   binding : String,
   authority_cid : String,
-  words : Array[Double],
+  words : FixedArray[Double],
 ) -> Bool {
   guard node_local_publication_store_physical(words) is Some(physical) else {
     return false

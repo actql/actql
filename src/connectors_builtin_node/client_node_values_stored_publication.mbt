@@ -45,7 +45,7 @@ pub fn client_with_node_values_stored_publication(
   store : @publication_host.ClientLocalPublicationStoreOriginal,
   namespace_id : String,
   observed_authority_cid : String,
-  coordinates : Array[Double],
+  coordinates : FixedArray[Double],
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
   max_results : Int32,
@@ -109,7 +109,7 @@ pub fn client_observe_node_values_request_cancellation_publication(
   store : @publication_host.ClientLocalPublicationStoreOriginal,
   namespace_id : String,
   observed_authority_cid : String,
-  coordinates : Array[Double],
+  coordinates : FixedArray[Double],
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
 ) -> Result[Bool, ClientNodeValuesStoredPublicationIssue] {
@@ -154,7 +154,7 @@ fn with_node_values_stored_publication_original(
   store : @publication_host.ClientLocalPublicationStoreOriginal,
   namespace_id : String,
   observed_authority_cid : String,
-  coordinates : Array[Double],
+  coordinates : FixedArray[Double],
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
   funding : (
@@ -309,7 +309,7 @@ fn consume_node_values_stored_publication(
   store : @publication_host.ClientLocalPublicationStoreOriginal,
   binding : String,
   observed_authority_cid : String,
-  coordinates : Array[Double],
+  coordinates : FixedArray[Double],
   current : () -> Bool,
   consume : (
     @publication.PublicationCommitPreparation,
