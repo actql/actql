@@ -53,10 +53,10 @@ test "same Request query syntax uses one original current and refuses reentry wi
   let selected = parent.query_syntax.unwrap()
   assert_true(physical_equal(selected.query.unwrap().unwrap(), query))
   assert_true(
-    physical_equal(prepared_request_query_syntax(parent, input).unwrap(), query),
+    physical_equal(prepared_request_query_syntax(parent, input), query),
   )
   assert_eq(
-    request_query_syntax_work(parent, input).unwrap(),
+    request_query_syntax_work(parent, input),
     (selected.known_work, selected.counters_complete),
   )
   assert_eq(calls.val - before, 1)

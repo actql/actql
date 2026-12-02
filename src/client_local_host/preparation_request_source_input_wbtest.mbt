@@ -331,7 +331,7 @@ test "funded Source Request failed parser retains original prefix and child unti
     parse_request_query_syntax(parent, input, text, format) is Err(Frontend(_)),
   )
   assert_true(parent.phase == QuerySyntaxFailed)
-  let (known, _) = request_query_syntax_work(parent, input).unwrap()
+  let (known, _) = request_query_syntax_work(parent, input)
   assert_true(known > 0L)
   assert_true(physical_equal(context, parent.source_input.unwrap()))
   assert_true(

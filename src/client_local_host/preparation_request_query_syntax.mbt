@@ -67,16 +67,16 @@ fn request_query_syntax_data_bytes(
 pub fn[I] prepared_request_query_syntax(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[@query_syntax.Query, ClientRequestQuerySyntaxIssue] {
+) -> @query_syntax.Query raise ClientRequestQuerySyntaxIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Request(ForeignOriginal))
+    raise Request(ForeignOriginal)
   }
   guard owner.phase == QuerySyntaxParsed &&
     owner.query_syntax is Some(selected) &&
     selected.query is Some(Ok(query)) else {
-    return Err(Request(WrongPhase))
+    raise Request(WrongPhase)
   }
-  Ok(query)
+  query
 }
 
 ///|
@@ -85,15 +85,15 @@ pub fn[I] prepared_request_query_syntax(
 pub fn[I] request_query_syntax_work(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[(Int64, Bool), ClientRequestQuerySyntaxIssue] {
+) -> (Int64, Bool) raise ClientRequestQuerySyntaxIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Request(ForeignOriginal))
+    raise Request(ForeignOriginal)
   }
   guard (owner.phase == QuerySyntaxParsed || owner.phase == QuerySyntaxFailed) &&
     owner.query_syntax is Some(selected) else {
-    return Err(Request(WrongPhase))
+    raise Request(WrongPhase)
   }
-  Ok((selected.known_work, selected.counters_complete))
+  (selected.known_work, selected.counters_complete)
 }
 
 ///|
