@@ -32,7 +32,7 @@ pub fn client_prepare_node_values_payload_record_write(
   reserved_objects : Int32,
   allocation_revision : Int32,
   allocation_body : Bytes?,
-  physical_words : Array[Double],
+  physical_words : FixedArray[Double],
   sealed_bytes : Int32,
   sealed_digest : String,
   stage : (Int32, Bytes) -> Bool,
@@ -60,9 +60,10 @@ pub fn client_prepare_node_values_payload_record_write(
         allocation_revision == retained_revision &&
         allocation_body == retained_body &&
         physical_words.length() == 8 &&
-        node_local_journal_identity(physical_words, 0)
+        node_local_journal_fixed_identity(physical_words, 0)
         is Some((area_device, area_inode)) &&
-        node_local_journal_identity(physical_words, 4) is Some((device, inode)) &&
+        node_local_journal_fixed_identity(physical_words, 4)
+        is Some((device, inode)) &&
         @payload.admit_observed_publication_payload_allocation(
           value.request,
           @payload.publication_payload_request_store_authority(value.request),
@@ -91,7 +92,8 @@ pub fn client_prepare_node_values_payload_record_write(
     "seal" => {
       guard value.replay is Finished &&
         physical_words.length() == 4 &&
-        node_local_journal_identity(physical_words, 0) is Some((device, inode)) &&
+        node_local_journal_fixed_identity(physical_words, 0)
+        is Some((device, inode)) &&
         value.output.content_cid() is Ok(digest) &&
         digest == sealed_digest &&
         sealed_bytes.to_int64() ==
