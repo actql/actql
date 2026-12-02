@@ -136,6 +136,21 @@ priv enum ClientRunStateModelLocator {
 }
 
 ///|
+/// A retained state original carries the publication manifest as a string.
+/// The manifest is a stored publication contract (at most 262144 bytes), so
+/// it is admitted up to that ceiling; a 100-result manifest exceeds the former
+/// 65536-byte profile. Bounds remain fixed; deriving them from the admitted
+/// request is left to the shared operation layer.
+const CLIENT_RUN_STATE_MANIFEST_BYTES : Int = 262144
+
+///|
+const CLIENT_RUN_STATE_MANIFEST_NODES : Int = 65536
+
+///|
+/// The escaped manifest plus the bounded state wire and fixed fields.
+const CLIENT_RUN_STATE_ORIGINAL_BYTES : Int = 1048576
+
+///|
 fn encode_client_run_state_original(
   definition : @publication.PublicationContract,
   manifest : @publication.PublicationContract?,
@@ -144,7 +159,7 @@ fn encode_client_run_state_original(
   locator? : ClientRunStateModelLocator? = None,
 ) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue] {
   try {
-    let writer = @encode.writer(131072, 8, 1)
+    let writer = @encode.writer(CLIENT_RUN_STATE_ORIGINAL_BYTES, 8, 1)
     @encode.begin_object(writer)
     @encode.key(writer, "manifest")
     match manifest {
@@ -408,7 +423,7 @@ fn decode_client_run_state_original_body(
 ) -> Result[ClientRetainedRunStateOriginal, ClientJournalDecodingIssue] {
   let parsed = match
     @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-      max_input_bytes: 131072,
+      max_input_bytes: CLIENT_RUN_STATE_ORIGINAL_BYTES,
       max_nodes: 8,
       max_depth: 1,
     }) {
@@ -418,8 +433,8 @@ fn decode_client_run_state_original_body(
   guard @decode.admit(parsed, {
       max_nodes: 8,
       max_depth: 1,
-      max_string_bytes: 65536,
-      max_total_string_bytes: 131072,
+      max_string_bytes: CLIENT_RUN_STATE_ORIGINAL_BYTES,
+      max_total_string_bytes: CLIENT_RUN_STATE_ORIGINAL_BYTES,
     })
     is Ok(cursor) &&
     @decode.closed_object(cursor, [
@@ -509,7 +524,11 @@ fn decode_client_run_state_original_body(
   guard text("manifest") is Some(manifest_wire) else { return Err(CustodyLost) }
   let manifest = match
     @publication.admit_publication_contract(
-      "result_manifest", manifest_wire, 65536, 8192, 64,
+      "result_manifest",
+      manifest_wire,
+      CLIENT_RUN_STATE_MANIFEST_BYTES,
+      CLIENT_RUN_STATE_MANIFEST_NODES,
+      64,
     ) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)

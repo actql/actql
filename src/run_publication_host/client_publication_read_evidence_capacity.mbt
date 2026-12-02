@@ -2,7 +2,28 @@
 /// Bounds for retained evidence of the same original logical request.
 /// These measure actual rows and bytes separately from reserved space.
 pub fn client_publication_read_evidence_limits() -> ClientJournalPhysicalInventory {
-  { rows: 64L, body_bytes: 65536L, }
+  {
+    rows: CLIENT_PUBLICATION_READ_EVIDENCE_ROWS,
+    body_bytes: CLIENT_PUBLICATION_READ_EVIDENCE_BYTES,
+  }
+}
+
+///|
+/// One evidence row per first Result read of a Run. The former 64-row, 64 KiB
+/// profile refused the 65th Result; these keep about 4x headroom over the
+/// documented 100-result publication (rows of at most 1 KiB each). Bounds
+/// remain fixed; deriving them from the admitted request is left to the
+/// shared operation layer.
+const CLIENT_PUBLICATION_READ_EVIDENCE_ROWS : Int64 = 512L
+
+///|
+const CLIENT_PUBLICATION_READ_EVIDENCE_BYTES : Int64 = 524288L
+
+///|
+/// One evidence body keeps the former 64 KiB ceiling; only the per-Run
+/// inventory above grows.
+pub fn client_publication_read_evidence_row_bytes() -> Int64 {
+  65536L
 }
 
 ///|
@@ -48,7 +69,7 @@ pub fn[E] prepare_client_publication_read_evidence_reservation(
     maximum_scopes <= 0L ||
     maximum_scopes > 9223372036854775807L / limits.body_bytes ||
     body_bytes <= 0L ||
-    body_bytes > limits.body_bytes {
+    body_bytes > client_publication_read_evidence_row_bytes() {
     return Ok(None)
   }
   observe_usage(request_scope, limits).map(used => {

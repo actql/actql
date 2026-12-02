@@ -85,7 +85,7 @@ pub fn prepare_client_model_waiting_checkpoint_write(
   }
   // The same compiled identity must also be present in the exact physical Run
   // predecessor. Keep the initial wire through this transition.
-  guard @scalar.admit_utf8_length(observation, CLIENT_RUN_JOURNAL_BODY_BYTES)
+  guard @scalar.admit_utf8_length(observation, CLIENT_RUN_OBSERVATION_BYTES)
     is Ok(bytes) &&
     bytes > 0 else {
     return Err(ForeignOriginal)
@@ -93,7 +93,7 @@ pub fn prepare_client_model_waiting_checkpoint_write(
   let construction_bytes = bytes * 3
   if !fund_observation(
       construction_bytes,
-      Int::min(8192, construction_bytes),
+      Int::min(CLIENT_RUN_OBSERVATION_NODES, construction_bytes),
       64,
     ) {
     return Err(Encoding(CapacityExceeded))
@@ -104,8 +104,8 @@ pub fn prepare_client_model_waiting_checkpoint_write(
   guard restore_client_run_observation_originals_wire(
       definition,
       observation,
-      CLIENT_RUN_JOURNAL_BODY_BYTES,
-      8192,
+      CLIENT_RUN_OBSERVATION_BYTES,
+      CLIENT_RUN_OBSERVATION_NODES,
       64,
       program=Some(client_request_program_cid(request)),
     )

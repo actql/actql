@@ -12,13 +12,15 @@ pub fn client_submitted_journal_decode_construction(
       (bytes, text_units, nodes, depth, false)
     SubmittedJournalRetained(bytes, text_units, nodes, depth) =>
       (bytes, text_units, nodes, depth, false)
+    SubmittedJournalIntentParse(bytes, nodes, depth) =>
+      (bytes, 0L, nodes, depth, true)
   }
   if bytes <= 0 ||
     bytes >= 2147483519 ||
     nodes < 1 ||
-    nodes > 65536 ||
+    nodes > CLIENT_SUBMITTED_INTENT_MAX_NODES ||
     depth < 0 ||
-    depth > 64 ||
+    depth > CLIENT_SUBMITTED_INTENT_MAX_DEPTH ||
     text_units < 0L ||
     text_units > 3L * bytes.to_int64() {
     return None

@@ -117,6 +117,8 @@ pub fn client_program_reserve_request_result_journal_decode(
       @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth)
     "retained" =>
       @publication_host.SubmittedJournalRetained(bytes, text, nodes, depth)
+    "intent_parse" =>
+      @publication_host.SubmittedJournalIntentParse(bytes, nodes, depth)
     _ => return Err(Policy)
   }
   @client_local_host.reserve_request_submitted_journal_decode(

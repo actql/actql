@@ -89,8 +89,8 @@ fn verify_local_saved_run_original(
   assert_true(task_funding.is_empty())
   assert_eq(points, [
     ("client_run_reference_index", 4096L),
-    ("client_submitted_intents", 262144L),
-    ("client_runs", 131072L),
+    ("client_submitted_intents", CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64()),
+    ("client_runs", CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()),
   ])
   let (snapshot, policy, observation) = observed.originals()
   assert_eq(
@@ -522,8 +522,8 @@ fn verify_local_saved_run_original(
   assert_true(observe(settled) is Ok(_))
   assert_eq(points, [
     ("client_run_reference_index", 4096L),
-    ("client_submitted_intents", 262144L),
-    ("client_runs", 131072L),
+    ("client_submitted_intents", CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64()),
+    ("client_runs", CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()),
     ("client_cancellations", 262144L),
     ("client_cancel_originals", 64L),
   ])

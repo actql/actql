@@ -75,8 +75,8 @@ pub fn prepare_local_saved_sdk_read_source(
     @host.restore_client_run_observation_originals_wire(
       run.definition,
       observation_wire,
-      131072,
-      8192,
+      @host.CLIENT_RUN_OBSERVATION_BYTES,
+      @host.CLIENT_RUN_OBSERVATION_NODES,
       64,
       program=Some(@host.client_request_program_cid(run.request)),
     )

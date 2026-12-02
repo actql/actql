@@ -114,7 +114,13 @@ pub fn client_read_node_submission_name(
     scope,
     intent,
     body => Ok(authenticate(body)),
-    (namespace_name, key) => read(namespace_name, key, 262144L),
+    (namespace_name, key) => {
+      read(
+        namespace_name,
+        key,
+        @publication_host.client_submitted_journal_body_bytes(),
+      )
+    },
     body => {
       @publication_host.decode_client_submitted_journal_row(
         body,

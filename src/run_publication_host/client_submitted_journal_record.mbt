@@ -39,7 +39,14 @@ pub(all) enum ClientSubmittedJournalConstruction {
   SubmittedJournalParse(Int)
   SubmittedJournalCanonical(Int, Int64, Int, Int)
   SubmittedJournalRetained(Int, Int64, Int, Int)
+  /// Growth of the observed intent parse: the row bytes and the node and
+  /// depth allowance the parser may reach before the next backing.
+  SubmittedJournalIntentParse(Int, Int, Int)
 }
+
+///|
+/// The canonical intent recursion guard every Host ingress admits with.
+pub const CLIENT_SUBMITTED_INTENT_MAX_DEPTH : Int = 64
 
 ///|
 /// Legacy callers retain their original finite profile. A physical caller
@@ -128,7 +135,14 @@ fn decode_client_submitted_journal_row_profile(
       ] {
       if @decode.lookup(object, key) is Some(value) &&
         @decode.text(value) is Ok(text) {
-        if @scalar.admit_utf8_length(text, 131072) is Err(_) {
+        // The state original carries the publication manifest; every other
+        // field keeps its original finite profile.
+        let limit = if key == "run_state_original" {
+          CLIENT_RUN_STATE_ORIGINAL_BYTES
+        } else {
+          131072
+        }
+        if @scalar.admit_utf8_length(text, limit) is Err(_) {
           return Err(CustodyLost)
         }
         // Fixed closed-row fields, not a second input sizing traversal.
@@ -360,17 +374,40 @@ fn restore_observed_client_submitted_intent(
   (ClientSubmittedIntent, ClientSubmittedJournalConstruction),
   ClientJournalDecodingIssue,
 ] {
+  let max_nodes = CLIENT_SUBMITTED_INTENT_MAX_NODES
+  let max_depth = CLIENT_SUBMITTED_INTENT_MAX_DEPTH
   let parser = match
     @source.start_json_parse(
       wire,
-      { max_input_bytes: row_bytes, max_nodes: 65536, max_depth: 64, },
+      { max_input_bytes: row_bytes, max_nodes, max_depth, },
       data_keys=true,
     ) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
+  // The row's Parse backing covers the first 65536 nodes. A worst-case
+  // quote at the node ceiling exceeds ordinary request budgets, so back the
+  // actual node count plus the one quantum a poll can add before each poll,
+  // growing geometrically up to the ceiling.
+  let quantum = 16384
+  let mut funded = Int::min(max_nodes, 65536)
   let parsed = while true {
-    match @source.advance_json_parse(parser, 65536) {
+    let (_, nodes, _) = @source.json_parse_usage(parser)
+    if funded < max_nodes && nodes > funded - quantum {
+      let wanted = Int::max(
+        nodes + quantum,
+        Int::min(funded, max_nodes / 2) * 2,
+      )
+      let next = Int::min(max_nodes, wanted)
+      match reserve(SubmittedJournalIntentParse(row_bytes, next, max_depth)) {
+        Err(issue) => {
+          @source.cancel_json_parse(parser)
+          return Err(issue)
+        }
+        Ok(_) => funded = next
+      }
+    }
+    match @source.advance_json_parse(parser, quantum) {
       Ok(@source.JsonParseContinue(_)) => continue
       Ok(@source.JsonParseComplete(value, ..)) => break value
       _ => return Err(CustodyLost)
@@ -390,14 +427,14 @@ fn restore_observed_client_submitted_intent(
   }
   let value = @canonical.from_source(
     parsed.node,
-    65536,
-    64,
+    max_nodes,
+    max_depth,
     row_bytes,
     data_keys=true,
   ) catch {
     _ => return Err(CustodyLost)
   }
-  prepare_client_submitted_intent_value(value, row_bytes, 65536, 64)
+  prepare_client_submitted_intent_value(value, row_bytes, max_nodes, max_depth)
   .map(intent => {
     (intent, SubmittedJournalRetained(row_bytes, text_units, nodes, depth))
   })

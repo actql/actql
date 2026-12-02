@@ -198,14 +198,18 @@ fn validate_local_sdk_payload_record_material(
     read.material_generation_cid else {
     return Err(InvalidOriginal)
   }
-  // The admitted view bounds its own binding inventory. A fixed prefix would
-  // refuse every Result whose binding follows it in a larger publication.
-  for i = 0; ; i = i + 1 {
+  // Scan exactly the binding inventory this view admitted. A fixed prefix
+  // would refuse every Result whose binding follows it in a larger publication.
+  let count = match owner.view_binding_count(view) {
+    Ok(value) => value
+    Err(issue) => return Err(StoredChain(Commit(issue)))
+  }
+  for i in 0..<count {
     match owner.view_binding(view, i) {
       Ok(binding) if @publication.publication_contract_identity(binding) ==
         read.durable_result_binding_cid => return Ok(binding)
       Ok(_) => ()
-      Err(_) => break
+      Err(issue) => return Err(StoredChain(Commit(issue)))
     }
   }
   Err(InvalidOriginal)

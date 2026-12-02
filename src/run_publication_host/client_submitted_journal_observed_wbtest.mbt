@@ -22,6 +22,8 @@ test "observed cold row retains exact original identity and same-parse geometry"
           observed.push((bytes, text, nodes, depth))
         SubmittedJournalRetained(bytes, text, nodes, depth) =>
           observed.push((bytes, text, nodes, depth))
+        // A small intent completes within the Parse backing; no growth.
+        SubmittedJournalIntentParse(_, _, _) => abort("unexpected growth")
       }
       Ok(())
     }),
@@ -74,7 +76,8 @@ test "observed cold row resource refusal cannot replace canonical admission" {
       bytes,
       before_construction=Some(stage => {
         match stage {
-          SubmittedJournalParse(_) => Ok(())
+          SubmittedJournalParse(_) | SubmittedJournalIntentParse(_, _, _) =>
+            Ok(())
           SubmittedJournalCanonical(_, _, _, _) => {
             canonical_calls += 1
             Err(CustodyLost)

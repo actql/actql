@@ -10,8 +10,9 @@ test "READ metadata reconciles ended decode scratch to distinct actual retained 
   let capacity = owner.capacity
   reserve_request_result_read_metadata(owner, input, 256).unwrap()
   assert_eq(
+    // 256 raw bytes bound 129 JSON nodes: 129*160 + 6*256*2 + 2*256.
     @resources.ledger_usage(owner.ledger).reserved_execution_bytes,
-    44544L,
+    24224L,
   )
   retain_request_result_metadata_data(owner, input, 0, 3, 128).unwrap()
   finish_request_result_metadata(owner, input).unwrap()
@@ -94,7 +95,7 @@ test "READ long-string holding uses actual nodes and reuses each completed metad
     reserve_request_result_read_metadata(owner, input, 32).unwrap()
     assert_eq(
       @resources.ledger_usage(owner.ledger).reserved_execution_bytes,
-      205890L,
+      203490L,
     )
     finish_request_result_metadata(owner, input).unwrap()
     assert_eq(@resources.ledger_usage(owner.ledger), held)
@@ -119,8 +120,9 @@ test "READ metadata one-byte-short refuses before changing original capacity or 
       input,
       initial_limits=Some({
         ..limits,
-        retained_bytes: baseline + 2261L,
-        execution_bytes: 2262L,
+        // 13 raw bytes bound 7 JSON nodes: 7*160 + 6*13*2 + 2*13 = 1302.
+        retained_bytes: baseline + 1301L,
+        execution_bytes: 1302L,
       }),
     ),
     input,
@@ -134,7 +136,7 @@ test "READ metadata one-byte-short refuses before changing original capacity or 
   assert_eq(@resources.ledger_usage(owner.ledger), before)
   assert_true(
     with_request_result_capture_scratch(owner, input, reserve => {
-      guard !reserve(2262) else { abort("unfunded Capture was accepted") }
+      guard !reserve(1302) else { abort("unfunded Capture was accepted") }
       false
     })
     is Err(Capacity(Resource(@resources.RetentionLimit))),
@@ -170,7 +172,7 @@ test "returned Capture scratch leaves held metadata and the Result reader funded
     reserve_request_result_read_metadata(owner, input, 32).unwrap()
     finish_request_result_metadata(owner, input, retain=true).unwrap()
     guard @resources.ledger_usage(owner.ledger).reserved_execution_bytes ==
-      held + 20000L + 5568L else {
+      held + 20000L + 3168L else {
       abort("returned still-live Capture scratch")
     }
     reserve_request_result_read(owner, input, 64, 128, 64, 32, 64).unwrap()
