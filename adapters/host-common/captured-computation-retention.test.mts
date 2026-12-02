@@ -23,6 +23,8 @@ type PrepareEffectFreeCapture =
   Parameters<Parameters<typeof createCapturedPublicationControls>[0]['strategyBeginOriginalEffectFreeCapturedRun']>[0];
 type PrepareEffectFreeChain =
   Parameters<Parameters<typeof createPublicationValidationControls>[0]['strategyBeginEffectFreeChainCheck']>[0];
+type PrepareEffectFreeCommit =
+  Parameters<Parameters<typeof createPublicationValidationControls>[0]['strategyBeginEffectFreeCommitCheck']>[0];
 const buildInputs = (count: number, at: (index: number) => unknown) =>
   Array.from({length: count}, (_, index) => at(index));
 function fixture() {
@@ -95,11 +97,13 @@ function fixture() {
     strategyEffectFreeChainCheckAdvance: () => 1,
     strategyEffectFreeChainCheckFinish: () => true,
     strategyEffectFreeChainCheckCancel() {},
-    strategyBeginEffectFreeCommitCheck(...args: unknown[]) {
-      assert.strictEqual(this, moon); return check('commit', undefined, args);
+    strategyBeginEffectFreeCommitCheck(prepare: PrepareEffectFreeCommit) {
+      assert.strictEqual(this, moon);
+      return prepare((...args) => check('commit', undefined, args), buildInputs);
     },
-    strategyBeginEffectFreeCommitCheckRetained(original: unknown, ...args: unknown[]) {
-      assert.strictEqual(this, moon); return check('commit', original, args);
+    strategyBeginEffectFreeCommitCheckRetained(original: unknown, prepare: PrepareEffectFreeCommit) {
+      assert.strictEqual(this, moon);
+      return prepare((...args) => check('commit', original, args), buildInputs);
     },
     strategyEffectFreeCommitCheckAdvance: () => 1,
     strategyEffectFreeCommitCheckFinish: () => true,

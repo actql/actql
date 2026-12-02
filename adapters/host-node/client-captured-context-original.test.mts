@@ -126,16 +126,15 @@ test('retained chain and commit verification project the same completed original
             assert.deepEqual(args.slice(-4), [2000003, 300007, 73, 300008]);
             return next;
         };
+        const verifyRetainedExtent = (owner: unknown, prepare: (
+            start: (...args: unknown[]) => unknown,
+            build: (count: number, at: (index: number) => unknown) => unknown,
+        ) => unknown) => prepare((...args) => verifyOriginalExtent(owner, ...args),
+            (count, at) => Array.from({length: count}, (_, index) => at(index)));
         const moon = {
             strategyPublicationEvidenceWorkspace(n: number) { seen.push(['workspace', n]); return n + 1; },
-            strategyBeginEffectFreeChainCheckRetained(owner: unknown, prepare: (
-                start: (...args: unknown[]) => unknown,
-                build: (count: number, at: (index: number) => unknown) => unknown,
-            ) => unknown) {
-                return prepare((...args) => verifyOriginalExtent(owner, ...args),
-                    (count, at) => Array.from({length: count}, (_, index) => at(index)));
-            },
-            strategyBeginEffectFreeCommitCheckRetained: verifyOriginalExtent,
+            strategyBeginEffectFreeChainCheckRetained: verifyRetainedExtent,
+            strategyBeginEffectFreeCommitCheckRetained: verifyRetainedExtent,
         };
         const fn = new Function('issuanceLimits', 'capturedComputationPreparations', 'capturedPreparationLimits', 'token', 'moon', 'finishPublicationValidation', `return async function(${method.params.map(p => p.name).join(',')})${validationSource.slice(method.body.start, method.body.end)}`)(() => { }, originals, (owner: unknown) => { assert.equal(owner, original); seen.push(['original']); return derived; }, (x: unknown) => x, moon, async (p: unknown) => { assert.equal(p, next); return true; });
         const args = methodName === 'effectFreeChainValid' ? [{}, {}, [], [], {}, {}, captured, metadata] : [{}, {}, [], [], [], [], [], [], {}, {}, captured, {}, {}, {}, metadata];

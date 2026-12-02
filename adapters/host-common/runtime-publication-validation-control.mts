@@ -42,6 +42,13 @@ type StartEffectFreeChainCheck = (runDefinition: unknown, invocation: unknown, d
 type PrepareEffectFreeChainCheck = (start: StartEffectFreeChainCheck,
   build: (count: number, at: (index: number) => unknown) => unknown) => unknown;
 
+type StartEffectFreeCommitCheck = (runDefinition: unknown, invocation: unknown, definitions: unknown,
+  artifacts: unknown, derivations: unknown, orderings: unknown, retentions: unknown, durableBindings: unknown,
+  manifest: unknown, receipt: unknown, capturedRun: unknown, request: unknown, attempt: unknown,
+  indexEntry: unknown, maxWireBytes: number, maxNodes: number, maxDepth: number, maxWorkspace: number) => unknown;
+type PrepareEffectFreeCommitCheck = (start: StartEffectFreeCommitCheck,
+  build: (count: number, at: (index: number) => unknown) => unknown) => unknown;
+
 // Generated Common handles and raw Result variants stay opaque until their existing checks.
 type CommonPublicationValidationBindings = Readonly<{
   clientProgramAdvanceValidation(validation: unknown, quantum: number): unknown;
@@ -69,15 +76,8 @@ type CommonPublicationValidationBindings = Readonly<{
   clientStoreFinishOriginalValidation(value: unknown): unknown;
   strategyBeginEffectFreeChainCheck(prepare: PrepareEffectFreeChainCheck): unknown;
   strategyBeginEffectFreeChainCheckRetained(original: unknown, prepare: PrepareEffectFreeChainCheck): unknown;
-  strategyBeginEffectFreeCommitCheck(runDefinition: unknown, invocation: unknown, definitions: unknown,
-    artifacts: unknown, derivations: unknown, orderings: unknown, retentions: unknown, durableBindings: unknown,
-    manifest: unknown, receipt: unknown, capturedRun: unknown, request: unknown, attempt: unknown,
-    indexEntry: unknown, maxWireBytes: number, maxNodes: number, maxDepth: number, maxWorkspace: number): unknown;
-  strategyBeginEffectFreeCommitCheckRetained(original: unknown, runDefinition: unknown, invocation: unknown,
-    definitions: unknown, artifacts: unknown, derivations: unknown, orderings: unknown, retentions: unknown,
-    durableBindings: unknown, manifest: unknown, receipt: unknown, capturedRun: unknown, request: unknown,
-    attempt: unknown, indexEntry: unknown, maxWireBytes: number, maxNodes: number, maxDepth: number,
-    maxWorkspace: number): unknown;
+  strategyBeginEffectFreeCommitCheck(prepare: PrepareEffectFreeCommitCheck): unknown;
+  strategyBeginEffectFreeCommitCheckRetained(original: unknown, prepare: PrepareEffectFreeCommitCheck): unknown;
   strategyEffectFreeChainCheckAdvance(preparation: unknown, quantum: number): number;
   strategyEffectFreeChainCheckCancel(preparation: unknown): undefined;
   strategyEffectFreeChainCheckFinish(preparation: unknown): boolean;
@@ -294,15 +294,15 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
         return finishProgramValidation(validation);
       }
       if (original !== undefined) limits = capturedPreparationLimits(original);
-      const args = [
+      const prepare: PrepareEffectFreeCommitCheck = (start, build) => start(
         token(runDefinition),
         token(invocation),
-        definitions.map(token),
-        artifacts.map(token),
-        derivations.map(token),
-        orderings.map(token),
-        retentions.map(token),
-        durableBindings.map(token),
+        build(definitions.length, index => token(definitions[index])),
+        build(artifacts.length, index => token(artifacts[index])),
+        build(derivations.length, index => token(derivations[index])),
+        build(orderings.length, index => token(orderings[index])),
+        build(retentions.length, index => token(retentions[index])),
+        build(durableBindings.length, index => token(durableBindings[index])),
         token(manifest),
         token(receipt),
         token(capturedRun),
@@ -313,10 +313,10 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
         limits.maxNodes,
         limits.maxDepth,
         moon.strategyPublicationEvidenceWorkspace(limits.maxNodes),
-      ] as const;
+      );
       const preparation = original === undefined
-        ? moon.strategyBeginEffectFreeCommitCheck(...args)
-        : moon.strategyBeginEffectFreeCommitCheckRetained(original, ...args);
+        ? moon.strategyBeginEffectFreeCommitCheck(prepare)
+        : moon.strategyBeginEffectFreeCommitCheckRetained(original, prepare);
       // A committed outcome is authoritative even after request cancellation.
       return finishPublicationValidation(preparation,
         moon.strategyEffectFreeCommitCheckAdvance,

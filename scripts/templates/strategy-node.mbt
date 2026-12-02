@@ -2093,61 +2093,58 @@ pub fn strategy_effect_free_publication_commit_valid(
 }
 
 ///|
+pub type StrategyHostStartEffectFreeCommitCheck = (
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Int,
+  Int,
+  Int,
+  Int,
+) -> @publication.PublicationCommitPreparation
+
+///|
 #export_name("strategyBeginEffectFreeCommitCheck")
 pub fn strategy_begin_effect_free_commit_check(
-  run_definition : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  derivations : Array[@publication.PublicationContract],
-  orderings : Array[@publication.PublicationContract],
-  retentions : Array[@publication.PublicationContract],
-  durable_bindings : Array[@publication.PublicationContract],
-  manifest : @publication.PublicationContract,
-  receipt : @publication.PublicationContract,
-  captured_run : @publication.PublicationContract,
-  request : @publication.PublicationContract,
-  attempt : @publication.PublicationContract,
-  index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  prepare : (
+    StrategyHostStartEffectFreeCommitCheck,
+    StrategyHostPublicationInputArray,
+  ) -> @publication.PublicationCommitPreparation,
 ) -> @publication.PublicationCommitPreparation {
-  @publication.start_effect_free_publication_commit_check(
-    run_definition, invocation, definitions, artifacts, derivations, orderings, retentions,
-    durable_bindings, manifest, receipt, captured_run, request, attempt, index_entry,
-    max_wire_bytes, max_nodes, max_depth, max_workspace,
-  )
+  prepare(@publication.start_effect_free_publication_commit_check, Array::makei)
 }
 
 ///|
 #export_name("strategyBeginEffectFreeCommitCheckRetained")
 pub fn strategy_begin_effect_free_commit_check_retained(
   original : @publication.CapturedRunIssuancePreparation,
-  run_definition : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  derivations : Array[@publication.PublicationContract],
-  orderings : Array[@publication.PublicationContract],
-  retentions : Array[@publication.PublicationContract],
-  durable_bindings : Array[@publication.PublicationContract],
-  manifest : @publication.PublicationContract,
-  receipt : @publication.PublicationContract,
-  captured_run : @publication.PublicationContract,
-  request : @publication.PublicationContract,
-  attempt : @publication.PublicationContract,
-  index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  prepare : (
+    StrategyHostStartEffectFreeCommitCheck,
+    StrategyHostPublicationInputArray,
+  ) -> @publication.PublicationCommitPreparation,
 ) -> @publication.PublicationCommitPreparation {
-  @publication.start_effect_free_publication_commit_check_retained(
-    original, run_definition, invocation, definitions, artifacts, derivations, orderings, retentions,
-    durable_bindings, manifest, receipt, captured_run, request, attempt, index_entry,
-    max_wire_bytes, max_nodes, max_depth, max_workspace,
+  prepare(
+    (
+      run_definition, invocation, definitions, artifacts, derivations, orderings,
+      retentions, durable_bindings, manifest, receipt, captured_run, request,
+      attempt, index_entry, max_wire_bytes, max_nodes, max_depth, max_workspace,
+    ) => @publication.start_effect_free_publication_commit_check_retained(
+      original, run_definition, invocation, definitions, artifacts, derivations, orderings,
+      retentions, durable_bindings, manifest, receipt, captured_run, request, attempt, index_entry,
+      max_wire_bytes, max_nodes, max_depth, max_workspace,
+    ),
+    Array::makei,
   )
 }
 
