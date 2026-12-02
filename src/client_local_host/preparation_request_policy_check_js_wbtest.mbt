@@ -22,7 +22,7 @@ test "Request policy supplement retains original Source Program Parameters Catal
   let before = @resources.ledger_usage(parent.ledger)
   let selected = supplement_request_computation_policies(
     parent, input, environment, evidence,
-  ).unwrap()
+  )
   let next = parent.program_check.unwrap()
   assert_false(physical_equal(selected, environment))
   assert_true(
@@ -62,16 +62,16 @@ test "Request policy supplement retains original Source Program Parameters Catal
   // Same completed evidence DATA neither rechecks nor consumes work again.
   assert_true(
     physical_equal(
-      supplement_request_computation_policies(parent, input, selected, evidence).unwrap(),
+      supplement_request_computation_policies(parent, input, selected, evidence),
       selected,
     ),
   )
   assert_true(physical_equal(parent.program_check.unwrap(), next))
   assert_eq(@resources.ledger_usage(parent.ledger), after)
   assert_true(
-    supplement_request_computation_policies(
+    (Ok(supplement_request_computation_policies(
       parent, input, environment, evidence,
-    )
+    )) catch { issue => Err(issue) })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), after)
@@ -94,7 +94,7 @@ test "Request policy supplement preserves full default versus supplied origin ma
     supplied_input,
     environment,
     [proof],
-  ).unwrap()
+  )
   |> ignore
   let subject = @checked.source_execution_subject(
     request_policy_checked_egress(supplied),
@@ -110,7 +110,7 @@ test "Request policy supplement preserves full default versus supplied origin ma
     default_input,
     environment,
     [proof],
-  ).unwrap()
+  )
   |> ignore
   let subject = @checked.source_execution_subject(
     request_policy_checked_egress(defaults),
@@ -144,7 +144,7 @@ test "Request policy supplement decline retains cleanup and cannot compile the o
     0L,
   ).unwrap()
   assert_true(
-    supplement_request_computation_policies(parent, input, environment, [proof])
+    (Ok(supplement_request_computation_policies(parent, input, environment, [proof])) catch { issue => Err(issue) })
     is Err(
       Preparation(
         Capacity(
@@ -178,12 +178,12 @@ test "Request policy supplement empty evidence and foreign input cannot refork i
   let child = parent.program_check.unwrap()
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
-    supplement_request_computation_policies(parent, [1], environment, [])
+    (Ok(supplement_request_computation_policies(parent, [1], environment, [])) catch { issue => Err(issue) })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_true(
     physical_equal(
-      supplement_request_computation_policies(parent, input, environment, []).unwrap(),
+      supplement_request_computation_policies(parent, input, environment, []),
       environment,
     ),
   )
@@ -207,7 +207,7 @@ test "Request policy supplement retains original Effect headers and supplied Par
   let headers = @checked.effect_computation_headers(before)
   let supplied = @checked.effect_computation_supplied(before).unwrap()
   let proof = request_policy_supplement_evidence(parent)
-  supplement_request_computation_policies(parent, input, environment, [proof]).unwrap()
+  supplement_request_computation_policies(parent, input, environment, [proof])
   |> ignore
   let selected = child.effect_candidate.unwrap()
   assert_true(
@@ -261,12 +261,12 @@ test "Request policy supplement fences current reentry and selection input mutat
         calls.val += 1
         let parent = selected.val.unwrap()
         if abort_request_preparation_after_cleanup(parent) is Err(WrongPhase) &&
-          supplement_request_computation_policies(
+          (Ok(supplement_request_computation_policies(
             parent,
             parent.input.unwrap(),
             environment,
             evidence,
-          )
+          )) catch { issue => Err(issue) })
           is Err(Preparation(ForeignOriginal)) {
           fenced.val += 1
         }
@@ -281,9 +281,9 @@ test "Request policy supplement fences current reentry and selection input mutat
     let original = request_policy_checked_program(parent)
     evidence.push(request_policy_supplement_evidence(parent))
     armed.val = true
-    let result = supplement_request_computation_policies(
+    let result = (Ok(supplement_request_computation_policies(
       parent, input, environment, evidence,
-    )
+    )) catch { issue => Err(issue) })
     armed.val = false
     assert_true(calls.val > 0 && calls.val == fenced.val)
     assert_false(child.busy)
@@ -322,7 +322,7 @@ test "Request policy supplement retains cleanup after a foreign current throw" {
   // latches stopping; the original grow refuses ClosedReservation. No JS
   // exception or cleanup acknowledgement is supplied by that refusal.
   assert_true(
-    supplement_request_computation_policies(parent, input, environment, [proof])
+    (Ok(supplement_request_computation_policies(parent, input, environment, [proof])) catch { issue => Err(issue) })
     is Err(
       Preparation(
         Capacity(

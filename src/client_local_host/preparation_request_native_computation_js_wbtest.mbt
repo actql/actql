@@ -649,7 +649,7 @@ test "native policy boundary finishes the same checked input without native read
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
     physical_equal(
-      supplement_request_computation_policies(parent, input, environment, []).unwrap(),
+      supplement_request_computation_policies(parent, input, environment, []),
       environment,
     ),
   )
@@ -804,7 +804,7 @@ test "native policy boundary compiles selected evidence with the original public
     input,
     environment,
     [request_policy_supplement_evidence(parent)],
-  ).unwrap()
+  )
   assert_false(physical_equal(selected, environment))
   assert_true(physical_equal(parent.program_check.unwrap(), child))
   assert_true(child.phase == SemanticCheckComplete)

@@ -9,7 +9,7 @@ pub fn[I] supplement_request_computation_policies(
   input : I,
   environment : @checked.CheckEnvironment,
   evidence : Array[@checked.HostRequestValuePolicyEvidence],
-) -> Result[@checked.CheckEnvironment, ClientRequestTerminalIssue] {
+) -> @checked.CheckEnvironment raise ClientRequestTerminalIssue {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -25,13 +25,13 @@ pub fn[I] supplement_request_computation_policies(
     child.check_data is Some(_) &&
     owner.program_capacity is None &&
     owner.effect_capacity is None else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let checked = match child.effect_candidate {
     Some(candidate) => @checked.effect_computation_checked_program(candidate)
     None => {
       guard child.check_outcome is Some(@checked.Checked(program)) else {
-        return Err(Preparation(WrongPhase))
+        raise Preparation(WrongPhase)
       }
       program
     }
@@ -41,17 +41,17 @@ pub fn[I] supplement_request_computation_policies(
   // This bounds pointer comparison/copy by the SAME checked inventory, not a
   // caller-provided limit or an unrelated default profile.
   if count > @checked.source_execution_count(checked) {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   if count == 0 ||
     @checked.checking_environment_request_value_policies_match(
       environment, evidence,
     ) {
-    return Ok(environment)
+    return environment
   }
   owner.phase = Selecting
   child.busy = true
-  preparation_module_call(
+  let result : Result[@checked.CheckEnvironment, ClientRequestTerminalIssue] = preparation_module_call(
     () => {
       let result = Ok(
         supplement_request_computation_policies_owned(
@@ -77,6 +77,10 @@ pub fn[I] supplement_request_computation_policies(
       }
     },
   )
+  match result {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }
 
 ///|

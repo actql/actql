@@ -523,9 +523,11 @@ pub fn[I] finish_request_computation_policy_subjects(
     Err(issue) => raise Preparation(ProgramCheck(Work(issue)))
     Ok(_) => child.policy_subject_work = None
   }
-  let result = supplement_request_computation_policies(
-    owner, input, environment, evidence,
-  ).map(_ => ())
+  let result = Ok(
+    ignore(supplement_request_computation_policies(owner, input, environment, evidence)),
+  ) catch {
+    issue => Err(issue)
+  }
   @checked.retire_request_policy_subjects(subjects)
   child.policy_subjects = None
   child.policy_subject_evidence = None
