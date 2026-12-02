@@ -89,8 +89,8 @@ for (const name of ['graph-public-host.test.mjs','check-canonical-json.mjs',
   'fixtures/graph-label-rows.program.json',
   'fixtures/graph-selector-derive.program.json',
   'fixtures/graph-traverse-nodes.expected.json']) await copyFile(join(repository,'scripts',name),join(root,name));
-await copyFile(join(repository,'docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json'),
-  join(root,'local-family-coverage.json'));
+await copyFile(join(repository,'scripts/fixtures/graph-profile-classification.json'),
+  join(root,'graph-profile-classification.json'));
 await mkdir(join(root,'tls'));
 await certificates(join(root,'tls'));
 const output = await run(process.execPath,nodeTestArguments([

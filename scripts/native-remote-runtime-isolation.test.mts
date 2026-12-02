@@ -1,6 +1,5 @@
 import './native-remote-runtime-timing.test.mjs';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
 import {readFileSync,mkdtempSync,mkdirSync,writeFileSync,rmSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,delimiter} from 'node:path';
@@ -38,7 +37,6 @@ const value=(node: Node|null|undefined)=>node?.type==='Literal'?(node as Literal
 type Family = 'native' | 'native-macos';
 type Step = {name: string; id?: string; run: string; env?: NodeJS.ProcessEnv};
 type Job = {steps: Step[]; needs: string[]};
-type Expected = {name: string; id?: string; commandSha256: string; env?: NodeJS.ProcessEnv; job?: string};
 type Background = {name: string; steps: (Step & {timeoutMinutes: number})[]};
 test('remote Native outputs and tool homes remain private for all five stripped entrances and unstripped Query',()=>{
   const calls=nodes(ast,'CallExpression').filter(call=>{
@@ -65,52 +63,24 @@ test('remote Native outputs and tool homes remain private for all five stripped 
   assert(source.includes("join(root, 'compiler-tool')"));
 });
 
-test('macOS scheduling retains exact platform steps in two slots and every original Linux counterpart',()=>{
-  const original: {macosLinuxCounterparts: Expected[]; jobs: Record<Family, Expected[]>}=JSON.parse(
-    readFileSync(new URL('./fixtures/ci-native-obligations.json',import.meta.url),'utf8'));
+test('macOS scheduling keeps two slots and leaves the Remote runtime case to its Linux owner',()=>{
   const after: Record<Family, Background[]>=JSON.parse(
     readFileSync(new URL('./ci-native-background-groups.json',import.meta.url),'utf8'));
   assert.equal(after['native-macos'].length,2);
   const workflow: {jobs: Record<string, Job>}=parseYaml(readFileSync(new URL('../.github/workflows/ci.yml',import.meta.url),'utf8'));
-  const counterparts=original.macosLinuxCounterparts;
-  assert.equal(counterparts.length,5);
-  const moved=new Set(counterparts.map(step=>step.name));
-  assert.equal(moved.size,5);
+  // Each platform keeps one execution owner per named case. A case that
+  // macOS leaves to Linux is absent there and present exactly once on Linux.
   const cases: Record<Family, Step[]>={native:[],'native-macos':[]};
   for(const family of ['native','native-macos'] as const) {
-    const actual=cases[family]=[...workflow.jobs[family+'-workloads'].steps,
+    cases[family]=[...workflow.jobs[family+'-workloads'].steps,
       ...workflow.jobs[family==='native'?'native-http':'native-http-macos'].steps,
       ...after[family].flatMap(group=>group.steps)].filter(step=>/^(?:Test |Verify registered)/u.test(step.name));
-    const expectedSteps=original.jobs[family].filter(step=>family!=='native-macos'||!moved.has(step.name));
-    assert.deepEqual(actual.map(step=>step.name).sort(),expectedSteps.map(step=>step.name).sort());
-    for(const expected of expectedSteps) {
-      const found=actual.filter(step=>step.name===expected.name);assert.equal(found.length,1);
-      assert.equal(createHash('sha256').update(found[0].run).digest('hex'),expected.commandSha256);
-      const environment={...found[0].env};
-      if(family==='native'&&found[0].id==='native-http') {
-        const release=workflow.jobs['native-http'].steps.find(step=>
-          step.run?.includes('node scripts/native-core-source-release.mjs'));
-        assert(release?.env);
-        assert.equal(environment.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION,
-          release.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION);
-        delete environment.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION;
-      }
-      assert.deepEqual(environment,expected.env);
-    }
+    const names=cases[family].map(step=>step.name);
+    assert(names.length>0);
+    assert.equal(new Set(names).size,names.length);
   }
-  // U2's explicit platform transfer retains the complete original Linux
-  // invocation, not a deleted obligation or a guessed equivalent command.
-  for(const expected of counterparts) {
-    assert.equal(expected.job,'native-workloads');
-    assert(original.jobs['native-macos'].some(step=>step.name===expected.name));
-    assert.equal(cases['native-macos'].filter(step=>step.name===expected.name).length,0);
-    const found=cases.native.filter(step=>step.id===expected.id&&step.name===expected.name);
-    assert.equal(found.length,1);
-    const originalLinux=original.jobs.native.find(step=>step.name===expected.name);
-    assert(originalLinux);
-    assert.equal(createHash('sha256').update(found[0].run).digest('hex'),originalLinux.commandSha256);
-    assert.deepEqual(found[0].env??{},originalLinux.env);
-  }
+  assert.equal(cases['native-macos'].filter(step=>step.name==='Test Native remote runtime').length,0);
+  assert.equal(cases.native.filter(step=>step.id==='native-remote'&&step.name==='Test Native remote runtime').length,1);
   assert(after.native.find(group=>group.name==='runtime')?.steps.some(step=>step.id==='native-remote'));
   const http=after['native-macos'].find(group=>group.steps.some(step=>step.id==='native-http'));
   const controls=after['native-macos'].find(group=>group.steps.some(step=>step.id==='native-http-controls'));

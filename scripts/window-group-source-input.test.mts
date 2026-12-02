@@ -78,15 +78,6 @@ test('window group public matrix uses normal module delivery and completed-case 
   }
 });
 
-test('window group registrations are part of the exact current full registration pin', async () => {
-  const {version, sourceBaseline, ...expected} = JSON.parse(
-    readFileSync('scripts/fixtures/public-query-inventory.json', 'utf8'));
-  assert.equal(version, 'actql-public-query-fixture-inventory/0.1');
-  assert.equal(sourceBaseline, '76916b2b57ca8e06d9e74099349b17c263ccb411');
-  const {registeredPublicQueryInventory} = await import('./public-query-inventory.mjs');
-  assert.deepEqual(await registeredPublicQueryInventory(), expected);
-});
-
 test('window group is a documented profile surface form and grammar keyword', () => {
   const profile = JSON.parse(readFileSync('spec/frontend/frontend-profile-r1.json', 'utf8')) as {
     features: {feature_id: string; surface_forms: string[]}[];

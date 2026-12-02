@@ -15,6 +15,7 @@ import {exercisePackedInferSource} from './packed-infer-source-acceptance.mjs';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
 import {validatePackedPublicQueryArguments} from './packed-public-query-options.mjs';
 import {selectAcceptanceTimeout} from './fixtures/packed-query-transport-owner.mjs';
+import {registeredPublicQueryInventory} from './public-query-inventory.mjs';
 
 type PortableParts = {parts: Record<string, {receiptPrefixes: readonly string[]}>};
 type TransportEvidenceFailure = {transportEvidenceErrors?: {name: string; code: string | undefined}[]};
@@ -254,7 +255,6 @@ for (const [source, destination] of [
   ['scripts/fixtures/packed-public-query.mjs', 'acceptance.mjs'],
   ['scripts/fixtures/packed-query-transports.mjs', 'packed-query-transports.mjs'],
   ['scripts/fixtures/public-query-portable-parts.json', 'public-query-portable-parts.json'],
-  ['scripts/fixtures/public-query-inventory.json', 'public-query-inventory.json'],
   ['scripts/fixtures/packed-query-worker.mjs', 'packed-query-worker.mjs'],
   ['scripts/fixtures/packed-query-restart-transports.mjs', 'packed-query-restart-transports.mjs'],
   ['scripts/fixtures/packed-query-transport-owner.mjs', 'packed-query-transport-owner.mjs'],
@@ -275,10 +275,14 @@ for (const [source, destination] of [
   ['scripts/graph-public-host.test.mjs', 'graph-public-host.test.mjs'],
   ['scripts/graph-source-snapshot.test.mjs', 'graph-source-snapshot.test.mjs'],
   ['scripts/check-canonical-json.mjs', 'check-canonical-json.mjs'],
-  ['docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json', 'local-family-coverage.json'],
+  ['scripts/fixtures/graph-profile-classification.json', 'graph-profile-classification.json'],
 ]) {
   await writeFile(join(root, destination), await readFile(join(repository, source)));
 }
+// The transport coordinator compares each worker's completed inventory with
+// this registration, enumerated here from the authored fixture sources.
+await writeFile(join(root, 'public-query-inventory.json'), JSON.stringify({
+  version: 'actql-public-query-fixture-inventory/0.1', ...await registeredPublicQueryInventory()}) + '\n');
 await mkdir(join(root, 'two-source-fixtures'));
 for (const name of ['database-rows.json', 'two-source-join.program.json', 'two-source-join.aql',
   'two-source-join.expected.json', 'equal-content-join.expected.json',

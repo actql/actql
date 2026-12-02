@@ -172,7 +172,7 @@ test('operation evidence consistency is mandatory admission without changing the
   assert(scripts['check:aoa'].includes('scripts/pure-operation-inventory.test.mjs'));
   assert(commands('spec').includes('npm run check:spec-after-preflight'));
   const selection = selectTargets([
-    'docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json',
+    'scripts/fixtures/graph-profile-classification.json',
     'src/program_check/check.mbt',
   ]);
   assert.equal(selection.profile, 'full');

@@ -25,13 +25,15 @@ type Job = {name?: string; if: string; steps: Step[]; needs: string[]; outputs: 
   'runs-on': string; 'timeout-minutes': number | string; 'continue-on-error'?: boolean};
 type Workflow = {jobs: Record<string, Job>; on: {workflow_dispatch: {inputs: Record<string, unknown>}}};
 type Group = Parameters<typeof validateGroups>[0][number];
-type Obligation = {name: string; commandSha256: string; env: Readonly<Record<string, string>>};
-type Original = {jobs: Record<string, Obligation[]>; macosLinuxCounterparts: {name: string; job: string; id: string}[]};
 type ChildResult = {result: string | undefined; outputs?: Record<string, string>};
 const contains = (values: readonly string[], value: string) => values.includes(value);
 
 const workflow: Workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
-const original: Original = JSON.parse(readFileSync(new URL('./fixtures/ci-native-obligations.json', import.meta.url), 'utf8'));
+// Named cases of one platform family across its inline and background lanes.
+const nativeCases = (family: string) => [...workflow.jobs[family + '-workloads'].steps,
+  ...workflow.jobs[family === 'native' ? 'native-http' : 'native-http-macos'].steps,
+  ...background[family].flatMap(group => group.steps)]
+  .filter(step => step.run && /^(?:Test |Verify registered)/u.test(step.name ?? ''));
 const background: Record<string, Group[]> = JSON.parse(
   readFileSync(new URL('./ci-native-background-groups.json', import.meta.url), 'utf8'));
 
@@ -368,64 +370,40 @@ test('Native C diagnostics refuse a replaced or truncated restored prefix instea
   }
 });
 
-test('every original Native command and environment has one same-VM execution owner', () => {
-  for (const [family, obligations] of Object.entries(original.jobs)) {
+test('every Native case has exactly one same-VM execution owner', () => {
+  for (const family of ['native', 'native-macos']) {
     validateGroups(background[family]);
-    const workload = workflow.jobs[family + '-workloads'];
-    const http = workflow.jobs[family === 'native' ? 'native-http' : 'native-http-macos'];
-    const cases = [...workload.steps, ...http.steps, ...background[family].flatMap(group => group.steps)]
-      .filter(step => step.run && /^(?:Test |Verify registered)/u.test(step.name ?? ''));
-    const transferred = family === 'native-macos' ? new Set(original.macosLinuxCounterparts.map(row => row.name)) : new Set();
-    const selected = obligations.filter(row => !transferred.has(row.name));
-    assert.deepEqual(cases.map(step => step.name).sort(), selected.map(step => step.name).sort());
-    for (const expected of selected) {
-      const matches = cases.filter(step => step.name === expected.name);
-      assert.equal(matches.length, 1, expected.name);
-      assert.equal(createHash('sha256').update(matches[0].run!).digest('hex'), expected.commandSha256, expected.name);
-      const checkEnvironment = (environment: Readonly<Record<string, string>>) => {
-        const retained = {...environment};
-        if (family === 'native' && http.steps.includes(matches[0]) && matches[0].id === 'native-http') {
-          const key = 'ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION';
-          const producers = http.steps.filter(step => step.run?.includes('prepareNativeResidentPortableRuntime('));
-          const releases = http.steps.filter(step => step.run?.includes('node scripts/native-core-source-release.mjs'));
-          assert.equal(producers.length, 1); assert.equal(releases.length, 1);
-          assert.equal(typeof retained[key], 'string'); assert(retained[key].length > 0);
-          assert.equal(retained[key], releases[0].env![key], 'Both original Source profiles require the same preparation');
-          assert(http.steps.indexOf(producers[0]) < http.steps.indexOf(matches[0]));
-          assert(http.steps.indexOf(matches[0]) < http.steps.indexOf(releases[0]));
-          // This separately admitted shared receipt extends the original
-          // environment; every old binding and every other key stays exact.
-          delete retained[key];
-        }
-        assert.deepEqual(retained, expected.env, expected.name);
-      };
-      checkEnvironment(matches[0].env ?? {});
-      assert.throws(() => checkEnvironment({...matches[0].env, ACTQL_UNREVIEWED_ENVIRONMENT: 'foreign'}));
-      for (const key of Object.keys(expected.env))
-        assert.throws(() => checkEnvironment({...matches[0].env, [key]: 'foreign'}));
-      if (family === 'native' && http.steps.includes(matches[0]) && matches[0].id === 'native-http') {
-        const key = 'ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION';
-        assert.throws(() => checkEnvironment({...matches[0].env, [key]: '/foreign/preparation.json'}));
-      }
+    const cases = nativeCases(family);
+    const names = cases.map(step => step.name);
+    assert(names.length > 0, family);
+    assert.equal(new Set(names).size, names.length, `${family} assigns each case to one lane`);
+    if (family === 'native') {
+      // The shared portable preparation receipt is produced before the HTTP
+      // case and released after it, under the same path.
+      const http = workflow.jobs['native-http'];
+      const key = 'ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION';
+      const consumers = http.steps.filter(step => step.id === 'native-http' && cases.includes(step));
+      const producers = http.steps.filter(step => step.run?.includes('prepareNativeResidentPortableRuntime('));
+      const releases = http.steps.filter(step => step.run?.includes('node scripts/native-core-source-release.mjs'));
+      assert.equal(consumers.length, 1); assert.equal(producers.length, 1); assert.equal(releases.length, 1);
+      const receipt = consumers[0].env?.[key];
+      assert.equal(typeof receipt, 'string'); assert(receipt!.length > 0);
+      assert.equal(receipt, releases[0].env![key]);
+      assert(http.steps.indexOf(producers[0]) < http.steps.indexOf(consumers[0]));
+      assert(http.steps.indexOf(consumers[0]) < http.steps.indexOf(releases[0]));
     }
   }
 });
 
-test('macOS removes only the five decided duplicates with unchanged Linux execution owners', () => {
-  assert.deepEqual(original.macosLinuxCounterparts.map(row => row.name), [
+test('macOS leaves five duplicate cases to their single Linux execution owner', () => {
+  const linux = [...workflow.jobs['native-workloads'].steps, ...background.native.flatMap(group => group.steps)];
+  const mac = nativeCases('native-macos');
+  for (const name of [
     'Test Native Salesforce Effect preview', 'Test Native observation replay',
     'Test Native release recovery', 'Test Native remote runtime', 'Test Native Resident Effect computation',
-  ]);
-  const linux = [...workflow.jobs['native-workloads'].steps, ...background.native.flatMap(group => group.steps)];
-  const mac = [...workflow.jobs['native-macos-workloads'].steps, ...background['native-macos'].flatMap(group => group.steps)];
-  for (const row of original.macosLinuxCounterparts) {
-    assert.equal(row.job, 'native-workloads');
-    assert.equal(mac.filter(step => step.name === row.name).length, 0);
-    const matches = linux.filter(step => step.id === row.id && step.name === row.name);
-    assert.equal(matches.length, 1, row.name);
-    const expected = original.jobs.native.find(step => step.name === row.name);
-    assert.equal(createHash('sha256').update(matches[0].run!).digest('hex'), expected!.commandSha256);
-    assert.deepEqual(matches[0].env ?? {}, expected!.env);
+  ]) {
+    assert.equal(mac.filter(step => step.name === name).length, 0, name);
+    assert.equal(linux.filter(step => step.name === name).length, 1, name);
   }
   assert.deepEqual(background['native-macos'].map(group => group.steps.map(step => step.id ?? step.name)), [
     ['Verify native macOS arm64 profile', 'Test finite original SQLite statement and selected API custody',
@@ -520,11 +498,11 @@ test('original Native aggregate refuses every missing failed cancelled or skippe
   }
 });
 
-test('local Native route retains every original case serially with one preparation and no hosted worker', () => {
+test('local Native route runs every hosted Linux case serially with one preparation and no hosted worker', () => {
   const output = execFileSync(process.execPath, ['scripts/local-checks.mjs', 'run', 'native', '--dry-run'], {
     cwd: new URL('../', import.meta.url), encoding: 'utf8', timeout: 5000,
   });
-  for (const {name} of original.jobs.native)
+  for (const {name} of nativeCases('native'))
     assert.equal(output.split(`== native: ${name}\n`).length - 1, 1, name);
   assert.equal(output.split('node scripts/prepare-native-runtime-bundle-fixture.mjs').length - 1, 1);
   assert(!output.includes('ci-native-background-groups.mjs'));

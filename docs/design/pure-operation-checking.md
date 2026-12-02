@@ -21,8 +21,8 @@ supporting just its Relation alternative is not completion.
 
 This original scope is not a current Graph execution-support certificate.
 The sole Graph representation replaces the retired tuple constructor;
-its current supported/refused boundary is maintained by the existing
-[family coverage inventory](../reviews/2026-09-19-sga-veca-tea-local-coverage.json).
+its current supported/refused boundary is maintained by the
+[Graph profile classification](../../scripts/fixtures/graph-profile-classification.json).
 The [evidence index](pure-operation-test-inventory.md) distinguishes current
 execution tests from shared typed-refusal tests. Historical Graph algorithm
 law bodies do not authorize a legacy implementation or fallback.

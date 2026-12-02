@@ -4,7 +4,7 @@ Baseline:
 `5a305f3ce5cdac421985fb9a71878bc22af51237`.
 
 This table is a review aid. The machine-readable authority for status is
-[the coverage manifest](2026-09-18-local-compute-coverage.json), and the
+the coverage manifest (`2026-09-18-local-compute-coverage.json`, since removed), and the
 operation mother set comes from the fixed normative specification rather than
 the implementation.
 

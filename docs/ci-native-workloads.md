@@ -35,9 +35,8 @@ join. Inline Site execution remains after successful preparation.
 | Remote runtime | `runtime` / `native-remote` | `node scripts/test-native-remote-runtime.mjs` |
 | Resident Effect computation | Inline `native-effect` | `node scripts/test-native-resident-site.mjs --effect-computation-only` |
 
-The original command/environment hashes remain in
-`scripts/fixtures/ci-native-obligations.json`. Its explicit counterpart list is
-checked against the actual Linux and macOS selections. The required `native`
+`scripts/ci-native-lanes.test.mts` checks that these five cases are absent from
+the macOS selection and have exactly one Linux owner. The required `native`
 aggregate and final `check` gate continue to require the Linux workload.
 
 ## Required preparation

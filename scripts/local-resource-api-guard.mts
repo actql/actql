@@ -1,5 +1,9 @@
+// Lexical guard for two bounded-resource API rules in production MoonBit
+// sources. It reads the current tree; it has no inventory of its own.
+import fs from 'node:fs';
 import path from 'node:path';
-import type {AccountingSources} from './local-resource-accounting-sources.mjs';
+import process from 'node:process';
+import {fileURLToPath} from 'node:url';
 
 type CodeToken = {kind: 'code'; value: string};
 type LiteralToken = {kind: 'literal'; value?: string};
@@ -78,23 +82,6 @@ function tokens(source: string): Token[] {
   return result;
 }
 
-// Reuse lexical work only for the exact immutable captured text value. A weak
-// key follows that snapshot's lifetime; mutable/accessor inputs are always read
-// afresh. Validation, alias Sets and error collections still run on every call.
-const capturedTokens = new WeakMap<object, readonly Token[]>();
-function capturedSourceTokens(source: string, snapshot: unknown): readonly Token[] {
-  if (!snapshot || typeof snapshot !== 'object') return tokens(source);
-  const field = Object.getOwnPropertyDescriptor(snapshot, 'text');
-  if (!field || typeof field.value !== 'string' || field.value !== source ||
-      !Object.isFrozen(snapshot)) return tokens(source);
-  let items = capturedTokens.get(snapshot);
-  if (items === undefined) {
-    items = tokens(source);
-    capturedTokens.set(snapshot, items);
-  }
-  return items;
-}
-
 function is(token: Token | undefined, value: string) {
   return token?.kind === 'code' && token.value === value;
 }
@@ -109,9 +96,9 @@ function closingBrace(items: readonly Token[], start: number) {
   return end;
 }
 
-export function boundedSorterAliases(packageSource: string, snapshot?: unknown) {
+export function boundedSorterAliases(packageSource: string) {
   const aliases = new Set<string | undefined>();
-  const items = capturedSourceTokens(packageSource, snapshot);
+  const items = tokens(packageSource);
   for (let index = 0; index < items.length; index++) {
     if (!is(items[index], 'import') || !is(items[index + 1], '{')) continue;
     const end = closingBrace(items, index + 1);
@@ -133,8 +120,8 @@ export function isProductionMoonSource(file: string) {
   return file.endsWith('.mbt') && !/_(?:wb|bb)?test\.mbt$/u.test(file);
 }
 
-function productionTokens(source: string, snapshot: unknown) {
-  const items = capturedSourceTokens(source, snapshot);
+function productionTokens(source: string) {
+  const items = tokens(source);
   const result = [];
   let depth = 0;
   for (let index = 0; index < items.length; index++) {
@@ -152,8 +139,8 @@ function productionTokens(source: string, snapshot: unknown) {
   return result;
 }
 
-function hasRequiredWorkspace(source: string, name: string, snapshot: unknown) {
-  const items = productionTokens(source, snapshot);
+function hasRequiredWorkspace(source: string, name: string) {
+  const items = productionTokens(source);
   const start = items.findIndex((item, index) => is(item, 'pub') &&
     is(items[index + 1], 'fn') && is(items[index + 2], name) && is(items[index + 3], '('));
   if (start < 0) return false;
@@ -177,36 +164,76 @@ function hasRequiredWorkspace(source: string, name: string, snapshot: unknown) {
   return false;
 }
 
-// Consumes only caller-owned snapshot bytes. Discovery and filesystem reads
-// belong to loadResourceAccountingSources, never to this validator helper.
-export function localResourceApiIssues({root, sources}: {root: string; sources: AccountingSources}) {
-  const issues = [];
-  for (const [relative, name] of [
-    ['src/managed_record_storage/append_steps.mbt', 'start_append'],
-    ['src/managed_record_runtime/output.mbt', 'start_record_append'],
-  ]) {
-    const source = sources[path.resolve(root, relative)];
-    if (!hasRequiredWorkspace(source?.text ?? '', name, source)) {
+const requiredWorkspaceEntries = [
+  ['src/managed_record_storage/append_steps.mbt', 'start_append'],
+  ['src/managed_record_runtime/output.mbt', 'start_record_append'],
+] as const;
+
+// Sources are keyed by repository-relative POSIX path. The caller owns
+// discovery, so tests can check authored cases without a repository tree.
+export function localResourceApiIssues(sources: ReadonlyMap<string, string>) {
+  const issues: string[] = [];
+  for (const [relative, name] of requiredWorkspaceEntries) {
+    if (!hasRequiredWorkspace(sources.get(relative) ?? '', name)) {
       issues.push(`${relative}: ${name} must require external_workspace_slots~ : Int without a default`);
     }
   }
   const packages = new Map<string, ReturnType<typeof boundedSorterAliases>>();
-  for (const [file, source] of Object.entries(sources)) {
-    if (path.basename(file) !== 'moon.pkg' || !source.exists || !source.text) continue;
-    const aliases = boundedSorterAliases(source.text, source);
-    if (aliases.size) packages.set(path.dirname(file), aliases);
+  for (const [file, text] of sources) {
+    if (path.posix.basename(file) !== 'moon.pkg') continue;
+    const aliases = boundedSorterAliases(text);
+    if (aliases.size) packages.set(path.posix.dirname(file), aliases);
   }
-  for (const [file, source] of Object.entries(sources)) {
-    const aliases = packages.get(path.dirname(file));
-    if (!aliases || !source.exists || !isProductionMoonSource(file)) continue;
-    const items = productionTokens(source.text!, source);
+  for (const [file, text] of sources) {
+    const aliases = packages.get(path.posix.dirname(file));
+    if (!aliases || !isProductionMoonSource(file)) continue;
+    const items = productionTokens(text);
     for (let index = 0; index < items.length - 3; index++) {
       if (is(items[index], '@') && aliases.has(items[index + 1]?.value) &&
           is(items[index + 2], '.') && is(items[index + 3], 'prepare')) {
-        issues.push(`${path.relative(root, file)}: eager bounded_tuple_sort.prepare reference; bounded consumers must use prepare_deferred`);
+        issues.push(`${file}: eager bounded_tuple_sort.prepare reference; bounded consumers must use prepare_deferred`);
         break;
       }
     }
   }
   return issues;
+}
+
+// Every package under src is discovered from its own manifest, so a new
+// sorter consumer is checked without being registered anywhere.
+export function loadLocalResourceApiSources(root: string) {
+  const sources = new Map<string, string>();
+  const read = (relative: string) => sources.set(relative, fs.readFileSync(path.join(root, relative), 'utf8'));
+  const discover = (directory: string) => {
+    const entries = fs.readdirSync(path.join(root, directory), {withFileTypes: true})
+      .sort((left, right) => left.name.localeCompare(right.name));
+    if (entries.some(entry => entry.name === 'moon.pkg' && entry.isFile())) {
+      read(`${directory}/moon.pkg`);
+      if (boundedSorterAliases(sources.get(`${directory}/moon.pkg`)!).size) {
+        for (const entry of entries) {
+          if (entry.isFile() && isProductionMoonSource(entry.name)) read(`${directory}/${entry.name}`);
+        }
+      }
+    }
+    for (const entry of entries) if (entry.isDirectory()) discover(`${directory}/${entry.name}`);
+  };
+  discover('src');
+  for (const [relative] of requiredWorkspaceEntries) {
+    if (fs.existsSync(path.join(root, relative))) read(relative);
+  }
+  return sources;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const sources = loadLocalResourceApiSources(root);
+  const issues = localResourceApiIssues(sources);
+  if (issues.length > 0) {
+    for (const issue of issues) console.error(issue);
+    process.exitCode = 1;
+  } else {
+    const packages = [...sources.keys()].filter(file => file.endsWith('/moon.pkg') &&
+      boundedSorterAliases(sources.get(file)!).size > 0).length;
+    console.log(`Local resource API guard: ${packages} bounded sorter consumer packages use deferred preparation.`);
+  }
 }

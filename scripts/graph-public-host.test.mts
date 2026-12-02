@@ -66,15 +66,14 @@ const definitionFixture = JSON.parse(await readFile(new URL('./fixtures/graph-de
 const labelFixture = JSON.parse(await readFile(new URL('./fixtures/graph-label-rows.program.json', import.meta.url), 'utf8'));
 const selectorDeriveFixture = JSON.parse(await readFile(new URL('./fixtures/graph-selector-derive.program.json', import.meta.url), 'utf8'));
 const traversalFixture = JSON.parse(await readFile(new URL('./fixtures/graph-traverse-nodes.expected.json', import.meta.url), 'utf8'));
-// Use the existing authoritative inventory, not a second supported-operation
+// Use the shared profile classification, not a second supported-operation
 // list or hand-authored per-consumer request fixtures. The common checker
 // refuses unsupported operation keys before interpreting their payloads.
-const coverage = JSON.parse(await readFile(new URL(packed
-  ? './local-family-coverage.json'
-  : '../docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json', import.meta.url), 'utf8'));
-const unsupported = coverage.operations.filter((entry: {operation: string; status: string}) =>
-  coverage.current_graph_profile.classification[entry.operation] === 'blocked');
-assert(unsupported.every((entry: {status: string}) => entry.status === 'blocked'));
+const classification: Record<string, string> = JSON.parse(await readFile(new URL(packed
+  ? './graph-profile-classification.json'
+  : './fixtures/graph-profile-classification.json', import.meta.url), 'utf8'));
+const unsupported = Object.entries(classification).filter(([, state]) => state === 'blocked')
+  .map(([operation]) => ({operation}));
 const scratch = new URL(packed ? './state/' : '../_build/graph-public-host/', import.meta.url);
 await mkdir(scratch, {recursive:true});
 

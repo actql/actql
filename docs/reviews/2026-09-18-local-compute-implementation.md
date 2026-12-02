@@ -52,14 +52,14 @@ cross_join analytic
 ```
 
 The machine-readable coverage manifest is
-[2026-09-18-local-compute-coverage.json](2026-09-18-local-compute-coverage.json).
+`2026-09-18-local-compute-coverage.json` (since removed; see Git history).
 It records the source operation, canonical operation, variants, current
 layers, fixtures, and explicit gaps. The manifest is checked against the
 normative operation inventory and canonical mapping; it is not generated from
 Local implementation code.
 
 The independent
-[normative scope](2026-09-18-local-compute-normative-scope.json) freezes each
+normative scope (`2026-09-18-local-compute-normative-scope.json`, since removed) freezes each
 operation's variants, applicable type classes, and semantic obligations at the
 baseline. Status entries must match that scope exactly. Evidence is not a file
 existence claim: every record binds an exact test ID, its registered execution

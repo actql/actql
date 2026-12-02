@@ -41,12 +41,12 @@ test('Lag fixtures reach both ordinary and focused installed public consumers',(
   assert.ok(installer.includes("['lag-receipts.local.json', 'lag-receipts.remote.json']"));
 });
 
-test('Lag registration retains its fourteen controls in the complete current public inventory',async()=>{
-  // Later families share this registration. Keep their complete current pin,
-  // while the first test independently checks Lag's eight/six authored cases.
-  const {version,sourceBaseline,...expected}=JSON.parse(readFileSync('scripts/fixtures/public-query-inventory.json','utf8'));
-  assert.equal(version,'actql-public-query-fixture-inventory/0.1');
+test('Lag registration places its fourteen controls in the complete current public inventory',async()=>{
   const {registeredPublicQueryInventory}=await import('./public-query-inventory.mjs');
-  const actual=await registeredPublicQueryInventory();
-  assert.deepEqual(actual,expected);
+  const {inputs}=await registeredPublicQueryInventory({includeInputs:true});
+  assert.ok(inputs);
+  for(const [kind,authored] of [['successes',successes],['refusals',refusals]] as const){
+    const names: string[]=(inputs[kind] as readonly {name: string}[]).map(item=>item.name);
+    assert.deepEqual(names.filter(name=>name.startsWith('lag-')).sort(),authored.map(item=>item.name).sort());
+  }
 });

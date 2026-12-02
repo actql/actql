@@ -144,9 +144,8 @@ operation contracts. MATCH is separate: fixed patterns lower through
 Graph-to-Relation bridges and relational steps; bounded patterns also use
 traverse. MATCH coverage does not imply natural syntax for every SGA operation.
 
-The [Local operation inventory](../reviews/2026-09-19-sga-veca-tea-local-coverage.json)
-records current supported/refused boundaries and separately retains historical
-operation-level evidence. In the historical last column, Host refers
+The [Graph profile classification](../../scripts/fixtures/graph-profile-classification.json)
+records current supported/refused boundaries. In the historical last column, Host refers
 to [standard-host.test.mjs](../../adapters/connectors/duckdb/node/test/standard-host.test.mjs)
 and integration referred to `local_carrier_graph_wbtest.mbt`, now available
 only in Git history. Current constructor and MATCH/TRAIL resource evidence
@@ -290,11 +289,8 @@ compare independent Named Result schema/rows/order, and observe that shared
 references do not reacquire sources. Maintain typed pre-admission rejection
 and existing authorization, cancellation and failure ownership.
 
-Existing evidence must retain its layer: the
-[SGA coverage inventory](../reviews/2026-09-19-sga-veca-tea-local-coverage.json)
-records operation-level Host/kernel evidence with shared limitations. The
-[resource audit](../reviews/2026-09-23-local-resource-accounting-audit.json)
-tracks additional resource boundaries. Graph tests in
+Existing evidence must retain its layer: operation-level Host/kernel tests
+carry shared limitations and resource-boundary tests are separate. Graph tests in
 `scripts/test-node-client-package.mjs` execute generated Program JSON from
 packed Local/HTTP packages; they do not prove public ingestion of the named
 surface. Each named operation needs separate public-source acceptance for the

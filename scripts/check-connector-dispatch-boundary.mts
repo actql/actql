@@ -18,93 +18,61 @@ function sourceTokens(source: string) {
     !match[0].startsWith('//') && !match[0].startsWith('/*'));
 }
 
-// These closed checks admit measurement conditions; their only branch is
-// PolicyWireStop. Observation scope is a copied-metadata default, never a
-// connector selector. Match the complete tokenized statement, not the file or
-// every occurrence of a label.
-// Fixed intrinsic captures name a Node filesystem operation, not a Connector.
-// Include the original descriptor/object bindings in the exact statement match;
-// changing a callee/object/property or adding a selector remains a violation.
-const measurementChecks = new Map([
-  // This closed transport envelope guard only refuses a foreign original.
-  // The modes do not select a connector, implementation or provider call.
-  ['adapters/host-node/ordinary-source-request-custody.mjs', `
-    if (producer.finished || producer.kind !== undefined || producer.body !== undefined ||
-        state?.parent === undefined || state.snapshotting || state.snapshot !== undefined ||
-        !['program', 'aql'].includes(kind) || !Object.isFrozen(connection) ||
-        !['local', 'remote'].includes(connection.mode) || connection.owner !== connection.mode ||
-        !Array.isArray(connection.consentRefs) || !Array.isArray(connection.runners)) {
-      fail('ForeignInstalledSourceProducer');
-    }
-  `],
-  ['adapters/host-node/client-request-journal-facility.mjs', `
-    const facilityDescriptor = Object.getOwnPropertyDescriptor;
-    const facilityRealpath = realpathSync;
-    const facilityNativeRealpath = facilityDescriptor(facilityRealpath, 'native')?.value;
-  `],
-  ['adapters/host-common/sqlite-format-inspection.mjs', `
-    const originalRealpath = realpathSync;
-    const originalNativeRealpath = Object.getOwnPropertyDescriptor(originalRealpath, 'native')?.value;
-  `],
-  ['src/physical_strategy_host/operational_conditions.mbt', `
-    if value.host != "native" || value.concurrency != 1 || value.input_rows < 1 ||
-      !["off", "metadata-only", "evidence-enabled"].contains(value.capture_mode) ||
-      !["fresh", "resident"].contains(value.realization) { raise PolicyWireStop }
-  `],
-  ['src/physical_strategy_host/operational_estimates.mbt', `
-    if !["off", "metadata-only", "evidence-enabled"].contains(
-        policy_wire_text(conditions, "captureMode"),
-      ) || !["fresh", "resident"].contains(
-        policy_wire_text(conditions, "realization"),
-      ) || policy_wire_text(conditions, "host") != "native" ||
-      policy_wire_int(conditions, "concurrency") != 1 ||
-      policy_wire_int(conditions, "inputRows") < 1 { raise PolicyWireStop }
-  `],
-  ['adapters/host-common/observation.mjs', `
-    const {deliver, currentContext,
-      scope = 'local', revision = 'metadata/0.1', limits = {},
-      include = [...operations], exclude = [], correlation = true} = options;
-  `],
+// Some common files use a word that is also a connector name for something
+// else: a transport mode, a Host label, an observation scope default or the
+// Node `realpathSync.native` property. Each owner may carry that many string
+// literals of that value; any further occurrence is reported. The allowance
+// names a file and a count, never the statement text, so unrelated edits to
+// those statements do not need a matching edit here.
+const literalAllowances = new Map<string, Readonly<Record<string, number>>>([
+  // Transport mode of an installed Source request.
+  ['adapters/host-node/ordinary-source-request-custody.mjs', {local: 1}],
+  // `realpathSync.native` property lookups.
+  ['adapters/host-node/client-request-journal-facility.mjs', {native: 1}],
+  ['adapters/host-common/sqlite-format-inspection.mjs', {native: 1}],
+  // Measurement conditions name the Host they were recorded on.
+  ['src/physical_strategy_host/operational_conditions.mbt', {native: 1}],
+  ['src/physical_strategy_host/operational_estimates.mbt', {native: 1}],
+  // Default observation scope.
+  ['adapters/host-common/observation.mjs', {local: 1}],
 ]);
 
-export function connectorDispatchViolations(source: string, connectorNames: readonly string[], relativePath = '') {
+function scanConnectorDispatch(source: string, connectorNames: readonly string[], relativePath: string) {
   const registrationNames = new Set(connectorNames);
   const names = new Set([...connectorNames, 'native']);
   const variants = new Set(['Local', 'DuckDB', 'Native', ...connectorNames.map(name =>
     name.split(/[_-]/).map(part => part[0].toUpperCase() + part.slice(1)).join(''))]);
   const tokens = sourceTokens(source);
-  const measurementTokens = sourceTokens(measurementChecks.get(relativePath) ?? '');
-  const measurementLabels = new Set<number>();
-  if (measurementTokens.length > 0) {
-    for (let start = 0; start <= tokens.length - measurementTokens.length; start++) {
-      if (measurementTokens.every((token, offset) => token[0] === tokens[start + offset][0])) {
-        measurementTokens.forEach((token, offset) => {
-          if (/^["'`]/u.test(token[0]) && names.has(literalValue(token[0]).toLowerCase())) {
-            measurementLabels.add(start + offset);
-          }
-        });
-      }
-    }
-  }
+  const remaining = {...literalAllowances.get(relativePath)};
   const violations: {line: number; token: string}[] = [];
   for (let index = 0; index < tokens.length; index++) {
     const match = tokens[index];
     const token = match[0];
-    if (measurementLabels.has(index)) continue;
     const literal = /^["'`]/.test(token);
-    if ((literal && names.has(literalValue(token).toLowerCase())) ||
+    const value = literal ? literalValue(token).toLowerCase() : undefined;
+    if (value !== undefined && names.has(value) && (remaining[value] ?? 0) > 0) {
+      remaining[value] -= 1;
+      continue;
+    }
+    if ((value !== undefined && names.has(value)) ||
         (!literal && variants.has(token)) ||
         (!literal && registrationNames.has(token) && (tokens[index + 1]?.[0] === ':' || tokens[index - 1]?.[0] === '@'))) {
       violations.push({line: source.slice(0, match.index).split('\n').length, token});
     }
   }
-  return violations;
+  const unused = Object.entries(remaining).filter(([, count]) => count > 0).map(([value]) => value);
+  return {violations, unused};
+}
+
+export function connectorDispatchViolations(source: string, connectorNames: readonly string[], relativePath = '') {
+  return scanConnectorDispatch(source, connectorNames, relativePath).violations;
 }
 
 export const isConnectorTestFixture = (path: string) => /(?:^|\/)fixtures\//u.test(path) ||
   /(?:\.|-)fixture\.(?:mjs|mts|cts|tsx?)$/u.test(path);
 
-export function checkConnectorDispatchBoundary(root: string) {
+// Synthetic test trees do not contain the allowance owners.
+export function checkConnectorDispatchBoundary(root: string, allowanceOwnersRequired = false) {
   const connectors = readdirSync(join(root, 'src/connectors'), {withFileTypes: true})
     .filter(entry => entry.isDirectory()).map(entry => entry.name);
   const roots = ['src/connector_sdk', 'src/query_planning', 'src/physical_host', 'src/physical_host_dispatch',
@@ -113,6 +81,7 @@ export function checkConnectorDispatchBoundary(root: string) {
     'scripts/templates'];
   const failures: {path: string; token: string; line?: number; reason?: string}[] = [];
   let count = 0;
+  const inspected = new Set<string>();
   function inspect(directory: string) {
     for (const entry of readdirSync(join(root, directory), {withFileTypes: true})) {
       if (isConnectorTestFixture(directory + '/' + entry.name + (entry.isDirectory() ? '/' : ''))) continue;
@@ -127,17 +96,22 @@ export function checkConnectorDispatchBoundary(root: string) {
       for (const match of source.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)(['"])([^'"]+\.mjs)\1/gu)) {
         if (isConnectorTestFixture(match[2])) failures.push({path, token: match[2], reason: 'test fixture imported by common implementation'});
       }
-      for (const violation of connectorDispatchViolations(source, connectors, path)) {
-        failures.push({path, ...violation});
-      }
+      const {violations, unused} = scanConnectorDispatch(source, connectors, path);
+      for (const violation of violations) failures.push({path, ...violation});
+      // An allowance that no longer matches a literal must be removed.
+      for (const token of unused) failures.push({path, token, reason: 'unused literal allowance'});
+      inspected.add(path);
     }
   }
   for (const directory of roots) inspect(directory);
+  for (const path of literalAllowances.keys()) {
+    if (!inspected.has(path) && allowanceOwnersRequired) failures.push({path, token: '', reason: 'literal allowance for a file that is not inspected'});
+  }
   if (failures.length) throw new Error('Concrete connector dispatch in common code: ' + JSON.stringify(failures));
   return count;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL('../', import.meta.url));
-  console.log(`${checkConnectorDispatchBoundary(root)} common implementation files have no concrete dispatch IDs.`);
+  console.log(`${checkConnectorDispatchBoundary(root, true)} common implementation files have no concrete dispatch IDs.`);
 }

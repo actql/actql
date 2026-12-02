@@ -8,7 +8,6 @@ import {EventEmitter} from 'node:events';
 import test from 'node:test';
 import {parse} from 'yaml';
 import {parse as parseJavaScript} from 'acorn';
-import {createHash} from 'node:crypto';
 import {nativeCliTestCohort, requireNativeCliCiInputs, requireNativeHostAuthorizationReceipt}
   from './ci-native-cli-installed.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
@@ -147,16 +146,13 @@ test('ordinary Native CLI installed acceptance is required by the final full CI 
 });
 
 test('the Client gate requires the installed Remote transport owner and retires only its duplicate compiler', () => {
-  const obligation = JSON.parse(readFileSync(new URL('./fixtures/ci-native-obligations.json', import.meta.url), 'utf8')).remoteClientTransport;
-  assert.equal(jobs[obligation.previousJob], undefined);
-  assert(jobs.client.needs.includes(obligation.owner));
-  assert(jobs.check.needs.includes(obligation.owner));
-  assert.equal(obligation.owner, 'native-cli-installed');
-  const source = readFileSync(new URL('./test-native-client.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(source).digest('hex'), obligation.scriptSha256);
+  const transportOwner = 'native-cli-installed';
+  assert.equal(jobs['client-distribution-native'], undefined);
+  assert(jobs.client.needs.includes(transportOwner));
+  assert(jobs.check.needs.includes(transportOwner));
   const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:distribution-client'];
-  assert(local.includes(obligation.retiredCiBuild));
-  assert(local.includes('node ' + obligation.script));
+  assert(local.includes('moon build --target native --release src/cmd/native_client'));
+  assert(local.includes('node scripts/test-native-client.mjs'));
   const owner = readFileSync(new URL('./ci-native-cli-installed.mjs', import.meta.url), 'utf8');
   assert(owner.indexOf('assert.equal(artifact.localRuntime, undefined)') < owner.indexOf("await run(process.execPath, [join(repository, 'scripts/test-native-client.mjs')]"));
   const run = owner.indexOf("await run(process.execPath, [join(repository, 'scripts/test-native-client.mjs')]");

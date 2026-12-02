@@ -115,7 +115,6 @@ node --test proofs/bounded-session/evidence.test.mjs
 node proofs/bounded-session/run.mjs all
 node proofs/bounded-session/mutations.mjs
 node proofs/bounded-session/run.mjs js
-npm run check:local-resource-completion
 ```
 
 Reports and execution logs are written to `.artifacts/bounded-session/`. Each

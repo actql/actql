@@ -26,8 +26,7 @@ async function fixture(t: TestContext, {linkTools = true}: {linkTools?: boolean}
     scripts: {prepare: scripts.prepare, 'build:typescript': scripts['build:typescript'],
       postprepare: 'node scripts/entry.mjs'},
   }));
-  for (const path of ['tsconfig.base.json', 'tsconfig.tooling.json',
-    'docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json']) {
+  for (const path of ['tsconfig.base.json', 'tsconfig.tooling.json']) {
     const target = join(root, path);
     await mkdir(dirname(target), {recursive: true});
     await copyFile(join(repository, path), target);

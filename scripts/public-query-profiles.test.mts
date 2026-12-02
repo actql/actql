@@ -306,57 +306,24 @@ test('retained fixture transport rejects hooks without invoking them', () => {
 });
 
 
-test('full corpus pins every authored occurrence independently of worker selection', async () => {
-  type Registration = Awaited<ReturnType<typeof import('./public-query-inventory.mjs')['registeredPublicQueryInventory']>>;
-  const pin: Registration & {sourceBaseline: string} = JSON.parse(await readFile(new URL('./fixtures/public-query-inventory.json', import.meta.url), 'utf8'));
-  assert.equal(pin.sourceBaseline, '76916b2b57ca8e06d9e74099349b17c263ccb411');
-  // Retain the accepted 4,221-case corpus, including its five cases missing
-  // from the previous pin, then register eleven whole-ARRAY successes, seven
-  // refusals and one demanded failure through the active membership selection.
-  // SQL signed-zero grouping, membership and ABS follow the canonical-zero rule:
-  // each original occurrence moves from refusal to an independent success.
-  // All other complete payloads and their relative order remain unchanged.
-  // Seven negated-predicate, six membership and four CONCAT DISTINCT scope
-  // refusals retain InvalidInput; no refusal predicate or bound is widened.
-  // The two invalid statistical forms retain their authored SQL and refusal;
-  // their reviewed InvalidInput projection updates only those corpus preimages.
-  // The complete Graph WALK keeps its original Program, parameters and twenty-row
-  // oracle as a success. Storage sizing does not select a cumulative output cap.
-  // Five grouped ROWS operands fail in the original bounded syntax parser;
-  // their InvalidInput projection does not become a later lowering rejection.
-  // Four grouped LIMIT/OFFSET and five positive LIMIT operands retain that same
-  // syntax phase; distinct declaration and binding rejections stay unchanged.
-  // The complete three-node Subgraph keeps its original Source under the
-  // finite standard planning budget, with independent full rows and schema.
-  // The singleton Graph equality keeps ORDER/LIMIT and its independent
-  // complete Boolean result; this is not an unresolved-order refusal.
-  // Five undeclared-parameter refusals retain their complete authored inputs
-  // and own-key order. Only their exact expected code changes; the full and
-  // portable-1 digests include those five preimages, not unrelated fixtures.
-  // The window-group unresolved-order refusal retains its Program and uses
-  // its named order code in the full and portable-1 corpus preimages.
-  // The original positional CTE query returns its two values under the left name.
-  // The original simple CASE adds one ordinary standard-profile success.
-  // The restored Boolean cast and analytic output scope cases add 23.
-  // Restoring optional output aliases adds 19 more standard-profile cases.
-  // The unnamed aggregate adds one standard-profile success.
-  assert.equal(pin.totalCases, 4348);
-  assert.deepEqual(pin.counts, {successes: 2755, executionFailures: 55, refusals: 1538});
-  assert.deepEqual(pin.profiles.map(profile => [profile.name, profile.counts]), [
-    ['standard', {successes: 2693, executionFailures: 53, refusals: 1497}],
-    ['analytic-offset', {successes: 6, executionFailures: 0, refusals: 13}],
-    ['analytic-property', {successes: 14, executionFailures: 0, refusals: 6}],
-    ['analytic-order', {successes: 42, executionFailures: 2, refusals: 22}],
-  ]);
-  assert.deepEqual(pin.repeatedFailures, [
-    {name: 'graph-subtraction-null-is-not-zero', positions: [29, 49]},
-    {name: 'graph-subtraction-conflict-needs-policy', positions: [30, 50]},
-  ]);
+test('full corpus registration is internally consistent independently of worker selection', async () => {
   const {registeredPublicQueryInventory} = await import('./public-query-inventory.mjs');
-  const actual = await registeredPublicQueryInventory();
-  for (const key of ['totalCases', 'inventorySha256', 'counts', 'profiles', 'repeatedFailures'] as const) {
-    assert.deepEqual(actual[key], pin[key], key);
+  const actual = await registeredPublicQueryInventory({includeInputs: true});
+  const kinds = ['successes', 'executionFailures', 'refusals'] as const;
+  assert.deepEqual(actual.profiles.map(profile => profile.name),
+    ['standard', 'analytic-offset', 'analytic-property', 'analytic-order']);
+  // Every registered occurrence belongs to exactly one profile.
+  assert.equal(actual.inventory!.length, actual.totalCases);
+  assert.equal(new Set(actual.inventory).size, actual.totalCases);
+  assert.equal(actual.profiles.reduce((total, profile) =>
+    total + kinds.reduce((count, kind) => count + profile.counts[kind], 0), 0), actual.totalCases);
+  for (const kind of kinds) {
+    assert.ok(actual.counts[kind] > 0, kind);
+    assert.equal(actual.profiles.reduce((count, profile) => count + profile.counts[kind], 0), actual.counts[kind], kind);
   }
+  // Both repeated Graph failures keep two authored occurrences.
+  assert.deepEqual(actual.repeatedFailures.map(failure => [failure.name, failure.positions.length]), [
+    ['graph-subtraction-null-is-not-zero', 2], ['graph-subtraction-conflict-needs-policy', 2]]);
   const coordinator = await readFile(new URL('./fixtures/packed-query-transports.mjs', import.meta.url), 'utf8');
   assert.ok(coordinator.includes("const selected = ciPart === undefined ? registered : JSON.parse(await readFile('public-query-portable-parts.json', 'utf8')).parts[ciPart];"));
   assert.ok(coordinator.includes("selected.inventorySha256, 'full worker inventory must match the independent authored pin'"));

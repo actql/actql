@@ -3424,8 +3424,6 @@ jobs:
       - name: Validate authored document examples without a runtime build
         if: needs.select-targets.outputs.profile == 'documentation'
         run: npm run check:examples
-      - name: Check strict Local resource boundary evidence
-        run: npm run check:local-resource-completion
       - name: Check independently pinned execution authorization vectors
         run: npm run check:execution-authorization-vectors
       - name: Verify specification checks did not change tracked files

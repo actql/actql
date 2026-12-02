@@ -124,7 +124,6 @@ export function snapshot(root: string): SourceSnapshot {
   const paths = ['src', 'proofs/bounded-session'].flatMap(dir => files(join(root, dir)))
     .concat(['toolchain.json', 'moon.mod',
       'docs/reviews/2026-09-23-local-resource-production-routes.json',
-      'docs/reviews/2026-09-23-local-resource-accounting-audit.json',
       'adapters/host-node/ordinary-node-resource-runtime.cjs', ...compilerInputs,
     ].map(path => join(root, path))).sort();
   const sources = Object.fromEntries(paths.map(path => [relative(root, path), hash(readFileSync(path))]));

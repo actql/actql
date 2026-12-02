@@ -41,9 +41,6 @@
     ],
     "declaration": true
   },
-  "files": [
-    "docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json"
-  ],
   "include": [
     "proofs/relation-pipeline/proof-parts.test.mts",
     "proofs/bounded-session/proof-command-lean.test.mts",

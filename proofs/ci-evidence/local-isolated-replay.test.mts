@@ -50,8 +50,7 @@ for (const [name, revision, digest] of originals) {
     ['100644', '100755'].includes(entry.mode) &&
     (['src/', 'proofs/bounded-session/', 'proofs/ci-evidence/'].some(prefix => entry.path.startsWith(prefix)) ||
       ['toolchain.json', 'moon.mod', 'package.json', 'package-lock.json',
-        'docs/reviews/2026-09-23-local-resource-production-routes.json',
-        'docs/reviews/2026-09-23-local-resource-accounting-audit.json'].includes(entry.path))).map(entry => entry.path));
+        'docs/reviews/2026-09-23-local-resource-production-routes.json'].includes(entry.path))).map(entry => entry.path));
   const before = consumer.snapshotFromGit(tree);
 
   const consume = (record: HistoricalObservation) => {

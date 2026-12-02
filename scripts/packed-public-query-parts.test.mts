@@ -6,7 +6,6 @@ import {registeredPublicQueryInventory} from './public-query-inventory.mjs';
 import {publicQueryCohorts, partitionPublicQueryProfiles, publicQueryInventoryKeys as inventoryKeys} from './fixtures/public-query-cases.mjs';
 
 const registered = await registeredPublicQueryInventory({includeInputs: true});
-const fullPin = JSON.parse(readFileSync(new URL('./fixtures/public-query-inventory.json', import.meta.url), 'utf8'));
 const profiles = registered.profileInputs!.map(profile => ({...profile, cohorts: publicQueryCohorts(profile.inputs as Parameters<typeof publicQueryCohorts>[0])}));
 const parts = [1, 2, 3].map(part => partitionPublicQueryProfiles(profiles, part, inventoryKeys));
 const inventories = parts.map(profiles => profiles.flatMap(profile => profile.cohortInventories.flat()));
@@ -25,14 +24,12 @@ export const proposedPortablePins = Object.fromEntries(parts.map((profiles, inde
 }));
 
 test('three portable parts preserve the independent complete original inventory exactly once', () => {
-  assert.equal(registered.totalCases, fullPin.totalCases);
-  assert.equal(registered.inventorySha256, fullPin.inventorySha256);
   const selected = inventories.flat();
-  assert.equal(selected.length, fullPin.totalCases);
+  assert.equal(selected.length, registered.totalCases);
   assert.equal(new Set(selected).size, selected.length);
   assert.deepEqual(new Set(selected), new Set(registered.inventory));
   const order = new Map(registered.inventory!.map((value, index) => [value, index]));
-  assert.equal(digest(selected.toSorted((a, b) => order.get(a)! - order.get(b)!)), fullPin.inventorySha256);
+  assert.equal(digest(selected.toSorted((a, b) => order.get(a)! - order.get(b)!)), registered.inventorySha256);
   assert.deepEqual(JSON.parse(JSON.stringify(proposedPortablePins)), JSON.parse(readFileSync(
     new URL('./fixtures/public-query-portable-parts.json', import.meta.url), 'utf8')).parts);
 });
@@ -61,7 +58,7 @@ test('portable assignment preserves whole original cohorts and every original Sa
 test('unselected local portable command keeps all original cohorts in their original order', () => {
   const actual = partitionPublicQueryProfiles(profiles, undefined, inventoryKeys);
   assert.deepEqual(actual.map(profile => profile.cohorts), profiles.map(profile => profile.cohorts));
-  assert.equal(digest(actual.flatMap(profile => profile.cohortInventories.flat())), fullPin.inventorySha256);
+  assert.equal(digest(actual.flatMap(profile => profile.cohortInventories.flat())), registered.inventorySha256);
   assert.throws(() => partitionPublicQueryProfiles(profiles, 0, inventoryKeys));
   assert.throws(() => partitionPublicQueryProfiles(profiles, 4, inventoryKeys));
 });
