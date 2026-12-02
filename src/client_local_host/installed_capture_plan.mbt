@@ -656,12 +656,16 @@ pub fn open_installed_managed_capture_host(
   // Bound the snapshot by the retained original occurrence inventory before
   // copying. The subsequent current callback may reenter, not alter this DATA.
   value.source_free_opening = true
-  let result = open_installed_managed_capture_host_owned(
-    value,
-    prepared,
-    request,
-    sources.copy(),
-  )
+  let result = Ok(
+    open_installed_managed_capture_host_owned(
+      value,
+      prepared,
+      request,
+      sources.copy(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   value.source_free_opening = false
   result
 }
@@ -672,18 +676,15 @@ fn open_installed_managed_capture_host_owned(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   sources : Array[@query.CapturedInputSource],
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   guard value.captured_preparation is Some(plan) &&
     physical_equal(plan.prepared, prepared) &&
     physical_equal(plan.request, request) else {
-    return Err(Managed(ForeignOriginal))
+    raise Managed(ForeignOriginal)
   }
   let graph = plan.graph
   let first = if !plan.whole_sources.is_empty() {
@@ -698,10 +699,10 @@ fn open_installed_managed_capture_host_owned(
       plan.compute_sequences,
       plan.capacity_plan.admitted_rows,
     ) {
-    return Err(Managed(ForeignOriginal))
+    raise Managed(ForeignOriginal)
   }
   let ledger = match require_installed_managed_run(value) {
-    Err(issue) => return Err(Managed(issue))
+    Err(issue) => raise Managed(issue)
     Ok(ledger) => ledger
   }
   let opened = if !plan.whole_sources.is_empty() {
@@ -710,7 +711,7 @@ fn open_installed_managed_capture_host_owned(
           sources[index],
           source.original,
         ) {
-        return Err(Managed(ForeignOriginal))
+        raise Managed(ForeignOriginal)
       }
     }
     @strategy.open_source_inputs_dag(graph, sources, ledger)
@@ -724,7 +725,7 @@ fn open_installed_managed_capture_host_owned(
     )
   }
   let run = match opened {
-    Err(issue) => return Err(Run(issue))
+    Err(issue) => raise Run(issue)
     Ok(run) => run
   }
   bind_retained_installed_capture_host(value, plan, ledger, run)
@@ -751,9 +752,13 @@ pub fn open_installed_managed_keyed_capture_host(
     return Err(Managed(AlreadyBound))
   }
   value.source_free_opening = true
-  let result = open_installed_managed_keyed_capture_host_owned(
-    value, prepared, request, lookup,
-  )
+  let result = Ok(
+    open_installed_managed_keyed_capture_host_owned(
+      value, prepared, request, lookup,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   value.source_free_opening = false
   result
 }
@@ -764,28 +769,25 @@ fn open_installed_managed_keyed_capture_host_owned(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   lookup : @publication_host.ClientKeyedLookupInput,
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   let plan = match installed_managed_capture_plan(value, prepared, request) {
-    Err(issue) => return Err(Managed(issue))
+    Err(issue) => raise Managed(issue)
     Ok(plan) => plan
   }
   if !plan.whole_sources.is_empty() || plan.captures.length() != 1 {
-    return Err(Managed(ForeignOriginal))
+    raise Managed(ForeignOriginal)
   }
   let ledger = match require_installed_managed_run(value) {
-    Err(issue) => return Err(Managed(issue))
+    Err(issue) => raise Managed(issue)
     Ok(ledger) => ledger
   }
   let run = match
     @publication_host.open_client_keyed_lookup_dag(prepared, lookup, ledger) {
-    Err(issue) => return Err(Keyed(issue))
+    Err(issue) => raise Keyed(issue)
     Ok(run) => run
   }
   bind_retained_installed_capture_host(value, plan, ledger, run)
@@ -797,34 +799,31 @@ fn bind_retained_installed_capture_host(
   plan : ClientInstalledManagedCapturePlan,
   ledger : @resources.Ledger,
   run : @strategy.CapturedDAG,
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   guard plan.configuration is Some(configuration) else {
     ignore(reject_client_local_run(run))
-    return Err(Configuration)
+    raise Configuration
   }
   value.source_free_captured = Some(run)
   let host = bind_client_local_configuration(run, configuration, 1L, 0L, 0L, 0L)
   match require_installed_managed_run(value) {
     Err(issue) => {
       ignore(reject_client_local_run(run))
-      return Err(Managed(issue))
+      raise Managed(issue)
     }
     Ok(original) =>
       if !physical_equal(original, ledger) {
         ignore(reject_client_local_run(run))
-        return Err(Managed(ForeignOriginal))
+        raise Managed(ForeignOriginal)
       }
   }
   match host {
-    None => Err(Configuration)
-    Some(host) => Ok((host, run, plan.sequences))
+    None => raise Configuration
+    Some(host) => (host, run, plan.sequences)
   }
 }
 

@@ -20,11 +20,15 @@ pub fn[I, P] inspect_program_check_source_collection(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let result = inspect_program_check_source_collection_owned(
-    owner,
-    input,
-    @checked.parsed_source_registration_read(original),
-  )
+  let result = Ok(
+    inspect_program_check_source_collection_owned(
+      owner,
+      input,
+      @checked.parsed_source_registration_read(original),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   result
 }
@@ -34,11 +38,11 @@ fn[I, P] inspect_program_check_source_collection_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @context.SourceRegistrationRead,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceRegistrationRetained {
     let (r, e) = match
       @resources.preparation_capacity_working_extents(owner.capacity, input) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(
@@ -49,7 +53,7 @@ fn[I, P] inspect_program_check_source_collection_owned(
         e, program_source_collection_metadata_peak_bytes, 1L,
       )
       is Some(e1) else {
-      return Err(Overflow)
+      raise Overflow
     }
     match
       @resources.reserve_working_preparation_phase(
@@ -58,14 +62,14 @@ fn[I, P] inspect_program_check_source_collection_owned(
         r1,
         e1,
       ) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(_) => owner.phase = SourceCollectionObservationFunded
     }
   }
   guard @context.source_registration_collection_inspection_bound(read)
     is Some(maximum) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let work = match
     @resources.begin_preparation_phase_work64(
@@ -76,7 +80,7 @@ fn[I, P] inspect_program_check_source_collection_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -84,10 +88,10 @@ fn[I, P] inspect_program_check_source_collection_owned(
   guard @context.observe_source_registration_collection_construction(read)
     is Some(spent) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   match finish_program_check_source_work(owner, work, spent) {
-    Err(issue) => return Err(issue)
+    Err(issue) => raise issue
     Ok(_) => ()
   }
   owner.environment_scratch = Some(
@@ -95,7 +99,6 @@ fn[I, P] inspect_program_check_source_collection_owned(
     program_source_collection_metadata_retained_bytes,
   )
   owner.phase = SourceCollectionInspected
-  Ok(())
 }
 
 ///|
@@ -134,11 +137,15 @@ pub fn[I, P] prepare_program_check_source_collection(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let result = prepare_program_check_source_collection_owned(
-    owner,
-    input,
-    @checked.parsed_source_registration_read(original),
-  )
+  let result = Ok(
+    prepare_program_check_source_collection_owned(
+      owner,
+      input,
+      @checked.parsed_source_registration_read(original),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   result
 }
@@ -148,35 +155,32 @@ fn[I, P] prepare_program_check_source_collection_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @context.SourceRegistrationRead,
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.source_body_quote is None {
     guard program_source_collection_body_bytes(read) is Some(quote) else {
-      return Err(Overflow)
+      raise Overflow
     }
     owner.source_body_quote = Some(quote)
   }
   let (peak, held) = owner.source_body_quote.unwrap()
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(r, peak, 1L) is Some(r1) &&
     @execution.checked_preparation_add_product(e, peak, 1L) is Some(e1) else {
-    return Err(Overflow)
+    raise Overflow
   }
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r1, e1) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
   guard @context.source_registration_collection_work_bound(read)
     is Some(maximum) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let work = match
     @resources.begin_preparation_phase_work64(
@@ -187,7 +191,7 @@ fn[I, P] prepare_program_check_source_collection_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -199,7 +203,7 @@ fn[I, P] prepare_program_check_source_collection_owned(
       work,
       @context.source_registration_collection_work(read).to_int64(),
     ) {
-    Err(issue) => return Err(issue)
+    Err(issue) => raise issue
     Ok(_) => ()
   }
   match phase {
@@ -208,17 +212,17 @@ fn[I, P] prepare_program_check_source_collection_owned(
         peak - held + program_source_collection_quote_bytes,
       )
       owner.phase = SourceCollectionPrepared
-      Ok(phase)
+      phase
     }
     RegistrationFailed => {
       // The original typed issue/path can survive the failed reader. Keep its
       // entire peak until the original continuation is taken or cleared.
       owner.phase = SourceCollectionFailed
-      Ok(phase)
+      phase
     }
     _ => {
       owner.phase = Failed
-      Err(WrongPhase)
+      raise WrongPhase
     }
   }
 }
