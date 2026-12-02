@@ -116,7 +116,7 @@ test "Effect Model material binding reserves its same input and sealed output be
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   let binding = prepare_request_model_provider_binding(
     parent, input, "mock", "{\"installation\":1}", "{\"contract\":2}", "{\"configuration\":3}",
-  ).unwrap()
+  )
   let expected = @publication_host.issue_client_model_provider_binding(
     "mock", "{\"installation\":1}", "{\"contract\":2}", "{\"configuration\":3}",
   ).unwrap()
@@ -181,9 +181,13 @@ test "Effect Model material current refusal retains the original family before o
 test "Effect Model material invalid binding keeps the same failed parent and no replacement issuer" {
   let (parent, input, holder) = request_effect_model_material_fixture()
   assert_true(
-    prepare_request_model_provider_binding(
-      parent, input, "mock", "{invalid", "{\"contract\":2}", "{\"configuration\":3}",
-    )
+    (Ok(
+      prepare_request_model_provider_binding(
+        parent, input, "mock", "{invalid", "{\"contract\":2}", "{\"configuration\":3}",
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(ModelBinding(_)),
   )
   assert_true(
@@ -191,9 +195,13 @@ test "Effect Model material invalid binding keeps the same failed parent and no 
   )
   let before = request_preparation_accounting(parent)
   assert_true(
-    prepare_request_model_provider_binding(
-      parent, input, "mock", "{\"installation\":1}", "{\"contract\":2}", "{\"configuration\":3}",
-    )
+    (Ok(
+      prepare_request_model_provider_binding(
+        parent, input, "mock", "{\"installation\":1}", "{\"contract\":2}", "{\"configuration\":3}",
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(parent), before)
@@ -293,18 +301,22 @@ test "Model binding keeps original Graph and reserves input plus sealed output b
     let before = @resources.preparation_capacity_working_extents(
       capacity, input,
     ).unwrap()
-    let binding = prepare_request_model_provider_binding(
-      parent,
-      input,
-      "mock",
-      if invalid {
-        "{invalid"
-      } else {
-        "{\"installation\":1}"
-      },
-      "{\"contract\":2}",
-      "{\"configuration\":3}",
-    )
+    let binding = Ok(
+      prepare_request_model_provider_binding(
+        parent,
+        input,
+        "mock",
+        if invalid {
+          "{invalid"
+        } else {
+          "{\"installation\":1}"
+        },
+        "{\"contract\":2}",
+        "{\"configuration\":3}",
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     if invalid {
       assert_true(binding is Err(ModelBinding(_)))
       assert_true(parent.phase == ProgramBodyFailed)

@@ -40,7 +40,7 @@ pub fn[I] prepare_request_model_provider_binding(
   installation : String,
   contract : String,
   configuration : String,
-) -> Result[@publication.RunEvidenceValue, ClientRequestProgramPlanIssue] {
+) -> @publication.RunEvidenceValue raise ClientRequestProgramPlanIssue {
   match
     prepare_request_model_contract_materials(
       owner,
@@ -55,27 +55,27 @@ pub fn[I] prepare_request_model_provider_binding(
       },
       3,
     ) {
-    Err(issue) => return Err(issue)
+    Err(issue) => raise issue
     Ok(_) => ()
   }
   let original_phase = owner.phase
   let prepared : ClientLocalSequenceOwner = match owner.phase {
     ModelPlanReserved => {
       guard owner.compiled_program is Some(original) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Pure(original)
     }
     EffectPlanReserved => {
       guard owner.compiled_effect is Some(original) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Effect(original)
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[@publication.RunEvidenceValue, ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
       guard request_model_binding_output_bytes(provider_id) is Some(bytes) else {
         return Err(Preparation(Policy))
@@ -104,4 +104,5 @@ pub fn[I] prepare_request_model_provider_binding(
       }
     },
   )
+  result.unwrap_or_error()
 }

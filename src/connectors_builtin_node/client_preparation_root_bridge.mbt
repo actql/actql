@@ -209,9 +209,13 @@ pub fn client_program_prepare_request_model_provider_binding(
   @publication.RunEvidenceValue,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  let result = @client_local_host.prepare_request_model_provider_binding(
-    parent, input, provider_id, installation, contract, configuration,
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  let result = Ok(
+    @client_local_host.prepare_request_model_provider_binding(
+      parent, input, provider_id, installation, contract, configuration,
+    ),
+  ) catch {
+    issue => Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  }
   ClientNodeReply(result)
 }
 
