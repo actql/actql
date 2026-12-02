@@ -69,7 +69,10 @@ function git(repository: string, args: readonly string[]) {
 // builds use. Normative generation reads also include the portability corpus
 // and specification text. Generated output and scratch are git-ignored.
 export const BUILD_INPUTS = Object.freeze(['packages', 'src', 'adapters',
-  'spec', 'scripts', 'release', 'portability', 'docs/spec']);
+  'spec', 'scripts', 'release', 'portability', 'docs/spec',
+  // Generated reference page compared by the check-reason generator, and the
+  // pinned DuckDB header the former declaration references kept in the copy.
+  'docs/reference/check-reasons.md', 'vendor/duckdb/1.4.3/duckdb.h']);
 
 function explicitTypeScriptInputs(repository: string) {
   const configPath = join(repository, 'tsconfig.tooling.json');
