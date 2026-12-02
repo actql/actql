@@ -9,8 +9,7 @@ import { mutations as actualMutations } from '../capacity/instrument.mjs';
 import type { BinaryLike } from 'node:crypto';
 import type { ExecutionTarget } from '../fixture.mjs';
 
-export type DriverOptions = {part?: string; target?: string; normal?: boolean; fail?: string; runnerFault?: string;
-  environmentPart?: string};
+export type DriverOptions = {role?: string; shard?: string; target?: string; fail?: string; runnerFault?: string};
 type DriverCase = {id: string; slot: number; rows: {value: number}[]; steps: {id: string; op: string}[];
   minimized?: boolean; noFault?: boolean};
 type Fault = {event: string; fault?: string; limit?: number; rows?: number; consumer?: number};
@@ -30,17 +29,14 @@ type ParentProbe = {afterCalls: number; afterClose: number; afterCustody: number
 type Times = Record<ExecutionTarget, number>;
 type Observations = Record<ExecutionTarget, DriverObservation>;
 type DriverReport = {
-  kind?: string; part?: string; complete?: boolean;
   normal: Record<ExecutionTarget, DriverObservation[]>;
   boundaries: Record<number, Record<ExecutionTarget, DriverObservation[]>>;
   mutations: {name: string; minimal: DriverCase; timings: {replayMs: Times; restoredMs: Times; searchMs: number; shrinkMs: number};
     durationMs: number; activeDurationMs: number; replay: Observations; healthy: Observations}[];
   executions: DriverExecution[];
-  executionOwners: Record<string, {closed: boolean; id: string; root: string; phase: string; paths: string[]; predecessor: string | null}>;
   postRestore: {records: {name: string; minimal: DriverCase; observations: Partial<Observations>}[];
     timings: {totalMs: number; replayMs: Record<string, Times>}};
   custody: {separateChild: boolean}; parentStartup: {separateChild: boolean}; backingCore: {targets: ExecutionTarget[]};
-  backingModel?: unknown; model?: unknown;
 };
 export type DriverState = {calls: DriverCall[]; installs: Install[]; checks: CheckedObservation[];
   source: string; observerPresent: boolean; executions: DriverExecution[]; clock: number; closes: Close[];
@@ -58,8 +54,8 @@ const closes: Close[] = [], custodyProbes: CustodyProbe[] = [], parentProbes: Pa
 const primaryBoundary = { workspace: 'primary-owner', root, role: 'normal' };
 const restoredBoundary = { workspace: 'restored-owner', root, role: 'normal' };
 let freshClosed = false, activeBoundary = primaryBoundary;
-const reportRelative = options.part ? `parts/${options.part}.json` : `${options.target === 'js' ? 'js' : 'all'}.json`;
-const savedRelative = options.part ? `checkpoints/${options.part}.json` : reportRelative;
+const reportRelative = `${options.target === 'js' ? 'js' : 'all'}${options.role ? `-${options.role}` : ''}.json`;
+const savedRelative = reportRelative;
 Object.defineProperty(globalThis, 'performance', { value: { now: () => clock } });
 const mutations = actualMutations.map(m => ({ ...m, path: sourcePath }));
 const cases: DriverCase[] = mutations.map((m, slot) => ({ id: `search-${slot}`, slot, rows: [{ value: slot }],
@@ -76,7 +72,6 @@ module('corpus.mjs', { fixedCorpus: () => cases });
 module('registry.mjs', { registry: [], corpusBaseline: [] });
 module('obligations.mjs', { registrations: [] });
 module('capacity/census.mjs', { checkCensus() {} });
-module('capacity/audit.mjs', { validateCapacityPart() {} });
 module('workspaces.mjs', { workspaceIdentity: () => restoredBoundary });
 module('capacity/instrument.mjs', { mutations, replacements: { [sourcePath]: [] },
   generatedObservers: { 'observer.mbt': 'observer' },
@@ -145,7 +140,10 @@ mock.module('node:child_process', { namedExports: { spawnSync: (command: string,
     return { status: 0, stdout: 'synthetic parent transport', stderr: '' };
   }
   assert(args[0].endsWith('/check.mjs'));
-  return { status: 0, stdout: 'instrumented model transport', stderr: '' };
+  return { status: 0, stderr: '', stdout: args[0].endsWith('/backing/check.mjs')
+    ? ['6 array backing model', '4 restricted Map model', '3 conditional native Map extent', '3 selected native Array extent']
+      .map(name => `${name} propositions checked\n`).join('')
+    : '8 structural model propositions checked\n' };
 } } });
 const mockExecute = (inputs: readonly DriverCase[], _registry: unknown, target: ExecutionTarget, correspondence: boolean, label: string) => {
     assert(activeBoundary === restoredBoundary ? !freshClosed : !executorClosed, 'Closed campaign executor was reused');
@@ -203,9 +201,10 @@ process.on('exit', () => {
     checkpoint: existsSync(join(root, '.artifacts/relation-pipeline/capacity', savedRelative)) ? JSON.parse(readFileSync(join(root, '.artifacts/relation-pipeline/capacity', savedRelative)) as unknown as string) : null,
     report: existsSync(reportPath) ? JSON.parse(readFileSync(reportPath) as unknown as string) : null }));
 });
-if (options.environmentPart) process.env.ACTQL_PIPELINE_PART = options.environmentPart;
-process.argv[2] = options.target ?? 'all';
-process.argv[3] = (options.part ?? (options.normal ? 'normal' : undefined))!;
+process.argv.length = 2;
+process.argv.push(options.target ?? 'all');
+if (options.role) process.argv.push(options.role);
+if (options.shard) process.argv.push(options.shard);
 const runner = new URL('../capacity/run.mjs', import.meta.url);
 if (!options.runnerFault) await import(runner.href);
 else {

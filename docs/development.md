@@ -957,16 +957,13 @@ The first unit does not intercept npm aliases, direct proof campaigns, arbitrary
 shell commands, raw Node suites, or processes started outside this wrapper.
 Hosted CI commands, coverage, gates and results remain authoritative.
 
-The split `pipeline-mutations`, `pipeline-capacity` and final `pipeline-evidence`
-job wrappers are explicitly CI-only. Producer begin/stage/seal requires real
-GitHub source SHA, run, attempt and output metadata; the final join requires
-sealed exact-artifact producer inputs from the same run and attempt. These
-wrappers refuse local execution before creating locks or evidence, even with
-`--allow-heavy` and supplied GitHub environment variables. `list` and `changed`
-label them CI-only; `run <job> --dry-run` prints their literal workflow commands
-without constructing fake CI context. Raw underlying proof campaigns remain
-ordinary heavy work outside this wrapper's guard. They are not an alternate
-local acceptance route for the hosted producer/join boundary.
+Job wrappers that need hosted Actions context, such as
+`client-supported-versions`, `client-direct-model` and `main-performance`, are
+explicitly CI-only. They refuse local execution even with `--allow-heavy` and
+supplied GitHub environment variables. `list` and `changed` label them CI-only;
+`run <job> --dry-run` prints their literal workflow commands without
+constructing fake CI context. The proof jobs (`proof-checks`,
+`pipeline-differential`, `proof-mutations`) are ordinary heavy jobs.
 
 ### Budgets and output
 
@@ -1498,12 +1495,11 @@ Mac TLS/HTTP component build. Existing time windows, compiler flags, cleanup and
 deployment settings stay intact. Local measurements do not establish CI speedup;
 runtime resource limits and the component lifetime profile are unchanged.
 
-Session input/origin rejection tests run in the independent `session-controls`
-job, with the same pinned toolchain, Lean and complete test-file inventory.
-Every selected file must report executed tests, with no failure, cancellation,
-skip or todo. The `session-evidence` collector, mutation/final campaigns and
-artifact identities remain unchanged. Both jobs are required for deep proof
-coverage; local `run session-evidence` retains both sequences serially.
+Lean model checks and the proof tooling unit tests run in `proof-checks`. The
+differential pipeline run and the structural capacity observations run in
+`pipeline-differential`. Mutation campaigns (`proof-mutations`,
+`client-distribution-mutations`) run only on schedule and manual dispatch;
+pull requests and the aggregate `check` do not wait for them.
 
 ### Full integration and release evidence
 

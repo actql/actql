@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { snapshot } from './evidence.mjs';
+import { snapshot } from '../relation-pipeline/inventory.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const pin: {version: string} = JSON.parse(readFileSync(join(root, 'toolchain.json')) as unknown as string);
 const home = process.env.MOON_HOME ?? join(root, '.toolchains', `moonbit-${pin.version}`);

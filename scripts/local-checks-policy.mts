@@ -2,7 +2,6 @@
 // This is not a shell parser or an authorization boundary. A focused selection
 // still needs an execution budget: its dependencies can be expensive to build.
 import {posix} from 'node:path';
-import {partJobs} from '../proofs/relation-pipeline/proof-parts.mjs';
 
 type MoonClassification = 'focused' | 'reporting' | 'full' | 'unknown';
 type JobClassification = 'ci-only' | 'heavy' | 'light' | 'unknown';
@@ -14,26 +13,24 @@ export type LocalCheckPolicy<Classification extends string = MoonClassification 
 };
 
 export const heavyJobs = Object.freeze([
-  'core', 'host', 'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'native-http', 'session-evidence', 'session-controls',
+  'core', 'host', 'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'native-http', 'proof-checks', 'pipeline-differential', 'proof-mutations',
   'client-packages', 'client-readme-packed', 'client-model-packed', 'client-distribution', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
   'client-distribution-callers', 'client-distribution-mutations',
   'client-distribution-packed',
   'workers', 'connector-addition', 'duckdb-node', 'spec',
 ]);
 
+// Proof jobs related to changes under proofs/relation-pipeline.
+export const pipelineJobs: readonly string[] = Object.freeze(['proof-checks', 'pipeline-differential', 'proof-mutations']);
+
 // These workflow wrappers require hosted Actions provenance, not just a cost
-// override. The underlying proof campaigns remain ordinary heavy work; this
-// registry does not classify or intercept their raw commands.
+// override. This registry does not classify or intercept raw commands.
 export const ciOnlyPipelineJobs: Readonly<Partial<Record<string, string>>> = Object.freeze({
   'native-workloads': 'requires the owned hosted background command group lifecycle',
   'native-macos-workloads': 'requires the owned hosted macOS background command group lifecycle',
   'client-supported-versions': 'requires exact same-run normal tarballs and the selected compatibility interpreter',
   'client-direct-model': 'requires the exact same-run normal Client package artifact',
   'main-performance': 'requires exact same-run normal Client package artifact provenance',
-  ...Object.fromEntries(Object.values(partJobs).map(job => [job,
-    'requires real GitHub source/run/attempt/output metadata for producer begin, stage and seal'])),
-  'pipeline-validation': 'requires actual GitHub source provenance for mandatory validation output',
-  'pipeline-evidence': 'requires sealed exact-artifact producer inputs from the same GitHub run and attempt',
 });
 
 const commonFlags = new Set([

@@ -4,7 +4,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { hash } from '../../inventory.mjs';
-import { artifacts } from '../../../bounded-session/evidence.mjs';
+import { artifacts } from '../../../bounded-session/build-artifacts.mjs';
 import { checkCore, checkNativeRuntime, nativeProfile } from './source.mjs';
 
 type Target = 'js' | 'wasm' | 'native';

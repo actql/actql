@@ -301,16 +301,13 @@ test('focused runner prepares typed tooling and MoonBit while preserving upstrea
   assert.equal(focused[prepare].if, undefined);
   assert.equal(focused[prepare]['continue-on-error'], undefined);
   assert(focused.some(step => step.run?.includes('node --experimental-strip-types scripts/setup-moonbit.mts')));
-  const artifact = 'node --test proofs/relation-pipeline/ci-artifacts.test.mjs';
-  assert.equal(jobs.preflight.steps.filter(step => step.run === artifact).length, 1);
-  assert(jobs['pipeline-validation'].steps.some(step => step.run?.includes('if [[ "$test" != proofs/relation-pipeline/ci-artifacts.test.mjs ]]')));
 });
 
 test('full success checkpoint accepts focused-only job skipped but requires every full family', async () => {
   const fullJobs = fullCheckpointJobs(gateJobs.filter(name => name !== 'focused-tests'));
   assert(!fullJobs.includes('focused-tests'));
   for (const name of ['core (js)', 'core (wasm)', ...nativeCoreCiPartitions.map(partition => `core (native ${partition})`), 'host', 'client', 'native',
-    'session-evidence', 'session-controls', 'pipeline-evidence', 'native-macos', 'workers', 'duckdb-node']) assert(fullJobs.includes(name));
+    'proof-checks', 'pipeline-differential', 'native-macos', 'workers', 'duckdb-node']) assert(fullJobs.includes(name));
   const run = {id: 101, run_attempt: 1, workflow_id: 7, path: '.github/workflows/ci.yml',
     event: 'push', head_branch: 'main', repository: {id: 12, full_name: 'actql/actql'},
     head_repository: {id: 12}, head_sha: old, status: 'completed', conclusion: 'success'};

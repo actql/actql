@@ -1,5 +1,10 @@
 # Rows / Events compositional evidence
 
+> The evidence-custody layer (source bindings, claim graphs, recorded reports
+> and artifact authentication) was removed. The Lean checks, MoonBit tests and
+> mutation runners remain as ordinary tests. Passages below that describe
+> recorded evidence reports are historical design notes.
+
 This is a concrete semantic instance plus finite implementation correspondence,
 not a formal proof of the MoonBit implementation or a new execution mechanism.
 No existing tests, limits, CI selection rules or reusable actions are removed.

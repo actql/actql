@@ -10,7 +10,7 @@ import {nativeCoreCiPartitions} from './ci-core-partitions.mjs';
 import {parse} from 'yaml';
 const sha = (char: string) => char.repeat(40);
 const head = sha('d'), previous = sha('c'), base = sha('b');
-const requiredJobs = fullCheckpointJobs(['select-targets', 'preflight', 'lint', 'spec', 'core', 'native-macos', 'client', 'pipeline-evidence']);
+const requiredJobs = fullCheckpointJobs(['select-targets', 'preflight', 'lint', 'spec', 'core', 'native-macos', 'client', 'pipeline-differential']);
 type CheckpointJob = {
   name: string;
   run_id: number;
@@ -69,7 +69,7 @@ const clientMatrices = {
 const matrixJobs = (family: string, versions: readonly string[]) => versions.map(node => `${family} (${node})`);
 const fullWorkflowJobs = ['check', 'select-targets', 'preflight', 'lint',
   'core (js)', 'core (wasm)', 'core (native 1/2)', 'core (native 2/2)', 'core (native scoped-runtime)', 'core (native scoped-review)', 'host', 'client', 'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-mock', 'native-cli-linux-local-installed', 'native',
-  'spec', 'session-evidence', 'session-controls', 'pipeline-evidence', 'pipeline-validation', 'native-macos', 'python-wheels',
+  'spec', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-wheels',
   'native-separated-network (direct)', 'native-separated-network (store)', 'workers', 'connector-addition', 'duckdb-node',
   ...Object.entries(clientMatrices).flatMap(([family, versions]) => matrixJobs(family, versions))];
 function fullWorkflowFixture() {

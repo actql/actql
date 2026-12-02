@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {root,environment,toolchain} from '../../execute.mjs';
 import {snapshot,hash} from '../../inventory.mjs';
-import {artifacts} from '../../../bounded-session/evidence.mjs';
+import {artifacts} from '../../../bounded-session/build-artifacts.mjs';
 import {checkNativeRuntime} from '../backing/source.mjs';
 import {checkChainCensus} from './bounds.mjs';
 import {encodeCoreBound,retainedParentCoreBound} from './bounds.mjs';

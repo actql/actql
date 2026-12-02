@@ -1,4 +1,3 @@
-import {partJobs} from '../proofs/relation-pipeline/proof-parts.mjs';
 import {nativeCoreLinuxCommonPartitions} from './test-native-core-linux-common.mjs';
 import {nativeCoreCiPartitions} from './ci-core-partitions.mjs';
 import assert from 'node:assert/strict';
@@ -921,7 +920,7 @@ for (const [name, driver, output] of [
 }
 
 test('whole-family scheduling retains the core matrix and complete selected proof campaigns', () => {
-  assert.equal(jobs['session-evidence']['timeout-minutes'], 60);
+  assert.equal(jobs['pipeline-differential']['timeout-minutes'], 60);
   assert.deepEqual(jobs.core.needs, ['select-targets', 'core-js', 'core-common', 'core-darwin']);
   assert.equal(jobs['core-common'].strategy['fail-fast'], false);
   assert.equal(jobs['core-darwin'].strategy['fail-fast'], false);
@@ -936,15 +935,19 @@ test('whole-family scheduling retains the core matrix and complete selected proo
   assert.equal(jobs['native-macos-workloads']['timeout-minutes'], 115);
   assert.equal(jobs['native-workloads']['timeout-minutes'], 110);
   assert.match(jobs['native-macos'].if, /needs\.select-targets\.outputs\.macos == 'true'/u);
-  for (const name of ['session-evidence', 'session-controls', 'pipeline-mutations', 'pipeline-mutations-rest', 'pipeline-capacity', 'pipeline-capacity-mutants', 'pipeline-validation']) {
+  const check = jobs.check;
+  for (const name of ['proof-checks', 'pipeline-differential', 'proof-mutations']) {
     assert.match(jobs[name].if, /needs\.select-targets\.outputs\.profile == 'full'/u);
     assert.deepEqual(jobs[name].needs, ['select-targets']);
   }
-  assert.deepEqual(jobs['pipeline-evidence'].needs, [...Object.values(partJobs), 'pipeline-validation']);
-  const capacity = jobs['pipeline-capacity'].steps.map(step => step.run ?? '').join('\n');
-  assert.match(capacity, /node proofs\/relation-pipeline\/capacity\/run\.mjs all/u);
-  assert.match(capacity, /node proofs\/relation-pipeline\/run\.mjs all/u);
-  const check = jobs.check;
+  const differential = jobs['pipeline-differential'].steps.map(step => step.run ?? '').join('\n');
+  assert.match(differential, /node proofs\/relation-pipeline\/capacity\/run\.mjs all/u);
+  assert.match(differential, /node proofs\/relation-pipeline\/run\.mjs all/u);
+  // Mutation campaigns never gate a pull request or the aggregate check.
+  for (const name of ['proof-mutations', 'client-distribution-mutations']) {
+    assert.match(jobs[name].if, /github\.event_name != 'pull_request'/u);
+    assert(!gateJobs.includes(name) && !check.needs.includes(name) && !jobs.client.needs.includes(name), name);
+  }
   assert(check.needs.includes('select-targets'));
   assert.equal(check.steps.find(step => step.run?.includes('node scripts/ci-targets.mjs gate'))!.env.CI_PLAN_PATH, '${{ runner.temp }}/actql-ci-plan.json');
   assert.match(check.if, /always\(\)/u);
@@ -1302,7 +1305,7 @@ test('Native command parsing remains a full execution input when its implementat
   assert.equal(selection.macos, true);
   assert.equal(deepProofRequired(selection), true);
   assert(!maintenanceFiles.includes(path));
-  for (const job of ['core', 'native', 'native-macos', 'host', 'client', 'pipeline-evidence', 'pipeline-validation'])
+  for (const job of ['core', 'native', 'native-macos', 'host', 'client', 'pipeline-differential', 'proof-checks'])
     assert.equal(gateJobRequired(selection, job), true, job);
   assert.throws(() => verifyGate(plan(selection), {...results(selection), core: {result: 'skipped'}}, context));
   assert.equal(maintenanceSelection(['scripts/verification-actions.test.mts']).profile, 'maintenance');
@@ -1315,14 +1318,14 @@ test('maintenance inventory is nonempty unique and every existing reviewed modif
     const selection = validateSelection(maintenanceSelection([path]));
     assert.equal(selection.profile, documentationFiles.includes(path) ? 'documentation' : 'maintenance', path);
     const lines = verifyGate(plan(selection), results(selection), context);
-    assert(lines.some(line => line.startsWith('NOT APPLICABLE pipeline-evidence')));
+    assert(lines.some(line => line.startsWith('NOT APPLICABLE pipeline-differential')));
     assert(lines.some(line => line.startsWith('PASS lint')));
     assert(lines.some(line => line.startsWith('PASS spec')));
   }
   assert.equal(maintenanceSelection(maintenanceFiles).profile, 'maintenance');
   for (const path of ['README.md', 'src/source_span/span.mbt', 'packages/sdk/README.md',
     'docs/spec/language.md', 'docs/design/something.md', 'docs/reviews/report.json',
-    'scripts/local-checks.mjs', 'proofs/relation-pipeline/ci-artifacts.mjs',
+    'scripts/local-checks.mjs', 'proofs/relation-pipeline/run.mjs',
     'scripts/ci-review.config.json', 'scripts/new-reporter.mjs',
     'scripts/ci-artifact-reader.mjs', 'scripts/ci-artifact-reader.test.mjs',
     'scripts/verification-actions.mjs', 'scripts/verification-actions.mts']) {
@@ -1588,46 +1591,32 @@ test('versioned Python jobs require the same successful producer chain', () => {
   assert.deepEqual(uploads.filter(step => step.with.path.includes('/wheels/*.whl')).map(step => step.id), ['shared-cohort']);
 });
 
-test('pipeline evidence aggregates dependency failures but stops on workflow cancellation', () => {
-  const names = jobs['pipeline-evidence'].needs;
-  const healthy = Object.fromEntries(names.map(name => [name, {result: 'success'}]));
-  for (const result of ['success', 'failure', 'cancelled', 'skipped', undefined]) {
-    const needs = {...healthy, 'pipeline-capacity': {result}};
-    assert.equal(scheduled('pipeline-evidence', needs), true, `dependency ${result} must be aggregated`);
-    assert.equal(scheduled('pipeline-evidence', needs, {}, true), false,
-      `workflow cancellation must stop evidence work after dependency ${result}`);
-  }
+test('the gate requires the selected differential pipeline run', () => {
   const selection = selectTargets(['src/unregistered/engine.mbt']);
   for (const result of ['failure', 'cancelled', 'skipped']) {
     const candidate = results(selection);
-    candidate['pipeline-evidence'] = {result};
-    assert.throws(() => verifyGate(plan(selection), candidate, context), /pipeline-evidence/u);
+    candidate['pipeline-differential'] = {result};
+    assert.throws(() => verifyGate(plan(selection), candidate, context), /pipeline-differential/u);
   }
 });
 test('aggregate workflow expressions run on mixed failures and skip only wholly unselected families', () => {
-  for (const [name, groups] of [['client', ['client-packages', 'client-supported-versions', 'client-distribution', 'client-distribution-callers', 'client-distribution-mutations', 'client-distribution-packed', 'native-cli-installed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-model-packed']],
-    ['pipeline-evidence', [...Object.values(partJobs), 'pipeline-validation']]] as const) {
+  for (const [name, groups] of [['client', ['client-packages', 'client-supported-versions', 'client-distribution', 'client-distribution-callers', 'client-distribution-packed', 'native-cli-installed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-model-packed']]] as const) {
     assert.deepEqual(jobs[name].needs, groups);
     assert.match(jobs[name].if, /always\(\)/u);
     const skipped = Object.fromEntries(groups.map(group => [group, {result: 'skipped'}]));
     assert.equal(scheduled(name, skipped), false);
-    for (const group of groups.filter(group => group !== 'pipeline-validation')) for (const result of ['success', 'failure', 'cancelled', undefined]) {
+    for (const group of groups) for (const result of ['success', 'failure', 'cancelled', undefined]) {
       assert.equal(scheduled(name, {...skipped, [group]: {result}}), true, `${name}/${group}/${result}`);
     }
     assert.equal(scheduled(name, Object.fromEntries(groups.map(group => [group, {result: 'success'}]))), true);
     assert.equal(scheduled(name, skipped, {performance_matrix: true}), false);
   }
-  const evidence = jobs['pipeline-evidence'];
-  assert.equal(evidence.steps.find(step => step.name === 'Require every producer and mandatory validation before transfer')!.env.PIPELINE_NEEDS,
-    '${{ toJSON(needs) }}');
-  assert.equal(evidence.steps.find(step => step.run === 'node proofs/relation-pipeline/ci-parts.mjs join')!.env.PIPELINE_NEEDS,
-    '${{ toJSON(needs) }}');
 });
 
 test('every heavy primitive is selected as one complete job and lint/spec always retain their tests', () => {
   const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-distribution', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
-    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'session-evidence', 'session-controls', 'pipeline-mutations', 'pipeline-mutations-rest', 'pipeline-capacity', 'pipeline-capacity-mutants', 'pipeline-validation', 'native-macos', 'python-runtime-preparation', 'python-shared-wheels', 'python-wheels',
+    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-runtime-preparation', 'python-shared-wheels', 'python-wheels',
     'native-separated-network', 'workers', 'connector-addition', 'duckdb-node'];
   const full = pythonWheelWorkflowNeeds(selectTargets([], {event: 'push'}), '0.0.3');
   Object.assign(full['select-targets'].outputs, {deep_proofs: 'true', macos: 'true'});
@@ -1716,7 +1705,7 @@ test('actual final gate command fails closed for missing or corrupted plans', t 
       GITHUB_SHA: head, GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: eventPath, GITHUB_STEP_SUMMARY: ''}});
   const good = run(JSON.stringify(plan(selection)));
   assert.equal(good.status, 0, good.stderr);
-  assert.match(good.stdout, /NOT APPLICABLE pipeline-evidence/u);
+  assert.match(good.stdout, /NOT APPLICABLE pipeline-differential/u);
   writeFileSync(eventPath, JSON.stringify({action: 'converted_to_draft', pull_request: {draft: true}}));
   const draftSelection = selectTargets(['scripts/ci-python-wheels.py'], {draft: true});
   const draftPlan = JSON.stringify(plan(draftSelection));
@@ -1988,8 +1977,8 @@ test('PR lifecycle uses current event Draft state; ready and later heads retain 
 test('Unrelated Draft cannot start product, packed, proof or backend jobs; final gate still runs', () => {
   const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-distribution', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
-    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'session-evidence', 'session-controls', 'pipeline-mutations', 'pipeline-mutations-rest', 'pipeline-capacity',
-    'pipeline-capacity-mutants', 'pipeline-validation', 'native-macos', 'python-runtime-preparation', 'python-shared-wheels', 'python-wheels', 'native-separated-network',
+    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'proof-checks', 'pipeline-differential', 'proof-mutations',
+    'native-macos', 'python-runtime-preparation', 'python-shared-wheels', 'python-wheels', 'native-separated-network',
     'workers', 'connector-addition', 'duckdb-node'];
   for (const profile of ['draft', 'draft-focused']) {
     const needs = {'select-targets': {outputs: {profile, targets: '["js"]', macos: 'false'}},
@@ -2092,7 +2081,7 @@ test('public jobs do not require an activation variable; private and unknown rep
         github: {event: {repository: {visibility, private: privateFlag}}}, toJSON: JSON.stringify}, {timeout: 100}), expected, name);
     }
   }
-  for (const name of ['check', 'client', 'pipeline-evidence']) assert(jobs[name].if.includes('always()'), name);
+  for (const name of ['check', 'client']) assert(jobs[name].if.includes('always()'), name);
 });
 
 test('automatic main integration remains full without cumulative evidence', () => {
@@ -2769,18 +2758,18 @@ test('deleted or renamed Python inputs remain in the tested merge diff and selec
   }
 });
 
-test('deep proof scheduling covers its complete snapshot and safety inputs without narrowing runtime', async () => {
+test('deep proof scheduling covers its complete source and safety inputs without narrowing runtime', async () => {
   const {snapshotDirectories, snapshotFiles} = await import('../proofs/relation-pipeline/inventory.mjs');
   for (const path of [...snapshotFiles, ...snapshotDirectories.map(root => `${root}/new-input`),
     'adapters/store-local/new-owner.mjs', 'packages/sdk/resource-control.mjs',
-    'proofs/ci-evidence/receipts.mjs', 'scripts/new-tool.mjs', 'unknown/config']) {
+    'proofs/relation-pipeline/run.mjs', 'scripts/new-tool.mjs', 'unknown/config']) {
     assert.equal(deepProofRequired(selectTargets([path])), true, path);
   }
   for (const path of ['README.md', 'LICENSE', 'CONTRIBUTING.md']) {
     const selection = selectTargets([path], {event: 'push'});
     assert.equal(selection.profile, 'full'); assert.deepEqual(selection.targets, all);
     assert.equal(deepProofRequired(selection), false, path);
-    assert.equal(gateJobRequired(selection, 'pipeline-validation'), true);
+    assert.equal(gateJobRequired(selection, 'proof-checks'), true);
   }
   for (const options of [{failure: 'unavailable'}, {event: 'schedule'}, {event: 'workflow_dispatch'}])
     assert.equal(deepProofRequired(selectTargets(['README.md'], options)), true);
@@ -2789,8 +2778,6 @@ test('deep proof scheduling covers its complete snapshot and safety inputs witho
 
 test('unclassified adapter and package safety inputs retain deep campaigns', () => {
   const duckdbWitness = 'adapters/connectors/duckdb/node/test/standard-host.test.mjs';
-  const nest = JSON.parse(readFileSync(new URL('../proofs/bounded-session/nest-obligations.json', import.meta.url), 'utf8'));
-  assert(nest.retainedSuites.includes(duckdbWitness), 'Use the actual retained Nest proof input');
   for (const path of [
     'adapters/host-node/infer-original-installation.mts',
     'packages/python-sdk/src/actql_sdk/_local_core.py',
@@ -2817,15 +2804,15 @@ test('unclassified safety changes require proof success while reviewed shallow c
   ]) {
     const selection = selectTargets([path], {event});
     const needs = results(selection);
-    for (const name of ['session-evidence', 'session-controls', 'pipeline-evidence']) needs[name]!.result = deep ? 'success' : 'skipped';
+    for (const name of ['pipeline-differential']) needs[name]!.result = deep ? 'success' : 'skipped';
     const lines = verifyGate(plan(selection), needs, {...context, event});
-    for (const name of ['session-evidence', 'session-controls', 'pipeline-evidence']) {
+    for (const name of ['pipeline-differential']) {
       assert(lines.some(line => line.startsWith(`${deep ? 'PASS' : 'NOT APPLICABLE'} ${name}:`)));
       assert.throws(() => verifyGate(plan(selection), {...needs,
         [name]: {result: deep ? 'skipped' : 'success'}}, {...context, event}), `${event}/${path}/${name}`);
     }
     const scheduleNeeds = {'select-targets': {outputs: {profile: 'full', deep_proofs: String(deepProofRequired(selection))}}};
-    for (const name of ['session-evidence', 'session-controls', 'pipeline-mutations', 'pipeline-mutations-rest', 'pipeline-capacity', 'pipeline-capacity-mutants']) {
+    for (const name of ['pipeline-differential']) {
       assert.equal(scheduled(name, scheduleNeeds), deep, `${event}/${path}/${name}`);
     }
   }
@@ -2846,9 +2833,6 @@ test('shallow and deep aggregate expectations reject every wrong status, includi
       }
     }
   }
-  const needs = Object.fromEntries(jobs['pipeline-evidence'].needs.map(name => [name, {result: 'skipped'}]));
-  needs['pipeline-validation'].result = 'success';
-  assert.equal(scheduled('pipeline-evidence', needs), false, 'cheap checks alone do not start deep assembly');
 });
 
 test('Scheduled main and Ready PR observations select the same existing package consumers as the aggregate', () => {

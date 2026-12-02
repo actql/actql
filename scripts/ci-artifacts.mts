@@ -5,12 +5,12 @@ import {constants} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {openArtifactZip} from './ci-artifact-reader.mjs';
 import {addTimingEvidence, formatTiming} from './ci-timing.mjs';
-import {projectSessionCosts, bindSessionRunnerCosts} from './ci-session-costs.mjs';
 
 type Zip = Pick<Awaited<ReturnType<typeof openArtifactZip>>, 'compressedBytes' | 'entries' | 'json' | 'read' | 'digest' | 'close'>;
 type Kind = 'capacity' | 'fixed' | 'fresh';
 type Evidence = Readonly<Record<string, unknown>>;
-type Provenance = Parameters<typeof projectSessionCosts>[1] & {
+type Provenance = {executionSha: string; runId: number; attempt: number; repository: string;
+  headSha: string; event: string; workflowPath: string;
   workflow: string; status: string; conclusion: string; runner?: {region?: string};
   cacheState?: string | null; artifact: {id: number; name: string; sha256: string; compressedBytes: number}};
 type ReceiptFields = 'sourcePath' | 'fixturePath' | 'inputPath' | 'logPath' |
@@ -44,16 +44,14 @@ type CampaignProjection = Omit<ReturnType<typeof projectCampaign>, 'receipts'> &
   {receipts?: Execution[]; path?: string; reportSha256?: string};
 type StorageFile = Zip['entries'][number] & {sha256: string; referencedBy: string[]; protection: string; category: string};
 type Category = {files: number; logicalBytes: number; zipMemberCompressedBytes: number; referencedFiles: number; referencedBytes: number};
-type SelectedSample = {archive: string; provenance: Provenance; reports: Partial<Record<Kind | 'session', string>>;
+type SelectedSample = {archive: string; provenance: Provenance; reports: Partial<Record<Kind, string>>;
   expectedInventory?: ExpectedInventory};
 type Selection = {version: string; samples: SelectedSample[]; timingEvidence?: Parameters<typeof addTimingEvidence>[0]};
 type SampleBase = {id: string; provenance: Provenance; selectedReports: SelectedSample['reports']; sampleCount: number;
   status: string; conclusion: string; reportedRunSuccessful: boolean; selectedEvidenceComplete: boolean};
-type SessionSample = SampleBase & {campaigns: []; sessionCosts: Awaited<ReturnType<typeof projectSessionCosts>>};
-type CampaignSample = SampleBase & {campaigns: CampaignProjection[]; sessionCosts?: undefined;
+type Sample = SampleBase & {campaigns: CampaignProjection[];
   receipts: Omit<Awaited<ReturnType<typeof resolveReceipts>>, 'references'>;
   storage: Awaited<ReturnType<typeof inventoryStorage>>; unmeasured: Record<string, null>};
-type Sample = SessionSample | CampaignSample;
 type Analysis = {version: string; repository: string; complete: boolean; samples: Sample[];
   comparisons: ReturnType<typeof compareArtifactSamples>; limits: string[]; timing?: Parameters<typeof formatTiming>[0]};
 
@@ -78,7 +76,6 @@ const limits = [
   'One sample is not a stable speedup estimate. Different source, runner/region, command, workload or campaign scope prevents a causal performance claim.',
   'Logical bytes and ZIP bytes are distinct. Identical-content bytes are deduplication potential, not recoverable disk space or deletion permission.',
   'All files remain protected: known references are re-audit evidence; unrecognized/unresolved references and unreferenced build outputs are unknown-protected.',
-  'Session costs reconstruct certificate-bound observations, but offline selection metadata is not authenticated Actions provenance or reuse permission. Enclosing costs are not causal savings.',
 ];
 
 export function artifactPath(value: unknown) {
@@ -304,11 +301,11 @@ export async function inventoryStorage(zip: Zip, references: Reference[] = []) {
 export function compareArtifactSamples(samples: readonly Sample[]) {
   const comparisons = [];
   for (let i = 0; i < samples.length; i++) for (let j = i + 1; j < samples.length; j++) {
-    const left = samples[i] as CampaignSample, right = samples[j] as CampaignSample;
+    const left = samples[i] as Sample, right = samples[j] as Sample;
     for (const a of left.campaigns) {
       const b = right.campaigns.find(x => x.campaign === a.campaign);
       if (!b) { comparisons.push({left: left.id, right: right.id, campaign: a.campaign, comparable: false, differences: ['missing-campaign']}); continue; }
-      const dimensions = (sample: CampaignSample) => ({...pick(sample.provenance, ['repository', 'workflow', 'workflowPath', 'event', 'attempt', 'headSha', 'executionSha', 'status', 'conclusion', 'runner', 'cacheState']),
+      const dimensions = (sample: Sample) => ({...pick(sample.provenance, ['repository', 'workflow', 'workflowPath', 'event', 'attempt', 'headSha', 'executionSha', 'status', 'conclusion', 'runner', 'cacheState']),
         commands: sample.receipts.commands});
       const leftDimensions = {...dimensions(left), toolchain: a.toolchain, inventory: a.inventory, workloadSha256: a.workloadSha256, sourceWorkloadSha256: a.sourceWorkloadSha256};
       const rightDimensions = {...dimensions(right), toolchain: b.toolchain, inventory: b.inventory, workloadSha256: b.workloadSha256, sourceWorkloadSha256: b.sourceWorkloadSha256};
@@ -342,23 +339,13 @@ export async function analyzeArtifactSelection(selection: Selection, repository:
   const seen = new Set();
   for (const sample of selection.samples) {
     const source = provenance(sample.provenance, repository);
-    if (!object(sample.reports) || !['fixed', 'fresh', 'capacity', 'session'].some((kind) => typeof sample.reports[kind as keyof SelectedSample['reports']] === 'string')) throw new Error('No recognized retained report selected');
-    const sessionSelected = Object.hasOwn(sample.reports, 'session');
-    if (sessionSelected && (sample.reports.session !== 'checked.json' || Object.keys(sample.reports).length !== 1)) throw new Error('Session costs require their complete separate source archive');
+    if (!object(sample.reports) || !['fixed', 'fresh', 'capacity'].some((kind) => typeof sample.reports[kind as keyof SelectedSample['reports']] === 'string')) throw new Error('No recognized retained report selected');
     const id = `${source.runId}:${source.attempt}:${source.artifact.id}`;
     if (seen.has(id)) throw new Error('Duplicate artifact sample selection');
     seen.add(id);
     const zip = await open(sample.archive, {expectedSha256: source.artifact.sha256});
     try {
       if (zip.compressedBytes !== source.artifact.compressedBytes) throw new Error('Artifact compressed size mismatch');
-      if (sessionSelected) {
-        const sessionCosts = await projectSessionCosts(zip, source);
-        report.samples.push({id, provenance: source, selectedReports: structuredClone(sample.reports),
-          sampleCount: 1, campaigns: [], sessionCosts, selectedEvidenceComplete: false,
-          status: source.status, conclusion: source.conclusion,
-          reportedRunSuccessful: source.status === 'completed' && source.conclusion === 'success'});
-        continue;
-      }
       const campaigns: CampaignProjection[] = [];
       for (const kind of ['fixed', 'fresh', 'capacity'] as const) {
         if (!sample.reports?.[kind]) continue;
@@ -401,11 +388,6 @@ export async function analyzeArtifactSelection(selection: Selection, repository:
     addTimingEvidence(timingEvidence, report.samples.map(sample => `${sample.provenance.runId}:${sample.provenance.attempt}`));
     report.timing = timingEvidence.timing;
   }
-  for (const sample of report.samples) if (sample.sessionCosts) {
-    if (report.timing) bindSessionRunnerCosts(sample, report.timing);
-    sample.selectedEvidenceComplete = sample.sessionCosts.runner.complete;
-    report.complete &&= sample.selectedEvidenceComplete;
-  }
   return report;
 }
 export async function collectArtifactEvidence(options: {artifacts: string; repository: string}) {
@@ -432,16 +414,6 @@ export async function collectArtifactEvidence(options: {artifacts: string; repos
 export function formatArtifactEvidence(report: Analysis) {
   const lines = [`Offline retained evidence: ${report.repository}`];
   for (const sample of report.samples) {
-    if (sample.sessionCosts) {
-      const {cost, runner} = sample.sessionCosts;
-      lines.push(`\nSession sample ${sample.id}: ${sample.status}/${sample.conclusion}; n=${sample.sampleCount}`,
-        `Provenance: ${JSON.stringify(sample.provenance)}`,
-        `Bound producer owner: ${JSON.stringify(cost.producerOwner)}; partial phase sum ${cost.knownProducerMilliseconds} ms`,
-        `Enclosing producer/check jobs: ${runner.selectedJobMilliseconds ?? 'unknown'} ms; whole attempt runner total ${runner.attemptRunnerMilliseconds ?? 'unknown'} ms; complete=${runner.complete}; ${runner.reason ?? 'observed'}`);
-      for (const action of cost.actions) lines.push(`  ${action.actionId}: ${action.observation}; current ${action.currentMilliseconds ?? 'not executed'} ms; original ${action.originMilliseconds} ms at run ${action.originRunId} attempt ${action.originRunAttempt}`);
-      lines.push('Net runner savings: unknown; nested phases and historical durations are not added to enclosing jobs.');
-      continue;
-    }
     lines.push(`\nSample ${sample.id}: ${sample.status}/${sample.conclusion}; n=${sample.sampleCount}`,
       `Provenance: ${JSON.stringify(sample.provenance)}`,
       `Receipts: ${sample.receipts.uniqueReceipts} unique; ${sample.receipts.duplicateOccurrences} repeated references; ${sample.receipts.caseObservations} case observations; errors ${JSON.stringify(sample.receipts.errors)}`);

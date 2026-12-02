@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { generate, initialState, inspect, type Registry } from './engine.mjs';
 import { baseRegistry, takeRegistry as registry } from './registry.mjs';
 import { take } from './take.mjs';
@@ -9,8 +8,8 @@ test('take registration preserves base operation descriptors and covers generate
   assert.equal(registry[3], take);
   const pairs = (reg: Registry) => generate(reg).filter(c => c.id.startsWith('pair:')).map(c => c.steps.map(s => s.op).join('/'));
   const initial = pairs(baseRegistry);
-  const baseline = JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8'));
-  assert.deepEqual(pairs(registry).filter(p => !initial.includes(p)), baseline.extensionMeasurement.newObligations);
+  assert.deepEqual(pairs(registry).filter(p => !initial.includes(p)),
+    ['filter/take', 'select/take', 'sort/take', 'take/filter', 'take/select', 'take/sort', 'take/take']);
   generate(registry).forEach(c => assert.doesNotThrow(() => inspect(c, registry)));
 });
 test('take requires admitted total order; count and offset stay in the reviewed successful domain', () => {

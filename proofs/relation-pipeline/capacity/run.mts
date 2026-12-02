@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync, unlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { execute, executions, root, toolchain } from '../execute.mjs';
-import { finishCapacityCampaign } from './finish.mjs';
-import { replayRestoredMinima } from './restored.mjs';
-import { recordCapacityOwner } from './parts.mjs';
-import { capacityPartIds, capacityObligationsByPart, capacityMutationNames, partRole } from '../proof-parts.mjs';
+import { execute, executions, createExecutor, root, toolchain } from '../execute.mjs';
+import { finishCapacityCampaign, capacityReportPath } from './finish.mjs';
+import { workspaceIdentity } from '../workspaces.mjs';
+import { selectShard } from '../shard.mjs';
 import { hash, snapshot } from '../inventory.mjs';
 import { generate, shrink, candidates } from '../engine.mjs';
 import { fixedCorpus } from '../corpus.mjs';
@@ -23,8 +22,8 @@ import { runCoreProbe } from './backing/core-probe.mjs';
 import { inspectPipelineBacking } from './backing/pipeline.mjs';
 import type { Case, ShrinkResult } from '../engine.mjs';
 import type { ExecutionTarget } from '../fixture.mjs';
-import type { CapacityAuditReport, CapacityObservation } from './audit.mjs';
-import type { CapacityExecution } from './parts.mjs';
+import type { RawPipelineObservation } from '../execute.mjs';
+import type { CapacityFault } from './model.mjs';
 
 type Anchor = {step: string; resource: string; event: string; fault: string; receiver?: string};
 type TargetTimes = Partial<Record<ExecutionTarget, number>>;
@@ -33,27 +32,33 @@ type MutationRecord = ShrinkResult<CapacityObservation> & {name: string; site: s
   replay: ByTarget<CapacityObservation>; healthy: ByTarget<CapacityObservation>;
   timings: {searchMs: number; shrinkMs: number; replayMs: TargetTimes; restoredMs: TargetTimes};
   activeDurationMs?: number; durationMs?: number};
-type Campaign = Pick<CapacityAuditReport, 'version' | 'source' | 'toolchain' | 'claim' | 'overlays' | 'corpus' | 'seed' | 'search'> &
-  Partial<Pick<CapacityAuditReport, 'normal' | 'boundaries' | 'backingCore' | 'backingModel' | 'model' | 'custody' | 'parentStartup'>> & {
-    revision: string; shrinkMeaning: string; mutationTimingMeaning: string; complete?: boolean;
-    executionOwners?: Record<string, ReturnType<typeof recordCapacityOwner>>;
-    mutations?: MutationRecord[]; timings: TargetTimes & {boundaries: Record<number, TargetTimes>};
-    executions?: typeof executions; postRestore?: ReturnType<typeof replayRestoredMinima>['evidence'];
-  };
+type BackingObservation = Parameters<typeof inspectPipelineBacking>[1];
+type CapacityObservation = Omit<RawPipelineObservation, 'stepCount' | 'work' | 'orderOrigin'> & {
+  faults: (BackingObservation['faults'][number] & CapacityFault & {rows?: number; consumer?: number})[];
+  tableRows: unknown[][];
+};
+type Campaign = {
+  revision: string; source: ReturnType<typeof snapshot>; toolchain: typeof toolchain; claim: ReturnType<typeof admitClaim>;
+  overlays: Record<string, string>; corpus: Case[]; seed: number; search: Case[];
+  shrinkMeaning: string; mutationTimingMeaning: string;
+  normal?: ByTarget<CapacityObservation[]>; boundaries?: Record<number, ByTarget<CapacityObservation[]>>;
+  backingCore?: ReturnType<typeof runCoreProbe>; custody?: unknown; parentStartup?: unknown;
+  mutations?: MutationRecord[];
+  postRestore?: {records: {name: string; minimal: Case; observations: ByTarget<CapacityObservation>}[];
+    timings: {totalMs: number; replayMs: Record<string, TargetTimes>}};
+  timings: TargetTimes & {boundaries: Record<number, TargetTimes>};
+};
 
 const targets: ExecutionTarget[] = process.argv[2] === 'js' ? ['js'] : ['js', 'wasm', 'native'];
-assert(process.argv[3] === undefined || process.argv[3] === 'normal' || capacityPartIds.includes(process.argv[3]), 'Unknown capacity mode');
-const part = capacityPartIds.includes(process.argv[3]) ? process.argv[3] : process.env.ACTQL_PIPELINE_PART;
-assert(part === undefined || capacityPartIds.includes(part), 'Unknown capacity part');
-if (part && process.env.ACTQL_PIPELINE_PART) assert.equal(part, process.env.ACTQL_PIPELINE_PART, 'Capacity part namespace differs');
-if (part) assert.deepEqual(targets, ['js', 'wasm', 'native'], 'Capacity parts require all three targets');
-const role = part === undefined ? undefined : partRole(part);
-const normalPart = role === undefined || role === 'capacity-normal';
-const supportPart = role === undefined || role === 'capacity-support';
-const mutationPart = role === undefined || role === 'capacity-mutants';
-assert.deepEqual(mutations.map(m => m.name), capacityMutationNames, 'Capacity mutations differ from canonical plan');
-const selectedMutations = part === undefined ? mutations : (capacityObligationsByPart[part].mutations ?? [])
-  .map(name => mutations.find(m => m.name === name)!);
+// Roles: normal (registered corpus and workspace boundaries), support (backing
+// probes, Lean structure checks and parent-control probes), mutants (capacity
+// mutations, optionally one "index/count" shard). Omitting the role runs all.
+const role = process.argv[3];
+assert(role === undefined || ['normal', 'support', 'mutants'].includes(role), 'Use normal, support or mutants');
+const normalPart = role === undefined || role === 'normal';
+const supportPart = role === undefined || role === 'support';
+const mutationPart = role === undefined || role === 'mutants';
+const selectedMutations = selectShard(mutations, role === 'mutants' ? process.argv[4] ?? null : null);
 const directory = join(root, '.artifacts/relation-pipeline/capacity');
 mkdirSync(directory, { recursive: true });
 const source = snapshot(root), revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
@@ -81,21 +86,11 @@ function fault(c: Case, o: CapacityObservation, anchor: Anchor) {
       (!anchor.receiver || e.rows! > 0 && e.consumer === c.steps.findIndex(s => s.id === anchor.receiver)));
 }
 function probe(cases: readonly Case[], target: ExecutionTarget, label: string, correspondence = false, run = execute): CapacityObservation[] {
-  const observed = run(cases, registry, target, correspondence, `capacity-${label}`);
-  const execution = executions.at(-1)! as CapacityExecution;
-  execution.capacityArchives = {};
-  for (const [path, digest] of Object.entries(execution.receipt.artifacts)) {
-    const archive = `.artifacts/relation-pipeline/capacity/binaries/${target}/${digest}`;
-    mkdirSync(join(root, `.artifacts/relation-pipeline/capacity/binaries/${target}`), { recursive: true });
-    if (!existsSync(join(root, archive))) copyFileSync(join(root, path), join(root, archive));
-    assert.equal(hash(readFileSync(join(root, archive))), digest);
-    execution.capacityArchives[path] = archive;
-  }
-  return observed as CapacityObservation[];
+  return run(cases, registry, target, correspondence, `capacity-${label}`) as CapacityObservation[];
 }
 const corpus = fixedCorpus(registry, registrations).filter(eligible);
 const search = generate(registry, 148256, 24).filter(eligible);
-const report: Campaign = { version: 'actql-relation-pipeline-structure/0.1', revision, source, toolchain,
+const report: Campaign = { revision, source, toolchain,
   claim: admitClaim({ subject, kind: 'structural-model-and-finite-correspondence',
     units: 'filled entries and numeric content octets', unresolved: [...unresolved], unconditionalAllocationBytes: false }),
   overlays: Object.fromEntries(Object.entries({ ...overlays, ...generatedObservers }).map(([p, c]) => [p, hash(c)])),
@@ -103,23 +98,20 @@ const report: Campaign = { version: 'actql-relation-pipeline-structure/0.1', rev
   shrinkMeaning: 'local minimum under existing typed reductions, same DISTINCT operation occurrence and accounting resource fault',
   mutationTimingMeaning: 'durationMs is wall span through restored completion, including intervening mutations; activeDurationMs sums this mutation\'s mutated and healthy blocks, excluding the shared restored installation; phase timers include build, execution, hashing and I/O',
   timings: { boundaries: {} } };
-if (part) Object.assign(report, { kind: 'capacity-part', part, targets, complete: false, executionOwners: {} });
 if (supportPart) {
   report.backingCore = runCoreProbe(targets);
-  const backingModel = spawnSync(process.execPath, ['proofs/relation-pipeline/capacity/backing/check.mjs'], { cwd: root, encoding: 'utf8' });
-  const backingModelLog = `${backingModel.stdout ?? ''}${backingModel.stderr ?? ''}`;
-  assert.equal(backingModel.status, 0, backingModelLog);
-  const backingModelPath = '.artifacts/relation-pipeline/capacity/backing-model.log';
-  writeFileSync(join(root, backingModelPath), backingModelLog);
-  report.backingModel = { command: ['node', 'proofs/relation-pipeline/capacity/backing/check.mjs'],
-    exit: backingModel.status!, sourceDigest: source.digest, logPath: backingModelPath, logDigest: hash(backingModelLog) };
-  const model = spawnSync(process.execPath, ['proofs/relation-pipeline/capacity/check.mjs'], { cwd: root, encoding: 'utf8' });
-  const modelLog = `${model.stdout ?? ''}${model.stderr ?? ''}`;
-  assert.equal(model.status, 0, modelLog);
-  const modelPath = '.artifacts/relation-pipeline/capacity/model.log';
-  writeFileSync(join(root, modelPath), modelLog);
-  report.model = { command: ['node', 'proofs/relation-pipeline/capacity/check.mjs'], exit: model.status!,
-    sourceDigest: source.digest, logPath: modelPath, logDigest: hash(modelLog) };
+  for (const [checker, summaries] of [
+    ['proofs/relation-pipeline/capacity/backing/check.mjs', ['6 array backing model propositions checked',
+      '4 restricted Map model propositions checked', '3 conditional native Map extent propositions checked',
+      '3 selected native Array extent propositions checked']],
+    ['proofs/relation-pipeline/capacity/check.mjs', ['8 structural model propositions checked']],
+  ] as const) {
+    const model = spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8' });
+    const log = `${model.stdout ?? ''}${model.stderr ?? ''}`;
+    assert.equal(model.status, 0, log);
+    for (const summary of summaries) assert(log.includes(summary), `Missing model result: ${summary}`);
+    process.stdout.write(log);
+  }
 }
 function inspectBacking(c: Case, o: CapacityObservation, target: ExecutionTarget) {
   return inspectPipelineBacking(c, o, registry, target, executions.at(-1)!.receipt.target);
@@ -156,7 +148,7 @@ try {
     }
   }
   const pending: {started: number; mutatedMs: number; result: MutationRecord}[] = [];
-  if (mutationPart && process.argv[3] !== 'normal') for (const variant of selectedMutations) {
+  if (mutationPart) for (const variant of selectedMutations) {
     install(variant);
     const started = performance.now();
     const observations = probe(search, 'js', `${variant.name}-search`);
@@ -208,17 +200,34 @@ try {
   if (normalPart || mutationPart) restore();
   else assert.deepEqual(snapshot(root), source, 'Support verification changed source');
 }
-// Save receipts and close this executor before either child verification uses
-// the same checkout. The children retain their own independent ownership.
-finishCapacityCampaign(report, targets, part);
-if (part && role !== 'capacity-support') {
-  const primary = recordCapacityOwner(executions, 'instrumented');
-  report.executionOwners![primary.id] = primary;
-  if (role === 'capacity-mutants') {
-    const restored = replayRestoredMinima({ report, targets, source, predecessor: primary, probe } as Parameters<typeof replayRestoredMinima>[0]);
-    report.postRestore = restored.evidence;
-    report.executionOwners![restored.owner.id] = restored.owner;
-  }
+// Save observations and close this executor before either child verification
+// or the fresh post-restore executor uses the same checkout.
+finishCapacityCampaign(report, targets, role);
+if (role === 'mutants') {
+  // Additional observations of the restored, uninstrumented source by a fresh
+  // executor, distinct from the healthy instrumented replays above.
+  assert.deepEqual(snapshot(root), source, 'Post-restore source differs');
+  const began = performance.now();
+  const replayMs: Record<string, TargetTimes> = {};
+  const executor = createExecutor(workspaceIdentity(root, 'normal', source));
+  const records = [];
+  try {
+    for (const mutation of report.mutations!) {
+      const observations: ByTarget<CapacityObservation> = {};
+      replayMs[mutation.name] = {};
+      for (const target of targets) {
+        const targetBegan = performance.now();
+        const observed = probe([mutation.minimal], target, `${mutation.name}-post-restore`, true, executor.execute)[0];
+        compareSemantics(mutation.minimal, observed, registry);
+        assert.deepEqual(observed.faults, [], 'Post-restore execution remains instrumented');
+        observations[target] = observed;
+        replayMs[mutation.name][target] = performance.now() - targetBegan;
+      }
+      records.push({ name: mutation.name, minimal: mutation.minimal, observations });
+    }
+  } finally { executor.close(); }
+  assert.deepEqual(snapshot(root), source, 'Post-restore source changed');
+  report.postRestore = { records, timings: { totalMs: performance.now() - began, replayMs } };
 }
 if (supportPart) {
   const custody = spawnSync(process.execPath,
@@ -237,12 +246,5 @@ if (supportPart) {
     report.parentStartup = JSON.parse(readFileSync(join(directory, 'parent-control-probe/all.json')) as unknown as string);
   }
 }
-report.executions = executions;
-if (part) {
-  report.complete = true;
-  mkdirSync(join(directory, 'parts'), { recursive: true });
-}
-writeFileSync(join(directory, part ? `parts/${part}.json` : `${targets.length === 1 ? 'js' : 'all'}.json`),
-  JSON.stringify(report, null, 2) + '\n', part ? { flag: 'wx' } : undefined);
-if (part) unlinkSync(join(directory, `checkpoints/${part}.json`));
+writeFileSync(capacityReportPath(targets, role), JSON.stringify({ ...report, executions }, null, 2) + '\n');
 console.log('Source restored byte-for-byte; structural evidence does not close the runtime/256-byte premise');

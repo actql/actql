@@ -8,13 +8,12 @@ import { createHash } from 'node:crypto';
 import type { BinaryLike } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import { program, type Case, type Registry } from './engine.mjs';
-import { artifacts } from '../bounded-session/evidence.mjs';
+import { artifacts } from '../bounded-session/build-artifacts.mjs';
 import { body, boundFixture, executionCommand, fixturePath, payload, inputVariable } from './fixture.mjs';
 import type { ExecutionTarget, PipelineProgram } from './fixture.mjs';
 import assert from 'node:assert/strict';
 import { workspaceIdentity } from './workspaces.mjs';
 import type { WorkspaceIdentity } from './workspaces.mjs';
-import { invocationIdentity, receiptBasename } from './execution-names.mjs';
 
 import type {expectedContracts} from './evidence.mjs';
 
@@ -97,10 +96,12 @@ export const toolchain: ToolchainPin = pin;
 const compiler = spawnSync(join(home, 'bin/moonc'), ['-v'], { env: environment, encoding: 'utf8' });
 if (compiler.status !== 0 || compiler.stdout.trim() !== pin.moonc) throw new Error('Wrong MoonBit compiler');
 let serial = 0;
-const part = process.env.ACTQL_PIPELINE_PART ?? '';
-// Namespace at production, before receipt/observation identities are formed.
-// Aggregation never edits a receipt to resolve coincidental process IDs.
-const invocation = invocationIdentity(part);
+// Names this process's observation files and case identities.
+const invocation = `${Date.now()}-${process.pid}`;
+function receiptBasename(serial: number, label: string, target: string): string {
+  assert(/^[A-Za-z0-9_-]+$/u.test(label), 'Invalid receipt label');
+  return `${invocation}-${String(serial).padStart(4, '0')}-${label}-${target}`;
+}
 export const executions: PipelineExecution[] = [];
 const phaseTimingEnabled = environment.ACTQL_PIPELINE_PHASE_TIMING === '1';
 let phaseTimingSerial = 0;
@@ -134,7 +135,7 @@ function executionPhaseTiming(target: ExecutionTarget) {
         // including a thrown undefined. This does not authorize any execution.
         try {
           const record = { version: 'actql-pipeline-execution-phase-timing/0.1',
-            part: part || null, target, sequence, returned, lastPhase: current,
+            target, sequence, returned, lastPhase: current,
             milliseconds: phases, counts, totalMilliseconds: settle() - started };
           const bytes = JSON.stringify(record) + '\n';
           // Separate from scientific evidence inventories; no receipt changes,
@@ -239,7 +240,7 @@ export function createExecutor(workspace: WorkspaceIdentity = workspaceIdentity(
     correspondence = false, label = 'probe'): PipelineObservation[] {
     assert(!closed, 'Execution workspace is closed');
     if (!allowedTargets.has(target) || !cases.length) throw new Error('Bad execution request or target outside owner scope');
-    const prefix = receiptBasename(invocation, serial, label, target);
+    const prefix = receiptBasename(serial, label, target);
     const command = executionCommand(target, jobs).slice(1);
     const timing = executionPhaseTiming(target);
     let returned = false;

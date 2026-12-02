@@ -1,5 +1,10 @@
 # Bounded Session evidence pilot
 
+> The evidence-custody layer (source bindings, claim graphs, recorded reports
+> and artifact authentication) was removed. The Lean checks, MoonBit tests and
+> mutation runners remain as ordinary tests. Passages below that describe
+> recorded evidence reports are historical design notes.
+
 The pilot reuses the production bounded Session and cumulative-poll adapter.
 Its purpose is to let a provider supply local obligations and a connection
 witness rather than repeating token, delta-accounting and cleanup-protocol
@@ -111,25 +116,18 @@ and put its bin directory on PATH. Install the existing Lean pin in `lean-toolch
 CI uses `setup-lean.mjs` with a pinned Linux release archive SHA-256.
 
 ```sh
-node --test proofs/bounded-session/evidence.test.mjs
-node proofs/bounded-session/run.mjs all
+node proofs/bounded-session/check.mjs
+node --test proofs/bounded-session/*.test.mjs
 node proofs/bounded-session/mutations.mjs
-node proofs/bounded-session/run.mjs js
 ```
 
-Reports and execution logs are written to `.artifacts/bounded-session/`. Each
-target records HEAD, whether the worktree is dirty, the exact source snapshot,
-toolchain, commands, executed counts, built artifact digests, durations, claim
-dependencies, premises and residual obligations. When dirty, HEAD identifies
-the parent revision and the snapshot identifies the actual tested working tree.
-The runner rejects source changes during execution and stale binary evidence.
-The negative gate suite covers operation/variant/profile/target mismatch, missing
-premises/dependencies, cycles, stale sources/artifacts, empty/unrelated tests and
-attempts to upgrade tested-refinement to verified-refinement.
-
-The evidence job runs beside all existing CI jobs; it does not replace a coverage
-row, remove a physical fixture or weaken an existing gate. After mutation tests,
-the JS source and artifacts are rebuilt; Wasm/native were not mutated.
+The correspondence tests are ordinary `moon test` selections in the Core jobs:
+`src/bounded_execution`, `src/connectors/local`, the
+`src/query_integration/local_managed_set_wbtest.mbt` and
+`local_managed_nest_wbtest.mbt` fixtures, and the Nest fixtures under
+`src/execution_relation`. Mutation logs are written to
+`.artifacts/bounded-session/`. The mutation runner restores every source file
+and runs only on schedule and manual dispatch in CI.
 
 ## Historical MoonBit proof capability experiment
 

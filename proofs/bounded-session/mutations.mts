@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {runRestoredMutation} from './mutation-command.mjs';
-import { snapshot } from './evidence.mjs';
+import { snapshot } from '../relation-pipeline/inventory.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const pin: {version: string} = JSON.parse(readFileSync(join(root, 'toolchain.json'), 'utf8'));

@@ -6,15 +6,13 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import test from 'node:test';
 import { mutations } from './capacity/instrument.mjs';
-import { capacityPartIds, capacityObligationsByPart, partRole } from './proof-parts.mjs';
+import { selectShard } from './shard.mjs';
 import type { DriverOptions, DriverState } from './fixtures/capacity-driver.mjs';
 import type { ExecutionTarget } from './fixture.mjs';
 
 type Result = SpawnSyncReturns<string> & {state: DriverState};
 
-const normalPart = capacityPartIds.find(id => partRole(id) === 'capacity-normal');
-const supportPart = capacityPartIds.find(id => partRole(id) === 'capacity-support');
-const mutantParts = capacityPartIds.filter(id => partRole(id) === 'capacity-mutants');
+const mutantShards = ['1/2', '2/2'];
 
 // These check the real CLI's scheduling and failure propagation with explicit
 // synthetic observations. Product/source/binary/oracle acceptance stays in CI.
@@ -83,18 +81,6 @@ function coverage(result: Result, targets: readonly ExecutionTarget[] = ['js', '
 }
 test('all five verified minima have fifteen independent healthy executions in one restored block', () => coverage(run()));
 test('JS-only mode retains each mutation and its independent healthy replay', () => coverage(run({ target: 'js' }), ['js']));
-test('normal-only mode retains normal corpus and all workspace boundaries without mutations', () => {
-  const result = run({ normal: true });
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.state.calls.length, 12); assert.equal(result.state.installs.length, 4);
-  assert.deepEqual(result.state.report!.mutations, []);
-  assert.deepEqual(result.state.closes, [{ afterCalls: 12, receipts: 12 }]);
-  assert.deepEqual(result.state.custodyProbes, [{ afterCalls: 12, afterClose: 1, target: 'all' }]);
-  assert.equal(result.state.report!.custody.separateChild, true);
-  assert.deepEqual(result.state.parentProbes, [{ afterCalls: 12, afterClose: 1, afterCustody: 1 }]);
-  assert.equal(result.state.report!.parentStartup.separateChild, true);
-  assert.equal(result.state.source, 'healthy'); assert.equal(result.state.observerPresent, false);
-});
 for (const fail of [
   `capacity-${mutations[0].name}-search:js`, `capacity-${mutations[2].name}-shrink:js`,
   `capacity-${mutations[4].name}-minimal:native`, `capacity-${mutations[0].name}-restored:wasm`,
@@ -148,56 +134,47 @@ for (const fail of ['close', 'custody-probe', 'parent-probe']) {
 
 
 
-test('normal fragment retains complete corpus/boundaries and closes without claiming support or mutants', () => {
-  const result = run({ part: normalPart });
+test('normal role retains complete corpus/boundaries and closes without running support or mutants', () => {
+  const result = run({ role: 'normal' });
   assert.equal(result.status, 0, result.stderr);
   const { calls, installs, report, closes, custodyProbes, parentProbes, restoredCloses } = result.state;
-  assert.equal(result.state.checkpoint, null);
-  assert.equal(report!.kind, 'capacity-part'); assert.equal(report!.part, normalPart); assert.equal(report!.complete, true);
   assert.equal(calls.length, 12); assert.equal(installs.length, 4);
-  for (const field of ['backingCore', 'backingModel', 'model', 'custody', 'parentStartup', 'mutations', 'postRestore'] as const)
+  for (const field of ['backingCore', 'custody', 'parentStartup', 'mutations', 'postRestore'] as const)
     assert.equal(report![field], undefined);
   assert.deepEqual(Object.keys(report!.normal), ['js', 'wasm', 'native']);
+  assert.equal(report!.executions.length, 12);
   assert.deepEqual(closes, [{ afterCalls: 12, receipts: 12 }]);
   assert.deepEqual(custodyProbes, []); assert.deepEqual(parentProbes, []); assert.deepEqual(restoredCloses, []);
-  assert.deepEqual(Object.values(report!.executionOwners).map(o => o.phase), ['instrumented']);
   assert.equal(result.state.source, 'healthy'); assert.equal(result.state.observerPresent, false);
 });
 
-test('support fragment retains its independent Core/models/custody/parent receipts with no fabricated pipeline owner', () => {
-  const result = run({ part: supportPart });
+test('support role runs its independent Core/custody/parent probes without any pipeline execution', () => {
+  const result = run({ role: 'support' });
   assert.equal(result.status, 0, result.stderr);
   const { report, calls, installs, closes, custodyProbes, parentProbes } = result.state;
-  assert.equal(report!.complete, true); assert.equal(report!.part, supportPart);
   assert.deepEqual(calls, []); assert.deepEqual(installs, []);
-  assert.deepEqual(report!.executions, []); assert.deepEqual(report!.executionOwners, {});
+  assert.deepEqual(report!.executions, []);
   assert.deepEqual(closes, [{ afterCalls: 0, receipts: 0 }]);
   assert.deepEqual(custodyProbes, [{ afterCalls: 0, afterClose: 1, target: 'all' }]);
   assert.deepEqual(parentProbes, [{ afterCalls: 0, afterClose: 1, afterCustody: 1 }]);
   assert.deepEqual(report!.backingCore.targets, ['js', 'wasm', 'native']);
-  for (const name of ['backingModel', 'model', 'custody', 'parentStartup'] as const) assert(report![name]);
+  for (const name of ['custody', 'parentStartup'] as const) assert(report![name]);
   for (const name of ['normal', 'boundaries', 'mutations', 'postRestore'] as const) assert.equal(report![name], undefined);
-  assert.equal(result.state.checkpoint, null);
   assert.equal(result.state.source, 'healthy'); assert.equal(result.state.observerPresent, false);
 });
 
-for (const part of mutantParts) test(`${part} preserves every assigned complete search/shrink/replay/restoration atom`, () => {
-  const result = run({ part });
+for (const shard of [undefined, ...mutantShards]) test(`mutants ${shard ?? 'unsharded'} preserves every assigned complete search/shrink/replay/restoration atom`, () => {
+  const result = run({ role: 'mutants', shard });
   assert.equal(result.status, 0, result.stderr);
   const { calls, installs, report, closes, restoredCloses, custodyProbes, parentProbes, checks } = result.state;
-  const names = capacityObligationsByPart[part].mutations!, count = names.length;
-  assert.equal(result.state.checkpoint, null);
-  assert.equal(report!.kind, 'capacity-part'); assert.equal(report!.part, part); assert.equal(report!.complete, true);
-  for (const field of ['normal', 'boundaries', 'backingCore', 'model', 'backingModel', 'custody', 'parentStartup'] as const) assert.equal(report![field], undefined);
+  const names = selectShard(mutations, shard ?? null).map(m => m.name), count = names.length;
+  for (const field of ['normal', 'boundaries', 'backingCore', 'custody', 'parentStartup'] as const) assert.equal(report![field], undefined);
   assert.deepEqual(report!.mutations.map(m => m.name), names);
   assert.equal(installs.length, count + 1);
   assert.equal(calls.length, 12 * count); assert.equal(report!.executions.length, 12 * count);
   assert.deepEqual(closes, [{ afterCalls: 9 * count, receipts: 9 * count }]);
   assert.deepEqual(restoredCloses, [{ afterCalls: 12 * count, receipts: 12 * count }]);
   assert.deepEqual(custodyProbes, []); assert.deepEqual(parentProbes, []);
-  const primary = report!.executionOwners['primary-owner'], restored = report!.executionOwners['restored-owner'];
-  assert(primary.closed && restored.closed); assert.equal(primary.paths.length, 9 * count); assert.equal(restored.paths.length, 3 * count);
-  assert.equal(restored.predecessor, primary.id); assert.equal(restored.root, primary.root);
   assert.equal(report!.postRestore.timings.totalMs, 30 * count);
   assert.deepEqual(Object.keys(report!.postRestore.timings.replayMs), names);
   for (const [i, name] of names.entries()) {
@@ -218,23 +195,24 @@ for (const part of mutantParts) test(`${part} preserves every assigned complete 
     }
   }
 });
-for (const part of capacityPartIds) for (const fail of [
-  ...(partRole(part) === 'capacity-support' ? [] : ['restore']), 'close',
-  ...(partRole(part) === 'capacity-support' ? ['custody-probe', 'parent-probe'] : []),
-  ...(partRole(part) === 'capacity-mutants'
-    ? [`capacity-${capacityObligationsByPart[part].mutations![0]}-post-restore:wasm`, 'post-restore-close'] : []),
-]) {
-  test(`${part} ${fail} cannot emit a successful immutable fragment`, () => {
-    const result = run({ part, fail });
-    assert.notEqual(result.status, 0); assert.equal(result.state.report, null);
+for (const [role, shard, fails] of [
+  ['normal', undefined, ['restore', 'close']],
+  ['support', undefined, ['close', 'custody-probe', 'parent-probe']],
+  ...mutantShards.map(shard => ['mutants', shard, ['restore', 'close',
+    `capacity-${selectShard(mutations, shard)[0].name}-post-restore:wasm`, 'post-restore-close']] as const),
+] as const) for (const fail of fails) {
+  test(`${role} ${shard ?? ''} ${fail} cannot print a completed campaign`, () => {
+    const result = run({ role, shard, fail });
+    assert.notEqual(result.status, 0);
     assert(!result.stdout.includes('Source restored byte-for-byte'));
-    if (fail !== 'restore') assert(result.state.checkpoint, 'Partial receipts survive owner handoff failure');
+    if (fail === 'restore') assert.equal(result.state.report, null);
+    else assert(result.state.report, 'Completed observations survive a later handoff failure');
   });
 }
 
-for (const options of [{ part: 'L-C9' }, { part: normalPart, environmentPart: mutantParts[0] },
-  { part: mutantParts[0], target: 'js' }, { part: 'L-C0' }, { part: 'L-C1' }]) {
-  test(`capacity partition rejects invalid or conflicting selection ${JSON.stringify(options)}`, () => {
+for (const options of [{ role: 'L-C9' }, { role: 'mutants', shard: '3/2' }, { role: 'mutants', shard: '0/2' },
+  { role: 'mutants', shard: '1/9' }]) {
+  test(`capacity runner rejects invalid selection ${JSON.stringify(options)}`, () => {
     const result = run(options);
     assert.notEqual(result.status, 0); assert.equal(result.state.report, null); assert.equal(result.state.calls.length, 0);
   });

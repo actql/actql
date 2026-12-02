@@ -2,7 +2,6 @@
 // An exact maintenance inventory may omit whole unrelated job families.
 // Selected evidence campaigns retain their complete three-target contract.
 import assert from 'node:assert/strict';
-import {snapshotDirectories, snapshotFiles} from '../proofs/relation-pipeline/inventory.mjs';
 import {focusedPattern, eligibleFocusedChanges, readFocusedTests, validateFocusedTests} from './ci-focused-tests.mjs';
 import {appendFileSync, readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -85,9 +84,6 @@ export const maintenanceFiles = Object.freeze([
   'docs/reviews/2026-10-03-graph-host-owner-fixtures.md',
   'scripts/ci-evidence.mjs', 'scripts/ci-evidence.test.mjs', 'scripts/ci-review.mjs',
   'scripts/ci-timing.mts', 'scripts/ci-artifacts.mts', 'scripts/ci-artifacts.test.mts',
-  // Offline cost display is consumed only by the existing artifact reporter;
-  // proof producers and final acceptance do not import this projection.
-  'scripts/ci-session-costs.mts', 'scripts/ci-session-costs.test.mts',
   // The parser implementation also selects original Native compiler commands
   // and scoped profiles, so only its reporting tests remain maintenance-only.
   'scripts/verification-actions.test.mts',
@@ -104,7 +100,7 @@ export const maintenanceFiles = Object.freeze([
 ]);
 const maintenance = new Set(maintenanceFiles);
 export const gateJobs = Object.freeze(['select-targets', 'preflight', 'lint', 'core', 'host', 'client',
-  'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'spec', 'session-evidence', 'session-controls', 'pipeline-evidence', 'pipeline-validation', 'native-macos', 'python-wheels',
+  'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'spec', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-wheels',
   'native-separated-network', 'workers', 'connector-addition', 'duckdb-node', 'focused-tests', 'main-performance', 'health-quick', 'client-readme-packed', 'client-direct-model']);
 const validPath = (path: unknown): path is string => typeof path === 'string' && path.length > 0 && !/[\0\r\n]/u.test(path)
   && !path.startsWith('/') && !path.split('/').some(part => ['', '.', '..'].includes(part));
@@ -134,16 +130,15 @@ function coreTargetInput(path: string) {
     || /\.(?:c|h|cc|cpp|inc|s|a|so|dylib|wasm)$/iu.test(path)
     || path === 'scripts/ci-targets.mjs' || path === 'scripts/ci-targets.mts';
 }
-// Deep campaigns use their real source snapshot plus orchestration and safety
-// boundaries. The snapshot currently includes ALL Core source and vendor code;
-// narrowing that closure requires a separate proof-input review. Unknown roots
-// remain deep. This is scheduling, not evidence reuse or a passed proof claim.
+// The differential pipeline run compiles ALL Core source and vendor code, so
+// those roots plus orchestration and safety boundaries select it. Unknown roots
+// remain deep. This is scheduling only, not a passed proof claim.
 export function deepProofRequired(selection: Selection) {
   validateSelection(selection);
   if (selection.profile !== 'full') return false;
   if (['workflow_dispatch', 'schedule'].includes(selection.event) || !selection.paths.length) return true;
   return selection.paths.some(path => {
-    if (snapshotFiles.includes(path) || snapshotDirectories.some(root => path === root || path.startsWith(`${root}/`))) return true;
+    if (/^(?:src|vendor)\//u.test(path)) return true;
     if (sensitive.test(path) || /^(?:scripts|proofs|spec|portability|\.github)\//u.test(path)) return true;
     // Integration paths can still own resources, build configuration or proof
     // inputs. Only an exact reviewed nondependency may omit deep campaigns.
@@ -159,7 +154,7 @@ export function gateJobRequired(selection: Selection, name: string) {
   if (name === 'health-quick') return selection.profile === 'full' && selection.event === 'schedule';
   if (name === 'focused-tests') return ['focused-tests', 'draft-focused'].includes(selection.profile);
   if (name === 'python-wheels') return pythonWheelAcceptanceRequired(selection);
-  if (['session-evidence', 'session-controls', 'pipeline-evidence'].includes(name)) return deepProofRequired(selection);
+  if (name === 'pipeline-differential') return deepProofRequired(selection);
   return selection.profile === 'full' && (name !== 'native-macos' || selection.macos);
 }
 

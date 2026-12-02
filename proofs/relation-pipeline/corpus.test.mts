@@ -4,7 +4,6 @@ import { registry, corpusFoundations } from './registry.mjs';
 import {createHash} from 'node:crypto';
 import { registrations } from './obligations.mjs';
 import { fixedCorpus, coverage, checkRegistration, type Trace } from './corpus.mjs';
-import { classify } from './exploration-impact.mjs';
 import type {Case, Registry} from './engine.mjs';
 const cases = fixedCorpus(registry, registrations);
 test('fixed corpus satisfies concrete predicates, including completion independent of random luck', () => {
@@ -58,11 +57,4 @@ test('corpus stage registration rejects reversed, duplicate and nonprefix histor
     [corpusFoundations[0], [registry[1], ...registry.slice(1)]]]) {
     assert.throws(() => fixedCorpus(registry, registrations, foundations), /ordered strict registry prefixes/u);
   }
-});
-test('impact includes assumptions, unknown paths and diff failures', () => {
-  for (const path of ['src/bounded_execution/session.mbt', 'src/relation_typing/check.mbt', 'package-lock.json',
-    'toolchain.json', '.github/workflows/ci.yml', 'new-path', 'proofs/relation-pipeline/rename.mjs']) assert(classify([path]).required);
-  assert(classify([], 'missing base').required);
-  assert(classify([]).required);
-  assert.equal(classify(['README.md']).required, false);
 });

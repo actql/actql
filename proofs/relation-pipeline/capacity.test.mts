@@ -95,3 +95,14 @@ test('typed census refuses an old snapshot Map or changed cursor workspace owner
     }), /Unreviewed retained representation/);
   }
 });
+test('the capacity corpus reaches empty, NULL, duplicate and duplicate-free DISTINCT inputs', async () => {
+  const [{ fixedCorpus }, { registrations }, { corpusBaseline: registry }, { oracle }] = await Promise.all([
+    import('./corpus.mjs'), import('./obligations.mjs'), import('./registry.mjs'), import('./engine.mjs')]);
+  const corpus = fixedCorpus(registry, registrations).filter(c => c.steps.filter(s => s.op === 'distinct').length === 1);
+  assert.equal(corpus.length, 28);
+  const distinctInputs = corpus.flatMap(c => oracle(c, registry).stages.filter(s => s.operation === 'distinct').map(s => s.input));
+  assert(distinctInputs.some(rows => rows.length === 0));
+  assert(distinctInputs.some(rows => rows.some(r => Object.values(r.values).includes(null))));
+  assert(distinctInputs.some(rows => new Set(rows.map(r => JSON.stringify(r.values))).size < rows.length));
+  assert(distinctInputs.some(rows => rows.length > 1 && new Set(rows.map(r => JSON.stringify(r.values))).size === rows.length));
+});

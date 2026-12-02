@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {spawn, spawnSync} from 'node:child_process';
 import {root, environment, toolchain} from '../../execute.mjs';
 import {snapshot, hash} from '../../inventory.mjs';
-import {artifacts} from '../../../bounded-session/evidence.mjs';
+import {artifacts} from '../../../bounded-session/build-artifacts.mjs';
 import {checkNativeRuntime} from '../backing/source.mjs';
 import {retirementOverlay, retirementPaths, retirementHelper, retirementStub, retirementFixture,retirementExecutionArtifacts} from './driver-retirement-overlay.mjs';
 import {acceptDriverRetirement, type DriverRetirementReceipt} from './driver-retirement-consumer.mjs';

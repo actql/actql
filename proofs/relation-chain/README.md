@@ -1,5 +1,10 @@
 # Conditional serial Relation chain evidence
 
+> The evidence-custody layer (source bindings, claim graphs, recorded reports
+> and artifact authentication) was removed. The Lean checks, MoonBit tests and
+> mutation runners remain as ordinary tests. Passages below that describe
+> recorded evidence reports are historical design notes.
+
 This pilot extends `../bounded-session/` using the existing production owner in
 `src/connectors/local/selected_relation_provider.mbt`. It adds a contract model,
 finite real-code correspondence, and report-only derivation checks. It does not
@@ -236,20 +241,19 @@ count target.
 Use the pinned MoonBit toolchain and Lean `leanprover/lean4:v4.30.0-rc1`:
 
 ```
-node --test proofs/relation-chain/evidence.test.mjs proofs/relation-chain/proof-check.test.mjs
+node proofs/relation-chain/check.mjs
+node proofs/relation-chain/retirement-check.mjs
+node --test proofs/relation-chain/*.test.mjs
 node proofs/relation-chain/mutations.mjs
-node proofs/relation-chain/run.mjs all
 ```
 
 The mutation runner changes one production source at a time, executes only the
-four new correspondence tests, and restores the source in `finally`. Compile
-failures are not mutation kills. Reports/logs are under `.artifacts/relation-chain/`.
-Do not edit this worktree or run another gate while a runner is active.
-CI extends the existing `session-evidence` job, preserving the old gate and
-uploading both evidence directories. The runner records proof/test durations;
-mutation cost and total job time remain separate from the operation-addition
-burden. `formal-model + tested-refinement` is not verified implementation
-refinement or physical Store/Host acceptance.
+correspondence tests, and restores the source in `finally`. Compile failures
+are not mutation kills. Logs are under `.artifacts/relation-chain/`. Do not edit
+this worktree or run another gate while a runner is active. The correspondence
+fixtures (`src/query_integration/relation_chain_*_wbtest.mbt`) run as ordinary
+`moon test` selections in the Core jobs. `formal-model + tested-refinement` is
+not verified implementation refinement or physical Store/Host acceptance.
 
 ## Stop-only pauses reuse the common accounting and responsibility laws
 

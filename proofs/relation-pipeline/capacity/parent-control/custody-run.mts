@@ -5,7 +5,7 @@ import { spawnProofCommand } from '../../../bounded-session/native-command.mjs';
 import { root, environment, moon, toolchain } from '../../execute.mjs';
 import { custodyInput, custodyCleanupStep, custodyOverlay, auditCustody } from './custody.mjs';
 import { snapshot, hash } from '../../inventory.mjs';
-import { artifacts } from '../../../bounded-session/evidence.mjs';
+import { artifacts } from '../../../bounded-session/build-artifacts.mjs';
 import { generatedObservers, installGeneratedObservers,
   restoreGeneratedObservers } from '../instrument.mjs';
 

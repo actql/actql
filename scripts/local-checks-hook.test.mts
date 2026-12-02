@@ -55,8 +55,8 @@ test('known-heavy job denies while preserving the selected target in guidance', 
   assert.equal(classifyCommand('node scripts/local-checks.mjs run new-job').recognized, false);
 });
 
-test('CI-only pipeline job hooks deny execution with no heavy override route but permit reporting', () => {
-  for (const name of ['pipeline-mutations', 'pipeline-capacity', 'pipeline-mutations-rest', 'pipeline-capacity-mutants', 'pipeline-validation', 'pipeline-evidence']) {
+test('CI-only job hooks deny execution with no heavy override route but permit reporting', () => {
+  for (const name of ['client-supported-versions', 'client-direct-model', 'main-performance']) {
     for (const options of ['', ' --allow-heavy', ' --allow-heavy --timeout-seconds 30']) {
       const command = `node scripts/local-checks.mjs run ${name}${options}`;
       assert.equal(classifyCommand(command).classification, 'ci-only');
@@ -108,7 +108,7 @@ test('unsupported shell syntax is explicitly unclassified, never asserted safe',
     'node proofs/relation-pipeline/mutations.mjs verify',
     'node proofs/relation-pipeline/capacity/run.mjs all',
     'node proofs/relation-pipeline/run.mjs all',
-    'node proofs/relation-pipeline/ci-artifacts.mjs begin mutations',
+    'node proofs/relation-pipeline/mutations.mjs fixed 1/4',
     'moon test --target "js"', "moon test --filter 'selected *'",
     'moon test $(echo src/a)', 'moon test src/*', 'moon test # comment',
     'moon test\\\n--target js',

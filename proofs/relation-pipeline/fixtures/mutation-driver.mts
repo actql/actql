@@ -2,14 +2,13 @@
 // in the actual pipeline gate. Keep this file out of the *.test.mjs glob.
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
-import { mutationNamesByPart } from '../proof-parts.mjs';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type {ExecutionTarget} from '../fixture.mjs';
 
-type Options = {required: boolean; fail: string | null; part: string | null};
+type Options = {fail: string | null; shard: string | null; variants: number};
 type Observation = {id: string; source: string};
 type Case = {id: string; rows: object[]; steps: object[]};
 type Role = 'mutable' | 'pristine';
@@ -22,7 +21,7 @@ type Execution = {path: string; receipt: {
   boundary: {workspace: string; root: string; role: Role; sourceDigest: string};
   cases: {id: string; testCase: Case; observation: Observation}[];
 }};
-const [mode, root, { required, fail, part }]: [string, string, Options] = [process.argv[2], process.argv[3], JSON.parse(process.argv[4])];
+const [mode, root, { fail, shard, variants: variantCount }]: [string, string, Options] = [process.argv[2], process.argv[3], JSON.parse(process.argv[4])];
 const directory = join(root, '.artifacts/relation-pipeline');
 mkdirSync(directory, { recursive: true });
 mkdirSync(join(root, 'proofs/relation-pipeline'), { recursive: true });
@@ -31,8 +30,7 @@ const source = (directory = root) => readFileSync(join(directory, 'source.mbt'),
 const hash = (value: string): string => createHash('sha256').update(value).digest('hex');
 const snapshot = (directory = root) => { const sources = { 'source.mbt': hash(source(directory)) }; return { digest: hash(JSON.stringify(sources)), sources }; };
 const testCase: Case = { id: 'case', rows: [{}], steps: [{}] };
-if (part) process.env.ACTQL_PIPELINE_PART = part; else delete process.env.ACTQL_PIPELINE_PART;
-const variants = (part ? Object.values(mutationNamesByPart).flat() : ['first', 'second']).map(name => ({ name, path: 'source.mbt', eligible: () => true,
+const variants = ['first', 'second', 'third', 'fourth'].slice(0, variantCount).map(name => ({ name, path: 'source.mbt', eligible: () => true,
   anchor: () => ({ name }), preserves: (_case: Case, actual: Observation, anchor: {name: string}) => actual.source === anchor.name }));
 writeFileSync(join(root, 'proofs/relation-pipeline/regressions.json'), JSON.stringify(
   variants.map(({ name }) => ({ name, testCase, anchor: { name } }))));
@@ -44,8 +42,7 @@ module('mutation-registry.mjs', { variants });
 module('corpus.mjs', { fixedCorpus: () => [testCase] });
 module('obligations.mjs', { registrations: [] });
 module('registry.mjs', { registry: [] });
-module('inventory.mjs', { hash, snapshot, checkBaseline: () => {} });
-module('exploration-impact.mjs', { decision: () => ({ required, reason: 'fixture', revision: 'a'.repeat(40) }) });
+module('inventory.mjs', { hash, snapshot });
 module('evidence.mjs', { compareSemantics: (_case: Case, actual: Observation) => assert.equal(actual.source, 'healthy') });
 module('engine.mjs', { shrink: async (original: Case, _registry: unknown, execute: (cases: Case[]) => Observation[],
   preserves: (input: Case, observed: Observation) => boolean) => {
@@ -74,8 +71,8 @@ module('execute.mjs', { root, toolchain: {}, executions,
     if (fail === 'source-restore' && label === 'first-minimal' && target === 'native') {
       writeFileSync(join(workspace.root, 'contamination'), 'unrestored source');
     }
-    const observations = cases.map((_testCase, i) => ({ id: `${part ?? 'full'}:${calls.length}:${i}`, source: source(workspace.root) }));
-    executions.push({ path: `.artifacts/relation-pipeline/${part ?? 'full'}-${calls.length}.json`, receipt: { target, correspondence,
+    const observations = cases.map((_testCase, i) => ({ id: `full:${calls.length}:${i}`, source: source(workspace.root) }));
+    executions.push({ path: `.artifacts/relation-pipeline/full-${calls.length}.json`, receipt: { target, correspondence,
       sourceDigest: snapshot(workspace.root).digest,
       boundary: { workspace: workspace.id, root: workspace.root, role: workspace.role, sourceDigest: snapshot(workspace.root).digest },
       cases: cases.map((testCase, i) => ({ id: observations[i].id, testCase, observation: observations[i] })) } });
@@ -99,10 +96,11 @@ module('workspaces.mjs', { workspaceIdentity: (directory: string, role: Role, ex
     passed() { assert.equal(source(mutable.root), 'healthy'); assert.equal(source(pristine.root), 'healthy'); } };
 } });
 process.on('exit', () => {
-  const reports = Object.fromEntries(readdirSync(directory).filter(name => /^(?:fixed-)?mutations(?:-L-M[0-5])?\.json$/.test(name))
+  const reports = Object.fromEntries(readdirSync(directory).filter(name => /^(?:fixed-)?mutations(?:-\d+-of-\d+)?\.json$/.test(name))
     .map(name => [name, JSON.parse(readFileSync(join(directory, name), 'utf8'))]));
   writeFileSync(join(root, 'state.json'), JSON.stringify({ source: source(), mutable: (() => { try { return source(join(root, 'mutable')); } catch { return null; } })(), calls, reports, lifecycle }));
 });
 process.argv[2] = mode;
+if (shard) process.argv[3] = shard; else process.argv.length = 3;
 process.argv[1] = fileURLToPath(new URL('../mutations.mjs', import.meta.url));
 await import('../mutations.mjs');

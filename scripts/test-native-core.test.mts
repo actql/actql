@@ -1171,7 +1171,7 @@ function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = fa
   const checkout = join(root, 'checkout');
   const parent = join(root, 'sqlite');
   const bin = join(root, 'bin');
-  for (const path of [join(checkout, 'scripts'), join(checkout, 'proofs/relation-pipeline'),
+  for (const path of [join(checkout, 'scripts'),
     join(checkout, '.github/workflows'), parent, bin]) mkdirSync(path, {recursive: true});
   for (const name of ['test-native-core.mjs', 'native-completed-restoration-fixture.mjs', 'owned-scratch.mjs',
     'native-client-file-fixture.mjs', 'native-core-c-compiler.mjs', 'native-core-test-selection.mjs', 'ci-core-partitions.mjs', 'native-http-lifetime-fixture.mjs', 'native-core-scoped-fixture.mjs', 'verification-actions.mjs',
@@ -1183,8 +1183,6 @@ function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = fa
     'native-core-measured-tests.mjs']) {
     copyFileSync(new URL(name, import.meta.url), join(checkout, 'scripts', name));
   }
-  copyFileSync(new URL('../proofs/relation-pipeline/proof-parts.mjs', import.meta.url),
-    join(checkout, 'proofs/relation-pipeline/proof-parts.mjs'));
   // Keep the authored Project inputs at their original relative paths in
   // the isolated wrapper checkout.
   for (const path of ['packages/native-cli/lib/project-template.mjs',

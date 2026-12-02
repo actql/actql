@@ -4,7 +4,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {runRestoredMutation, requireMutationDetection} from '../bounded-session/mutation-command.mjs';
-import { snapshot, fixture, identityFixture } from './evidence.mjs';
+import { snapshot } from '../relation-pipeline/inventory.mjs';
+
+const fixture = 'src/query_integration/relation_chain_capacity_wbtest.mbt';
+const identityFixture = 'src/execution_relation/relation_capacity_identity_wbtest.mbt';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const pin: {version: string} = JSON.parse(readFileSync(join(root, 'toolchain.json')) as unknown as string);
 const home = process.env.MOON_HOME ?? join(root, '.toolchains', `moonbit-${pin.version}`);

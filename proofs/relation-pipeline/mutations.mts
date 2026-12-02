@@ -8,17 +8,14 @@ import { fixedCorpus } from './corpus.mjs';
 import { registrations } from './obligations.mjs';
 import { registry } from './registry.mjs';
 import { fileURLToPath } from 'node:url';
-import { mutationCampaignScope, fixedJsAction } from './fixed-js-scope.mjs';
-import { mutationNamesByPart, logicalMutationNamesByPart } from './proof-parts.mjs';
-import { mutationPart, logicalMutationPart, inspectMutationPart, inspectLogicalMutationPart, type MutationPartIdentity, type MutationPartReport, type MutationResult } from './mutation-parts.mjs';
 import { mutationWorkspaces, workspaceIdentity } from './workspaces.mjs';
-import { hash, snapshot, checkBaseline } from './inventory.mjs';
+import { selectShard } from './shard.mjs';
+import { hash, snapshot } from './inventory.mjs';
 import { compareSemantics } from './evidence.mjs';
-import { decision } from './exploration-impact.mjs';
 import type {ExecutionTarget} from './fixture.mjs';
 import type {PipelineExecution, PipelineReceipt} from './execute.mjs';
 
-type CampaignOptions = NonNullable<Parameters<typeof mutationCampaignScope>[0]>;
+type CampaignOptions = {mode?: string; shard?: string | null};
 type Mode = 'fixed' | 'explore';
 type Observation = PipelineReceipt['cases'][number]['observation'];
 export type CampaignAnchor = NonNullable<ReturnType<(typeof variants)[number]['anchor']>>;
@@ -41,37 +38,26 @@ type Restoration = {observations: ObservationMap; executions: PipelineExecution[
 type RetainedWitness = CampaignWitness & {
   timing: Timing; healthy: ObservationMap; healthyExecutions: PipelineExecution[]; postRestore?: Restoration;
 };
-type SettledWitness = RetainedWitness & MutationResult<PipelineExecution> & {postRestore: Restoration};
-type LocalDecision = {revision: string | null; localOnly: true; required?: never; reason?: never};
-export type CampaignReport = Omit<MutationPartReport<SettledWitness>, 'part' | 'decision'> & {
-  part?: MutationPartIdentity; decision: ReturnType<typeof decision> | LocalDecision;
-  action?: typeof fixedJsAction; reuseAuthorized?: false;
+type SettledWitness = RetainedWitness & {postRestore: Restoration};
+export type CampaignReport = {
+  shard: string | null; closure: {mutable: true; pristine: true; restoration: true; sourceRestored: true};
+  restorationOwner: {id: string; root: string}; source: ReturnType<typeof snapshot>;
+  workspaces: Awaited<ReturnType<typeof mutationWorkspaces>>['evidence']; toolchain: unknown;
+  mode: Mode; seed: number | null; explorationTarget: 'js' | null; searchDomain: string; meaning: string;
+  results: SettledWitness[];
 };
+const targets: readonly ExecutionTarget[] = ['js', 'wasm', 'native'];
 
 export async function runMutations(options: CampaignOptions = {}): Promise<CampaignReport[]> {
-  const {profile, mode, partId, revision, targets} = mutationCampaignScope(options);
+  const {mode = 'explore', shard = null} = options;
   const {createExecutor, executions, root, toolchain} = await import('./execute.mjs');
-  const logical = Object.hasOwn(logicalMutationNamesByPart, partId ?? '');
-  const part = partId ? (logical ? logicalMutationPart(partId) : mutationPart(partId)) : null;
-  const selectedVariants: readonly Variant[] = part ? part.variants.map(name => {
-    const variant = variants.find(variant => variant.name === name);
-    assert(variant, `Missing reviewed mutation ${name}`); return variant;
-  }) : variants;
-  if (part) assert.deepEqual(variants.map(v => v.name), Object.values(mutationNamesByPart).flat(), 'Static mutation plan differs from registry');
-  assert(['fixed', 'explore', 'auto', 'verify'].includes(mode));
-  const impact: CampaignReport['decision'] = profile === 'full' ? decision(root) : {revision, localOnly: true};
-  if (profile === 'full') writeFileSync(join(root, '.artifacts/relation-pipeline/exploration-decision.json'), JSON.stringify(impact, null, 2) + '\n');
-  if (mode === 'auto' && !impact.required) {
-    console.log(`Fresh exploration skipped: ${impact.reason}`);
-    return [];
-  }
+  assert(['fixed', 'explore', 'verify'].includes(mode), 'Use fixed, explore or verify');
+  const selectedVariants: readonly Variant[] = selectShard(variants, shard);
   // Keep both obligations distinct, but visit each mutated source only once.
   // Every replay still invokes Moon and records fresh observations. Only the
-  // unchanged incremental build is reused; no receipt or passing log is reused.
-  const modes: Mode[] = mode === 'verify' ? (impact.required ? ['fixed', 'explore'] : ['fixed'])
-    : [mode === 'fixed' ? 'fixed' : 'explore'];
+  // unchanged incremental build is reused; no passing log is reused.
+  const modes: Mode[] = mode === 'verify' ? ['fixed', 'explore'] : [mode as Mode];
   const source = snapshot(root);
-  checkBaseline(root);
   const cases = fixedCorpus(registry, registrations);
   const regressions: Regression[] = JSON.parse(readFileSync(join(root, 'proofs/relation-pipeline/regressions.json'), 'utf8'));
   assert.deepEqual(regressions.map(r => r.name), variants.map(v => v.name));
@@ -124,7 +110,7 @@ export async function runMutations(options: CampaignOptions = {}): Promise<Campa
           replay[target] = actual;
           timing.mutatedReplayMs[target] = performance.now() - began;
         }
-        const witness = { ...(part ? { owner: part.id } : {}), name: variant.name, site: variant.path, originalDigest: hash(original), mutatedDigest: hash(mutated),
+        const witness = { name: variant.name, site: variant.path, originalDigest: hash(original), mutatedDigest: hash(mutated),
           source: snapshot(workspaces.mutable.root), anchor: chosen.anchor, ...minimized, replay, killed: true,
           executions: executions.slice(start) };
         witnesses.push({ selectedMode, witness, timing });
@@ -184,23 +170,19 @@ export async function runMutations(options: CampaignOptions = {}): Promise<Campa
     const exploratory = selectedMode === 'explore';
     // The restoration loop above assigns postRestore before any report is emitted.
     const settled = results[selectedMode] as SettledWitness[];
-    const report: CampaignReport = {
-      version: profile === 'full' ? 'actql-relation-pipeline-mutations/0.1' : 'actql-pipeline-fixed-js-campaign/0.1',
-      ...(profile === 'full' ? {} : {action: fixedJsAction, reuseAuthorized: false}), ...(part ? { part } : {}),
+    const report: CampaignReport = { shard,
       closure: { mutable: true, pristine: true, restoration: true, sourceRestored: true },
-      restorationOwner, source, workspaces: workspaces.evidence, revision: impact.revision, toolchain,
-      mode: exploratory ? 'explore' : 'fixed', decision: impact, seed: exploratory ? 105106 : null,
+      restorationOwner, source, workspaces: workspaces.evidence, toolchain,
+      mode: exploratory ? 'explore' : 'fixed', seed: exploratory ? 105106 : null,
       explorationTarget: exploratory ? 'js' : null, searchDomain: 'fixed typed corpus filtered by reviewed mutation eligibility',
       meaning: 'known-site anchored mismatches; local minimum only under enumerated reductions and same anchor', results: settled,
     };
-    if (part && profile === 'full')
-      (logical ? inspectLogicalMutationPart : inspectMutationPart)(report as CampaignReport & {part: MutationPartIdentity});
     reports.push(report);
-    if (profile === 'full') writeFileSync(join(root, `.artifacts/relation-pipeline/${exploratory ? 'mutations' : 'fixed-mutations'}${part ? `-${partId}` : ''}.json`), JSON.stringify(report, null, 2) + '\n');
+    writeFileSync(join(root, `.artifacts/relation-pipeline/${exploratory ? 'mutations' : 'fixed-mutations'}${shard ? `-${shard.replace('/', '-of-')}` : ''}.json`), JSON.stringify(report, null, 2) + '\n');
   }
   return reports;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await runMutations({mode: process.argv[2] ?? 'explore', partId: process.env.ACTQL_PIPELINE_PART ?? null});
+  await runMutations({mode: process.argv[2] ?? 'explore', shard: process.argv[3] ?? null});
 }

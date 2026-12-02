@@ -107,7 +107,7 @@ test('FFI, generator, JS bridge and proof inputs keep their explicit non-Moon ow
     ['adapters/host-common/runtime-core.mjs', 'JS bridge/distribution'],
     ['packages/run-host-core/package.json', 'generator/build'],
     ['src/client_values_host_abi/entry.mbt', 'JS bridge/distribution'],
-    ['proofs/relation-pipeline/inventory.mts', 'proof snapshot'],
+    ['proofs/relation-pipeline/inventory.mts', 'proof inputs'],
   ]) {
     assert(nonMoonRequirements([path]).some(row => row.name === owner), path);
     assert.equal(moonGraphCandidate(['src/a/code.mbt', path]), false, path);
@@ -120,7 +120,7 @@ test('a source-bound Moon plan narrows execution without omitting whole checks o
   const {plan} = fixture();
   const selected = validateSelection(selectTargets(['src/a/code.mbt'], {moonTests:plan}));
   assert.equal(selected.moonTests, plan); assert.deepEqual(selected.targets, ['js', 'wasm', 'native']);
-  for (const name of ['core', 'host', 'client', 'native', 'python-wheels', 'session-evidence', 'session-controls', 'pipeline-evidence'])
+  for (const name of ['core', 'host', 'client', 'native', 'python-wheels', 'proof-checks', 'pipeline-differential'])
     assert.equal(gateJobRequired(selected, name), true, name);
   assert.equal(gateJobRequired(selected, 'native-macos'), false);
   assert.equal(deepProofRequired(selected), true);
@@ -305,7 +305,7 @@ test('reviewed real prose and independent JS edits omit product jobs but retain 
     const selected = selectTargets([path], {maintenanceChanges:[{path, before:{mode:'100644', object:hash}, after:{mode:'100644', object:other}}]});
     assert.equal(selected.profile, documentationFiles.includes(path) ? 'documentation' : 'maintenance', path);
     for (const name of ['lint', 'spec']) assert.equal(gateJobRequired(selected, name), true);
-    for (const name of ['core', 'host', 'client', 'native', 'python-wheels', 'session-evidence'])
+    for (const name of ['core', 'host', 'client', 'native', 'python-wheels', 'proof-checks'])
       assert.equal(gateJobRequired(selected, name), false, path + ':' + name);
     assert.equal(selectTargets([path]).profile, 'full', 'Missing original modification identity stays full');
     assert.equal(selectTargets([path, 'toolchain.json']).profile, 'full');

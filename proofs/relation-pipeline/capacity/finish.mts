@@ -1,14 +1,14 @@
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { executions, closeExecutor, root } from '../execute.mjs';
 // The caller has restored its observer/mutation sources and completed all
-// observations. Preserve receipts before transferring the live fixture slot.
-export function finishCapacityCampaign(
-  report: {executions?: typeof executions}, targets: readonly string[], part?: string | null,
-): void {
-  report.executions = [...executions];
-  if (part) mkdirSync(join(root, '.artifacts/relation-pipeline/capacity/checkpoints'), { recursive: true });
-  writeFileSync(join(root, '.artifacts/relation-pipeline/capacity',
-    part ? `checkpoints/${part}.json` : `${targets.length === 1 ? 'js' : 'all'}.json`), JSON.stringify(report, null, 2) + '\n');
+// observations. Save them before releasing the live fixture slot to a child
+// probe or a fresh executor in the same checkout.
+export function capacityReportPath(targets: readonly string[], role?: string): string {
+  return join(root, '.artifacts/relation-pipeline/capacity',
+    `${targets.length === 1 ? 'js' : 'all'}${role ? `-${role}` : ''}.json`);
+}
+export function finishCapacityCampaign(report: object, targets: readonly string[], role?: string): void {
+  writeFileSync(capacityReportPath(targets, role), JSON.stringify({ ...report, executions: [...executions] }, null, 2) + '\n');
   closeExecutor();
 }

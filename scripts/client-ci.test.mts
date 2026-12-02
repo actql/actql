@@ -76,7 +76,10 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const {jobs} = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
 const normal = "${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}";
 const groups = ['client-packages', 'client-supported-versions', 'client-distribution', 'client-distribution-callers', 'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-composition', 'client-salesforce', 'client-model-packed'];
-const acceptanceGroups = [...groups.slice(0, 6), 'native-cli-installed', 'client-packed', 'client-packed-query-native', ...groups.slice(7)];
+// Mutation checks run on schedule and manual dispatch only; the aggregate does not wait for them.
+const scheduledOnly = 'client-distribution-mutations';
+const acceptanceGroups = [...groups.slice(0, 6), 'native-cli-installed', 'client-packed', 'client-packed-query-native', ...groups.slice(7)]
+  .filter(name => name !== scheduledOnly);
 const consumers = ['client-distribution', 'client-distribution-callers',
   'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-composition', 'client-model-packed'];
 const runs = (name: string) => jobs[name].steps.filter(step => step!.run!).flatMap(step => {
@@ -1180,7 +1183,8 @@ test('Client lanes cover local acceptance without positional command snapshots',
   for (const name of Object.keys(partitions)) for (const step of jobs[name].steps.filter(step => step.name?.startsWith('Test ')))
     assert.deepEqual(step!.env!, {TMPDIR: '${{ github.workspace }}/_build'});
   for (const name of groups.filter(name => name !== 'client-supported-versions')) {
-    assert.equal(jobs[name].if, normal);
+    assert.equal(jobs[name].if, name === scheduledOnly
+      ? normal.replace(" && needs.select-targets", " && github.event_name != 'pull_request' && needs.select-targets") : normal);
     assert.equal(jobs[name]['runs-on'], 'ubuntu-24.04');
     assert.equal(jobs[name]['timeout-minutes'], name === 'client-packed' ? 45 : name === 'client-model-packed' ? 20 : 30, name);
     if (name === 'client-packed') {
@@ -2141,7 +2145,8 @@ test('distribution mutation matrix executes each unchanged script once after its
   const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:distribution-client'].split(' && ');
   assert.deepEqual(expected.map(({script}) => tests[0].run!.replace('${{ matrix.script }}', script)), local.slice(6, 10));
   assert.deepEqual(job.needs, ['select-targets', 'client-packages']);
-  assert(jobs.client.needs!.includes('client-distribution-mutations'));
+  assert(!jobs.client.needs!.includes('client-distribution-mutations'));
+  assert.match(job.if!, /github\.event_name != 'pull_request'/u);
 });
 
 // These actual Core/SQLite cases use the existing distribution runtime setup.

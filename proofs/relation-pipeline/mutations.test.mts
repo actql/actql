@@ -5,24 +5,23 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { mutationNamesByPart, logicalMutationNamesByPart } from './proof-parts.mjs';
-import {inspectMutationPart, type MutationPartReport} from './mutation-parts.mjs';
+import type {CampaignReport} from './mutations.mjs';
 import type {ExecutionTarget} from './fixture.mjs';
 
-type Options = {required?: boolean; fail?: string | null; part?: string | null};
+type Options = {fail?: string | null; shard?: string | null; variants?: number};
 type Call = {variant: string; label: string; source: string; workspace: string; owner: string; target: ExecutionTarget};
 type MutationState = {
-  source: string; mutable: string; calls: Call[]; reports: Record<string, MutationPartReport>;
+  source: string; mutable: string; calls: Call[]; reports: Record<string, CampaignReport>;
   lifecycle: {kind: string; id: string; source: string}[];
 };
 
 // Exercise the real CLI orchestration with instrumented execution boundaries.
-// Actual compiler/oracle coverage remains in the complete pipeline-evidence job.
-function run(mode: string, { required = true, fail = null, part = null }: Options = {}) {
+// Actual compiler/oracle coverage remains in the scheduled proof-mutations job.
+function run(mode: string, { fail = null, shard = null, variants = 2 }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'actql-pipeline-mutations-'));
   const fixture = new URL('./fixtures/mutation-driver.mjs', import.meta.url);
   const result = spawnSync(process.execPath, ['--experimental-test-module-mocks', fileURLToPath(fixture),
-    mode, root, JSON.stringify({ required, fail, part })], { encoding: 'utf8' });
+    mode, root, JSON.stringify({ fail, shard, variants })], { encoding: 'utf8' });
   try {
     const state: MutationState = JSON.parse(readFileSync(join(root, 'state.json'), 'utf8'));
     return { ...result, state };
@@ -68,15 +67,7 @@ test('combined verification preserves every fixed/fresh and restored target exec
   assert.equal(new Set(receipts).size, receipts.length, 'No execution receipt is reused across obligations');
 });
 
-test('reviewed non-impactful changes still run fixed mutated/restored checks on all targets', () => {
-  const result = run('verify', { required: false });
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(Object.keys(result.state.reports), ['fixed-mutations.json']);
-  assert.equal(result.state.calls.length, 18);
-  assert(result.state.calls.every(call => /-(fixed|restored|post-restore)$/.test(call.label)));
-});
-
-for (const mode of ['fixed', 'explore', 'auto']) {
+for (const mode of ['fixed', 'explore']) {
   test(`existing ${mode} mode retains its report and executions`, () => {
     const result = run(mode);
     assert.equal(result.status, 0, result.stderr);
@@ -84,9 +75,9 @@ for (const mode of ['fixed', 'explore', 'auto']) {
   });
 }
 
-test('auto retains its reviewed exploration skip', () => {
-  const result = run('auto', { required: false });
-  assert.equal(result.status, 0, result.stderr);
+test('an unregistered mode is refused before any execution', () => {
+  const result = run('auto');
+  assert.notEqual(result.status, 0);
   assert.equal(result.state.calls.length, 0);
   assert.deepEqual(result.state.reports, {});
 });
@@ -112,42 +103,33 @@ test('source restoration failure stops before healthy replay or success reports'
   assert.deepEqual(result.state.reports, {});
 });
 
-for (const part of Object.keys(logicalMutationNamesByPart)) {
-  test(`legacy logical ${part} keeps four variants and every original target without becoming a hosted fragment`, () => {
-    const result = run('verify', {part});
-    assert.equal(result.status, 0, result.stderr);
-    for (const report of Object.values(result.state.reports)) {
-      assert.deepEqual(report.results.map(value => value.name), logicalMutationNamesByPart[part]);
-      assert(report.results.every(value => value.executions.slice(-3).map(entry => entry.receipt.target).join(',') === 'js,wasm,native'));
-      assert.throws(() => inspectMutationPart(report), /Unknown proof part/u);
-    }
-    assert.equal(result.state.calls.length, logicalMutationNamesByPart[part].length * (3 + 5 + 6 + 6));
-  });
-}
-for (const part of Object.keys(mutationNamesByPart)) {
-  test(`${part} owns exactly its assigned fixed/fresh variants and fresh restored-source owner`, () => {
-    const result = run('verify', { part });
+const names = ['first', 'second', 'third', 'fourth'];
+for (const [shard, expected] of [['1/2', ['first', 'third']], ['2/2', ['second', 'fourth']]] as const) {
+  test(`shard ${shard} owns exactly its assigned fixed/fresh variants and a fresh restored-source owner`, () => {
+    const result = run('verify', { shard, variants: names.length });
     assert.equal(result.status, 0, result.stderr);
     const { calls, reports, lifecycle } = result.state;
-    assert.deepEqual(Object.keys(reports).sort(), [`fixed-mutations-${part}.json`, `mutations-${part}.json`]);
+    const suffix = shard.replace('/', '-of-');
+    assert.deepEqual(Object.keys(reports).sort(), [`fixed-mutations-${suffix}.json`, `mutations-${suffix}.json`]);
     for (const report of Object.values(reports)) {
-      assert.deepEqual(report.results.map(r => r.name), mutationNamesByPart[part]);
-      assert(report.results.every(r => r.owner === part));
+      assert.deepEqual(report.results.map(r => r.name), expected);
       assert.equal(report.restorationOwner.root, report.workspaces.mutable.root);
       assert.notEqual(report.restorationOwner.id, report.workspaces.mutable.id);
       assert.deepEqual(report.closure, { mutable: true, pristine: true, restoration: true, sourceRestored: true });
     }
-    assert.equal(calls.length, mutationNamesByPart[part].length * (3 + 5 + 6 + 6));
+    assert.equal(calls.length, expected.length * (3 + 5 + 6 + 6));
     assert.deepEqual(lifecycle.map(e => `${e.kind}:${e.id}`),
       ['create:mutable', 'create:pristine', 'close:mutable', 'close:pristine', 'create:restoration', 'close:restoration']);
     assert.equal(lifecycle.find(e => e.kind === 'create' && e.id === 'restoration')!.source, 'healthy');
     assert(calls.filter(c => c.label.endsWith('post-restore')).every(c => c.owner === 'restoration'));
   });
-  test(`${part} reviewed non-impactful changes omit fresh mode without omitting restored fixed minima`, () => {
-    const result = run('verify', { part, required: false });
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(Object.keys(result.state.reports), [`fixed-mutations-${part}.json`]);
-    assert.equal(result.state.calls.length, mutationNamesByPart[part].length * 9);
+}
+for (const shard of ['0/2', '3/2', '1/9', 'first']) {
+  test(`invalid shard ${shard} is refused before any execution`, () => {
+    const result = run('verify', { shard });
+    assert.notEqual(result.status, 0);
+    assert.equal(result.state.calls.length, 0);
+    assert.deepEqual(result.state.reports, {});
   });
 }
 for (const fail of ['first-fixed-post-restore:wasm', 'first-explore-post-restore:native', 'mutable-close', 'pristine-close', 'restoration-close']) {

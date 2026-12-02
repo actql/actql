@@ -27,7 +27,8 @@ acceptance. The workflow now schedules these independent workloads:
   close. These consumers cannot rebuild packages or resolve checkout runtime.
 - `client-distribution` runs the source-backed distribution contract tests
 - `client-distribution-callers` runs the existing Host preparation and resource callers
-- `client-distribution-mutations` runs the four original mutation commands
+- `client-distribution-mutations` runs the four original mutation commands on
+  schedule and manual dispatch only; it is not part of the `client` aggregate
 - `client-distribution-packed` uses the shared tarballs for Delivery, dependency-free
   Local, Node, Workspace, Graph and Checkpoint acceptance without a source runtime build
 - `native-cli-installed` builds the versioned Remote CLI, exercises its fresh
