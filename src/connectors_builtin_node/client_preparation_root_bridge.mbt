@@ -6,6 +6,11 @@
 type ClientLocalPreparationInputOriginal
 
 ///|
+/// The Node bridge returns the original Result as data. This positional
+/// struct keeps the compiler's JS Result and its typed refusal unchanged.
+pub struct ClientNodeReply[T, E](Result[T, E])
+
+///|
 /// Pure Node constructor DATA, not a reservation, limit or permission. Only an
 /// explicit physical deadline adds it to the same original Model/read demand.
 #export_name("clientProgramInstalledNodeModelDeadlineCapacity")
@@ -2883,12 +2888,12 @@ pub fn client_program_read_request_checked_static_plan(
   max_depth : Int,
   infers : Array[@publication_host.ClientInferPlanGraph],
   inspect_installed : Bool,
-) -> Result[String, ClientRequestStaticPlanBridgeIssue] {
+) -> ClientNodeReply[String, ClientRequestStaticPlanBridgeIssue] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.request_prepared_static_plan_view(
+  let result = @client_local_host.request_prepared_static_plan_view(
     parent,
     input,
     manifests,
@@ -2897,7 +2902,8 @@ pub fn client_program_read_request_checked_static_plan(
     max_depth,
     infers~,
     inspect_installed~,
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestStaticPlanBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|
@@ -2935,15 +2941,15 @@ pub fn client_program_read_request_checked_static_effect_explanation(
   max_work : Int,
   infers : Array[@publication_host.ClientInferPlanGraph],
   debug_entry_installed : Bool,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientRequestStaticEffectExplanation,
   ClientRequestStaticExplanationBridgeIssue,
 ] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.request_prepared_static_explanation(
+  let result = @client_local_host.request_prepared_static_explanation(
     parent,
     input,
     manifests,
@@ -2953,7 +2959,10 @@ pub fn client_program_read_request_checked_static_effect_explanation(
     max_work,
     infers,
     debug_entry_installed~,
-  ).map_err(issue => Projection(issue))
+  ).map_err(issue =>
+    ClientRequestStaticExplanationBridgeIssue::Projection(issue)
+  )
+  ClientNodeReply(result)
 }
 
 ///|
