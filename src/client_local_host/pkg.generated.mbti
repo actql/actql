@@ -88,7 +88,7 @@ pub fn[I] admit_request_effect_captured_run(ClientRequestPreparation[I], I, @run
 
 pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientValuesRunMaterialsLimits) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation) raise ClientRequestModelRecoveryMaterialsIssue
 
-pub fn[I] admit_request_query_acquisition_contracts(ClientRequestPreparation[I], I, String, String) -> Result[(@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences), ClientRequestProgramPlanIssue]
+pub fn[I] admit_request_query_acquisition_contracts(ClientRequestPreparation[I], I, String, String) -> (@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences) raise ClientRequestProgramPlanIssue
 
 pub fn advance_client_infer_input(ClientInferInputExecution, Int32) -> Result[ClientInferInputPoll, ClientInferInputIssue]
 
@@ -576,7 +576,7 @@ pub fn construct_installed_update_text_request(String, String, String, String, S
 
 pub fn[I, P] construct_program_json_preparation(ClientProgramJsonPreparation[I, P]) -> Result[Unit, ClientProgramJsonPreparationIssue]
 
-pub fn[I, A] construct_request_effect_materials(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientEffectComputation, codec_owner? : @run_publication_host.PreparedClientEffectComputation?, ((String, Int32, Int32, Int32) -> Bool) -> Result[A, @run_publication_host.ClientEffectRunMaterialsIssue]) -> Result[A, ClientRequestProgramPlanIssue]
+pub fn[I, A] construct_request_effect_materials(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientEffectComputation, codec_owner? : @run_publication_host.PreparedClientEffectComputation?, ((String, Int32, Int32, Int32) -> Bool) -> Result[A, @run_publication_host.ClientEffectRunMaterialsIssue]) -> A raise ClientRequestProgramPlanIssue
 
 pub fn[I] construct_request_first_effect_compilation(ClientRequestPreparation[I], I, ClientInstalledEffectManagedPlan) -> Result[(@run_publication_host.ClientEffectCompilation, @run_publication_host.ClientEffectNormalization), ClientRequestPreparationIssue]
 
@@ -1326,7 +1326,7 @@ pub fn[I, P] prepare_program_check_policies(ClientProgramCheckPreparation[I, P])
 
 pub fn[I, P] prepare_program_check_prelude(ClientProgramCheckPreparation[I, P]) -> @program_check.ParsedCheckPrelude raise ClientProgramCheckPreparationIssue
 
-pub fn[I, P] prepare_program_check_references(ClientProgramCheckPreparation[I, P]) -> Result[@program_check.ParsedCheckRegistry, ClientProgramCheckPreparationIssue]
+pub fn[I, P] prepare_program_check_references(ClientProgramCheckPreparation[I, P]) -> @program_check.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue
 
 pub fn[I, P] prepare_program_check_registry(ClientProgramCheckPreparation[I, P]) -> @program_check.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue
 
@@ -1348,11 +1348,11 @@ pub fn[I, P] prepare_program_check_source_local_tail(ClientProgramCheckPreparati
 
 pub fn[I, P] prepare_program_check_source_pipeline(ClientProgramCheckPreparation[I, P]) -> @pipeline_check_context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue
 
-pub fn[I, P] prepare_program_check_source_registration(ClientProgramCheckPreparation[I, P], @stage_parameters.Source) -> Result[Unit, ClientProgramCheckPreparationIssue]
+pub fn[I, P] prepare_program_check_source_registration(ClientProgramCheckPreparation[I, P], @stage_parameters.Source) -> Unit raise ClientProgramCheckPreparationIssue
 
 pub fn[I, P] prepare_program_check_source_resolution(ClientProgramCheckPreparation[I, P]) -> @pipeline_check_context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue
 
-pub fn[I, P] prepare_program_check_source_topology_entry(ClientProgramCheckPreparation[I, P]) -> Result[Unit, ClientProgramCheckPreparationIssue]
+pub fn[I, P] prepare_program_check_source_topology_entry(ClientProgramCheckPreparation[I, P]) -> Unit raise ClientProgramCheckPreparationIssue
 
 pub fn[I, P] prepare_program_check_values(ClientProgramCheckPreparation[I, P]) -> Result[@program_check.ParsedCheckRegistry, ClientProgramCheckPreparationIssue]
 
@@ -1448,7 +1448,7 @@ pub fn[I] prepare_request_original_computation_check(ClientRequestPreparation[I]
 
 pub fn[I] prepare_request_original_explanation(ClientRequestPreparation[I], I, Int32, Int32, Int32, debug_entry_installed? : Bool) -> Result[ClientRequestOriginalExplanation[I]?, ClientOriginalExplanationCaptureIssue]
 
-pub fn[I] prepare_request_portable_model_artifact(ClientRequestPreparation[I], I, Array[@run_publication_host.ClientInferPlanGraph], ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> Result[Unit, ClientRequestProgramPlanIssue]
+pub fn[I] prepare_request_portable_model_artifact(ClientRequestPreparation[I], I, Array[@run_publication_host.ClientInferPlanGraph], ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> Unit raise ClientRequestProgramPlanIssue
 
 pub fn[P, C, I] prepare_request_portable_model_read_scope(ClientRequestPreparation[I], I, ClientInstalledManagedModelPlan, @physical_resources.BackedExecutionLiveAccess[P, C, I], @physical_resources.QuantityAmounts) -> Result[@run_publication_host.ClientModelReadScope, ClientInstalledManagedRunIssue]
 
@@ -1754,7 +1754,7 @@ pub fn[I] reserve_request_http_input(ClientRequestPreparation[I], I, Int32, Int3
 
 pub fn[I] reserve_request_journal_row_construction(ClientRequestPreparation[I], I, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]), ClientRequestProgramPlanIssue]
+pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]) raise ClientRequestProgramPlanIssue
 
 pub fn[I] reserve_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, (Int32) -> String, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -1790,7 +1790,7 @@ pub fn[I] reserve_request_submitted_journal_decode(ClientRequestPreparation[I], 
 
 pub fn[I] reserve_request_whole_file_provider_selection(ClientRequestPreparation[I], I, ClientRequestWholeFileInput[I], @execution_relation.PreparationRepresentationUnits) -> Unit raise ClientRequestProgramPlanIssue
 
-pub fn[I] reserve_request_whole_source_construction(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]), ClientRequestProgramPlanIssue]
+pub fn[I] reserve_request_whole_source_construction(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]) raise ClientRequestProgramPlanIssue
 
 pub fn restore_accounted_client_source_capture(@query_planning.QueryRequirement, String, String, String, String, Array[String], @physical_resources.Ledger, ClientInstalledCaptureCapacity, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer, original_input? : (String, String, Array[String])?) -> Result[ClientAccountedSourceCapture, ClientSourceCaptureIssue]
 
@@ -2004,7 +2004,7 @@ pub fn[I, P] take_program_check_preparation_outcome(ClientProgramCheckPreparatio
 
 pub fn[I, P] take_program_check_registry(ClientProgramCheckPreparation[I, P]) -> @program_check.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue
 
-pub fn[I, P] take_program_check_source_registration(ClientProgramCheckPreparation[I, P]) -> Result[@program_check.ParsedSourceRegistration, ClientProgramCheckPreparationIssue]
+pub fn[I, P] take_program_check_source_registration(ClientProgramCheckPreparation[I, P]) -> @program_check.ParsedSourceRegistration raise ClientProgramCheckPreparationIssue
 
 pub fn[I, P] take_program_compilation_preparation(ClientProgramCheckPreparation[I, P]) -> (@run_publication_host.PreparedClientProgram, Int64) raise ClientProgramCheckPreparationIssue
 

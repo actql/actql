@@ -585,7 +585,7 @@ pub fn client_values_host_task_result_definitions(@run_publication_host.Prepared
 
 pub fn client_values_host_task_result_names(@run_publication_host.ClientTaskCompilation) -> FixedArray[String]
 
-pub fn client_values_host_task_result_schema(@run_publication_host.PreparedClientProgram, Int32) -> Result[Array[String], ClientValuesHostTaskResultSchemaIssue]
+pub fn client_values_host_task_result_schema(@run_publication_host.PreparedClientProgram, Int32) -> Result[JsTaskResultSchemaFacts, ClientValuesHostTaskResultSchemaIssue]
 
 pub fn client_values_host_task_static_plan_view(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientTaskCompilation, Int32, Int32, Int32) -> Result[String, @run_publication_host.ClientInteractivePlanIssue]
 
@@ -755,6 +755,8 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
 }
 
 type JsTaskKeys
+
+type JsTaskResultSchemaFacts
 
 // Type aliases
 
