@@ -6,9 +6,8 @@ pub fn[I, P] prepare_program_check_policies(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
   if owner.phase == ReferencesPrepared {
-    match reconcile_program_check_references(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_references(owner) catch {
+      issue => return Err(issue)
     }
   }
   guard !owner.busy &&
@@ -151,10 +150,10 @@ fn[I, P] prepare_program_check_policies_owned(
 ///|
 pub fn[I, P] reconcile_program_check_policies(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     PoliciesPrepared,
     PoliciesRetained,
-  )
+  ).unwrap_or_error()
 }

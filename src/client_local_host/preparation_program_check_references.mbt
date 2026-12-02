@@ -150,10 +150,10 @@ fn[I, P] prepare_program_check_references_owned(
 ///|
 pub fn[I, P] reconcile_program_check_references(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     ReferencesPrepared,
     ReferencesRetained,
-  )
+  ).unwrap_or_error()
 }

@@ -1138,7 +1138,9 @@ pub fn client_program_reconcile_program_check_references(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_references(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_references(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1153,7 +1155,9 @@ pub fn client_program_reconcile_program_check_policies(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_policies(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_policies(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

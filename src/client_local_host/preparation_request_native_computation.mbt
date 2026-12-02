@@ -397,17 +397,15 @@ fn[I] prepare_request_original_computation_check_owned(
     Err(issue) => raise Preparation(ProgramCheck(issue))
     Ok(_) => ()
   }
-  match reconcile_program_check_references(child) {
-    Err(issue) => raise Preparation(ProgramCheck(issue))
-    Ok(_) => ()
+  reconcile_program_check_references(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
   match prepare_program_check_policies(child) {
     Err(issue) => raise Preparation(ProgramCheck(issue))
     Ok(_) => ()
   }
-  match reconcile_program_check_policies(child) {
-    Err(issue) => raise Preparation(ProgramCheck(issue))
-    Ok(_) => ()
+  reconcile_program_check_policies(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
   match prepare_program_check_values(child) {
     Err(issue) => raise Preparation(ProgramCheck(issue))
