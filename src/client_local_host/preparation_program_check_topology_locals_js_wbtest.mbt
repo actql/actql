@@ -22,7 +22,7 @@ test "original reconciled-input constructor retains one returned work receipt on
     parent.capacity,
     input,
   ).unwrap()
-  assert_eq(advance_program_check_source_topology(owner).unwrap(), Imports)
+  assert_eq(advance_program_check_source_topology(owner), Imports)
   assert_true(owner.phase == SourceTopologyBodyReturned && owner.work is None)
   assert_true(
     physical_equal(
@@ -73,7 +73,7 @@ test "original reconciled-input constructor retains one returned work receipt on
     )
     is Err(WrongPhase),
   )
-  reconcile_program_check_source_topology(owner).unwrap()
+  reconcile_program_check_source_topology(owner)
   assert_true(owner.phase == SourceTopologyBodyRetained)
   assert_true(physical_equal(owner.topology_work.unwrap(), work))
   assert_eq(
@@ -82,15 +82,15 @@ test "original reconciled-input constructor retains one returned work receipt on
   )
   let maximum = @stage_results.local_program_read_work_bound(read).unwrap()
   assert_eq(
-    advance_program_check_source_topology(owner).unwrap(),
+    advance_program_check_source_topology(owner),
     InputRegistration,
   )
   assert_true(physical_equal(owner.topology_work.unwrap(), work))
-  assert_eq(advance_program_check_source_topology(owner).unwrap(), Pipeline)
+  assert_eq(advance_program_check_source_topology(owner), Pipeline)
   assert_true(physical_equal(owner.topology_work.unwrap(), work))
   assert_eq(@stage_results.local_program_read_owned_work(read), Some(4L))
   assert_eq(owner.topology_observed_work, 4L)
-  reconcile_program_check_source_topology(owner).unwrap()
+  reconcile_program_check_source_topology(owner)
   @resources.resume_preparation_phase_work_continuation64(work).unwrap()
   assert_eq(
     @resources.spend_preparation_phase_work_continuation64(work, maximum),
@@ -98,38 +98,38 @@ test "original reconciled-input constructor retains one returned work receipt on
   )
   @resources.return_preparation_phase_work_continuation64(work).unwrap()
   assert_eq(
-    advance_program_check_source_topology(owner).unwrap(),
+    advance_program_check_source_topology(owner),
     PipelineCarriers,
   )
-  assert_eq(advance_program_check_source_topology(owner).unwrap(), PipelineKeys)
+  assert_eq(advance_program_check_source_topology(owner), PipelineKeys)
   assert_true(physical_equal(owner.topology_work.unwrap(), work))
   assert_eq(owner.topology_observed_work, 4L)
   assert_eq(
-    advance_program_check_source_topology(owner).unwrap(),
+    advance_program_check_source_topology(owner),
     PipelineRankings,
   )
-  assert_eq(advance_program_check_source_topology(owner).unwrap(), PipelineCore)
+  assert_eq(advance_program_check_source_topology(owner), PipelineCore)
   assert_true(owner.topology_observed_work > 4L)
   let before_core = owner.topology_observed_work
   assert_eq(
-    advance_program_check_source_topology(owner).unwrap(),
+    advance_program_check_source_topology(owner),
     PipelineCoreInputs,
   )
   assert_eq(owner.topology_observed_work, before_core + 2L)
-  reconcile_program_check_source_topology(owner).unwrap()
+  reconcile_program_check_source_topology(owner)
   let mut replaces = 0
   while @stage_results.local_program_read_phase(read) == PipelineCoreInputs {
     let before = @resources.preparation_capacity_working_extents(
       parent.capacity,
       input,
     ).unwrap()
-    advance_program_check_source_topology(owner).unwrap() |> ignore
+    advance_program_check_source_topology(owner) |> ignore
     let peak = owner.source_body_quote.unwrap().0
     let held = owner.source_body_quote.unwrap().1
     let replaced = owner.topology_replaced_bytes
     let scratch = owner.environment_scratch.unwrap()
     assert_eq(scratch, peak + replaced - held)
-    reconcile_program_check_source_topology(owner).unwrap()
+    reconcile_program_check_source_topology(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + held - replaced, before.1 + held - replaced)),
@@ -143,8 +143,8 @@ test "original reconciled-input constructor retains one returned work receipt on
     PipelineCoreParameters,
   )
   while @stage_results.local_program_read_phase(read) == PipelineCoreParameters {
-    advance_program_check_source_topology(owner).unwrap() |> ignore
-    reconcile_program_check_source_topology(owner).unwrap()
+    advance_program_check_source_topology(owner) |> ignore
+    reconcile_program_check_source_topology(owner)
   }
   assert_eq(
     @stage_results.local_program_read_phase(read),
@@ -201,7 +201,9 @@ test "reconciled-input one-short admission does not claim work or advance the or
         limits.execution_bytes - usage.reserved_execution_bytes - 12528L + 1L
       },
     ).unwrap()
-    let refused = advance_program_check_source_topology(owner)
+    let refused = Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -216,7 +218,7 @@ test "reconciled-input one-short admission does not claim work or advance the or
     assert_true(owner.source_body_quote is None)
     assert_eq(@stage_results.local_program_read_phase(read), LocalInputs)
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    assert_eq(advance_program_check_source_topology(owner).unwrap(), Imports)
+    assert_eq(advance_program_check_source_topology(owner), Imports)
     assert_eq(
       owner.source_body_quote.unwrap(),
       (12528L, topology_locals_expected_returned_holdings()),
@@ -247,7 +249,9 @@ test "reconciled-input current reentry and stop cannot start or retire the origi
   let read = @context.sourceview_context_topology_read(context).unwrap()
   let flags = Ref(0)
   action.val = Some(() => {
-    if advance_program_check_source_topology(owner) is Err(WrongPhase) {
+    if (Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       flags.val += 1
     }
     if (Ok(clear_program_check_preparation(owner)) catch {
@@ -261,7 +265,9 @@ test "reconciled-input current reentry and stop cannot start or retire the origi
   })
   stop.val = true
   assert_true(
-    advance_program_check_source_topology(owner)
+    (Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None
@@ -331,7 +337,9 @@ test "original resize current cannot move the read then make this driver execute
       moved.val += 1
     }
   })
-  assert_true(advance_program_check_source_topology(owner) is Err(WrongPhase))
+  assert_true((Ok(advance_program_check_source_topology(owner)) catch {
+    issue => Err(issue)
+  }) is Err(WrongPhase))
   action.val = None
   assert_eq(moved.val, 1)
   // The driver must stop before Imports, whose inventory was never selected.
@@ -352,7 +360,7 @@ test "returned quotation storage executes the same small constructor with one or
   prepare_program_check_source_topology_entry(owner).unwrap()
   reconcile_program_check_source_topology_entry(owner)
   calls.val = 0
-  assert_eq(advance_program_check_source_topology(owner).unwrap(), Imports)
+  assert_eq(advance_program_check_source_topology(owner), Imports)
   assert_eq(calls.val, 1)
   clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -363,7 +371,7 @@ test "a retained topology quote cannot be moved to a different original construc
   let (parent, owner, _) = context_entry_parent(0)
   prepare_program_check_source_context_input(owner)
   prepare_program_check_source_topology_entry(owner).unwrap()
-  inspect_program_check_source_topology(owner).unwrap()
+  inspect_program_check_source_topology(owner)
   let quote = owner.source_body_quote.unwrap()
   let context = @checked.parsed_source_context_input(
       owner.source_registration.unwrap(),
@@ -375,7 +383,9 @@ test "a retained topology quote cannot be moved to a different original construc
   // Adversarial pure continuation movement after quotation; no IO or public
   // execution is claimed. The caller must not reinterpret the cached quote.
   assert_eq(@stage_results.advance_local_program_read(read), Imports)
-  assert_true(advance_program_check_source_topology(owner) is Err(WrongPhase))
+  assert_true((Ok(advance_program_check_source_topology(owner)) catch {
+    issue => Err(issue)
+  }) is Err(WrongPhase))
   assert_true(physical_equal(owner.source_body_quote.unwrap(), quote))
   assert_true(owner.topology_work is None)
   assert_eq(@stage_results.local_program_read_phase(read), Imports)
@@ -389,12 +399,12 @@ test "256-input registration grows only missing backing and retains its original
     let (parent, owner, _) = context_entry_parent(256)
     prepare_program_check_source_context_input(owner)
     prepare_program_check_source_topology_entry(owner).unwrap()
-    assert_eq(advance_program_check_source_topology(owner).unwrap(), Imports)
+    assert_eq(advance_program_check_source_topology(owner), Imports)
     assert_eq(
-      advance_program_check_source_topology(owner).unwrap(),
+      advance_program_check_source_topology(owner),
       InputRegistration,
     )
-    reconcile_program_check_source_topology(owner).unwrap()
+    reconcile_program_check_source_topology(owner)
     let context = @checked.parsed_source_context_input(
         owner.source_registration.unwrap(),
       )
@@ -403,7 +413,7 @@ test "256-input registration grows only missing backing and retains its original
     let read = @context.sourceview_context_topology_read(context).unwrap()
     let work = owner.topology_work.unwrap()
     let prior = @stage_results.local_program_read_owned_work(read).unwrap()
-    inspect_program_check_source_topology(owner).unwrap()
+    inspect_program_check_source_topology(owner)
     let quote = owner.source_body_quote.unwrap()
     let additional = quote.0 - 12528L
     assert_true(additional > 0L)
@@ -429,7 +439,9 @@ test "256-input registration grows only missing backing and retains its original
         1L
       },
     ).unwrap()
-    let refused = advance_program_check_source_topology(owner)
+    let refused = Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -443,7 +455,7 @@ test "256-input registration grows only missing backing and retains its original
     assert_eq(@stage_results.local_program_read_phase(read), InputRegistration)
     assert_eq(@stage_results.local_program_read_owned_work(read), Some(prior))
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    assert_eq(advance_program_check_source_topology(owner).unwrap(), Pipeline)
+    assert_eq(advance_program_check_source_topology(owner), Pipeline)
     assert_eq(
       @stage_results.local_program_read_owned_work(read),
       Some(prior + 256L),

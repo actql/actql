@@ -102,17 +102,12 @@ fn[I, P] topology_quote_still_original(
 // survives a declined grow; external callbacks cannot move it to another step.
 fn[I, P] inspect_program_check_source_topology(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceTopologyEntryPrepared {
-    reconcile_program_check_source_topology_entry(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_source_topology_entry(owner)
   }
   if owner.phase == SourceTopologyBodyReturned {
-    match reconcile_program_check_source_topology(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_topology(owner)
   }
   guard !owner.busy &&
     (
@@ -125,7 +120,7 @@ fn[I, P] inspect_program_check_source_topology(
     owner.source_registration is Some(original) &&
     @checked.parsed_source_context_input(original) is Some(Ok(context)) &&
     @context.sourceview_context_topology_read(context) is Some(read) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   if owner.phase == SourceTopologyEntryComplete ||
     owner.phase == SourceTopologyBodyRetained {
@@ -133,7 +128,7 @@ fn[I, P] inspect_program_check_source_topology(
     guard topology_phase_supported(phase) &&
       @stage_results.local_program_read_constructor_position(read)
       is Some((stage, position)) else {
-      return Err(WrongPhase)
+      raise WrongPhase
     }
     owner.source_body_quote = None
     owner.topology_quoted_phase = phase
@@ -143,27 +138,19 @@ fn[I, P] inspect_program_check_source_topology(
   }
   if !topology_quote_still_original(owner, read) {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   if owner.phase == SourceTopologyBodyInspectionInitial {
     owner.busy = true
-    let result = try {
-      inspect_program_check_source_topology_owned(owner, input, read)
-      Ok(())
-    } catch {
-      issue => Err(issue)
+    defer {
+      owner.busy = false
     }
-    owner.busy = false
-    match result {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    inspect_program_check_source_topology_owned(owner, input, read)
   }
   if !topology_quote_still_original(owner, read) {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
-  Ok(())
 }
 
 ///|
@@ -247,30 +234,21 @@ fn[I, P] inspect_program_check_source_topology_owned(
 /// core stages, Result and Context bodies still need their original recipes.
 pub fn[I, P] advance_program_check_source_topology(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @stage_results.LocalProgramReadPhase,
-  ClientProgramCheckPreparationIssue,
-] {
-  match inspect_program_check_source_topology(owner) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+) -> @stage_results.LocalProgramReadPhase raise ClientProgramCheckPreparationIssue {
+  inspect_program_check_source_topology(owner)
   guard !owner.busy &&
     owner.phase == SourceTopologyBodyQuoted &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) &&
     @checked.parsed_source_context_input(original) is Some(Ok(context)) &&
     @context.sourceview_context_topology_read(context) is Some(read) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    advance_program_check_source_topology_owned(owner, input, read),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  advance_program_check_source_topology_owned(owner, input, read)
 }
 
 ///|
@@ -459,12 +437,12 @@ fn[I, P] advance_program_check_source_topology_owned(
 /// previously retained typed body stay with this SAME preparation parent.
 pub fn[I, P] reconcile_program_check_source_topology(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceTopologyBodyReturned,
     SourceTopologyBodyRetained,
-  )
+  ).unwrap_or_error()
 }
 
 ///|

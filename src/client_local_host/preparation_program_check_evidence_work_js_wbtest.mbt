@@ -12,9 +12,9 @@ test "key quotation one-short retains the same metadata debit receipt and actual
         PipelineCarriers,
         PipelineKeys,
       ] {
-      assert_eq(advance_program_check_source_topology(owner).unwrap(), expected)
+      assert_eq(advance_program_check_source_topology(owner), expected)
     }
-    reconcile_program_check_source_topology(owner).unwrap()
+    reconcile_program_check_source_topology(owner)
     let context = @checked.parsed_source_context_input(
         owner.source_registration.unwrap(),
       )
@@ -23,7 +23,7 @@ test "key quotation one-short retains the same metadata debit receipt and actual
     let read = @context.sourceview_context_topology_read(context).unwrap()
     let work = owner.topology_work.unwrap()
     let before = @stage_results.local_program_read_owned_work(read).unwrap()
-    inspect_program_check_source_topology(owner).unwrap()
+    inspect_program_check_source_topology(owner)
     let observed = @stage_results.local_program_read_owned_work(read).unwrap()
     assert_eq(observed - before, 128L)
     assert_eq(owner.topology_observed_work, observed)
@@ -49,7 +49,9 @@ test "key quotation one-short retains the same metadata debit receipt and actual
         limits.execution_bytes - usage.reserved_execution_bytes - missing + 1L
       },
     ).unwrap()
-    let result = advance_program_check_source_topology(owner)
+    let result = Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         result is Err(Capacity(Resource(RetentionLimit)))
@@ -71,7 +73,7 @@ test "key quotation one-short retains the same metadata debit receipt and actual
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     assert_eq(
-      advance_program_check_source_topology(owner).unwrap(),
+      advance_program_check_source_topology(owner),
       PipelineRankings,
     )
     assert_true(
@@ -83,7 +85,7 @@ test "key quotation one-short retains the same metadata debit receipt and actual
     )
     assert_true(physical_equal(owner.topology_work.unwrap(), work))
     assert_eq(
-      advance_program_check_source_topology(owner).unwrap(),
+      advance_program_check_source_topology(owner),
       PipelineCore,
     )
     clear_program_check_preparation(owner)
@@ -121,10 +123,10 @@ test "key constructor cancellation after metadata return cannot consume or retir
       PipelineCarriers,
       PipelineKeys,
     ] {
-    assert_eq(advance_program_check_source_topology(owner).unwrap(), expected)
+    assert_eq(advance_program_check_source_topology(owner), expected)
   }
-  reconcile_program_check_source_topology(owner).unwrap()
-  inspect_program_check_source_topology(owner).unwrap()
+  reconcile_program_check_source_topology(owner)
+  inspect_program_check_source_topology(owner)
   let context = @checked.parsed_source_context_input(
       owner.source_registration.unwrap(),
     )
@@ -137,7 +139,9 @@ test "key constructor cancellation after metadata return cannot consume or retir
   assert_true(quote.0 > program_topology_quotation_bytes)
   let refused = Ref(0)
   action.val = Some(() => {
-    if advance_program_check_source_topology(owner) is Err(WrongPhase) {
+    if (Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       refused.val += 1
     }
     if (Ok(clear_program_check_preparation(owner)) catch {
@@ -153,7 +157,9 @@ test "key constructor cancellation after metadata return cannot consume or retir
   })
   stop.val = true
   assert_true(
-    advance_program_check_source_topology(owner)
+    (Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None

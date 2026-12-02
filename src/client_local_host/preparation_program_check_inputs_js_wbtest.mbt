@@ -9,8 +9,8 @@ fn funded_original_input_parent() -> (
   prepare_program_check_source_context_input(owner)
   prepare_program_check_source_topology_entry(owner).unwrap()
   while true {
-    let phase = advance_program_check_source_topology(owner).unwrap()
-    reconcile_program_check_source_topology(owner).unwrap()
+    let phase = advance_program_check_source_topology(owner)
+    reconcile_program_check_source_topology(owner)
     if phase == PipelineCoreInputs {
       break
     }
@@ -32,7 +32,7 @@ fn funded_original_input_parent() -> (
 test "original input one-short grow keeps the same quote position and work until actual admission" {
   for retention in [true, false] {
     let (parent, owner, _input, read) = funded_original_input_parent()
-    inspect_program_check_source_topology(owner).unwrap()
+    inspect_program_check_source_topology(owner)
     let quote = owner.source_body_quote.unwrap()
     let position = @stage_results.local_program_read_constructor_position(read)
     let observed = owner.topology_observed_work
@@ -61,7 +61,9 @@ test "original input one-short grow keeps the same quote position and work until
         1L
       },
     ).unwrap()
-    let refused = advance_program_check_source_topology(owner)
+    let refused = Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -78,7 +80,7 @@ test "original input one-short grow keeps the same quote position and work until
     assert_eq(owner.topology_observed_work, observed)
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     assert_eq(
-      advance_program_check_source_topology(owner).unwrap(),
+      advance_program_check_source_topology(owner),
       PipelineCoreInputs,
     )
     assert_eq(
@@ -97,7 +99,7 @@ test "original input one-short grow keeps the same quote position and work until
 ///|
 test "same Stage and same input phase cannot upgrade a quote after its original constructor moved" {
   let (parent, owner, _, read) = funded_original_input_parent()
-  inspect_program_check_source_topology(owner).unwrap()
+  inspect_program_check_source_topology(owner)
   let position = @stage_results.local_program_read_constructor_position(read).unwrap()
   let observed = owner.topology_observed_work
   // Adversarial pure read movement only; the production driver must refuse to
@@ -106,7 +108,9 @@ test "same Stage and same input phase cannot upgrade a quote after its original 
   let moved = @stage_results.local_program_read_constructor_position(read).unwrap()
   assert_eq(moved.0, position.0)
   assert_eq(moved.1, position.1 + 1L)
-  assert_true(advance_program_check_source_topology(owner) is Err(WrongPhase))
+  assert_true((Ok(advance_program_check_source_topology(owner)) catch {
+    issue => Err(issue)
+  }) is Err(WrongPhase))
   assert_eq(
     @stage_results.local_program_read_constructor_position(read),
     Some(moved),
