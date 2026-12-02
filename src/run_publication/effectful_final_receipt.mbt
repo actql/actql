@@ -287,8 +287,51 @@ pub fn validate_effectful_publication_commit(
   max_depth : Int32,
   prepared_capture~ : PreparedCapturedEffectRun? = None,
 ) -> Result[Unit, EffectfulPublicationCommitIssue] {
+  validate_effectful_publication_commit_view(
+    run_definition,
+    invocation,
+    definitions,
+    artifacts,
+    manifest,
+    computation_receipt,
+    captured_run,
+    preview,
+    set_receipt_wire,
+    member_receipt_wires[:],
+    final_receipt_wire,
+    request,
+    attempt,
+    index_entry,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    prepared_capture~,
+  )
+}
+
+///|
+fn validate_effectful_publication_commit_view(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : Array[PublicationContract],
+  artifacts : Array[PublicationContract],
+  manifest : PublicationContract,
+  computation_receipt : PublicationContract,
+  captured_run : PublicationContract,
+  preview : EffectPreviewIdentity,
+  set_receipt_wire : String,
+  member_receipt_wires : ArrayView[String],
+  final_receipt_wire : String,
+  request : PublicationContract,
+  attempt : PublicationContract,
+  index_entry : PublicationContract,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
+) -> Result[Unit, EffectfulPublicationCommitIssue] {
   let final_receipt = match
-    admit_effectful_final_run_evidence_chain(
+    admit_effectful_final_run_evidence_with_outcomes_view(
       run_definition,
       invocation,
       definitions,
@@ -305,7 +348,7 @@ pub fn validate_effectful_publication_commit(
       max_depth,
       prepared_capture~,
     ) {
-    Ok(value) => value
+    Ok((value, _)) => value
     Err(issue) => return Err(FinalChain(issue))
   }
   validate_publication_commit_references(
@@ -341,6 +384,57 @@ pub fn validate_effectful_publication_commit_with_result_evidence(
   max_depth : Int32,
   prepared_capture~ : PreparedCapturedEffectRun? = None,
 ) -> Result[Unit, EffectfulPublicationCommitIssue] {
+  validate_effectful_publication_commit_with_result_evidence_view(
+    run_definition,
+    invocation,
+    definitions,
+    artifacts,
+    derivations,
+    orderings,
+    retentions,
+    bindings,
+    manifest,
+    computation_receipt,
+    captured_run,
+    preview,
+    set_receipt_wire,
+    member_receipt_wires[:],
+    final_receipt_wire,
+    request,
+    attempt,
+    index_entry,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    prepared_capture~,
+  )
+}
+
+///|
+pub fn validate_effectful_publication_commit_with_result_evidence_view(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : Array[PublicationContract],
+  artifacts : Array[PublicationContract],
+  derivations : Array[PublicationContract],
+  orderings : Array[PublicationContract],
+  retentions : Array[PublicationContract],
+  bindings : Array[PublicationContract],
+  manifest : PublicationContract,
+  computation_receipt : PublicationContract,
+  captured_run : PublicationContract,
+  preview : EffectPreviewIdentity,
+  set_receipt_wire : String,
+  member_receipt_wires : ArrayView[String],
+  final_receipt_wire : String,
+  request : PublicationContract,
+  attempt : PublicationContract,
+  index_entry : PublicationContract,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
+) -> Result[Unit, EffectfulPublicationCommitIssue] {
   match
     validate_result_evidence_set(
       definitions, artifacts, derivations, orderings, retentions,
@@ -356,7 +450,7 @@ pub fn validate_effectful_publication_commit_with_result_evidence(
     Ok(_) => ()
     Err(issue) => return Err(DurableBinding(issue))
   }
-  validate_effectful_publication_commit(
+  validate_effectful_publication_commit_view(
     run_definition,
     invocation,
     definitions,

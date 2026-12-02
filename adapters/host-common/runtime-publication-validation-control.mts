@@ -84,11 +84,14 @@ type CommonPublicationValidationBindings = Readonly<{
   strategyEffectFreeCommitCheckAdvance(preparation: unknown, quantum: number): number;
   strategyEffectFreeCommitCheckCancel(preparation: unknown): undefined;
   strategyEffectFreeCommitCheckFinish(preparation: unknown): boolean;
-  strategyEffectfulPublicationCommitValid(runDefinition: unknown, invocation: unknown, definitions: unknown,
-    artifacts: unknown, derivations: unknown, orderings: unknown, retentions: unknown, durableBindings: unknown,
-    manifest: unknown, computationReceipt: unknown, capturedRun: unknown, preview: unknown,
-    setReceiptWire: string, memberReceiptWires: unknown, finalReceiptWire: string, request: unknown,
-    attempt: unknown, indexEntry: unknown, maxWireBytes: number, maxNodes: number, maxDepth: number): boolean;
+  strategyEffectfulPublicationCommitValid(prepare: (
+    check: (runDefinition: unknown, invocation: unknown, definitions: unknown, artifacts: unknown,
+      derivations: unknown, orderings: unknown, retentions: unknown, durableBindings: unknown,
+      manifest: unknown, computationReceipt: unknown, capturedRun: unknown, preview: unknown,
+      setWire: string, memberReceiptWires: readonly string[], finalReceiptWire: string, request: unknown,
+      attempt: unknown, indexEntry: unknown, maxWireBytes: number, maxNodes: number, maxDepth: number) => boolean,
+    build: (count: number, at: (index: number) => unknown) => unknown,
+  ) => boolean): boolean;
   strategyPublicationEvidenceWorkspace(maxNodes: number): number;
 }>;
 
@@ -339,17 +342,20 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
         throw new TypeError('Foreign Effect computation Preview');
       }
       const prepared = recoveredEffectCaptures.get(chain.capturedRun as object);
-      return prepared === undefined ? moon.strategyEffectfulPublicationCommitValid(
-        token(chain.runDefinition), token(chain.invocation),
-        chain.definitions.map(token), chain.artifacts.map(token),
-        chain.derivations.map(token), chain.orderings.map(token),
-        chain.retentions.map(token), chain.durableBindings.map(token),
-        token(chain.manifest), token(chain.computationReceipt),
-        token(chain.capturedRun), ownedPreview, receipts.setWire,
-        receipts.memberWires, receipts.finalWire, token(request),
-        token(attempt), token(indexEntry), limits.maxWireBytes,
-        limits.maxNodes, limits.maxDepth,
-      ) : moon.clientProgramPreparedEffectfulPublicationCommitValid(
+      return prepared === undefined ? moon.strategyEffectfulPublicationCommitValid((check, build) => {
+        const project = (values: readonly unknown[]) => build(values.length, index => token(values[index]));
+        return check(
+          token(chain.runDefinition), token(chain.invocation),
+          project(chain.definitions), project(chain.artifacts),
+          project(chain.derivations), project(chain.orderings),
+          project(chain.retentions), project(chain.durableBindings),
+          token(chain.manifest), token(chain.computationReceipt),
+          token(chain.capturedRun), ownedPreview, receipts.setWire,
+          receipts.memberWires, receipts.finalWire, token(request),
+          token(attempt), token(indexEntry), limits.maxWireBytes,
+          limits.maxNodes, limits.maxDepth,
+        );
+      }) : moon.clientProgramPreparedEffectfulPublicationCommitValid(
         token(chain.runDefinition), token(chain.invocation),
         chain.definitions.map(token), chain.artifacts.map(token),
         chain.derivations.map(token), chain.orderings.map(token),

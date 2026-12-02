@@ -2189,10 +2189,42 @@ pub fn strategy_effect_free_commit_check_fixture_phase(
 }
 
 ///|
+pub type StrategyHostStartEffectfulCommitCheck = (
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  @publication.EffectPreviewIdentity,
+  String,
+  FixedArray[String],
+  String,
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Int,
+  Int,
+  Int,
+) -> Bool
+
+///|
 /// The final Effectful Receipt, not its computation Receipt, is indexed.
 /// The Host must separately prove checked kind and current apply authority.
 #export_name("strategyEffectfulPublicationCommitValid")
 pub fn strategy_effectful_publication_commit_valid(
+  prepare : (StrategyHostStartEffectfulCommitCheck, StrategyHostPublicationInputArray) -> Bool,
+) -> Bool {
+  prepare(check_strategy_effectful_publication_commit, Array::makei)
+}
+
+///|
+fn check_strategy_effectful_publication_commit(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   definitions : Array[@publication.PublicationContract],
@@ -2206,7 +2238,7 @@ pub fn strategy_effectful_publication_commit_valid(
   captured_run : @publication.PublicationContract,
   preview : @publication.EffectPreviewIdentity,
   set_receipt_wire : String,
-  member_receipt_wires : Array[String],
+  member_receipt_wires : FixedArray[String],
   final_receipt_wire : String,
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
@@ -2215,10 +2247,10 @@ pub fn strategy_effectful_publication_commit_valid(
   max_nodes : Int,
   max_depth : Int,
 ) -> Bool {
-  @publication.validate_effectful_publication_commit_with_result_evidence(
+  @publication.validate_effectful_publication_commit_with_result_evidence_view(
     run_definition, invocation, definitions, artifacts, derivations, orderings, retentions,
     durable_bindings, manifest, computation_receipt, captured_run, preview, set_receipt_wire,
-    member_receipt_wires, final_receipt_wire, request, attempt, index_entry, max_wire_bytes,
+    member_receipt_wires[:], final_receipt_wire, request, attempt, index_entry, max_wire_bytes,
     max_nodes, max_depth,
   )
   is Ok(_)
