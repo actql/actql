@@ -2603,8 +2603,8 @@ test('normal Project file JOIN fixture stays on public SDK and actual project de
   const imports = ast.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value);
   assert(imports.includes('@actql/node')); assert(!imports.some(name => name.includes('_build') || name.includes('host-node')));
   assert.match(source, /LIST_FILES\(left_source\)/u); assert.match(source, /JOIN LIST_FILES\(right_source\)/u);
-  assert.match(source, /left_source: \{connector: 'local', root: '\.\/left-data'/u);
-  assert.match(source, /right_source: \{connector: 'local', root: '\.\/right-data'/u);
+  assert.match(source, /left_source:\s*\{\s*connector: 'local', root: '\.\/left-data'/u);
+  assert.match(source, /right_source:\s*\{\s*connector: 'local', root: '\.\/right-data'/u);
   const pending = [ast], calls = [];
   while (pending.length) {
     const node = pending.pop();
