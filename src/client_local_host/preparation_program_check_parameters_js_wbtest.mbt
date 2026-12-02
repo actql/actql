@@ -11,7 +11,7 @@ fn funded_original_parameter_parent() -> (
       "{\"p\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"fields\":{\"v\":{\"type\":\"number\"}}},\"default\":[{\"v\":1}]},\"zz\":{\"type\":\"string\",\"nullable\":true,\"default\":\"x\"}}",
     ),
   )
-  prepare_program_check_source_context_input(owner).unwrap()
+  prepare_program_check_source_context_input(owner)
   prepare_program_check_source_topology_entry(owner).unwrap()
   let context = @checked.parsed_source_context_input(
       owner.source_registration.unwrap(),

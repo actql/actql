@@ -5,7 +5,7 @@ test "same Request parent completes Local declarations reconciliation and assemb
       count,
       local_declarations=true,
     )
-    prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
+    prepare_program_check_source_local_snapshots(owner) |> ignore
     let read = @checked.parsed_source_registration_read(
       owner.source_registration.unwrap(),
     )
@@ -48,7 +48,7 @@ test "Local body one-short grow retains completed metadata and the same quote wi
       2,
       local_declarations=true,
     )
-    prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
+    prepare_program_check_source_local_snapshots(owner) |> ignore
     inspect_program_check_local_tail_metadata(owner)
     let read = @checked.parsed_source_registration_read(
       owner.source_registration.unwrap(),
@@ -125,7 +125,7 @@ test "later Local reconciliation failure keeps missing Usage and active receipt 
     local_declarations=true,
     bad_tail=true,
   )
-  prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
+  prepare_program_check_source_local_snapshots(owner) |> ignore
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
@@ -164,7 +164,7 @@ test "Local tail current callback cannot reenter or construct metadata after sto
     }
     !stop.val
   })
-  prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
+  prepare_program_check_source_local_snapshots(owner) |> ignore
   reconcile_program_check_source_local_snapshots(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
@@ -204,7 +204,7 @@ test "original Local scoring tail completes with separate Connector Snapshot evi
     scores=true,
     mixed=true,
   )
-  prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
+  prepare_program_check_source_local_snapshots(owner) |> ignore
   assert_eq(
     prepare_program_check_source_local_tail(owner).unwrap(),
     RegistrationComplete,

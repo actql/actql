@@ -6,8 +6,8 @@ test "same parent funds original Source selection once without repeating collect
   for retention in [true, false] {
     let (parent, owner, source, input) = registration_parent_fixture()
     prepare_program_check_source_registration(owner, source).unwrap()
-    inspect_program_check_source_collection(owner).unwrap()
-    prepare_program_check_source_collection(owner).unwrap() |> ignore
+    inspect_program_check_source_collection(owner)
+    prepare_program_check_source_collection(owner) |> ignore
     reconcile_program_check_source_collection(owner)
     let old_quote = owner.source_body_quote.unwrap()
     let original = owner.source_registration.unwrap()
@@ -186,8 +186,8 @@ test "resolution stop and reentry preserve the same collected inputs and pending
     !stop.val
   })
   prepare_program_check_source_registration(owner, source).unwrap()
-  inspect_program_check_source_collection(owner).unwrap()
-  prepare_program_check_source_collection(owner).unwrap() |> ignore
+  inspect_program_check_source_collection(owner)
+  prepare_program_check_source_collection(owner) |> ignore
   reconcile_program_check_source_collection(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
@@ -237,9 +237,9 @@ test "original unresolved Source selection retains its own typed issue and full 
   )
   let (parent, owner, source, input) = registration_parent_fixture(text~)
   prepare_program_check_source_registration(owner, source).unwrap()
-  inspect_program_check_source_collection(owner).unwrap()
+  inspect_program_check_source_collection(owner)
   assert_eq(
-    prepare_program_check_source_collection(owner).unwrap(),
+    prepare_program_check_source_collection(owner),
     RegistrationSelect,
   )
   inspect_program_check_source_resolution(owner).unwrap()

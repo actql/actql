@@ -16,7 +16,7 @@ fn context_entry_parent(
     calendar_policy~,
     params~,
   )
-  prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
+  prepare_program_check_source_local_snapshots(owner) |> ignore
   prepare_program_check_source_local_tail(owner).unwrap() |> ignore
   reconcile_program_check_source_local_tail(owner)
   (parent, owner, input)
@@ -28,7 +28,7 @@ test "same Request parent backs original Context registration entrance without r
     let (parent, owner, input) = context_entry_parent(count)
     let original = owner.source_registration.unwrap()
     let read = @checked.parsed_source_registration_read(original)
-    prepare_program_check_source_context_input(owner).unwrap()
+    prepare_program_check_source_context_input(owner)
     assert_true(owner.phase == SourceContextInputPrepared)
     assert_true(owner.work is None)
     assert_eq(@context.source_registration_phase(read), RegistrationTransferred)
@@ -60,7 +60,9 @@ test "same Request parent backs original Context registration entrance without r
     reconcile_program_check_source_context_input(owner)
     assert_true(owner.phase == SourceContextInputComplete)
     assert_true(
-      prepare_program_check_source_context_input(owner) is Err(WrongPhase),
+      (Ok(prepare_program_check_source_context_input(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase),
     )
     clear_program_check_preparation(owner).unwrap()
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -100,7 +102,9 @@ test "Context entry one-short grow retains original geometry and does not consum
         limits.execution_bytes - usage.reserved_execution_bytes - quote.0 + 1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_context_input(owner)
+    let refused = Ok(prepare_program_check_source_context_input(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -129,7 +133,7 @@ test "Context entry one-short grow retains original geometry and does not consum
       is Err(AlreadyClaimed),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    prepare_program_check_source_context_input(owner).unwrap()
+    prepare_program_check_source_context_input(owner)
     assert_true(@checked.parsed_source_context_input(original) is Some(Ok(_)))
     clear_program_check_preparation(owner).unwrap()
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -144,7 +148,9 @@ test "original Context header Calendar refusal retains exact failed result and m
   )
   let original = owner.source_registration.unwrap()
   assert_true(
-    prepare_program_check_source_context_input(owner)
+    (Ok(prepare_program_check_source_context_input(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(
       SourceRegistration(
         ContextInput(Program(CalendarSelection(InvalidComponent)))
@@ -186,7 +192,9 @@ test "Context entrance current refuses reentry and stop before geometry or regis
   let original = owner.source_registration.unwrap()
   let flags = Ref(0)
   action.val = Some(() => {
-    if prepare_program_check_source_context_input(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_source_context_input(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       flags.val += 1
     }
     if clear_program_check_preparation(owner) is Err(WrongPhase) {
@@ -198,7 +206,9 @@ test "Context entrance current refuses reentry and stop before geometry or regis
   })
   stop.val = true
   assert_true(
-    prepare_program_check_source_context_input(owner)
+    (Ok(prepare_program_check_source_context_input(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None
@@ -214,7 +224,7 @@ test "Context entrance current refuses reentry and stop before geometry or regis
 test "original Context entrance cannot resume after its owning parent continuation is cleared" {
   let (parent, owner, _) = context_entry_parent(0)
   let original = owner.source_registration.unwrap()
-  prepare_program_check_source_context_input(owner).unwrap()
+  prepare_program_check_source_context_input(owner)
   let input = @checked.parsed_source_context_input(original).unwrap().unwrap()
   clear_program_check_preparation(owner).unwrap()
   // These are semantic retirement checks before any later constructor. The

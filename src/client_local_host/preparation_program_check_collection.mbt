@@ -3,11 +3,9 @@
 /// walking the original Source. No semantic collection or Catalog read here.
 pub fn[I, P] inspect_program_check_source_collection(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceRegistrationPrepared {
-    reconcile_program_check_source_registration(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_source_registration(owner)
   }
   guard !owner.busy &&
     (
@@ -16,20 +14,17 @@ pub fn[I, P] inspect_program_check_source_collection(
     ) &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    inspect_program_check_source_collection_owned(
-      owner,
-      input,
-      @checked.parsed_source_registration_read(original),
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  inspect_program_check_source_collection_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|
@@ -116,33 +111,25 @@ pub fn[I, P] reconcile_program_check_source_collection_inspection(
 /// semantic refusal state, not success or a generic implementation-limit tag.
 pub fn[I, P] prepare_program_check_source_collection(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceCollectionInspected {
-    reconcile_program_check_source_collection_inspection(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_source_collection_inspection(owner)
   }
   guard !owner.busy &&
     owner.phase == SourceCollectionMetadataRetained &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    prepare_program_check_source_collection_owned(
-      owner,
-      input,
-      @checked.parsed_source_registration_read(original),
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  prepare_program_check_source_collection_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|

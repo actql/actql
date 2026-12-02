@@ -8,8 +8,8 @@ fn registration_pipeline_fixture(
 ) raise {
   let (parent, owner, source, input) = registration_parent_fixture(current~)
   prepare_program_check_source_registration(owner, source).unwrap()
-  inspect_program_check_source_collection(owner).unwrap()
-  prepare_program_check_source_collection(owner).unwrap() |> ignore
+  inspect_program_check_source_collection(owner)
+  prepare_program_check_source_collection(owner) |> ignore
   inspect_program_check_source_resolution(owner).unwrap()
   prepare_program_check_source_resolution(owner).unwrap() |> ignore
   reconcile_program_check_source_resolution(owner)

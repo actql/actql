@@ -29,7 +29,9 @@ test "same Request parent funds collection metadata and body once across indepen
         limits.execution_bytes - before.1 - 24784L + 1L
       },
     ).unwrap()
-    let rejected = inspect_program_check_source_collection(owner)
+    let rejected = Ok(inspect_program_check_source_collection(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         rejected is Err(Capacity(Resource(RetentionLimit)))
@@ -43,7 +45,7 @@ test "same Request parent funds collection metadata and body once across indepen
     )
     assert_true(owner.work is None)
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    inspect_program_check_source_collection(owner).unwrap()
+    inspect_program_check_source_collection(owner)
     let observed = @context.source_registration_collection_inspection_work(read)
     assert_true(observed is Some(n) && n > 0L)
     assert_eq(@context.source_registration_collection_work(read), 0)
@@ -71,7 +73,9 @@ test "same Request parent funds collection metadata and body once across indepen
         limits.execution_bytes - metadata.1 - 6656L + 1L
       },
     ).unwrap()
-    let rejected = prepare_program_check_source_collection(owner)
+    let rejected = Ok(prepare_program_check_source_collection(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         rejected is Err(Capacity(Resource(RetentionLimit)))
@@ -90,7 +94,9 @@ test "same Request parent funds collection metadata and body once across indepen
     )
     assert_eq(@context.source_registration_collection_work(read), 0)
     assert_true(
-      inspect_program_check_source_collection(owner) is Err(WrongPhase),
+      (Ok(inspect_program_check_source_collection(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -103,7 +109,7 @@ test "same Request parent funds collection metadata and body once across indepen
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     assert_eq(
-      prepare_program_check_source_collection(owner).unwrap(),
+      prepare_program_check_source_collection(owner),
       RegistrationSelect,
     )
     assert_true(physical_equal(quote, owner.source_body_quote.unwrap()))
@@ -117,7 +123,9 @@ test "same Request parent funds collection metadata and body once across indepen
     assert_true(@context.source_registration_collection_work(read) > 0)
     assert_true(owner.work is None)
     assert_true(
-      prepare_program_check_source_collection(owner) is Err(WrongPhase),
+      (Ok(prepare_program_check_source_collection(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -180,7 +188,9 @@ test "collection original current gates refuse stop and synchronous reentry with
     if clear_program_check_preparation(owner) is Err(WrongPhase) {
       flags.val += 1
     }
-    if inspect_program_check_source_collection(owner) is Err(WrongPhase) {
+    if (Ok(inspect_program_check_source_collection(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       flags.val += 2
     }
     if take_program_check_source_registration(owner) is Err(WrongPhase) {
@@ -188,7 +198,7 @@ test "collection original current gates refuse stop and synchronous reentry with
     }
   })
   let before = calls.val
-  inspect_program_check_source_collection(owner).unwrap()
+  inspect_program_check_source_collection(owner)
   action.val = None
   assert_eq(calls.val - before, 1)
   assert_eq(flags.val, 7)
@@ -197,7 +207,9 @@ test "collection original current gates refuse stop and synchronous reentry with
   stop.val = true
   let before = calls.val
   assert_true(
-    prepare_program_check_source_collection(owner)
+    (Ok(prepare_program_check_source_collection(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   assert_eq(calls.val - before, 1)
@@ -221,14 +233,14 @@ test "same-parent collection retains typed remote refusal and full failure backi
   )
   let (parent, owner, source, input) = registration_parent_fixture(text~)
   prepare_program_check_source_registration(owner, source).unwrap()
-  inspect_program_check_source_collection(owner).unwrap()
+  inspect_program_check_source_collection(owner)
   reconcile_program_check_source_collection_inspection(owner)
   let before = @resources.preparation_capacity_working_extents(
     parent.capacity,
     input,
   ).unwrap()
   assert_eq(
-    prepare_program_check_source_collection(owner).unwrap(),
+    prepare_program_check_source_collection(owner),
     RegistrationFailed,
   )
   assert_true(owner.phase == SourceCollectionFailed && owner.work is None)
@@ -246,7 +258,9 @@ test "same-parent collection retains typed remote refusal and full failure backi
     @resources.preparation_capacity_working_extents(parent.capacity, input),
     Ok((before.0 + quote.0, before.1 + quote.0)),
   )
-  assert_true(prepare_program_check_source_collection(owner) is Err(WrongPhase))
+  assert_true((Ok(prepare_program_check_source_collection(owner)) catch {
+    issue => Err(issue)
+  }) is Err(WrongPhase))
   assert_eq(@context.source_registration_collection_work(read), spent)
   // Original semantic issue remains in the original read, not a capacity tag.
   assert_true(

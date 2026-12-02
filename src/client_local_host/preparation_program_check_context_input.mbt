@@ -173,24 +173,19 @@ fn[I, P] quote_program_check_context_input(
 /// Parameter binding, Stage capacities, identity/check or issue a ready Plan.
 pub fn[I, P] prepare_program_check_source_context_input(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
-  inspect_program_check_context_input(owner) catch {
-    issue => return Err(issue)
-  }
+) -> Unit raise ClientProgramCheckPreparationIssue {
+  inspect_program_check_context_input(owner)
   guard !owner.busy &&
     owner.phase == SourceContextInputRetained &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    prepare_program_check_source_context_input_owned(owner, input, original),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  prepare_program_check_source_context_input_owned(owner, input, original)
 }
 
 ///|

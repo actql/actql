@@ -2,7 +2,7 @@
 test "same Request parent backs original topology entrance once and retirement clears its exact pending reader" {
   for count in [0, 2] {
     let (parent, owner, input) = context_entry_parent(count)
-    prepare_program_check_source_context_input(owner).unwrap()
+    prepare_program_check_source_context_input(owner)
     let original = owner.source_registration.unwrap()
     let context = @checked.parsed_source_context_input(original)
       .unwrap()
@@ -58,7 +58,7 @@ test "same Request parent backs original topology entrance once and retirement c
 test "topology entry one-short retention or execution does not construct or spend the original read" {
   for retention in [true, false] {
     let (parent, owner, _) = context_entry_parent(2)
-    prepare_program_check_source_context_input(owner).unwrap()
+    prepare_program_check_source_context_input(owner)
     reconcile_program_check_source_context_input(owner)
     let context = @checked.parsed_source_context_input(
         owner.source_registration.unwrap(),
@@ -119,7 +119,7 @@ test "topology entrance current reentry and cancellation precede reader construc
     }
     !stop.val
   })
-  prepare_program_check_source_context_input(owner).unwrap()
+  prepare_program_check_source_context_input(owner)
   reconcile_program_check_source_context_input(owner)
   let original = owner.source_registration.unwrap()
   let context = @checked.parsed_source_context_input(original).unwrap().unwrap()

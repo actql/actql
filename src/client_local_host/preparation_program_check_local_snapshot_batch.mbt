@@ -33,34 +33,26 @@ let program_source_snapshot_batch_driver_bytes : Int64 = {
 /// Remaining declarations/Context/check still need their own funded entrance.
 pub fn[I, P] prepare_program_check_source_local_snapshots(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
-  ignore(inspect_program_check_snapshot_batch_metadata(owner)) catch {
-    issue => return Err(issue)
-  }
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
+  ignore(inspect_program_check_snapshot_batch_metadata(owner))
   if owner.phase == SourceLocalSnapshotBatchComplete {
-    return Ok(RegistrationLocal)
+    return RegistrationLocal
   }
   guard !owner.busy &&
     owner.phase == SourceLocalSnapshotBatchRetained &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    prepare_program_check_source_local_snapshots_owned(
-      owner,
-      input,
-      @checked.parsed_source_registration_read(original),
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  prepare_program_check_source_local_snapshots_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|
