@@ -493,14 +493,19 @@ pub fn client_values_host_prepare_result_delivery_success(
 pub fn client_values_host_prepare_result_delivery_serializer(
   format : String,
   schema_wire : String,
-  fields : Array[String],
+  fields : FixedArray[String],
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
 ) -> @publication.ResultDeliverySerializer raise ClientValuesHostDeliveryIssue {
   match
-    @publication.prepare_result_delivery_serializer(
-      format, schema_wire, fields, max_wire_bytes, max_nodes, max_depth,
+    @publication.prepare_result_delivery_serializer_from_view(
+      format,
+      schema_wire,
+      fields.exact_view(),
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(_) => raise Rejected

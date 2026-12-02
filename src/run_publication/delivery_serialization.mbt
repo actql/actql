@@ -174,7 +174,7 @@ fn csv_delivery_value(
 ///|
 fn validate_delivery_fields(
   schema : @json.CanonicalValue,
-  fields : Array[String],
+  fields : ArrayView[String],
 ) -> Bool {
   guard @json.object_fields(schema) is Some(schema_fields) else { return false }
   if schema_fields.length() != fields.length() {
@@ -202,6 +202,25 @@ pub fn prepare_result_delivery_serializer(
   max_nodes : Int,
   max_depth : Int,
 ) -> Result[ResultDeliverySerializer, DeliverySerializationIssue] {
+  prepare_result_delivery_serializer_from_view(
+    format,
+    schema_wire,
+    fields[:],
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn prepare_result_delivery_serializer_from_view(
+  format : String,
+  schema_wire : String,
+  fields : ArrayView[String],
+  max_wire_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+) -> Result[ResultDeliverySerializer, DeliverySerializationIssue] {
   if !["json", "jsonl", "csv"].contains(format) {
     return Err(DeliverySerializationUnsupportedFormat(format))
   }
@@ -219,7 +238,7 @@ pub fn prepare_result_delivery_serializer(
   Ok({
     format,
     schema,
-    fields: fields.copy(),
+    fields: fields.to_owned(),
     max_wire_bytes,
     max_nodes,
     max_depth,
