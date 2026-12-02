@@ -568,44 +568,42 @@ fn configure_portable_model_compute(
       value, parent, slot, run, compilation, file,
     )
   } else {
-    let selected_module = match
-      @local_host.prepare_request_model_source_free_module(
-        parent,
-        slot,
-        run.request,
-        run.compiled,
-        run.definition,
-        compilation,
-        value.installed_sequences.contracts,
-        true,
-        if count == 1 {
-          1
-        } else {
-          0
-        },
-        _ => [],
-        component_factory=if count == 1 {
-          Some((_, prefix, suffix) => {
-            portable_model_module_provider(run, run.members[0], prefix, suffix)
-          })
-        } else {
-          None
-        },
-        components_factory=if count > 1 {
-          Some((index, _, prefix, suffix) => {
-            portable_model_module_provider(
-              run,
-              run.members[index],
-              prefix,
-              suffix,
-            )
-          })
-        } else {
-          None
-        },
-      ) {
-      Err(_) => return Err(Configuration)
-      Ok(selected_module) => selected_module
+    let selected_module = @local_host.prepare_request_model_source_free_module(
+      parent,
+      slot,
+      run.request,
+      run.compiled,
+      run.definition,
+      compilation,
+      value.installed_sequences.contracts,
+      true,
+      if count == 1 {
+        1
+      } else {
+        0
+      },
+      _ => [],
+      component_factory=if count == 1 {
+        Some((_, prefix, suffix) => {
+          portable_model_module_provider(run, run.members[0], prefix, suffix)
+        })
+      } else {
+        None
+      },
+      components_factory=if count > 1 {
+        Some((index, _, prefix, suffix) => {
+          portable_model_module_provider(
+            run,
+            run.members[index],
+            prefix,
+            suffix,
+          )
+        })
+      } else {
+        None
+      },
+    ) catch {
+      _ => return Err(Configuration)
     }
     portable_compute_model_plan(parent, slot, run, selected_module, compilation)
   }

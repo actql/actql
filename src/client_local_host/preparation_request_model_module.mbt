@@ -519,16 +519,13 @@ pub fn[I] prepare_request_model_source_free_module(
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider)? = None,
-) -> Result[
-  ClientInstalledManagedSourceFreePreparation,
-  ClientRequestProgramPlanIssue,
-] {
+) -> ClientInstalledManagedSourceFreePreparation raise ClientRequestProgramPlanIssue {
   if (
       component_factory is Some(_) &&
       (compilation.infers.length() != 1 || components_factory is Some(_))
     ) ||
     (components_factory is Some(_) && compilation.infers.length() < 2) {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   // The plural callback contributes one actual provider per compiler member.
   // Add that inventory HERE, once, beside its checked module construction;
@@ -539,14 +536,17 @@ pub fn[I] prepare_request_model_source_free_module(
         compilation.infers.length(),
       )
       is Some(total) else {
-      return Err(Installed(InsufficientCapacity))
+      raise Installed(InsufficientCapacity)
     }
     total
   } else {
     installed_providers
   }
   let selected_phase = owner.phase
-  preparation_module_call(
+  let result : Result[
+    ClientInstalledManagedSourceFreePreparation,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       let prepared = begin_request_model_module(
         owner,
@@ -642,6 +642,7 @@ pub fn[I] prepare_request_model_source_free_module(
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  result.unwrap_or_error()
 }
 
 ///|

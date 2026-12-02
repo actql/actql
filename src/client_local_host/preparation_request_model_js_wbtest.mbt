@@ -316,7 +316,7 @@ fn request_model_fixture(
       prepare_request_model_source_free_module(
         parent, input, request, compiled, definition, compilation, contracts, true,
         0, factory,
-      ).unwrap()
+      )
     } else {
       prepare_installed_mock_model_source_free_with_contracts(
         prepared,

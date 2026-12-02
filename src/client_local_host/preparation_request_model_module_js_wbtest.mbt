@@ -218,7 +218,7 @@ test "Model module constructor reserves before factory and retains same module t
       let original = prepare_request_model_source_free_module(
         parent, input, request, compiled, definition, compilation, contracts, true,
         0, factory,
-      ).unwrap()
+      )
       assert_true(
         parent.program_source_free is Some(same) &&
         physical_equal(same, original),
@@ -291,7 +291,7 @@ test "source-free Model component enters its one module after original input and
         Err(@connector.ComputeUnsupported)
       })
     }),
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   assert_true(backed.val && input_prefix.val is Some(_))
   assert_true(
@@ -321,21 +321,25 @@ test "Model module current refusal enters no factory and preserves original fail
   let calls = Ref(0)
   armed.val = true
   assert_true(
-    prepare_request_model_source_free_module(
-      parent,
-      input,
-      request,
-      compiled,
-      definition,
-      compilation,
-      contracts,
-      true,
-      0,
-      _ => {
-        calls.val += 1
-        []
-      },
-    )
+    (Ok(
+      prepare_request_model_source_free_module(
+        parent,
+        input,
+        request,
+        compiled,
+        definition,
+        compilation,
+        contracts,
+        true,
+        0,
+        _ => {
+          calls.val += 1
+          []
+        },
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false
@@ -640,7 +644,7 @@ test "original source-free Model Host preserves the guard-distinct graph and off
       component.val = Some(provider)
       provider
     }),
-  ).unwrap()
+  )
   let selected = original.configuration.unwrap()
   let plan = prepare_installed_mock_model_source_free_plan(
     original, request, compiled, definition, occurrence, graph, effect_model_plan_limits,

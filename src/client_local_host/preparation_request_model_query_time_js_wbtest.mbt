@@ -65,7 +65,7 @@ test "same Request source-free Model module needs its original bound QueryTime" 
       []
     },
     query_time=Some(original),
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   let expected = @publication_host.client_query_time_preparation_context(
     original,

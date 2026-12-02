@@ -143,8 +143,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
       FileModelModule(selected)
     }
     None => {
-      let selected = local_command_query_preparation_result(
-        self.original,
+      let prepared = Ok(
         @local_values.prepare_request_model_source_free_module(
           parent,
           input,
@@ -158,8 +157,12 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
           native_request_provider_factory,
           component_factory~,
           components_factory~,
-        ).map_err(issue => CommandBusinessModelGraph(issue)),
-        "LocalOriginalModelModuleUnavailable",
+        ),
+      ) catch {
+        issue => Err(CommandBusinessModelGraph(issue))
+      }
+      let selected = local_command_query_preparation_result(
+        self.original, prepared, "LocalOriginalModelModuleUnavailable",
       )
       SourceFreeModelModule(selected)
     }

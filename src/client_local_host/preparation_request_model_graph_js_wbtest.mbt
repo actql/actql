@@ -1317,21 +1317,25 @@ test "serialized Model adopts the same Request Content prefix and retains both o
   let calls = Ref(0)
   // The actual module cannot allocate providers before its prefix constructor.
   assert_true(
-    prepare_request_model_source_free_module(
-      f.parent,
-      f.input,
-      f.request,
-      f.compiled,
-      f.definition,
-      f.compilation,
-      f.contracts,
-      true,
-      0,
-      _ => {
-        calls.val += 1
-        []
-      },
-    )
+    (Ok(
+      prepare_request_model_source_free_module(
+        f.parent,
+        f.input,
+        f.request,
+        f.compiled,
+        f.definition,
+        f.compilation,
+        f.contracts,
+        true,
+        0,
+        _ => {
+          calls.val += 1
+          []
+        },
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(calls.val, 0)
@@ -1360,7 +1364,7 @@ test "serialized Model adopts the same Request Content prefix and retains both o
       calls.val += 1
       []
     },
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   // An old module-only Plan cannot discard the still-live Content component.
   assert_true(
@@ -1589,7 +1593,7 @@ fn request_node_model_plan_inputs() -> (
     true,
     0,
     _ => [],
-  ).unwrap()
+  )
   (f, selected_module, prefix)
 }
 
@@ -2844,7 +2848,7 @@ test "multiple Model graphs retain complete original order on one Request compil
         Err(@connector.ComputeUnsupported)
       })
     }),
-  ).unwrap()
+  )
   assert_eq(entries, [0, 1])
   assert_true(backed.val)
   assert_true(
@@ -2952,7 +2956,7 @@ fn request_two_model_plan_fixture(
         Err(@connector.ComputeUnsupported)
       })
     }),
-  ).unwrap()
+  )
   {
     parent,
     input,
