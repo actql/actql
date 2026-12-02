@@ -623,7 +623,7 @@ fn core_application_retained_local_dispatch(
   file_work_ms : Int64,
   local_import_ms : Int64,
   local_export_ms : Int64,
-  native_task_ms : Array[Int64],
+  native_task_ms : ArrayView[Int64],
   resident : Bool,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
   @dbhost.dispatch_installation(
@@ -649,8 +649,8 @@ fn core_application_retained_task_estimate_dispatch(
   file_work_ms : Int64,
   local_import_ms : Int64,
   local_export_ms : Int64,
-  local_task_ms : Array[Int64],
-  native_task_ms : Array[Int64],
+  local_task_ms : ArrayView[Int64],
+  native_task_ms : ArrayView[Int64],
   local_eligible : Bool,
   resident : Bool,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
@@ -679,8 +679,8 @@ fn create_application_strategy_dispatch(
   retained : (Int64, Int64?)?,
   local_import_ms~ : Int64? = None,
   local_export_ms~ : Int64? = None,
-  local_task_ms~ : Array[Int64] = [],
-  native_task_ms~ : Array[Int64] = [],
+  local_task_ms~ : ArrayView[Int64] = [],
+  native_task_ms~ : ArrayView[Int64] = [],
   resident_estimates? : NativeResidentEstimateProfile,
   local_eligible~ : Bool = true,
   managed_output~ : Bool = false,

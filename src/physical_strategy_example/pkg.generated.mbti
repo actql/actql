@@ -61,7 +61,11 @@ pub fn application_retained_dispatch(Application, @physical_strategy_host.Captur
 
 pub fn application_retained_local_dispatch(Application, @physical_strategy_host.CapturedDAG, Int64, Int64, Int64, Int64, Int64, Array[Int64], Bool) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise
 
+pub fn application_retained_local_dispatch_fixed(Application, @physical_strategy_host.CapturedDAG, Int64, Int64, Int64, Int64, Int64, FixedArray[Int64], Bool) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise
+
 pub fn application_retained_task_estimate_dispatch(Application, @physical_strategy_host.CapturedDAG, Int64, Int64, Int64, Int64, Int64, Array[Int64], Array[Int64], Bool, Bool) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise
+
+pub fn application_retained_task_estimate_dispatch_fixed(Application, @physical_strategy_host.CapturedDAG, Int64, Int64, Int64, Int64, Int64, FixedArray[Int64], FixedArray[Int64], Bool, Bool) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise
 
 pub fn application_select_acquisition(Application, String, String, String, Array[Int32]) -> ApplicationAcquisitionSelection raise
 

@@ -333,8 +333,41 @@ pub fn application_retained_local_dispatch(
   resident : Bool,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
   core_application_retained_local_dispatch(
-    app, run, native_fixed_ms, file_bytes, file_work_ms, local_import_ms, local_export_ms,
-    native_task_ms, resident,
+    app,
+    run,
+    native_fixed_ms,
+    file_bytes,
+    file_work_ms,
+    local_import_ms,
+    local_export_ms,
+    native_task_ms[:],
+    resident,
+  )
+}
+
+///|
+#cfg(not(target="js"))
+pub fn application_retained_local_dispatch_fixed(
+  app : Application,
+  run : @strategy.CapturedDAG,
+  native_fixed_ms : Int64,
+  file_bytes : Int64,
+  file_work_ms : Int64,
+  local_import_ms : Int64,
+  local_export_ms : Int64,
+  native_task_ms : FixedArray[Int64],
+  resident : Bool,
+) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
+  core_application_retained_local_dispatch(
+    app,
+    run,
+    native_fixed_ms,
+    file_bytes,
+    file_work_ms,
+    local_import_ms,
+    local_export_ms,
+    native_task_ms[:],
+    resident,
   )
 }
 
@@ -354,7 +387,46 @@ pub fn application_retained_task_estimate_dispatch(
   resident : Bool,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
   core_application_retained_task_estimate_dispatch(
-    app, run, native_fixed_ms, file_bytes, file_work_ms, local_import_ms, local_export_ms,
-    local_task_ms, native_task_ms, local_eligible, resident,
+    app,
+    run,
+    native_fixed_ms,
+    file_bytes,
+    file_work_ms,
+    local_import_ms,
+    local_export_ms,
+    local_task_ms[:],
+    native_task_ms[:],
+    local_eligible,
+    resident,
+  )
+}
+
+///|
+#cfg(not(target="js"))
+pub fn application_retained_task_estimate_dispatch_fixed(
+  app : Application,
+  run : @strategy.CapturedDAG,
+  native_fixed_ms : Int64,
+  file_bytes : Int64,
+  file_work_ms : Int64,
+  local_import_ms : Int64,
+  local_export_ms : Int64,
+  local_task_ms : FixedArray[Int64],
+  native_task_ms : FixedArray[Int64],
+  local_eligible : Bool,
+  resident : Bool,
+) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
+  core_application_retained_task_estimate_dispatch(
+    app,
+    run,
+    native_fixed_ms,
+    file_bytes,
+    file_work_ms,
+    local_import_ms,
+    local_export_ms,
+    local_task_ms[:],
+    native_task_ms[:],
+    local_eligible,
+    resident,
   )
 }
