@@ -314,10 +314,10 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
           fundFrame(units) { return workspace.row(request, units).window === windowBytes; },
           fundRow(wire) { return workspace.row(request, wire); },
           finishReadFunding() { workspace.metadataFinish(request); },
-          holdTerminalReadMetadata(bytes) {
+          holdTerminalReadMetadata(bytes, fundShortage) {
             // One retained holding record backs the typed successor through
             // a separate currentness check and physical COMMIT reconciliation.
-            workspace.metadataData(request, 10, bytes, 4 * bytes);
+            workspace.metadataData(request, 10, bytes, 4 * bytes, fundShortage);
           },
           signal, authorize, failedAt: now,
           sink: {

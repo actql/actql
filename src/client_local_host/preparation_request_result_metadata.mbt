@@ -416,6 +416,7 @@ fn[I] set_request_result_metadata_slot(
   input : I,
   slot : Int,
   cost : Int64,
+  fund_shortage? : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard (owner.phase == Open || owner.phase == ResultRead) &&
     owner.result_read_metadata is Some(value) else {
@@ -432,8 +433,16 @@ fn[I] set_request_result_metadata_slot(
     return Err(WrongPhase)
   }
   if value.active {
-    if result_read_metadata_held(value) + delta - value.before_held > value.peak {
-      return Err(Policy)
+    let shortage = result_read_metadata_held(value) +
+      delta -
+      value.before_held -
+      value.peak
+    if shortage > 0L {
+      guard fund_shortage else { return Err(Policy) }
+      match reserve_request_result_read_metadata_peak(owner, input, shortage) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
     }
   } else {
     let old = match
@@ -541,6 +550,7 @@ pub fn[I] retain_request_result_metadata_data(
   slot : Int,
   nodes : Int,
   text_units : Int,
+  fund_shortage? : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   if nodes < 0 || text_units < 0 {
     return Err(Policy)
@@ -550,7 +560,7 @@ pub fn[I] retain_request_result_metadata_data(
     Some(value) => value
     None => return Err(Policy)
   }
-  set_request_result_metadata_slot(owner, input, slot, cost)
+  set_request_result_metadata_slot(owner, input, slot, cost, fund_shortage~)
 }
 
 ///|

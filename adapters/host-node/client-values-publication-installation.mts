@@ -56,7 +56,7 @@ type PayloadIO = Readonly<{
     Promise<PayloadCurrent>;
   fundOffer(bytes: bigint): boolean;
   finishReadFunding(): void;
-  holdTerminalReadMetadata(bytes: number): void;
+  holdTerminalReadMetadata(bytes: number, fundShortage?: true): void;
   failedAt(): string;
   fundFrame(units: number): boolean;
   fundRow(wire: string): PromiseLike<unknown>;
@@ -163,7 +163,8 @@ type Runtime = Readonly<{
     owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, read: ReadPhysical,
     stage: StagePhysical, current: () => boolean): unknown;
   clientStageNodeValuesSdkSuccessFromOriginal?(delivery: OriginalDelivery, payload: object, account: unknown,
-    attemptId: string, observedAt: string, read: ReadPhysical, stage: StagePhysical, current: () => boolean): unknown;
+    attemptId: string, observedAt: string, read: ReadPhysical, stage: StagePhysical, current: () => boolean,
+    hold: (bytes: number) => void): unknown;
   clientStageNodeValuesSdkFailure(delivery: OriginalDelivery, payload: object | undefined, cancelled: boolean,
     disposition: number, confirmed: number, possibleTail: number | undefined, observedAt: string,
     read: ReadPhysical, stage: StagePhysical, current: () => boolean): unknown;
@@ -515,7 +516,7 @@ export function bindNodeValuesPublicationInstallation(
             const current = () => {assert(); return rows.matchExact([]);};
             original = selectedTerminal(checked(stageOriginal(delivery, payload.original, operation.account(),
               operation.attemptId, operation.observedAt, physicalPayloadRead(rows, fund),
-              physicalTerminalWrite(rows, hold), current)));
+              physicalTerminalWrite(rows), current, bytes => hold(bytes, true))));
             return original;
           }), write);
           const {receiptCid, receiptWire} = terminal;

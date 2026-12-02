@@ -54,7 +54,8 @@ type Runtime = Readonly<{
   clientProgramReserveRequestResultJournalDecode?: ReadBinding<[
     submission: boolean, phase: string, bytes: number, textUnits: bigint, nodes: number, depth: number
   ]>;
-  clientProgramRetainRequestResultMetadataData: ReadBinding<[slot: number, nodes: number, textUnits: number]>;
+  clientProgramRetainRequestResultMetadataData:
+    ReadBinding<[slot: number, nodes: number, textUnits: number, fundShortage: boolean]>;
   clientProgramReleaseRequestResultMetadata: ReadBinding<[slot: number]>;
   clientProgramFinishRequestResultMetadata: ReadBinding;
   clientProgramHoldRequestResultMetadata?: ReadBinding;
@@ -409,11 +410,11 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       if (!entry.active || typeof entry.retained !== 'function') unavailable();
       Reflect.apply(entry.retained, entry.control, [entry.state.parent, request, slot, originalContract, mode]);
     },
-    metadataData(request: ResultRequest, slot: number, nodes: number, textUnits: number) {
+    metadataData(request: ResultRequest, slot: number, nodes: number, textUnits: number, fundShortage = false) {
       const entry = original(request);
       if (!entry.active) unavailable();
       checked(Reflect.apply(retainData, runtime,
-        [entry.state.parent, request, slot, nodes, textUnits]));
+        [entry.state.parent, request, slot, nodes, textUnits, fundShortage]));
     },
     metadataRelease(request: ResultRequest, slot: number) {
       const entry = original(request);

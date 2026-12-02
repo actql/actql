@@ -77,22 +77,31 @@ pub fn client_stage_node_values_sdk_success_from_original(
   read : ClientNodeSubmissionPhysicalRead,
   stage : ClientNodeDeliveryStageRows,
   current : () -> Bool,
+  hold : (Int) -> Unit,
 ) -> Result[
   (@client_local_run.LocalSDKDeliveryTerminal, String, String),
   @client_local_run.LocalSDKDeliveryTerminalIssue[Int],
 ] {
   stage_node_values_sdk_success(
     @client_local_run.prepare_local_node_values_sdk_success_from_original(
-      delivery, payload, account, attempt_id, observed_at,
+      delivery,
+      payload,
+      account,
+      attempt_id,
+      observed_at,
       (namespace_name, key, extent) => {
         client_node_submission_read_point(
-          read, namespace_name, key, extent.to_int64(),
+          read,
+          namespace_name,
+          key,
+          extent.to_int64(),
         )
       },
       () => if current() { Ok(()) } else { Err(1) },
       2,
     ),
     stage,
+    hold=Some(hold),
   )
 }
 
@@ -106,6 +115,7 @@ fn stage_node_values_sdk_success(
     @client_local_run.LocalSDKDeliveryTerminalIssue[Int],
   ],
   stage : ClientNodeDeliveryStageRows,
+  hold? : ((Int) -> Unit)? = None,
 ) -> Result[
   (@client_local_run.LocalSDKDeliveryTerminal, String, String),
   @client_local_run.LocalSDKDeliveryTerminalIssue[Int],
@@ -117,6 +127,20 @@ fn stage_node_values_sdk_success(
   guard @client_local_run.local_node_values_sdk_success_receipt(terminal)
     is Some(receipt) else {
     return Err(@client_local_run.LocalSDKDeliveryTerminalIssue::ChangedOriginal)
+  }
+  if hold is Some(hold) {
+    // These bodies already belong to the terminal proposal. Fund their
+    // retention before lending them to the physical SQLite Write.
+    let mut extent = 0L
+    for row in rows {
+      extent += row.body.length().to_int64()
+    }
+    guard extent <= 536870911L else {
+      return Err(
+        @client_local_run.LocalSDKDeliveryTerminalIssue::ChangedOriginal,
+      )
+    }
+    hold(extent.to_int())
   }
   match stage_node_values_terminal_rows(stage, rows) {
     Err(issue) => return Err(issue)

@@ -100,6 +100,29 @@ test "READ long-string holding uses actual nodes and reuses each completed metad
     finish_request_result_metadata(owner, input).unwrap()
     assert_eq(@resources.ledger_usage(owner.ledger), held)
   }
+  reserve_request_result_read_metadata(owner, input, 32).unwrap()
+  let working = @resources.ledger_usage(owner.ledger)
+  assert_true(
+    retain_request_result_metadata_data(owner, input, 10, 64, 256)
+    is Err(Policy),
+  )
+  assert_eq(@resources.ledger_usage(owner.ledger), working)
+  retain_request_result_metadata_data(
+    owner,
+    input,
+    10,
+    64,
+    256,
+    fund_shortage=true,
+  ).unwrap()
+  finish_request_result_metadata(owner, input).unwrap()
+  let terminal = @resources.ledger_usage(owner.ledger)
+  assert_eq(
+    terminal.reserved_execution_bytes,
+    held.reserved_execution_bytes + 10752L,
+  )
+  assert_eq(terminal.live_reservations, held.live_reservations)
+  release_request_result_metadata(owner, input, 10).unwrap()
   release_request_result_metadata(owner, input, 0).unwrap()
   let released = @resources.ledger_usage(owner.ledger)
   assert_eq(released.reserved_retention_bytes, before.reserved_retention_bytes)
@@ -151,6 +174,25 @@ test "READ metadata one-byte-short refuses before changing original capacity or 
     reserve_request_result_read_metadata(owner, input, -1) is Err(Policy),
   )
   assert_eq(@resources.ledger_usage(owner.ledger), before)
+  reserve_request_result_read_metadata(owner, input, 1).unwrap()
+  let working = @resources.ledger_usage(owner.ledger)
+  assert_true(
+    retain_request_result_metadata_data(
+      owner,
+      input,
+      10,
+      16,
+      64,
+      fund_shortage=true,
+    )
+    is Err(Capacity(Resource(@resources.RetentionLimit))),
+  )
+  assert_eq(@resources.ledger_usage(owner.ledger), working)
+  finish_request_result_metadata(owner, input).unwrap()
+  assert_eq(
+    @resources.ledger_usage(owner.ledger).reserved_execution_bytes,
+    before.reserved_execution_bytes,
+  )
   abort_request_preparation_after_cleanup(owner).unwrap()
 }
 

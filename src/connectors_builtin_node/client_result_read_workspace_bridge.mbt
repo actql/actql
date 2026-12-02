@@ -150,9 +150,15 @@ pub fn client_program_retain_request_result_metadata_data(
   slot : Int,
   nodes : Int,
   text_units : Int,
+  fund_shortage : Bool,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.retain_request_result_metadata_data(
-    parent, input, slot, nodes, text_units,
+    parent,
+    input,
+    slot,
+    nodes,
+    text_units,
+    fund_shortage~,
   )
 }
 
