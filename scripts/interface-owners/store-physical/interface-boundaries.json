@@ -1038,7 +1038,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1074,7 +1074,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -1148,7 +1148,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1180,7 +1180,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -1255,7 +1255,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1291,7 +1291,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -1637,7 +1637,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1673,7 +1673,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -4225,7 +4225,7 @@
     {
       "module": "adapters/store-local/delivery-attempt-index.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "085513beb7623993e9a28f2ab57afd6359f9e16feb4a7f39aa0f53e85dc9a892",
+      "sha256": "efd3850f4ff902f969438c4160b99592db18c1460f41c0b5a15545ddc7c6d81e",
       "exports": [
         "openDeliveryAttemptIndex"
       ],
@@ -4665,6 +4665,11 @@
         },
         {
           "name": "openDeliveryAttemptIndex/init:needsPublicationRecoveryMigration/init:needsPublicationRecoveryMigration",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openDeliveryAttemptIndex/init:originalDatabaseIdentity/init:originalDatabaseIdentity",
           "parameters": [],
           "async": false
         },
@@ -5380,6 +5385,7 @@
       "imports": [
         "../host-common/sqlite-transaction.mjs",
         "./delivery-attempt-schema.mjs",
+        "node:fs",
         "node:fs/promises",
         "node:sqlite"
       ],
@@ -5562,7 +5568,8 @@
             "openDeliveryAttemptIndex/transaction/transaction",
             "openDeliveryAttemptIndex/usage/usage",
             "openDeliveryAttemptIndex/validate/validate/validate",
-            "fail/fail"
+            "fail/fail",
+            "openDeliveryAttemptIndex/init:originalDatabaseIdentity/init:originalDatabaseIdentity"
           ],
           "exports": [
             "openDeliveryAttemptIndex"
@@ -5736,6 +5743,10 @@
               {
                 "path": "adapters/store-local/delivery-attempt-index.mts",
                 "anchor": "const key = nativeIndexKey(suppliedKey)"
+              },
+              {
+                "path": "adapters/store-local/delivery-attempt-index.mts",
+                "anchor": "originalDatabaseIdentity()"
               }
             ],
             "ownership": [
@@ -6322,7 +6333,7 @@
     {
       "module": "adapters/store-local/publication-store.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "4a36be87bac751dd6cec29e4f70d1d0542a8bd372afc2e4743dbbd4238a45bdb",
+      "sha256": "f6f9248672843fe88cf29f0e9ca4f1f8ff3546b09b9ef56890dd01bd0a7c6e14",
       "exports": [
         "PublicationStoreError",
         "assertOriginalLocalPublicationStoreFacilityCurrent",
@@ -6330,6 +6341,7 @@
         "assertOriginalPreparedLocalPublicationStoreOwnership",
         "captureOriginalLocalExecutionOwner",
         "closePreparedLocalPublicationStoreOwnership",
+        "observeOriginalLocalPublisherDatabase",
         "openLocalPublicationStore",
         "originalLocalExecutionOwnerStopped",
         "physicalContentReadWindowBytes",
@@ -6605,6 +6617,11 @@
           "parameters": [
             "args"
           ],
+          "async": false
+        },
+        {
+          "name": "openOriginalLocalPublicationStore/openOriginalLocalPublicationStore#25",
+          "parameters": [],
           "async": false
         },
         {
@@ -7857,7 +7874,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -8333,7 +8350,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               },
               {
@@ -8377,7 +8394,7 @@
                 "anchor": "mandatory object verifier"
               },
               {
-                "path": "adapters/store-local/ownership-retirement-read.test.mjs",
+                "path": "adapters/store-local/ownership-retirement-read.test.mts",
                 "anchor": "test('retirement retains the same failed metadata close before another read or owner removal'"
               },
               {
@@ -8948,7 +8965,7 @@
               },
               {
                 "path": "adapters/store-local/prepared-publication-store-ownership.mts",
-                "anchor": "export async function prepareLocalPublicationStoreOwnership(directory: unknown, bounds?: unknown,"
+                "anchor": "return prepareOwnership(directory, bounds, dependency, directoryInspection, 'legacy-format');"
               },
               {
                 "path": "docs/design/prepared-publication-custody.md",
@@ -9637,9 +9654,12 @@
         },
         {
           "operations": [
-            "openOriginalLocalPublicationStore/preparedObjectOwners/preparedObjectOwners"
+            "openOriginalLocalPublicationStore/preparedObjectOwners/preparedObjectOwners",
+            "openOriginalLocalPublicationStore/openOriginalLocalPublicationStore#25"
           ],
-          "exports": [],
+          "exports": [
+            "observeOriginalLocalPublisherDatabase"
+          ],
           "attributes": {
             "responsibility": [
               {
@@ -9693,6 +9713,10 @@
               {
                 "path": "docs/design/prepared-publication-custody.md",
                 "anchor": "## Publication retry diagnostic prefixes"
+              },
+              {
+                "path": "adapters/store-local/original-publication-database.mts",
+                "anchor": "export function observeOriginalLocalPublisherDatabase"
               }
             ],
             "ownership": [
@@ -9711,6 +9735,10 @@
               {
                 "path": "docs/design/prepared-publication-custody.md",
                 "anchor": "## Publication retry diagnostic prefixes"
+              },
+              {
+                "path": "adapters/store-local/publication-store.mts",
+                "anchor": "originalIndex.originalDatabaseIdentity()"
               }
             ],
             "synchronization": [
@@ -10058,6 +10086,7 @@
         "./delivery-record-store.mjs",
         "./manifest-read-grant-store.mjs",
         "./native-metadata-mutation-owner.mjs",
+        "./original-publication-database.mjs",
         "./physical-holding-record-reader.mjs",
         "./physical-holding-record-writer.mjs",
         "./prepared-custody-queue.mjs",
@@ -10435,7 +10464,8 @@
             "clearEffectCaptureCustodyObservation",
             "readContract",
             "readSemanticOriginal",
-            "inspectEffectfulStoredEvidence"
+            "inspectEffectfulStoredEvidence",
+            "publicationCapacityFits"
           ],
           "async": false
         },
@@ -10582,7 +10612,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "actual Store failed close retains original ownership and key for single-flight retry"
               },
               {
@@ -18290,11 +18320,12 @@
     {
       "module": "adapters/store-local/publication-store-format.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "9c5f463ef549f52c72824eb19876f9f9697b4ad8fa4769f1a60acbd50b24f901",
+      "sha256": "5229845574f7d9b7b63c843612a723066a2e8b81fed383d5fed84bbdd9c4a9e4",
       "exports": [
         "admitExistingStoreFormat",
         "createOriginalStoreStorageBindings",
-        "createStoreContract"
+        "createStoreContract",
+        "publicationStoreContract"
       ],
       "operations": [
         {
@@ -18394,6 +18425,13 @@
             "syncDirectory"
           ],
           "async": true
+        },
+        {
+          "name": "publicationStoreContract",
+          "parameters": [
+            "storeAuthorityCid"
+          ],
+          "async": false
         }
       ],
       "role": "physical-io",
@@ -18415,12 +18453,14 @@
             "createOriginalStoreStorageBindings/observeOriginalInstallationPublicationStorageBinding/observeOriginalInstallationPublicationStorageBinding",
             "createOriginalStoreStorageBindings/observeOriginalInstallationPublicationStorageBinding/observeOriginalInstallationPublicationStorageBinding/bytes/bytes",
             "createOriginalStoreStorageBindings/observeOriginalModelStorageBinding/observeOriginalModelStorageBinding",
-            "createOriginalStoreStorageBindings/observeOriginalModelStorageBinding/observeOriginalModelStorageBinding/bytes/bytes"
+            "createOriginalStoreStorageBindings/observeOriginalModelStorageBinding/observeOriginalModelStorageBinding/bytes/bytes",
+            "publicationStoreContract"
           ],
           "exports": [
             "admitExistingStoreFormat",
             "createOriginalStoreStorageBindings",
-            "createStoreContract"
+            "createStoreContract",
+            "publicationStoreContract"
           ],
           "attributes": {
             "responsibility": [
@@ -18437,6 +18477,10 @@
               {
                 "path": "adapters/store-local/publication-store-format.mts",
                 "anchor": "export function createOriginalStoreStorageBindings<"
+              },
+              {
+                "path": "adapters/store-local/publication-store-format.mts",
+                "anchor": "export function publicationStoreContract"
               }
             ],
             "identity": [
@@ -18521,6 +18565,7 @@
       "sha256": "909c8b468ca139032359db42827a5a8a166f2fea7c7fb2da9a82b51bcb8a6b23",
       "exports": [
         "indexKey",
+        "originalPublicationCapacity",
         "validateConfiguration",
         "validateContractControl"
       ],
@@ -18529,6 +18574,13 @@
           "name": "indexKey",
           "parameters": [
             "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "originalPublicationCapacity",
+          "parameters": [
+            "requirement"
           ],
           "async": false
         },
@@ -18555,18 +18607,24 @@
             "<module>",
             "indexKey",
             "validateConfiguration",
-            "validateContractControl"
+            "validateContractControl",
+            "originalPublicationCapacity"
           ],
           "exports": [
             "indexKey",
             "validateConfiguration",
-            "validateContractControl"
+            "validateContractControl",
+            "originalPublicationCapacity"
           ],
           "attributes": {
             "responsibility": [
               {
                 "path": "docs/design/retained-result-boundary.md",
                 "anchor": "## Ownership and scope"
+              },
+              {
+                "path": "adapters/store-local/publication-store-inputs.mts",
+                "anchor": "export function originalPublicationCapacity("
               }
             ],
             "inputsOutputs": [
@@ -18645,6 +18703,7 @@
         "closePreparedLocalPublicationStoreOwnership",
         "originalLocalExecutionOwnerStopped",
         "originalPreparedStoreOwnership",
+        "prepareCanonicalLocalPublicationOwnership",
         "prepareLocalPublicationStoreOwnership",
         "releasePreparedOwnership",
         "retainPreparedStoreAdoptionFailure"
@@ -18713,6 +18772,15 @@
           "async": false
         },
         {
+          "name": "prepareCanonicalLocalPublicationOwnership",
+          "parameters": [
+            "directory",
+            "bounds",
+            "dependency"
+          ],
+          "async": false
+        },
+        {
           "name": "prepareLocalPublicationStoreOwnership",
           "parameters": [
             "directory",
@@ -18720,17 +18788,17 @@
             "dependency",
             "directoryInspection"
           ],
-          "async": true
+          "async": false
         },
         {
-          "name": "prepareLocalPublicationStoreOwnership/bootstrap/bootstrap",
+          "name": "prepareOwnership/bootstrap/bootstrap",
           "parameters": [
             "path"
           ],
           "async": false
         },
         {
-          "name": "prepareLocalPublicationStoreOwnership/prepareLocalPublicationStoreOwnership",
+          "name": "prepareOwnership/prepareOwnership",
           "parameters": [],
           "async": false
         },
@@ -18771,14 +18839,15 @@
             "closePreparedLocalPublicationStoreOwnership/closePreparedLocalPublicationStoreOwnership",
             "closePreparedLocalPublicationStoreOwnership/closePreparedLocalPublicationStoreOwnership#2",
             "prepareLocalPublicationStoreOwnership",
-            "prepareLocalPublicationStoreOwnership/bootstrap/bootstrap",
-            "prepareLocalPublicationStoreOwnership/prepareLocalPublicationStoreOwnership",
             "releasePreparedOwnership/releasePreparedOwnership",
             "releasePreparedOwnership/releasePreparedOwnership#2",
             "originalPreparedStoreOwnership",
             "releasePreparedOwnership",
             "beginPreparedStoreAdoption",
-            "retainPreparedStoreAdoptionFailure"
+            "retainPreparedStoreAdoptionFailure",
+            "prepareCanonicalLocalPublicationOwnership",
+            "prepareOwnership/bootstrap/bootstrap",
+            "prepareOwnership/prepareOwnership"
           ],
           "exports": [
             "assertOriginalPreparedLocalPublicationStoreOwnership",
@@ -18787,7 +18856,8 @@
             "originalPreparedStoreOwnership",
             "releasePreparedOwnership",
             "beginPreparedStoreAdoption",
-            "retainPreparedStoreAdoptionFailure"
+            "retainPreparedStoreAdoptionFailure",
+            "prepareCanonicalLocalPublicationOwnership"
           ],
           "attributes": {
             "responsibility": [
@@ -18797,7 +18867,7 @@
               },
               {
                 "path": "adapters/store-local/prepared-publication-store-ownership.mts",
-                "anchor": "export async function prepareLocalPublicationStoreOwnership(directory: unknown, bounds?: unknown,"
+                "anchor": "return prepareOwnership(directory, bounds, dependency, directoryInspection, 'legacy-format');"
               },
               {
                 "path": "docs/design/prepared-publication-custody.md",
@@ -18806,6 +18876,14 @@
               {
                 "path": "docs/design/prepared-publication-custody.md",
                 "anchor": "## Publication retry diagnostic prefixes"
+              },
+              {
+                "path": "adapters/store-local/prepared-publication-store-ownership.mts",
+                "anchor": "export function prepareCanonicalLocalPublicationOwnership("
+              },
+              {
+                "path": "adapters/store-local/prepared-publication-store-ownership.mts",
+                "anchor": "async function prepareOwnership("
               }
             ],
             "inputsOutputs": [
@@ -20402,7 +20480,7 @@
                 "anchor": "metadata read pins the FD and requests only the declared bytes plus probe"
               },
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "opening cleanup preserves frozen primary and closes failed original reader before ownership"
               },
               {
@@ -21743,6 +21821,1442 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": []
+    },
+    {
+      "module": "adapters/store-local/local-sqlite-format.generated.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "6ae0958cd6c6e4da3c1f5167ecefc8c5e05dc834debeece602c622bf4520e469",
+      "exports": [
+        "localSqliteFormat",
+        "localSqlitePublicationFormat"
+      ],
+      "operations": [],
+      "imports": [],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "generated-binding",
+      "owner": "Canonical Local SQLite store roles and generated catalog projection",
+      "contracts": [
+        {
+          "operations": [
+            "<module>"
+          ],
+          "exports": [
+            "localSqliteFormat",
+            "localSqlitePublicationFormat"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "generated('adapters/store-local/local-sqlite-format.generated.mts'"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "scripts/local-sqlite-format.json",
+                "anchor": "\"applicationId\""
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-format.generated.mts",
+                "anchor": "export const localSqliteFormat"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-format.generated.mts",
+                "anchor": "export const localSqlitePublicationFormat"
+              }
+            ],
+            "identity": [
+              {
+                "path": "scripts/local-sqlite-format.json",
+                "anchor": "\"storeLocation\""
+              }
+            ],
+            "ownership": [
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "const source = new URL('scripts/local-sqlite-format.json', root);"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "mode === '--check'"
+              }
+            ],
+            "failure": [
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "Local SQLite format drift:"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This projection exports static catalog data and opens no resource."
+            },
+            "resources": [
+              {
+                "path": "scripts/local-sqlite-format.json",
+                "anchor": "\"ordinaryReservationLimit\""
+              }
+            ],
+            "extension": [
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "(mode !== '--write' && mode !== '--check')"
+              }
+            ],
+            "verification": [
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "mode === '--check'"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/store-local/local-sqlite-format-inspection.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "5fbe3d84ee7e35c8c7afa69615c0892b50fc410e93930764695fe1ba869681da",
+      "exports": [
+        "assertExistingLocalSqliteFormat",
+        "assertLocalSqliteCatalog",
+        "assertLocalSqliteStoreProfile",
+        "captureLocalSqliteStoreFormat",
+        "captureLocalSqliteStoreProfile",
+        "localSqliteFormatErrorCode"
+      ],
+      "operations": [
+        {
+          "name": "assertExistingLocalSqliteFormat",
+          "parameters": [
+            "path",
+            "profile",
+            "role",
+            "options"
+          ],
+          "async": false
+        },
+        {
+          "name": "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat",
+          "parameters": [
+            "database"
+          ],
+          "async": false
+        },
+        {
+          "name": "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "assertExistingLocalSqliteFormat/fail/fail",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "assertLocalSqliteCatalog",
+          "parameters": [
+            "database",
+            "fail",
+            "selected"
+          ],
+          "async": false
+        },
+        {
+          "name": "assertLocalSqliteStoreProfile",
+          "parameters": [
+            "database",
+            "profile",
+            "fail"
+          ],
+          "async": false
+        },
+        {
+          "name": "assertLocalSqliteStoreProfile/body/body",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "assertLocalSqliteStoreProfile/body/body#2",
+          "parameters": [
+            "revision",
+            "bytes"
+          ],
+          "async": false
+        },
+        {
+          "name": "captureLocalSqliteStoreFormat",
+          "parameters": [
+            "requestedRole",
+            "profile",
+            "fail"
+          ],
+          "async": false
+        },
+        {
+          "name": "captureLocalSqliteStoreProfile",
+          "parameters": [
+            "profile",
+            "fail"
+          ],
+          "async": false
+        },
+        {
+          "name": "captureLocalSqliteStoreProfile/captureLocalSqliteStoreProfile",
+          "parameters": [
+            "row"
+          ],
+          "async": false
+        },
+        {
+          "name": "localSqliteFormatErrorCode",
+          "parameters": [
+            "role"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareCatalog/entries/entries",
+          "parameters": [
+            "entry"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareCatalog/ordered/ordered",
+          "parameters": [
+            "left",
+            "right"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../host-common/sqlite-format-inspection.mjs",
+        "../host-common/sqlite-transaction.mjs",
+        "./local-sqlite-format.generated.mjs",
+        "./local-sqlite-record-rows.mjs"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Physical canonical Local SQLite role, catalog and installed profile admission",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "assertExistingLocalSqliteFormat",
+            "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat",
+            "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat",
+            "assertExistingLocalSqliteFormat/fail/fail",
+            "assertLocalSqliteCatalog",
+            "assertLocalSqliteStoreProfile",
+            "assertLocalSqliteStoreProfile/body/body",
+            "assertLocalSqliteStoreProfile/body/body#2",
+            "captureLocalSqliteStoreFormat",
+            "captureLocalSqliteStoreProfile",
+            "captureLocalSqliteStoreProfile/captureLocalSqliteStoreProfile",
+            "localSqliteFormatErrorCode",
+            "prepareCatalog/entries/entries",
+            "prepareCatalog/ordered/ordered"
+          ],
+          "exports": [
+            "assertExistingLocalSqliteFormat",
+            "assertLocalSqliteCatalog",
+            "assertLocalSqliteStoreProfile",
+            "captureLocalSqliteStoreFormat",
+            "captureLocalSqliteStoreProfile",
+            "localSqliteFormatErrorCode"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "export function assertExistingLocalSqliteFormat"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "export function captureLocalSqliteStoreFormat"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "export function assertLocalSqliteStoreProfile"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "database.prepare('PRAGMA main.application_id')"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "row[3] !== expected.ddl"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "Buffer.compare(body, expected)"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "The outer owner supplies the original path, source validation, installed"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "transaction.read(() => {"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "inspectSqliteSnapshot(path, database => {"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "'UnknownPublicationStoreFormat' : 'UnknownSqliteJournalFormat'"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "requireWalHeader: true"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "Catalog checks run synchronously on the caller’s bounded inspection owner."
+            },
+            "resources": [
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "row.body_bytes > maxBodyBytes"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "usage.reservations > profile.maxReservations"
+              }
+            ],
+            "extension": [
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "localSqlitePublicationFormat"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.test.mts",
+                "anchor": "Publication and Journal require their own catalog before lending a Store"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.test.mts",
+                "anchor": "inspect a retained WAL with no changes to original DB, WAL or SHM"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/store-local/local-sqlite-record-rows.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "7dab2a632fd240e3beba376a758b80c525d9fa801df49181c0bb280c815e7226",
+      "exports": [
+        "bindLocalSqliteRecordRows",
+        "prepareLocalSqliteRecordRows",
+        "prepareLocalSqliteStoreUsage"
+      ],
+      "operations": [
+        {
+          "name": "bindLocalSqliteRecordRows",
+          "parameters": [
+            "database",
+            "currentScope"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows",
+          "parameters": [
+            "database",
+            "role"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:claimOrdinal/init:claimOrdinal",
+          "parameters": [
+            "key"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:compareExchange/init:compareExchange",
+          "parameters": [
+            "key",
+            "revision",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:copyExact/init:copyExact",
+          "parameters": [
+            "target",
+            "header"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:insert/init:insert",
+          "parameters": [
+            "key",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:insertClaim/init:insertClaim",
+          "parameters": [
+            "key",
+            "ordinal"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:insertNamespaceUsage/init:insertNamespaceUsage",
+          "parameters": [
+            "namespace",
+            "next"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:insertReservation/init:insertReservation",
+          "parameters": [
+            "key",
+            "next"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:insertStoreUsage/init:insertStoreUsage",
+          "parameters": [
+            "singleton",
+            "next"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:lastClaimOrdinal/init:lastClaimOrdinal",
+          "parameters": [
+            "namespace"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:matchExact/init:matchExact",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:namespaceUsage/init:namespaceUsage",
+          "parameters": [
+            "namespace"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:observe/init:observe",
+          "parameters": [
+            "target"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:observeRunDefinitionOwner/init:observeRunDefinitionOwner",
+          "parameters": [
+            "definitionCid"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:readPublicationEvidenceUsage/init:readPublicationEvidenceUsage",
+          "parameters": [
+            "requestScope",
+            "limits"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:removeExact/init:removeExact",
+          "parameters": [
+            "key",
+            "revision",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:removeNamespaceUsage/init:removeNamespaceUsage",
+          "parameters": [
+            "namespace",
+            "prior"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:removeReservation/init:removeReservation",
+          "parameters": [
+            "key",
+            "prior"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:replaceNamespaceUsage/init:replaceNamespaceUsage",
+          "parameters": [
+            "namespace",
+            "prior",
+            "next"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:replaceReservation/init:replaceReservation",
+          "parameters": [
+            "key",
+            "prior",
+            "next"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:replaceStoreUsage/init:replaceStoreUsage",
+          "parameters": [
+            "singleton",
+            "prior",
+            "next"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:reservation/init:reservation",
+          "parameters": [
+            "key"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/methods/init:storeUsage/init:storeUsage",
+          "parameters": [
+            "singleton"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/prepareLocalSqliteRecordRows",
+          "parameters": [
+            "currentScope"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteRecordRows/prepareLocalSqliteRecordRows#2",
+          "parameters": [
+            "currentScope"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteStoreUsage",
+          "parameters": [
+            "database"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalSqliteStoreUsage/prepareLocalSqliteStoreUsage",
+          "parameters": [
+            "singleton",
+            "fail"
+          ],
+          "async": false
+        },
+        {
+          "name": "usageUnavailable",
+          "parameters": [],
+          "async": false
+        }
+      ],
+      "imports": [
+        "./local-sqlite-format.generated.mjs"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Physical Local SQLite record, reservation and claim operations on the original transaction loan",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "bindLocalSqliteRecordRows",
+            "prepareLocalSqliteRecordRows",
+            "prepareLocalSqliteRecordRows/methods/init:claimOrdinal/init:claimOrdinal",
+            "prepareLocalSqliteRecordRows/methods/init:compareExchange/init:compareExchange",
+            "prepareLocalSqliteRecordRows/methods/init:copyExact/init:copyExact",
+            "prepareLocalSqliteRecordRows/methods/init:insert/init:insert",
+            "prepareLocalSqliteRecordRows/methods/init:insertClaim/init:insertClaim",
+            "prepareLocalSqliteRecordRows/methods/init:insertNamespaceUsage/init:insertNamespaceUsage",
+            "prepareLocalSqliteRecordRows/methods/init:insertReservation/init:insertReservation",
+            "prepareLocalSqliteRecordRows/methods/init:insertStoreUsage/init:insertStoreUsage",
+            "prepareLocalSqliteRecordRows/methods/init:lastClaimOrdinal/init:lastClaimOrdinal",
+            "prepareLocalSqliteRecordRows/methods/init:matchExact/init:matchExact",
+            "prepareLocalSqliteRecordRows/methods/init:namespaceUsage/init:namespaceUsage",
+            "prepareLocalSqliteRecordRows/methods/init:observe/init:observe",
+            "prepareLocalSqliteRecordRows/methods/init:observeRunDefinitionOwner/init:observeRunDefinitionOwner",
+            "prepareLocalSqliteRecordRows/methods/init:readPublicationEvidenceUsage/init:readPublicationEvidenceUsage",
+            "prepareLocalSqliteRecordRows/methods/init:removeExact/init:removeExact",
+            "prepareLocalSqliteRecordRows/methods/init:removeNamespaceUsage/init:removeNamespaceUsage",
+            "prepareLocalSqliteRecordRows/methods/init:removeReservation/init:removeReservation",
+            "prepareLocalSqliteRecordRows/methods/init:replaceNamespaceUsage/init:replaceNamespaceUsage",
+            "prepareLocalSqliteRecordRows/methods/init:replaceReservation/init:replaceReservation",
+            "prepareLocalSqliteRecordRows/methods/init:replaceStoreUsage/init:replaceStoreUsage",
+            "prepareLocalSqliteRecordRows/methods/init:reservation/init:reservation",
+            "prepareLocalSqliteRecordRows/methods/init:storeUsage/init:storeUsage",
+            "prepareLocalSqliteRecordRows/prepareLocalSqliteRecordRows",
+            "prepareLocalSqliteRecordRows/prepareLocalSqliteRecordRows#2",
+            "prepareLocalSqliteStoreUsage",
+            "prepareLocalSqliteStoreUsage/prepareLocalSqliteStoreUsage",
+            "usageUnavailable"
+          ],
+          "exports": [
+            "bindLocalSqliteRecordRows",
+            "prepareLocalSqliteRecordRows",
+            "prepareLocalSqliteStoreUsage"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "export function prepareLocalSqliteRecordRows"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "export function prepareLocalSqliteStoreUsage"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "readPublicationEvidenceUsage(requestScope: string"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "original.kind !== target.kind || original.key !== key"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "LocalSqliteRecordChanged"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "Every operation requires that same connection and a live admitted scope."
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "database.isTransaction !== true"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "writeRequested && !loan.write"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "LocalSqliteStoreWriteScopeRequired"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "LocalSqliteRecordWriteNotApplied"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "Row operations are synchronous and retire through the enclosing original transaction."
+            },
+            "resources": [
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "readPublicationEvidence.all(requestScope, limits.rows + 1n)"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.mts",
+                "anchor": "LocalSqlitePublicationScopeRequired"
+              }
+            ],
+            "extension": [
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "readEvidenceForScope"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.test.mts",
+                "anchor": "exact copy uses the current next key and keeps a signed 64-bit generation"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-record-rows.test.mts",
+                "anchor": "an unapplied group member rolls back the whole group and preserves original bytes"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/store-local/local-sqlite-state-directory.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "4a1fc1f5021eee2dd0a9c80d20fca4a98873c6e8861f6245f8625bafe3c63d85",
+      "exports": [
+        "localSqliteProjectSourceFileNames",
+        "localSqliteStartupFileNames",
+        "openLocalSqliteStateDirectory"
+      ],
+      "operations": [
+        {
+          "name": "openLocalSqliteStateDirectory",
+          "parameters": [
+            "native",
+            "installationRoot",
+            "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/assertCurrent/assertCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/close/close",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/methods/methods",
+          "parameters": [
+            "name"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/openLocalSqliteStateDirectory",
+          "parameters": [
+            "name"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/status/status",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/create",
+          "parameters": [
+            "openWriter",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/create/create",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/create/create#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/files/init:create/init:create",
+          "parameters": [
+            "name",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/files/init:create/init:create/init:create",
+          "parameters": [
+            "maximum"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/files/init:parentIdentity/init:parentIdentity",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/files/init:read/init:read",
+          "parameters": [
+            "name",
+            "maxBytes"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/metadata/metadata/metadata",
+          "parameters": [
+            "name"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/originals/originals",
+          "parameters": [
+            "name"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/read",
+          "parameters": [
+            "directory",
+            "name",
+            "maxBytes"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/read/read",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/read/read#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/readOpenedFile/readOpenedFile",
+          "parameters": [
+            "field"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/useOriginal/init:create/init:create",
+          "parameters": [
+            "name",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/useOriginal/init:create/init:create/init:create",
+          "parameters": [
+            "maximum"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/useOriginal/init:createCurrentAccount/init:createCurrentAccount",
+          "parameters": [
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/useOriginal/init:createCurrentAccount/init:createCurrentAccount/init:createCurrentAccount",
+          "parameters": [
+            "maximum"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/useOriginal/original/init:identity/init:identity",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/useOriginal/original/init:read/init:read",
+          "parameters": [
+            "name",
+            "maxBytes"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withFileScope/useOriginal/original/init:resultsIdentity/init:resultsIdentity",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withProjectSourceBootstrap",
+          "parameters": [
+            "use"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withProjectSourceFiles",
+          "parameters": [
+            "use"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalSqliteStateDirectory/withStartupFiles",
+          "parameters": [
+            "fresh",
+            "use"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "./local-sqlite-format.generated.mjs",
+        "node:crypto"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Physical Local SQLite state directory and confined startup file custody",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "openLocalSqliteStateDirectory",
+            "openLocalSqliteStateDirectory/assertCurrent/assertCurrent",
+            "openLocalSqliteStateDirectory/close/close",
+            "openLocalSqliteStateDirectory/methods/methods",
+            "openLocalSqliteStateDirectory/openLocalSqliteStateDirectory",
+            "openLocalSqliteStateDirectory/status/status",
+            "openLocalSqliteStateDirectory/withFileScope/create",
+            "openLocalSqliteStateDirectory/withFileScope/create/create",
+            "openLocalSqliteStateDirectory/withFileScope/create/create#2",
+            "openLocalSqliteStateDirectory/withFileScope/files/init:create/init:create",
+            "openLocalSqliteStateDirectory/withFileScope/files/init:create/init:create/init:create",
+            "openLocalSqliteStateDirectory/withFileScope/files/init:parentIdentity/init:parentIdentity",
+            "openLocalSqliteStateDirectory/withFileScope/files/init:read/init:read",
+            "openLocalSqliteStateDirectory/withFileScope/metadata/metadata/metadata",
+            "openLocalSqliteStateDirectory/withFileScope/originals/originals",
+            "openLocalSqliteStateDirectory/withFileScope/read",
+            "openLocalSqliteStateDirectory/withFileScope/read/read",
+            "openLocalSqliteStateDirectory/withFileScope/read/read#2",
+            "openLocalSqliteStateDirectory/withFileScope/readOpenedFile/readOpenedFile",
+            "openLocalSqliteStateDirectory/withFileScope/useOriginal/init:create/init:create",
+            "openLocalSqliteStateDirectory/withFileScope/useOriginal/init:create/init:create/init:create",
+            "openLocalSqliteStateDirectory/withFileScope/useOriginal/original/init:identity/init:identity",
+            "openLocalSqliteStateDirectory/withFileScope/useOriginal/original/init:read/init:read",
+            "openLocalSqliteStateDirectory/withFileScope/useOriginal/original/init:resultsIdentity/init:resultsIdentity",
+            "openLocalSqliteStateDirectory/withProjectSourceBootstrap",
+            "openLocalSqliteStateDirectory/withProjectSourceFiles",
+            "openLocalSqliteStateDirectory/withStartupFiles",
+            "openLocalSqliteStateDirectory/withFileScope/useOriginal/init:createCurrentAccount/init:createCurrentAccount",
+            "openLocalSqliteStateDirectory/withFileScope/useOriginal/init:createCurrentAccount/init:createCurrentAccount/init:createCurrentAccount"
+          ],
+          "exports": [
+            "localSqliteProjectSourceFileNames",
+            "localSqliteStartupFileNames",
+            "openLocalSqliteStateDirectory"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "export function openLocalSqliteStateDirectory"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "export function openLocalSqliteStateDirectory("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "export const localSqliteStartupFileNames"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "export const localSqliteProjectSourceFileNames"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "withFileScope<Data"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "const identity = Object.freeze({device: original.device, inode: original.inode})"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "LocalFileOriginalChanged"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "'openLockedFileDirectory'"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "if (state !== undefined) {closeOne(state); state = undefined;}"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "if (lending) fail('LocalSqliteStateDirectoryScopeActive')"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "if (!active || closeFailed)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "LocalSqliteStateDirectoryCloseUnknown"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "throw closeFailure"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "Preserve the first failure and the same child."
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "before.size > BigInt(maxBytes)"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "Math.min(65536, body.length - offset)"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/connectors/local/site/root-filesystem.inc",
+                "anchor": "openLockedFileDirectory"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-node/host-journal-native-image-loader.test.mts",
+                "anchor": "selected Darwin Node initializes a private named image before unlinking its retained original"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/store-local/local-sqlite-store.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "55ecbe7115dee964ea93413b735dcc9259dff3a7b321904de3b8427ec8275bb2",
+      "exports": [
+        "bindLocalSqliteStore",
+        "localSqliteReadStampSql"
+      ],
+      "operations": [
+        {
+          "name": "bindLocalSqliteStore",
+          "parameters": [
+            "database",
+            "assertCurrent",
+            "selection"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/bindLocalSqliteStore",
+          "parameters": [
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore",
+          "parameters": [
+            "action"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore#3",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore#2",
+          "parameters": [
+            "selected"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore#3",
+          "parameters": [
+            "selected"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/bindLocalSqliteStore#2",
+          "parameters": [
+            "body",
+            "observeRollback"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/bindLocalSqliteStore#3",
+          "parameters": [
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/bindLocalSqliteStore#4",
+          "parameters": [
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/borrow/borrow",
+          "parameters": [
+            "selected"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/borrow/borrow/borrow",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/borrow/borrow#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/formatMismatch/formatMismatch",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/inScope/inScope",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/inStampedScope/result/result",
+          "parameters": [
+            "selected"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindLocalSqliteStore/inStampedScope/result/result/result",
+          "parameters": [],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../host-common/sqlite-transaction.mjs",
+        "./local-sqlite-format-inspection.mjs",
+        "./local-sqlite-record-rows.mjs"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Physical SQLite canonical bootstrap and scoped Read or Write on the original connection",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "bindLocalSqliteStore",
+            "bindLocalSqliteStore/bindLocalSqliteStore",
+            "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore",
+            "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore",
+            "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore#2",
+            "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore#3",
+            "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore#2",
+            "bindLocalSqliteStore/bindLocalSqliteStore/bindLocalSqliteStore#3",
+            "bindLocalSqliteStore/bindLocalSqliteStore#2",
+            "bindLocalSqliteStore/bindLocalSqliteStore#3",
+            "bindLocalSqliteStore/bindLocalSqliteStore#4",
+            "bindLocalSqliteStore/borrow/borrow",
+            "bindLocalSqliteStore/borrow/borrow/borrow",
+            "bindLocalSqliteStore/borrow/borrow#2",
+            "bindLocalSqliteStore/formatMismatch/formatMismatch",
+            "bindLocalSqliteStore/inScope/inScope",
+            "bindLocalSqliteStore/inStampedScope/result/result",
+            "bindLocalSqliteStore/inStampedScope/result/result/result"
+          ],
+          "exports": [
+            "bindLocalSqliteStore",
+            "localSqliteReadStampSql"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "export function bindLocalSqliteStore"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "export const localSqliteReadStampSql"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "readStamped:"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "writeStamped:"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "original.database !== database"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "dataVersionRaw: raw"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "The caller retains the admitted original connection and its close duty."
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "scope !== selected"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "inScope<BorrowRows>(transaction.run"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "inScope<BorrowRows>(transaction.read"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "Keep the stamp from the original Write transaction."
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "LocalSqliteStoreBodyMustBeSynchronous"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "LocalSqliteReadStampUnavailable"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "Preserve the original failure."
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "Read and Write loans are synchronous and retire with the selected transaction."
+            },
+            "resources": [
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.mts",
+                "anchor": "usage.reservations > profile.maxReservations"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "Only an original fresh creation can install the catalog and selected seeds."
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/store-local/local-sqlite-store.test.mts",
+                "anchor": "a stamped WAL Read binds the original connection to the same snapshot as its selected rows"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-store.test.mts",
+                "anchor": "a lost COMMIT reply leaves one committed write for a fresh exact observation"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-store.test.mts",
+                "anchor": "a read loan refuses every mutation with the original rows and capacity unchanged"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/store-local/original-publication-database.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "9ef4aaea3403c4d7d058d10eaec433bbdd75bc4491459c0ae8a025a29ec46580",
+      "exports": [
+        "observeOriginalLocalPublisherDatabase",
+        "retainOriginalLocalPublisherDatabase"
+      ],
+      "operations": [
+        {
+          "name": "observeOriginalLocalPublisherDatabase",
+          "parameters": [
+            "store",
+            "owner"
+          ],
+          "async": false
+        },
+        {
+          "name": "retainOriginalLocalPublisherDatabase",
+          "parameters": [
+            "view",
+            "prepared",
+            "authorityCid",
+            "assertCurrent",
+            "observeFile"
+          ],
+          "async": false
+        },
+        {
+          "name": "retainOriginalLocalPublisherDatabase/retainOriginalLocalPublisherDatabase",
+          "parameters": [
+            "owner"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "./prepared-publication-store-ownership.mjs",
+        "./publication-store-io.mjs"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Physical identity observation of the adopted Publication database held by the original owner",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "observeOriginalLocalPublisherDatabase",
+            "retainOriginalLocalPublisherDatabase",
+            "retainOriginalLocalPublisherDatabase/retainOriginalLocalPublisherDatabase"
+          ],
+          "exports": [
+            "observeOriginalLocalPublisherDatabase",
+            "retainOriginalLocalPublisherDatabase"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/store-local/original-publication-database.mts",
+                "anchor": "export function observeOriginalLocalPublisherDatabase"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/store-local/original-publication-database.mts",
+                "anchor": "export function retainOriginalLocalPublisherDatabase"
+              },
+              {
+                "path": "adapters/store-local/original-publication-database.mts",
+                "anchor": "return {...observeFile(), authorityCid};"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/store-local/original-publication-database.mts",
+                "anchor": "originalPreparedStoreOwnership(owner) !== prepared"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/store-local/original-publication-database.mts",
+                "anchor": "const originals = new WeakMap"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/store-local/original-publication-database.mts",
+                "anchor": "assertCurrent();"
+              },
+              {
+                "path": "adapters/store-local/original-publication-database.mts",
+                "anchor": "prepared.phase !== 'adopted' || prepared.closing"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/store-local/original-publication-database.mts",
+                "anchor": "fail('PublicationStoreOwnershipLost')"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "The observer holds no separate cleanup handle and does not close the Publisher."
+            },
+            "resources": {
+              "notApplicable": "This observation returns two physical identity scalars and the original authority CID."
+            },
+            "extension": [
+              {
+                "path": "adapters/store-local/publication-store.mts",
+                "anchor": "originalIndex.originalDatabaseIdentity()"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "anchor": "publication completion batch flushes at close and keeps the original native close ACK separate"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

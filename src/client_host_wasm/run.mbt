@@ -157,8 +157,8 @@ fn install_selected_current_run_configuration(
     Ok(account) => account
     Err(issue) => return host_current_issue(issue)
   }
-  let body = match
-    @host.client_local_adopted_authority_scope_body(
+  let authority_scope_cid = match
+    @host.client_local_adopted_authority_scope_cid(
       material,
       original.store,
       principal,
@@ -221,7 +221,6 @@ fn install_selected_current_run_configuration(
   }
   // Native's existing product setup uses this original authority scope as the
   // authorization context and the actual admitted Account CID as its policy.
-  let authority_scope_cid = "sha256:" + @sha.hex(body)
   let handle = value.next_handle
   let borrow = match
     @buffers.borrow_buffer(value.pool, slot, () => {

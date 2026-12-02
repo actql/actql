@@ -37,7 +37,7 @@ class SDKDeliveryPortTests(unittest.TestCase):
     def test_strict_original_signature_and_copy_bool_unknown_boundaries(self):
         assert_current_local_abi(self, LOCAL_CORE_ABI)
         signatures = _PUBLICATION_COMMIT_EXPORT_SIGNATURES
-        self.assertEqual(signatures['prepare_sdk_read_delivery_storage'], ('i64 i32 i32 i32 i32 i64', 'i32'))
+        self.assertEqual(signatures['prepare_sdk_read_delivery_storage'], ('i64 i32 i32 i32 i32 i64 i64', 'i32'))
         self.assertEqual(signatures['validate_sdk_read_delivery_storage'], ('i64 i32 i32 i32 i32', 'i32'))
         self.assertNotIn('emit_sdk_read_delivery_storage', signatures)
         self.assertNotIn('measure_sdk_read_delivery_storage', signatures)
@@ -60,7 +60,7 @@ class SDKDeliveryPortTests(unittest.TestCase):
         self.assertIs(core.prepare_publication_sdk_read_delivery_storage(first, request, 29, 23), group)
         core.validate_publication_sdk_read_delivery_storage(first, request, 29, 23)
         self.assertEqual(calls, [
-            ('publication_commit_export', 'prepare_sdk_read_delivery_storage', (39, 17, 29, 23)),
+            ('publication_commit_export', 'prepare_sdk_read_delivery_storage', (39, 17, 29, 23, 0)),
             ('publication_commit_export', 'validate_sdk_read_delivery_storage', (39, 17, 29, 23)),
         ])
         for code in (-41, -33, -35, -37, -32, -4, -9):

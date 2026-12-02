@@ -1,8 +1,53 @@
 ///|
-// A subordinate locator in the existing Journal, never Run authority. The
-// referenced original is authenticated again before a selection escapes.
-fn run_id_index_key(scope : String, id : String) -> String {
-  @sha.hex(@utf8.encode(scope + "\u{0000}" + id))
+// Physical adaptation only. Common supplies the typed namespace, key and
+// bounded extent; the active original SQLite reader owns the actual loan.
+fn NativeClientRunJournal::read_saved_run_id_point(
+  self : NativeClientRunJournal,
+  target : @host.ClientJournalPhysicalBodyTarget,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[@host.ClientJournalPhysicalRow?, NativeClientRunJournalIssue] {
+  let namespace_name = target.key.namespace_name
+  let key = target.key.key
+  let value = match reads {
+    None =>
+      self.database.read_with_body_limit(
+        namespace_name,
+        key,
+        target.max_body_bytes,
+      )
+    Some(original) if physical_equal(self.database, original.database) =>
+      (original.read_bounded)(namespace_name, key, target.max_body_bytes)
+    Some(_) => Err(@sqlite.Collision)
+  }
+  match value {
+    Ok(row) => Ok(Some({ key, revision: row.revision, body: row.body, }))
+    Err(@sqlite.NotFound) => Ok(None)
+    Err(issue) => Err(Physical(issue))
+  }
+}
+
+///|
+fn NativeClientRunJournal::inspect_saved_run_id_reference(
+  self : NativeClientRunJournal,
+  authority : NativeClientEpochAuthority,
+  reference : @host.ClientSubmissionReferenceRecord,
+  scope : String,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[
+  (@host.ClientRequestIdentity, @publication.PublicationContract),
+  NativeClientRunJournalIssue,
+] {
+  match
+    self.run_reference_original_locked(
+      authority,
+      native_submission_reference_record(reference),
+      scope,
+      reads~,
+    ) {
+    Ok(Some((_, request, definition))) => Ok((request, definition))
+    Ok(None) => Err(CustodyLost)
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|
@@ -19,67 +64,50 @@ fn NativeClientRunJournal::index_run_id_locked(
   }
   let reads = operations.map(value => value.reads)
   let scope = @host.client_request_authority_scope_cid(run.request)
-  let id = match @publication.run_definition_run_id(run.definition) {
+  let plan = match
+    @host.prepare_client_saved_run_id_locator(
+      reference.original,
+      run.request,
+      run.definition,
+      point => self.read_saved_run_id_point(point, reads),
+      original => {
+        self.inspect_saved_run_id_reference(authority, original, scope, reads)
+      },
+    ) {
     Ok(value) => value
+    Err(@host.Observation(issue)) => return Err(issue)
     Err(_) => return Err(CustodyLost)
   }
-  let key = run_id_index_key(scope, id)
-  let body = @utf8.encode(reference.wire)
-  match
-    read_client_journal_value(self.database, "client_run_id_index", key, reads) {
-    Err(@sqlite.NotFound) =>
-      insert_client_journal_value(
-        self.database,
-        "client_run_id_index",
-        key,
-        body,
-        operations,
-      )
-      .map(_ => ())
-      .map_err(issue => Physical(issue))
-    Err(issue) => Err(Physical(issue))
-    Ok(original) => {
-      if original.body == b"ambiguous" {
-        return Ok(())
+  match @host.client_saved_run_id_locator_mutation(plan) {
+    None => Ok(())
+    Some(mutation) => {
+      let target = mutation.target
+      let applied = match mutation.expected_revision {
+        None =>
+          insert_client_journal_value(
+            self.database,
+            target.namespace_name,
+            target.key,
+            mutation.body,
+            operations,
+          )
+        Some(revision) =>
+          compare_exchange_client_journal_value(
+            self.database,
+            target.namespace_name,
+            target.key,
+            revision,
+            mutation.body,
+            operations,
+          )
       }
-      if original.body == body {
-        return Ok(())
-      }
-      let original_reference = match
-        read_run_id_index_reference(original.body) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      match
-        self.run_id_original_locked(
-          authority,
-          original_reference,
-          scope,
-          id,
-          reads~,
-        ) {
-        Ok(Some(_)) => ()
-        Ok(None) => return Err(CustodyLost)
-        Err(issue) => return Err(issue)
-      }
-      // Preserve the former ambiguous-ID refusal without forbidding a second
-      // otherwise valid admission. No ordinary lookup chooses the first row.
-      compare_exchange_client_journal_value(
-        self.database,
-        "client_run_id_index",
-        key,
-        original.revision,
-        b"ambiguous",
-        operations,
-      )
-      .map(_ => ())
-      .map_err(issue => Physical(issue))
+      applied.map(_ => ()).map_err(issue => Physical(issue))
     }
   }
 }
 
 ///|
-fn read_run_id_index_reference(
+fn read_run_reference_index_reference(
   body : Bytes,
 ) -> Result[NativeClientSubmissionReference, NativeClientRunJournalIssue] {
   let wire = @utf8.decode(body) catch { _ => return Err(CustodyLost) }
@@ -304,7 +332,7 @@ fn NativeClientRunJournal::index_saved_run_reference_locked(
       if existing.body == body || existing.body == b"ambiguous" {
         return Ok(())
       }
-      let earlier = match read_run_id_index_reference(existing.body) {
+      let earlier = match read_run_reference_index_reference(existing.body) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }

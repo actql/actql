@@ -11,12 +11,13 @@ fn node_values_stored_publication_row(
   physical_read : ClientNodeSubmissionPhysicalRead,
   namespace_name : String,
   key : String,
+  max_contract_bytes? : Int = 262144,
 ) -> Result[Bytes?, Int] {
   let limit = if namespace_name ==
     @publication.PUBLICATION_STORE_INDEX_NAMESPACE {
     @publication.PUBLICATION_STORE_CONTRACT_POINTER_BYTES
   } else {
-    262144
+    max_contract_bytes
   }
   client_node_submission_read_point(
     physical_read,
@@ -39,7 +40,7 @@ fn node_values_stored_publication_row(
 /// Publication Read. The Host owns current Account and both physical scopes.
 #export_name("clientWithNodeValuesStoredPublication")
 pub fn client_with_node_values_stored_publication(
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   installation : ClientNodeLocalJournalInstallation,
   store : @publication_host.ClientLocalPublicationStoreOriginal,
   namespace_id : String,
@@ -53,12 +54,9 @@ pub fn client_with_node_values_stored_publication(
     @publication.PublicationContract,
   ) -> Bool,
 ) -> Result[Int, ClientNodeValuesStoredPublicationIssue] {
-  let (snapshot, _, _) = @publication_host.client_local_node_values_saved_originals(
-    saved,
-  )
+  let (snapshot, _, _) = saved.originals()
   guard current() &&
-    @publication_host.client_local_node_values_saved_publication_binding(saved)
-    is Some(binding) &&
+    saved.publication_binding() is Some(binding) &&
     binding == @publication_host.client_local_publication_store_binding(store) &&
     @publication_host.client_saved_submission_run_identity(snapshot)
     is Some((request, definition)) else {
@@ -67,12 +65,83 @@ pub fn client_with_node_values_stored_publication(
   let scope = @publication_host.client_request_authority_scope_cid(request)
   let definition_cid = @publication.publication_contract_identity(definition)
   let fence = match
-    @client_local_run.local_sdk_delivery_deletion_fence_for_saved(
+    @publication_host.local_sdk_delivery_deletion_fence_for_saved(
       snapshot, namespace_id, scope, definition_cid,
     ) {
     Ok(value) => value
     Err(_) => return Err(OriginalChanged)
   }
+  with_node_values_stored_publication_original(
+    request, definition, binding, fence, installation, store, namespace_id, observed_authority_cid,
+    coordinates, physical_read, current, consume,
+  )
+}
+
+///|
+/// Observe terminal publication for the exact internally admitted Run,
+/// including a Run whose outer Submission is still Preparing.
+#export_name("clientObserveNodeValuesRequestCancellationPublication")
+pub fn client_observe_node_values_request_cancellation_publication(
+  run : @publication_host.ClientRequestCancellationRun,
+  installation : ClientNodeLocalJournalInstallation,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
+  namespace_id : String,
+  observed_authority_cid : String,
+  coordinates : Array[Double],
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  current : () -> Bool,
+) -> Result[Bool, ClientNodeValuesStoredPublicationIssue] {
+  let (request, definition, retained_binding) = @publication_host.client_request_cancellation_run_publication_originals(
+    run,
+  )
+  guard current() &&
+    retained_binding is Some(binding) &&
+    client_node_publication_observes_same_store(
+      store, installation, namespace_id, binding, observed_authority_cid, coordinates,
+    ) &&
+    @publication_host.local_sdk_delivery_deletion_fence_for_request_cancellation(
+      run, namespace_id,
+    )
+    is Ok(fence) else {
+    return Err(OriginalChanged)
+  }
+  with_node_values_stored_publication_original(
+    request,
+    definition,
+    binding,
+    fence,
+    installation,
+    store,
+    namespace_id,
+    observed_authority_cid,
+    coordinates,
+    physical_read,
+    current,
+    (_, _, _) => true,
+  ).map(disposition => disposition != 0)
+}
+
+///|
+fn with_node_values_stored_publication_original(
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  binding : String,
+  fence : @publication_host.LocalSDKDeliveryDeletionFence,
+  installation : ClientNodeLocalJournalInstallation,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
+  namespace_id : String,
+  observed_authority_cid : String,
+  coordinates : Array[Double],
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  current : () -> Bool,
+  consume : (
+    @publication.PublicationCommitPreparation,
+    @publication.PublicationCommitReadView,
+    @publication.PublicationContract,
+  ) -> Bool,
+) -> Result[Int, ClientNodeValuesStoredPublicationIssue] {
+  let scope = @publication_host.client_request_authority_scope_cid(request)
+  let definition_cid = @publication.publication_contract_identity(definition)
   let check = () => if current() { Ok(()) } else { Err(1) }
   match
     fence.observe(
@@ -86,9 +155,10 @@ pub fn client_with_node_values_stored_publication(
       },
       check,
     ) {
-    Ok(@client_local_run.Absent) => ()
+    Ok(@publication_host.LocalSDKDeliveryDeletionObservation::Absent) => ()
     Ok(_) => return Ok(2)
-    Err(@client_local_run.Store(cause)) => return Err(Storage(cause))
+    Err(@publication_host.LocalSDKDeliveryDeletionIssue::Store(cause)) =>
+      return Err(Storage(cause))
     Err(_) => return Err(OriginalChanged)
   }
   let selected = @publication.read_stored_effect_free_publication(
@@ -105,6 +175,14 @@ pub fn client_with_node_values_stored_publication(
     65536,
     64,
     131072,
+    read_captured_run=Some((key, remaining) => {
+      node_values_stored_publication_row(
+        physical_read,
+        @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+        key,
+        max_contract_bytes=remaining,
+      )
+    }),
   )
   let owner = match selected {
     Ok(Some(owner)) => owner
@@ -229,4 +307,120 @@ fn observe_node_values_stored_publication(
     Err(issue) => Err(issue)
     Ok(found) => release.map(_ => found).map_err(issue => Commit(issue))
   }
+}
+
+///|
+/// Select metadata for the existing Manifest grant path inside the same
+/// committed AQLP read. No payload is opened and no grant is issued here.
+#export_name("clientReadNodeValuesResultDescriptionOriginals")
+pub fn client_read_node_values_result_description_originals(
+  owner : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  result_name : String,
+  max_results : Int,
+  read : ClientNodeSubmissionPhysicalRead,
+  current : () -> Bool,
+) -> Result[
+  (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    Array[@publication.PublicationContract],
+    @publication.PublicationContract,
+    String,
+  ),
+  ClientNodeValuesStoredPublicationIssue,
+] {
+  guard current() else { return Err(OriginalChanged) }
+  guard owner.observed_result_read_materials(view, result_name, max_results)
+    is Ok(original) &&
+    @publication.project_public_index_read(original.index) is Ok(index) else {
+    return Err(OriginalChanged)
+  }
+  let bindings = []
+  for position in 0..<index.durable_result_binding_cids.length() {
+    match owner.view_binding(view, position) {
+      Err(issue) => return Err(Commit(issue))
+      Ok(binding) => bindings.push(binding)
+    }
+  }
+  let schema_cid = original.read.result_schema_cid
+  let schema_namespace = @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE
+  let schema = match
+    client_node_submission_read_point(
+      read, schema_namespace, schema_cid, 65536L,
+    ) {
+    Err(issue) => return Err(Storage(issue))
+    Ok(Some(row)) if row.key == schema_cid &&
+      row.revision == 0L &&
+      row.body.length() <= 65536 =>
+      @utf8.decode(row.body) catch {
+        _ => return Err(OriginalChanged)
+      }
+    _ => return Err(OriginalChanged)
+  }
+  guard current() else { return Err(OriginalChanged) }
+  Ok(
+    (
+      original.index,
+      original.manifest,
+      original.retention,
+      bindings,
+      original.definition,
+      schema,
+    ),
+  )
+}
+
+///|
+/// Admit the protected installed SDK purpose against the actual current Account
+/// and the same committed publication and Run. The Named request path still
+/// evaluates its independent result-specific authority before this Read.
+#export_name("clientAuthorizeNodeValuesInstalledResult")
+pub fn client_authorize_node_values_installed_result(
+  selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  owner : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  account : AuthorizationAccount,
+  result_name : String,
+) -> Bool {
+  guard account.state is @authorization.Admitted(current) else { return false }
+  let (selection, policy, adoption) = @publication_host.client_local_node_values_installed_read_originals(
+    selected,
+  )
+  guard @publication.local_sdk_result_read_selection_uses_installed_result_authority(
+      selection,
+    ) &&
+    @publication.local_sdk_result_read_selection_accepts_name(
+      selection, result_name,
+    ) else {
+    return false
+  }
+  let (snapshot, finite, _) = saved.originals()
+  let (principal, connection, _) = @publication_host.client_local_node_values_installed_control(
+    selected,
+  )
+  guard @client_local_run.prepare_local_saved_sdk_read_source(
+      snapshot,
+      finite,
+      (
+        @publication.captured_effect_dependency_body_cid(policy),
+        @publication.captured_effect_dependency_body_json(policy),
+      ),
+      current,
+      principal,
+      connection,
+      adoption,
+      owner,
+      view,
+      selection~,
+    )
+    is Ok(source) else {
+    return false
+  }
+  @client_local_run.validate_local_sdk_read_source_current(
+    source, current, result_name,
+  )
+  is Ok(_)
 }

@@ -912,7 +912,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/checkpoint-review.test.mjs",
+                "path": "packages/explorer-ui/checkpoint-review.test.mts",
                 "anchor": "foreign Checkpoint/artifact, wrong bytes type"
               }
             ]
@@ -1107,7 +1107,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/checkpoint-review.test.mjs",
+                "path": "packages/explorer-ui/checkpoint-review.test.mts",
                 "anchor": "foreign Checkpoint/artifact, wrong bytes type"
               }
             ]
@@ -1379,7 +1379,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/flow-layout.test.mjs",
+                "path": "packages/explorer-ui/flow-layout.test.mts",
                 "anchor": "Worker input contains only bounded original IDs"
               }
             ]
@@ -1496,7 +1496,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/flow-layout.test.mjs",
+                "path": "packages/explorer-ui/flow-layout.test.mts",
                 "anchor": "successful Worker response returns positions only"
               }
             ]
@@ -1693,7 +1693,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/flow-layout.test.mjs",
+                "path": "packages/explorer-ui/flow-layout.test.mts",
                 "anchor": "scope abort retires its Worker"
               }
             ]
@@ -1850,7 +1850,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "Flow retains both Join input roles"
               }
             ]
@@ -2782,7 +2782,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "array reversal changes presentation positions"
               },
               {
@@ -2790,7 +2790,7 @@
                 "anchor": "assert((await step.textContent())?.includes(originalStep));"
               },
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "test('workspace metadata keeps original identities"
               }
             ]
@@ -3508,7 +3508,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "array reversal changes presentation positions"
               },
               {
@@ -3516,7 +3516,7 @@
                 "anchor": "assert((await step.textContent())?.includes(originalStep));"
               },
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "test('workspace metadata keeps original identities"
               }
             ]
@@ -3646,7 +3646,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "finite graph limit refuses"
               }
             ]
@@ -5506,7 +5506,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/run-inspector.test.mjs",
+                "path": "packages/explorer-ui/run-inspector.test.mts",
                 "anchor": "terminal cancellation does not turn unknown physical stop"
               }
             ]
@@ -5682,7 +5682,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/run-observation.test.mjs",
+                "path": "packages/explorer-ui/run-observation.test.mts",
                 "anchor": "cancellation acceptance is separate from physical stop"
               },
               {
@@ -5941,7 +5941,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/run-observation.test.mjs",
+                "path": "packages/explorer-ui/run-observation.test.mts",
                 "anchor": "cancellation acceptance is separate from physical stop"
               },
               {
@@ -9893,7 +9893,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/checkpoint-gateway.test.mjs",
+                "path": "packages/explorer/checkpoint-gateway.test.mts",
                 "anchor": "Gateway exposes only existing separately authorized"
               }
             ]

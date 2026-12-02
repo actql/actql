@@ -92,34 +92,38 @@ fn Store::apply_first_delivery_metadata(
     Err(issue) => return Err(Database(issue))
   }
   let limits = @run_host.client_publication_read_evidence_limits()
-  let (rows, body_bytes) = match
-    db.publication_read_evidence_scope_usage(
+  let reservation = match
+    @run_host.prepare_client_publication_read_evidence_reservation(
       evidence.request_scope,
-      limits.rows,
-      limits.body_bytes,
+      evidence.maximum_scopes,
+      evidence.body.length().to_int64(),
+      (scope, limit) => {
+        db
+        .publication_read_evidence_scope_usage(
+          scope,
+          limit.rows,
+          limit.body_bytes,
+        )
+        .map(usage => {
+          let (rows, body_bytes) = usage
+          @run_host.ClientJournalPhysicalInventory::{ rows, body_bytes, }
+        })
+      },
     ) {
-    Ok(value) => value
-    Err(@sqlite.CapacityExceeded) => return Err(DeliveryLimit)
+    Ok(Some(value)) => value
+    Ok(None) | Err(@sqlite.CapacityExceeded) => return Err(DeliveryLimit)
     Err(issue) => return Err(Database(issue))
   }
-  if !@run_host.client_publication_read_evidence_append_fits(
-      { rows, body_bytes, },
-      evidence.body.length().to_int64(),
-    ) {
-    return Err(DeliveryLimit)
-  }
-  // Existing slices retain the same distinct long-lived evidence reservation.
-  // A missing or orphaned reservation cannot authorize a repair.
   match
     db.reserve_capacity_in_transaction(
-      evidence_namespace,
-      evidence.request_scope,
-      limits.body_bytes,
-      1L,
-      evidence.maximum_scopes * limits.body_bytes,
-      evidence.maximum_scopes,
+      reservation.key.namespace_name,
+      reservation.key.key,
+      reservation.amount.reserved_bytes,
+      reservation.amount.reserved_objects,
+      reservation.maximum.reserved_bytes,
+      reservation.maximum.reserved_objects,
     ) {
-    Ok(fresh) if fresh == (rows == 0L) => ()
+    Ok(fresh) if fresh == reservation.insert_required => ()
     Ok(_) => return Err(StateCollision)
     Err(@sqlite.CapacityExceeded) => return Err(DeliveryLimit)
     Err(issue) => return Err(Database(issue))
@@ -151,24 +155,22 @@ fn Store::apply_first_delivery_metadata(
   if !@publication.delivery_grant_usage_claim_is_new(usage) {
     return Err(DeliveryAttemptUnresolved)
   }
-  let usage_revision = previous_revision
-    .map(revision => revision + 1L)
-    .unwrap_or(0L)
   for
-    (namespace_name, key, revision, body) in @publication.publication_store_first_delivery_rows(
-      (attempt_key, 0L, evidence.body),
+    ordinal, (namespace_name, key, preceding, body) in @publication.publication_store_first_delivery_mutations(
+      (attempt_key, evidence.body),
       grant,
       attempt,
       streaming,
-      usage_revision,
+      previous_revision,
       usage,
     ) {
-    let written = match previous_revision {
-      Some(previous) if namespace_name ==
-        @publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE =>
-        db.compare_exchange(namespace_name, key, previous, body)
-      _ => db.insert(namespace_name, key, body)
+    let written = match preceding {
+      Some(previous) => db.compare_exchange(namespace_name, key, previous, body)
+      None => db.insert(namespace_name, key, body)
     }
+    let revision = @publication.publication_store_first_delivery_revision(
+      ordinal, 0L, previous_revision,
+    )
     match written {
       Ok(actual) if actual == revision => ()
       Ok(_) | Err(@sqlite.Collision) => return Err(StateCollision)
@@ -219,13 +221,18 @@ fn Store::commit_first_delivery_metadata(
     Err(issue) => return Err(Database(issue.issue))
   }
   self.invalidate_publication_read_generation()
-  let applied = require_committed_publication(
-    self, index, max_wire_bytes, max_nodes, max_depth,
-  ).bind(_ => {
-    self.apply_first_delivery_metadata(
-      evidence, grant, attempt, streaming, max_wire_bytes, max_nodes, max_depth,
-    )
-  })
+  let applied = self
+    .require_indexed_delivery_available(index)
+    .bind(_ => {
+      require_committed_publication(
+        self, index, max_wire_bytes, max_nodes, max_depth,
+      )
+    })
+    .bind(_ => {
+      self.apply_first_delivery_metadata(
+        evidence, grant, attempt, streaming, max_wire_bytes, max_nodes, max_depth,
+      )
+    })
   let revision = match applied {
     Ok(value) => value
     Err(primary) =>

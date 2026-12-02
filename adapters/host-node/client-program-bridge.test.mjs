@@ -34,7 +34,7 @@ import {createNodeHostEntry, completeCapturedEffectRun, recoverAdmittedEffectRun
   runCapturedInternalStrategy,
   runCapturedStrategy,
   runPublishedCapturedStrategy} from './entry.mjs';
-import {installNodeResultAccessService,
+import {bindNodeResultAccess, installNodeResultAccessService,
   installResultAccessAuthority} from './result-access.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
@@ -2512,7 +2512,7 @@ test('public Values submit computes and reads its real Local Result',
             'principal-after-restart' ? {namespaceId: 'namespace-a',
               authorityScopeCid: cid('a')} : undefined,
         }),
-        stateService, resultService: service,
+        stateService, ...bindNodeResultAccess(service),
         runStateObservation,
       }));
       await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -2574,7 +2574,7 @@ test('public Values submit computes and reads its real Local Result',
               maxRetainedValueBytes: 4096, maxRows: 100,
               maxBatchRows: 10, maxBatchRetainedValueBytes: 2048},
           }),
-          attach: localAttach, stateService, runStateObservation, resultService: service,
+          attach: localAttach, stateService, runStateObservation, ...bindNodeResultAccess(service),
           maxRowBytes: 1024,
         }));
         try {

@@ -67,7 +67,7 @@ fn verify_node_values_original_finite_policy(
     profile_wire,
     read_wire,
     principal,
-    connection,
+    Some(connection),
     adoption,
   ).unwrap()
   assert_eq(
@@ -92,7 +92,19 @@ fn verify_node_values_original_finite_policy(
       profile_wire,
       read_wire,
       "foreign",
-      connection,
+      None,
+      adoption,
+    )
+    is Err(InvalidOriginal),
+  )
+  assert_true(
+    select_client_local_node_values_installed_policy(
+      installation,
+      configured.original.common,
+      profile_wire,
+      read_wire,
+      principal,
+      Some("foreign-connection"),
       adoption,
     )
     is Err(InvalidOriginal),
@@ -155,5 +167,88 @@ fn verify_node_values_original_finite_policy(
     ).unwrap()[0]
   verify_node_values_first_write(
     first, selected, unrelated_dependency, retention,
+  )
+  verify_node_infer_first_write(selected, issued)
+}
+
+///|
+test "restore the installed CLI Account's original control in the Node Values policy" {
+  let root = "/private/node-retained-cli"
+  let source = root + "/source"
+  let configured = client_local_product_sdk_bootstrap_originals(
+    source, "2026-10-12T00:00:00.000Z",
+  ).unwrap()
+  let originals = configured.original.common
+  let bytes = originals.account
+  let account = @authorization.admit_account_configuration_json(
+    @utf8.decode(bytes),
+  ).unwrap()
+  let physical : ClientLocalInitializationPhysical = {
+    nonce: "0".repeat(64),
+    parent: (1UL, 2UL),
+    root: (1UL, 3UL),
+    source_root: (1UL, 4UL),
+    source_file: "account.json",
+    source_path: source,
+    source_generation: (1UL, 5UL, bytes.length().to_int64()),
+    state_name: client_local_journal_state_directory(),
+  }
+  let settings = b"original SDK settings"
+  let initialization = client_local_initialization_body(
+    account, bytes, settings, physical,
+  ).unwrap()
+  let installation = select_client_local_journal_installation(
+    account, bytes, settings, physical, initialization,
+  ).unwrap()
+  let configuration = client_local_configuration_custody_body(
+    initialization,
+    (1UL, 6UL, bytes.length().to_int64()),
+  ).unwrap()
+  let adoption = client_local_journal_custody_body(
+    initialization,
+    configuration,
+    (1UL, 7UL),
+  ).unwrap()
+  let profile = @utf8.encode(
+    client_local_run_policy_profile_wire(configured.profile),
+  )
+  let sdk_read = @utf8.encode(
+    @publication.local_sdk_result_read_selection_wire(configured.read),
+  )
+  let (selected, _) = select_client_local_node_values_installed_policy(
+    installation,
+    originals,
+    profile,
+    sdk_read,
+    "actual-os-user",
+    None,
+    adoption,
+  ).unwrap()
+  let (principal, connection) = client_local_product_default_control()
+  assert_eq(
+    client_local_node_values_installed_control(selected),
+    (principal, connection, false),
+  )
+  let scope = client_local_authority_scope_body(
+    account,
+    "sha256:" + @sha.hex(adoption),
+    principal,
+    connection,
+  ).unwrap()
+  assert_eq(
+    client_local_node_values_installed_scope_cid(selected),
+    "sha256:" + @sha.hex(scope),
+  )
+  assert_true(
+    select_client_local_node_values_installed_policy(
+      installation,
+      originals,
+      profile,
+      sdk_read,
+      "actual-os-user",
+      Some("other"),
+      adoption,
+    )
+    is Err(InvalidOriginal),
   )
 }

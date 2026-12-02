@@ -513,8 +513,11 @@ pub fn close_submission_projection(nonce : Int64, handle : Int) -> Int {
     value.submissions.get(handle) is Some(record) else {
     return -2
   }
+  let descriptor = record.saved_result.bind(saved => saved.descriptor)
   if value.commit_exports.values().any(child => child.publication == handle) ||
-    value.payload_records.values().any(child => child.request == handle) ||
+    value.payload_records
+    .iter()
+    .any(pair => pair.1.request == handle && Some(pair.0) != descriptor) ||
     value.preparations
     .values()
     .any(preparation => {
@@ -550,6 +553,12 @@ pub fn close_submission_projection(nonce : Int64, handle : Int) -> Int {
       }
     }) {
     return -9
+  }
+  if descriptor is Some(child) && value.payload_records.get(child) is Some(_) {
+    let closed = close_original_payload_record(value, child)
+    if closed != 0 {
+      return closed
+    }
   }
   if record.lookup_capacity is Some(capacity) {
     match @resources.settle_capacity(value.root, capacity) {

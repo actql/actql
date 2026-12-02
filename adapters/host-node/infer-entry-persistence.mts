@@ -21,106 +21,99 @@ type Runtime<View, Observation> = Readonly<{
   clientProgramInferCallEntryPersistenceUnknown(): Observation;
   clientProgramInferCallEntryPersistenceSaved(ack: unknown): Observation;
 }>;
-type PersistenceOptions<View, Observation> = Readonly<{
-  moon: Runtime<View, Observation>; preparedCallSet: unknown; journal: Journal;
+type PersistenceGateOptions<View, Observation> = Readonly<{
+  moon: Runtime<View, Observation>; preparedCallSet: unknown;
   ioNotification: Readonly<{notify(): unknown}>;
+}>;
+type PersistenceOptions<View, Observation> = PersistenceGateOptions<View, Observation> & Readonly<{
+  journal: Journal;
   settled?(entry: object | undefined, receipt: JournalReceipt | undefined): void;
 }>;
-type HeldSave = Readonly<{
-  original: Readonly<Pick<EntryOriginal, 'entry' | 'attemptWire' | 'authorityWire'>>;
-  reference: Reference; journal: Journal; preparedCallSet: unknown;
-}>;
 
-export function createNodeInferEntryPersistence<View, Observation>({moon, preparedCallSet, journal,
-  ioNotification, settled}: PersistenceOptions<View, Observation>) {
+// A known durable return can supply this original Entry's acknowledgement.
+// COMMIT uncertainty remains Unknown even if independent recovery later reads
+// the row. The persistence view never starts another save for the same Entry.
+export function createInferEntryPersistenceGate<View, Observation>({moon, preparedCallSet,
+  ioNotification}: PersistenceGateOptions<View, Observation>) {
   if (typeof moon?.clientProgramCreateInferCallEntryPersistence !== 'function' ||
       typeof moon?.clientProgramAcknowledgeSavedInferCallEntry !== 'function' ||
       typeof moon?.clientProgramInferCallEntryPersistencePending !== 'function' ||
       typeof moon?.clientProgramInferCallEntryPersistenceUnknown !== 'function' ||
       typeof moon?.clientProgramInferCallEntryPersistenceSaved !== 'function' ||
-      typeof journal?.readModelAttemptOriginals !== 'function' ||
-      typeof journal?.enterImmediateModelCall !== 'function' ||
-      typeof journal?.enterResumedCall !== 'function' ||
-      typeof ioNotification?.notify !== 'function' ||
-      settled !== undefined && typeof settled !== 'function') {
+      typeof ioNotification?.notify !== 'function') {
     throw new TypeError('InferEntryPersistenceUnavailable');
   }
   const views = new WeakMap<object, View>();
+  return function begin<Receipt>(entry: object, save: () => Receipt | PromiseLike<Receipt>,
+    confirm: (receipt: Receipt) => boolean, settled?: (entry: object, receipt: Receipt | undefined) => void) {
+    const existing = views.get(entry);
+    if (existing !== undefined) return existing;
+    let observation = moon.clientProgramInferCallEntryPersistencePending();
+    const view = moon.clientProgramCreateInferCallEntryPersistence(entry, preparedCallSet, () => observation);
+    if (view === undefined) return undefined;
+    views.set(entry, view);
+    const retire = (receipt: Receipt | undefined) => {
+      try { settled?.(entry, receipt); }
+      catch { /* Physical notification is not authority. */ }
+      try { ioNotification.notify(); } catch { /* Wake is not authority. */ }
+    };
+    const unknown = () => {
+      observation = moon.clientProgramInferCallEntryPersistenceUnknown();
+      retire(undefined);
+    };
+    let persisted: Receipt | PromiseLike<Receipt>;
+    try { persisted = save(); }
+    catch {
+      unknown();
+      return view;
+    }
+    Promise.resolve(persisted).then(receipt => {
+      let accepted: Receipt | undefined;
+      try {
+        if (confirm(receipt) === true) {
+          accepted = receipt;
+          const ack = moon.clientProgramAcknowledgeSavedInferCallEntry(entry, preparedCallSet);
+          observation = ack === undefined
+            ? moon.clientProgramInferCallEntryPersistenceUnknown()
+            : moon.clientProgramInferCallEntryPersistenceSaved(ack);
+        } else observation = moon.clientProgramInferCallEntryPersistenceUnknown();
+      } catch {
+        observation = moon.clientProgramInferCallEntryPersistenceUnknown();
+      } finally {
+        retire(accepted);
+      }
+    }, unknown);
+    return view;
+  };
+}
+
+export function createNodeInferEntryPersistence<View, Observation>({moon, preparedCallSet, journal,
+  ioNotification, settled}: PersistenceOptions<View, Observation>) {
+  if (typeof journal?.readModelAttemptOriginals !== 'function' ||
+      typeof journal?.enterImmediateModelCall !== 'function' ||
+      typeof journal?.enterResumedCall !== 'function' ||
+      settled !== undefined && typeof settled !== 'function') {
+    throw new TypeError('InferEntryPersistenceUnavailable');
+  }
+  const gate = createInferEntryPersistenceGate({moon, preparedCallSet, ioNotification});
   function begin(original: EntryOriginal, reference: Reference, provenance: Provenance, enter: () => JournalReceipt) {
     if (original?.entry === undefined || reference?.ordinal !== original.slot ||
         reference.attemptWire !== original.attemptWire ||
         reference.authorityWire !== original.authorityWire) {
       throw new TypeError('InferEntryPersistenceBindingMismatch');
     }
-    const existing = views.get(original.entry);
-    if (existing !== undefined) return existing;
-    let observation = moon.clientProgramInferCallEntryPersistencePending();
-    const view = moon.clientProgramCreateInferCallEntryPersistence(
-      original.entry, preparedCallSet, () => observation);
-    if (view === undefined) return undefined;
-    views.set(original.entry, view);
-    // Hold original bytes/owner until physical persistence settles. The
-    // existing journal, not a caller's callback, owns the transaction.
-    let held: HeldSave | undefined = {original: Object.freeze({entry: original.entry,
-      attemptWire: original.attemptWire, authorityWire: original.authorityWire}),
-      reference: Object.freeze({...reference}), journal, preparedCallSet};
-    const unknown = () => {
-      observation = moon.clientProgramInferCallEntryPersistenceUnknown();
-    };
-    // The installed continuation records physical custody after the journal
-    // operation, never inside its transaction. This observer cannot issue ACK
-    // or grant execution; Common independently checks the retained Entry.
-    const retireSave = (receipt: JournalReceipt | undefined) => {
-      const original = held?.original;
-      held = undefined;
-      try { settled?.(original?.entry, receipt); }
-      catch { /* Physical notification is not durable proof or authority. */ }
-      try { ioNotification.notify(); } catch { /* Wake is not authority. */ }
-    };
-    const finish = (receipt: JournalReceipt) => {
-      let accepted: JournalReceipt | undefined;
-      try {
-        const saved = held!.journal.readModelAttemptOriginals(receipt);
-        if ((receipt as JournalReceipt | undefined)?.state !== 'EnteredUnknown' ||
-            (receipt as JournalReceipt).provenance !== provenance ||
-            saved.attemptWire !== held!.original.attemptWire ||
-            saved.authorityWire !== held!.original.authorityWire ||
-            Object.entries(held!.reference).some(([key, value]) =>
-              key !== 'attemptWire' && key !== 'authorityWire' &&
-              ((receipt as JournalReceipt & Readonly<Record<string, unknown>>)[key] !== value || (saved.entry as typeof saved.entry & Readonly<Record<string, unknown>>)[key] !== value))) {
-          unknown();
-        } else {
-          accepted = receipt;
-          const ack = moon.clientProgramAcknowledgeSavedInferCallEntry(
-            held!.original.entry, held!.preparedCallSet);
-          observation = ack === undefined
-            ? moon.clientProgramInferCallEntryPersistenceUnknown()
-            : moon.clientProgramInferCallEntryPersistenceSaved(ack);
-        }
-      } catch {
-        // No exception proves that the original durable write was absent.
-        unknown();
-      } finally {
-        retireSave(accepted);
-      }
-    };
-    let saved: JournalReceipt;
-    try {
-      saved = enter();
-    } catch {
-      // Keep the same unknown attempt; never re-enter or infer NotRecorded.
-      unknown();
-      retireSave(undefined);
-      return view;
-    }
-    Promise.resolve(saved).then(finish, () => {
-      unknown();
-      retireSave(undefined);
-    });
-    return view;
+    const {entry, attemptWire, authorityWire} = original;
+    const selected = Object.freeze({...reference});
+    return gate(entry, enter, receipt => {
+      const saved = journal.readModelAttemptOriginals(receipt);
+      return receipt?.state === 'EnteredUnknown' && receipt.provenance === provenance &&
+        saved.attemptWire === attemptWire && saved.authorityWire === authorityWire &&
+        Object.entries(selected).every(([key, value]) =>
+          key === 'attemptWire' || key === 'authorityWire' ||
+          ((receipt as JournalReceipt & Readonly<Record<string, unknown>>)[key] === value &&
+            (saved.entry as typeof saved.entry & Readonly<Record<string, unknown>>)[key] === value));
+    }, settled);
   }
-  // The installed journal performs the write. A caller cannot substitute a
-  // saved receipt or callback and thereby authorize re-entry of an old attempt.
   return Object.freeze({
     beginImmediate(original: EntryOriginal, reference: ImmediateReference, {decision, parentResume}: ImmediateChoice = {}) {
       return begin(original, reference, 'immediate', () =>

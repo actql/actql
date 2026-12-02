@@ -1,4 +1,37 @@
 ///|
+// Prepare the exact Effect input used by the captured Start fixture.
+fn prepare_effect_fixture_submission(
+  intent : @run_host.ClientSubmittedIntent,
+  environment : @checked.CheckEnvironment,
+) -> @local_host.NativeClientSubmittedPreparation raise ClientStop {
+  native_timing_begin(2)
+  defer native_timing_end(2)
+  let catalog = @checked.prepare_source_catalog(environment, {
+    max_work: @run_host.client_standard_program_preparation_limits().checking.compilation.work,
+    max_bytes: 65536,
+    max_nodes: 8192,
+    max_depth: 64,
+  }).unwrap_or_else(() => stop("LocalSourceCatalogNotAdmitted"))
+  let context = @frontend.bind_query_context(
+    [],
+    @checked.checking_environment_cid(environment),
+    source_catalog=Some(@checked.source_catalog_contracts(catalog)),
+    model_tasks=@checked.checking_environment_model_tasks(environment),
+  ).unwrap_or_else(() => stop("InvalidLocalQueryContext"))
+  match
+    @local_host.prepare_native_client_submitted_program(
+      intent,
+      environment,
+      Some(context),
+      [],
+      @run_host.client_standard_effect_computation_limits(),
+    ) {
+    Ok(value) => value
+    Err(issue) => local_stop_submitted_preparation(issue)
+  }
+}
+
+///|
 // Explicitly authored Program/installation copied from the retained submission
 // fixture. These Native definitions are compiler evidence until executed.
 let local_effect_prefix_fixture_document : String =
@@ -105,7 +138,7 @@ test "Native Mock CREATE issues original evidence from its installed Result poli
     program_file="file-create.program.json",
   )
   let first = local_effect_prefix_fixture_original(
-    local_prepare_submitted_run_program(intent, environment),
+    prepare_effect_fixture_submission(intent, environment),
   )
   assert_true(first.is_mock_values_create())
   let compilation = first.allowed.compilation
@@ -221,7 +254,7 @@ test "Native shared-file UPDATE retains both Source completions through original
   defer project.retire()
   project.prepare_source_declarations().unwrap()
   let (environment, intent) = native_shared_file_effect_input(project)
-  let preparation = local_prepare_submitted_run_program(intent, environment)
+  let preparation = prepare_effect_fixture_submission(intent, environment)
   guard @local_host.native_client_submitted_preparation(preparation)
     is EffectComputation(prepared) else {
     fail("expected the original Effect preparation")

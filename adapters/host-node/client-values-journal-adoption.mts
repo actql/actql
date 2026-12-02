@@ -28,10 +28,11 @@ declare const installedOriginal: unique symbol, adoptedOriginal: unique symbol;
 export type SelectedNodeJournalInstallation = Readonly<{[installedOriginal]: true}>;
 export type SelectedNodeJournalAdoption<Kind extends ActiveAdoption> = Readonly<{[adoptedOriginal]: Kind}>;
 export type NodeValuesInstalledPolicy = Readonly<{
-  original: object; dataPolicyCid: string; authorityScopeCid: string; then?: never;
+  original: object; dataPolicyCid: string; authorityScopeCid: string; principal: string; connection: string;
+  namedResultAuthority: boolean; then?: never;
 }>;
 export type NodeValuesPolicyFiles = Readonly<{
-  bytes: readonly Uint8Array[]; principal: string; connection: string;
+  bytes: readonly Uint8Array[]; principal: string; connection?: string;
 }>;
 
 type ProjectSettingsRuntime = Readonly<{
@@ -163,7 +164,7 @@ export function selectNodeValuesInstalledPolicy(moon: unknown, installation: Sel
   files: NodeValuesPolicyFiles, adoption: Uint8Array): NodeValuesInstalledPolicy {
   const runtime = moon as Readonly<{
     clientSelectNodeValuesInstalledPolicy(installation: SelectedNodeJournalInstallation,
-      originals: readonly Uint8Array[], principal: string, connection: string, adoption: Uint8Array): unknown;
+      originals: readonly Uint8Array[], principal: string, connection: string | undefined, adoption: Uint8Array): unknown;
   }>;
   if (typeof runtime?.clientSelectNodeValuesInstalledPolicy !== 'function') return fail();
   const selected = checked(runtime.clientSelectNodeValuesInstalledPolicy(
@@ -171,7 +172,11 @@ export function selectNodeValuesInstalledPolicy(moon: unknown, installation: Sel
   const original = runtimeField(selected, 0);
   const dataPolicyCid = runtimeField(selected, 1);
   const authorityScopeCid = runtimeField(selected, 2);
+  const principal = runtimeField(selected, 3);
+  const connection = runtimeField(selected, 4);
+  const namedResultAuthority = runtimeField(selected, 5);
   if (original === null || typeof original !== 'object' || Reflect.has(original, 'then') ||
-      typeof dataPolicyCid !== 'string' || typeof authorityScopeCid !== 'string') return fail();
-  return Object.freeze({original, dataPolicyCid, authorityScopeCid});
+      typeof dataPolicyCid !== 'string' || typeof authorityScopeCid !== 'string' ||
+      typeof principal !== 'string' || typeof connection !== 'string' || typeof namedResultAuthority !== 'boolean') return fail();
+  return Object.freeze({original, dataPolicyCid, authorityScopeCid, principal, connection, namedResultAuthority});
 }

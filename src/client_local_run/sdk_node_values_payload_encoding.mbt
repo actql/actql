@@ -20,83 +20,32 @@ fn[E] read_node_values_sdk_payload_original(
   view : @publication.PublicationCommitReadView,
   material : @publication.CommittedResultRead,
   read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
-) -> Result[
-  (
-    @host.ClientJournalPhysicalRow,
-    @host.ClientJournalPhysicalRow,
-    String,
-    @payload.PublicationPayloadGeneration,
-  ),
-  LocalSDKReadPayloadCodecIssue[E],
-] {
-  let key = material.material_generation_cid
-  let extent = @payload.publication_payload_record_transport_bytes
-  let sealed_row = match
-    read(@payload.PUBLICATION_PAYLOAD_NAMESPACE, key, extent) {
-    Err(issue) => return Err(Observation(issue))
-    Ok(Some(row)) if row.key == key &&
-      row.revision >= 0L &&
-      row.body.length() <= extent => row
-    _ => return Err(ChangedOriginal)
-  }
-  let record = match decode_local_sdk_saved_payload_record(sealed_row.body) {
-    Ok(record) => record
-    Err(issue) => return Err(Store(Preparation(issue)))
-  }
-  guard sealed_row.revision ==
-    @payload.publication_payload_record_revision(record).to_int64() &&
-    @payload.publication_payload_record_generation(record) is Some(generation) else {
-    return Err(ChangedOriginal)
-  }
-  match
-    validate_local_sdk_payload_record_material(owner, view, material, record) {
-    Err(issue) => return Err(Store(Preparation(issue)))
-    Ok(_) => ()
-  }
-  let request = @payload.publication_payload_record_request(record)
-  let namespace_name = @payload.publication_payload_allocation_namespace()
-  let allocation = match read(namespace_name, key, extent) {
-    Err(issue) => return Err(Observation(issue))
-    Ok(Some(row)) if row.key == key &&
-      row.revision >= 0L &&
-      row.body.length() <= extent => row
-    _ => return Err(ChangedOriginal)
-  }
-  match
-    @payload.admit_publication_payload_allocation(request, allocation.body) {
-    Ok(original) if @payload.publication_payload_allocation_ownership(original)
-      is Some(_) => ()
-    _ => return Err(ChangedOriginal)
-  }
-  Ok(
-    (
-      sealed_row,
-      allocation,
-      @payload.publication_payload_object_name(request),
-      generation,
-    ),
-  )
+) -> Result[LocalSDKObservedPayload, LocalSDKReadPayloadCodecIssue[E]] {
+  observe_local_sdk_payload_original(
+    material.material_generation_cid,
+    @payload.publication_payload_record_transport_bytes,
+    read,
+    record => {
+      validate_local_sdk_payload_record_material(owner, view, material, record)
+    },
+  ).map_err(node_values_payload_original_issue)
 }
 
 ///|
-fn[E] require_node_values_sdk_payload_row(
-  original : @host.ClientJournalPhysicalRow,
-  namespace_name : String,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
-) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
-  match read(namespace_name, original.key, original.body.length()) {
-    Err(issue) => Err(Observation(issue))
-    Ok(Some(row)) if row.key == original.key &&
-      row.revision == original.revision &&
-      row.body == original.body => Ok(())
-    _ => Err(ChangedOriginal)
+fn[E] node_values_payload_original_issue(
+  issue : LocalSDKPayloadOriginalIssue[E],
+) -> LocalSDKReadPayloadCodecIssue[E] {
+  match issue {
+    PayloadObservation(issue) => Observation(issue)
+    ChangedPayloadRow | InvalidPayloadAllocation => ChangedOriginal
+    InvalidSealedRecord(issue) => Store(Preparation(issue))
   }
 }
 
 ///|
 fn[E] validate_node_values_sdk_delivery_binding(
   delivery : LocalNodeValuesSDKDelivery,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -106,7 +55,7 @@ fn[E] validate_node_values_sdk_delivery_binding(
   @publication.ObservedResultReadMaterials,
   LocalSDKReadPayloadCodecIssue[E],
 ] {
-  let first = delivery.first
+  let first = delivery.progress.first
   guard first.first_phase is CommittedFirstDelivery &&
     first.account_cid == account.configuration_cid() &&
     first.attempt_key == @publication.delivery_attempt_storage_key(attempt_id) else {
@@ -143,7 +92,7 @@ fn[E] validate_node_values_sdk_delivery_binding(
 /// and the first delivery owner must remain the same.
 fn[E] observe_node_values_sdk_payload_current(
   delivery : LocalNodeValuesSDKDelivery,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -158,7 +107,7 @@ fn[E] observe_node_values_sdk_payload_current(
     Err(issue) => return Err(Original(Observation(issue)))
     Ok(_) => ()
   }
-  let first = delivery.first
+  let first = delivery.progress.first
   let materials = match
     validate_node_values_sdk_delivery_binding(
       delivery, saved, account, owner, view, attempt_id, max_results,
@@ -201,7 +150,7 @@ fn[E] observe_node_values_sdk_payload_current(
 /// uses the returned material identity and extent to admit its file reader.
 pub fn[E] prepare_local_node_values_sdk_payload_encoding(
   delivery : LocalNodeValuesSDKDelivery,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -219,9 +168,8 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
   (LocalNodeValuesSDKPayload, @publication.CommittedResultRead),
   LocalSDKPayloadPreparationIssue[E],
 ] {
-  let first = delivery.first
-  guard first.first_phase is CommittedFirstDelivery &&
-    !delivery.encoding_entered else {
+  let first = delivery.progress.first
+  guard delivery.progress.can_begin_payload() else {
     return Err(FirstDeliveryUnconfirmed)
   }
   if max_row_bytes < 1 ||
@@ -230,7 +178,9 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
     input_chunk_bytes > delivery.max_bytes {
     return Err(Codecs(InvalidLimits))
   }
-  delivery.encoding_entered = true
+  guard delivery.progress.begin_payload() else {
+    return Err(FirstDeliveryUnconfirmed)
+  }
   match current() {
     Err(issue) => return Err(Codecs(Observation(issue)))
     Ok(_) => ()
@@ -254,7 +204,7 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
     Err(issue) => return Err(Codecs(issue))
     Ok(codecs) => codecs
   }
-  let (sealed_row, allocation, name, generation) = match
+  let observed = match
     read_node_values_sdk_payload_original(
       owner,
       view,
@@ -278,10 +228,21 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
     delivery.max_bytes,
   )
   .map_err(issue => LocalSDKPayloadPreparationIssue::Encoding(issue))
-  .map(encoding => {
-    let payload = { encoding, sealed_row, allocation, name, generation, }
-    delivery.payload_origin = Some(payload)
-    (payload, first.materials.read)
+  .bind(encoding => {
+    if !delivery.progress.retain_payload(encoding) {
+      encoding.cancel_frames()
+      return Err(Codecs(ChangedOriginal))
+    }
+    let payload = {
+      encoding,
+      sealed_row: observed.sealed_row,
+      allocation: observed.allocation_row,
+      name: @payload.publication_payload_object_name(
+        @payload.publication_payload_record_request(observed.record),
+      ),
+      generation: observed.generation,
+    }
+    Ok((payload, first.materials.read))
   })
 }
 
@@ -291,7 +252,7 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
 pub fn[E] validate_local_node_values_sdk_payload_current(
   delivery : LocalNodeValuesSDKDelivery,
   payload : LocalNodeValuesSDKPayload,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -302,7 +263,8 @@ pub fn[E] validate_local_node_values_sdk_payload_current(
   current : () -> Result[Unit, E],
   custody_lost : E,
 ) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
-  guard physical_equal(delivery.first, payload.encoding.first) else {
+  guard delivery.progress.payload_encoding() is Some(original) &&
+    physical_equal(original, payload.encoding) else {
     return Err(ChangedOriginal)
   }
   match
@@ -314,21 +276,21 @@ pub fn[E] validate_local_node_values_sdk_payload_current(
     Ok(_) => ()
   }
   match
-    require_node_values_sdk_payload_row(
+    match_local_sdk_payload_row(
       payload.sealed_row,
       @payload.PUBLICATION_PAYLOAD_NAMESPACE,
       read,
     ) {
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(node_values_payload_original_issue(issue))
     Ok(_) => ()
   }
   match
-    require_node_values_sdk_payload_row(
+    match_local_sdk_payload_row(
       payload.allocation,
       @payload.publication_payload_allocation_namespace(),
       read,
     ) {
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(node_values_payload_original_issue(issue))
     Ok(_) => ()
   }
   current().map_err(issue => Observation(issue))
