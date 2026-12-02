@@ -1084,7 +1084,7 @@ pub fn client_program_definition_cid(@run_publication_host.PreparedClientProgram
 
 pub fn client_program_definition_json(@run_publication_host.PreparedClientProgram) -> Result[String, @run_publication_host.ClientIdentityMaterialIssue]
 
-pub fn client_program_direct_source_coordinates(@run_publication_host.PreparedClientProgram) -> Result[Array[Array[Int32]], @run_publication_host.ClientDirectAcquisitionOccurrenceIssue]
+pub fn client_program_direct_source_coordinates(@run_publication_host.PreparedClientProgram) -> Result[FixedArray[FixedArray[Int32]], @run_publication_host.ClientDirectAcquisitionOccurrenceIssue]
 
 pub fn client_program_direct_values_result_root_plan_cid(@run_publication_host.ClientDirectResultRoot) -> String
 
@@ -1218,7 +1218,7 @@ pub fn client_program_effect_dependency_body_json(@run_publication.CapturedEffec
 
 pub fn client_program_effect_dependency_body_kind(@run_publication.CapturedEffectDependencyBody) -> String
 
-pub fn client_program_effect_direct_source_coordinates(@run_publication_host.PreparedClientEffectComputation) -> Result[Array[Array[Int32]], @run_publication_host.ClientDirectAcquisitionOccurrenceIssue]
+pub fn client_program_effect_direct_source_coordinates(@run_publication_host.PreparedClientEffectComputation) -> Result[FixedArray[FixedArray[Int32]], @run_publication_host.ClientDirectAcquisitionOccurrenceIssue]
 
 pub fn client_program_effect_direct_sources_publication_invocation(@run_publication_host.ClientEffectDirectSourcesPublication) -> @run_publication.PublicationContract
 
@@ -2068,7 +2068,7 @@ pub fn client_program_installed_effect_managed_plan_shape(@client_local_host.Cli
 
 pub fn client_program_installed_effect_managed_plan_source(@client_local_host.ClientInstalledEffectManagedPlan, Int32) -> Result[(@client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, @client_local_host.ClientInstalledCaptureCapacity), @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn client_program_installed_effect_managed_plan_source_coordinates(@client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[Array[Array[Int32]], @client_local_host.ClientInstalledManagedRunIssue]
+pub fn client_program_installed_effect_managed_plan_source_coordinates(@client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[FixedArray[FixedArray[Int32]], @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_installed_effect_managed_plan_whole_source(@client_local_host.ClientInstalledEffectManagedPlan, Int32) -> Result[(@sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, @client_local_host.ClientInstalledWholeSourceCapacity), @client_local_host.ClientInstalledManagedRunIssue]
 

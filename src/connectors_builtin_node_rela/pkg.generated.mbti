@@ -586,7 +586,7 @@ pub fn client_program_definition_cid(@run_publication_host.PreparedClientProgram
 
 pub fn client_program_definition_json(@run_publication_host.PreparedClientProgram) -> Result[String, @run_publication_host.ClientIdentityMaterialIssue]
 
-pub fn client_program_direct_source_coordinates(@run_publication_host.PreparedClientProgram) -> Result[Array[Array[Int32]], @run_publication_host.ClientDirectAcquisitionOccurrenceIssue]
+pub fn client_program_direct_source_coordinates(@run_publication_host.PreparedClientProgram) -> Result[FixedArray[FixedArray[Int32]], @run_publication_host.ClientDirectAcquisitionOccurrenceIssue]
 
 pub fn client_program_direct_values_result_root_plan_cid(@run_publication_host.ClientDirectResultRoot) -> String
 
@@ -700,7 +700,7 @@ pub fn client_program_effect_definition_cid(@run_publication_host.PreparedClient
 
 pub fn client_program_effect_dependency_body_cid(@run_publication.CapturedEffectDependencyBody) -> String
 
-pub fn client_program_effect_direct_source_coordinates(@run_publication_host.PreparedClientEffectComputation) -> Result[Array[Array[Int32]], @run_publication_host.ClientDirectAcquisitionOccurrenceIssue]
+pub fn client_program_effect_direct_source_coordinates(@run_publication_host.PreparedClientEffectComputation) -> Result[FixedArray[FixedArray[Int32]], @run_publication_host.ClientDirectAcquisitionOccurrenceIssue]
 
 pub fn client_program_effect_environment_cid(@run_publication_host.PreparedClientEffectComputation) -> String
 
