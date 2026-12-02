@@ -160,7 +160,7 @@ fn assert_compilation_shape_covers(
   original : @canonical.CanonicalValue,
 ) -> Unit raise {
   guard shape is Some(shape) else { fail("Missing same-role codec geometry") }
-  let extent = @canonical.representation_extent(original, 100000, 100, 1000000).unwrap()
+  let extent = @canonical.representation_extent(original, 100000, 100, 1000000)
   let pending = [original]
   let mut fields = 0L
   let mut largest = 0

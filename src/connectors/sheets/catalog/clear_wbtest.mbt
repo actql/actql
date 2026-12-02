@@ -258,7 +258,7 @@ test "clear acknowledgement marker canonical projection has its original fixed g
   let canonical = @canonical.from_json(value, 8, 2, 256, data_keys=true) catch {
     _ => fail("same closed value")
   }
-  let extent = @canonical.representation_extent(canonical, 8, 2, 256).unwrap()
+  let extent = @canonical.representation_extent(canonical, 8, 2, 256)
   assert_eq(extent.nodes, 8L)
   assert_eq(extent.objects, 2L)
   assert_eq(extent.arrays, 0L)
