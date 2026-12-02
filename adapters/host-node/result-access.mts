@@ -93,7 +93,7 @@ export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
       return workspace.journalDecode(request, false, phase, bytes,
         journalNonnegativeI64([low, high]), nodes, depth);
     },
-    taskMaterials(growth) {
+    construction(growth) {
       if (growth > 2147483647n) return false;
       workspace.construction(request, Number(growth));
       return true;

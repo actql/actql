@@ -14,7 +14,7 @@ type Funding = Readonly<{
   body: Parameters<typeof bindDeliveryStorageRead>[1];
   submission: FundDecode;
   run: FundDecode;
-  taskMaterials(growth: bigint): boolean;
+  construction(growth: bigint): boolean;
   nested(bytes: number, nodes: number, depth: number): boolean;
 }>;
 export type SavedReadPoint = Readonly<{key: Readonly<{namespace: string; key: string}>}> &
@@ -50,7 +50,7 @@ function readOriginal(select: ReadOriginal, ref: Reference, rows: ReadRows,
       // read. The existing workspace adds each charge, so reserve its growth.
       const peak = journalNonnegativeI64([low, high]);
       if (peak <= taskMaterialsPeak) return true;
-      if (!fund.taskMaterials(peak - taskMaterialsPeak)) return false;
+      if (!fund.construction(peak - taskMaterialsPeak)) return false;
       taskMaterialsPeak = peak;
       return true;
     }, fund.nested, () => {
