@@ -51,9 +51,14 @@ pub fn[I, P] prepare_program_check_source_registration(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let result = prepare_program_check_source_registration_owned(
-    owner, input, original, source,
-  )
+  let result = try {
+    prepare_program_check_source_registration_owned(
+      owner, input, original, source,
+    )
+    Ok(())
+  } catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   result
 }
@@ -64,14 +69,14 @@ fn[I, P] prepare_program_check_source_registration_owned(
   input : I,
   original : @checked.ParsedCheckRegistry,
   source : @stages.Source,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == RequestsRetained {
     owner.registration_source = Some(source)
     owner.phase = SourceRegistrationQuoted
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(
@@ -82,17 +87,17 @@ fn[I, P] prepare_program_check_source_registration_owned(
       e, program_check_source_entry_bytes, 1L,
     )
     is Some(e1) else {
-    return Err(Overflow)
+    raise Overflow
   }
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r1, e1) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
   let value = @checked.begin_parsed_source_registration(original, source) catch {
     issue => {
       owner.phase = Failed
-      return Err(SourceRegistration(issue))
+      raise SourceRegistration(issue)
     }
   }
   owner.source_registration = Some(value)
@@ -100,7 +105,6 @@ fn[I, P] prepare_program_check_source_registration_owned(
     program_check_source_entry_bytes - program_check_source_retained_bytes,
   )
   owner.phase = SourceRegistrationPrepared
-  Ok(())
 }
 
 ///|
