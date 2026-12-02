@@ -1106,7 +1106,9 @@ pub fn client_program_reconcile_program_check_registry(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_registry(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_registry(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1138,7 +1140,9 @@ pub fn client_program_reconcile_program_check_references(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_references(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_references(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1153,7 +1157,9 @@ pub fn client_program_reconcile_program_check_policies(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_policies(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_policies(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1168,7 +1174,9 @@ pub fn client_program_reconcile_program_check_values(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_values(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_values(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1183,7 +1191,9 @@ pub fn client_program_reconcile_program_check_views(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_views(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_views(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1215,7 +1225,9 @@ pub fn client_program_reconcile_program_check_requests(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_requests(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_requests(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1939,22 +1951,26 @@ pub fn client_program_prepare_request_native_computation(
     Ok(limits) => limits
     Err(issue) => return ClientNodeReply(Err(issue))
   }
-  let result = @client_local_host.prepare_request_native_computation_check(
-    parent,
-    input,
-    captured,
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    { ..selected, values_max_rows, },
-    @publication_host.client_standard_effect_computation_limits(),
-    supplied=if native_json_parameter_is_absent(parameters) {
-      None
-    } else {
-      Some(parameters)
-    },
-  )
+  let result = Ok(
+    @client_local_host.prepare_request_native_computation_check(
+      parent,
+      input,
+      captured,
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      { ..selected, values_max_rows, },
+      @publication_host.client_standard_effect_computation_limits(),
+      supplied=if native_json_parameter_is_absent(parameters) {
+        None
+      } else {
+        Some(parameters)
+      },
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
