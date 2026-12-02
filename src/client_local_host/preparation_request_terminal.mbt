@@ -102,10 +102,8 @@ pub fn[I] finish_request_computation_preparation(
   update_targets? : @update_targets.UpdateTargetPublication? = None,
   store_targets? : @update_targets.StoreTargetPublication? = None,
   command_targets? : @update_targets.CommandTargetPublication? = None,
-) -> Result[Unit, ClientRequestTerminalIssue] {
-  finish_request_computation_check(owner, input) catch {
-    issue => return Err(issue)
-  }
+) -> Unit raise ClientRequestTerminalIssue {
+  finish_request_computation_check(owner, input)
   let child = owner.program_check.unwrap()
   let limits = owner.computation_limits.unwrap()
   let execution_profile = if owner.debug_plan_read {
@@ -131,21 +129,21 @@ pub fn[I] finish_request_computation_preparation(
           execution_profile~,
         ),
       ) catch {
-        issue => return Err(Preparation(ProgramCheck(issue)))
+        issue => raise Preparation(ProgramCheck(issue))
       }
     }
     match continue_request_effect_preparation(owner, input) {
-      Err(issue) => return Err(Preparation(issue))
+      Err(issue) => raise Preparation(issue)
       Ok(_) => ()
     }
   } else {
     if child.phase != CompilationComplete {
       ignore(compile_program_check_preparation(child, limits, execution_profile~)) catch {
-        issue => return Err(Preparation(ProgramCheck(issue)))
+        issue => raise Preparation(ProgramCheck(issue))
       }
     }
     match continue_request_program_preparation(owner, input) {
-      Err(issue) => return Err(Preparation(issue))
+      Err(issue) => raise Preparation(issue)
       Ok(_) => ()
     }
   }
@@ -154,11 +152,11 @@ pub fn[I] finish_request_computation_preparation(
     // under its original handoff quote. Keep the cached original, not a second
     // check/compiler or a syntax-based ARRAY classifier in this caller.
     let original = match borrow_request_source_preparation(owner, input) {
-      Err(issue) => return Err(Preparation(issue))
+      Err(issue) => raise Preparation(issue)
       Ok(value) => value
     }
     match @resources.return_preparation_body_borrow(original) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
+      Err(issue) => raise Preparation(Capacity(issue))
       Ok(_) => ()
     }
   } else if owner.query_syntax is Some(_) {
@@ -168,7 +166,7 @@ pub fn[I] finish_request_computation_preparation(
     let profile = if owner.compiled_effect is Some(prepared) &&
       owner.effect_capacity is Some(capacity) {
       match reserve_request_query_profile_scratch(owner, input, capacity) {
-        Err(issue) => return Err(Preparation(issue))
+        Err(issue) => raise Preparation(issue)
         Ok(_) => ()
       }
       @publication_host.check_client_source_array_profile(
@@ -181,7 +179,7 @@ pub fn[I] finish_request_computation_preparation(
     } else if owner.compiled_program is Some(prepared) &&
       owner.program_capacity is Some(capacity) {
       match reserve_request_query_profile_scratch(owner, input, capacity) {
-        Err(issue) => return Err(Preparation(issue))
+        Err(issue) => raise Preparation(issue)
         Ok(_) => ()
       }
       @publication_host.check_client_source_array_profile(
@@ -190,11 +188,10 @@ pub fn[I] finish_request_computation_preparation(
         ),
       )
     } else {
-      return Err(Preparation(WrongPhase))
+      raise Preparation(WrongPhase)
     }
     if profile is Err(issue) {
-      return Err(Preparation(SourceInput(Source(issue))))
+      raise Preparation(SourceInput(Source(issue)))
     }
   }
-  Ok(())
 }

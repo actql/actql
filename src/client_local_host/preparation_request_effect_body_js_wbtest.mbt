@@ -288,7 +288,7 @@ fn exercise_installed_effect_debug_map(restored : Bool) -> Unit raise {
     automatic=true,
     debug=true,
   )
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   let submitted = request_submitted_intent_original(parent, input).unwrap()
   let prepared = parent.compiled_effect.unwrap()
   let (plan, request) = request_effect_plan_fixture(prepared)

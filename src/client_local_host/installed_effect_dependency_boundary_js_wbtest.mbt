@@ -157,7 +157,12 @@ fn dependency_boundary_original(
         wide=program_id_width > 0,
         selected_memory~,
       )
-      finish_request_computation_preparation(owner, original_input).unwrap()
+      let finished = Ok(
+        finish_request_computation_preparation(owner, original_input),
+      ) catch {
+        issue => Err(issue)
+      }
+      finished.unwrap()
       let prepared = owner.compiled_effect.unwrap()
       reserve_request_effect_plan(owner, original_input).unwrap()
       parent.val = Some(owner)
@@ -679,9 +684,11 @@ test "explicit finite test graph profile retains production graph refusal and on
     original.environment,
     1000000,
   )
+  let finished = Ok(finish_request_computation_preparation(parent, input)) catch {
+    issue => Err(issue)
+  }
   assert_true(
-    finish_request_computation_preparation(parent, input)
-    is Err(Preparation(ProgramCheck(EffectCompilation(Graph(WorkLimit))))),
+    finished is Err(Preparation(ProgramCheck(EffectCompilation(Graph(WorkLimit))))),
   )
   assert_true(parent.compiled_effect is None)
   abort_request_preparation_after_cleanup(parent).unwrap()

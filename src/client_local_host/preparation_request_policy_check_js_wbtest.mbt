@@ -164,8 +164,9 @@ test "Request policy supplement decline retains cleanup and cannot compile the o
   )
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
   assert_true(
-    finish_request_computation_preparation(parent, input)
-    is Err(Preparation(WrongPhase)),
+    (Ok(finish_request_computation_preparation(parent, input)) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(WrongPhase)),
   )
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -414,8 +415,9 @@ test "funded policy subjects keep original work through verifier binding and com
   assert_eq(@checked.request_policy_subjects_spent_work(subjects), spent)
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   assert_true(
-    finish_request_computation_preparation(parent, input)
-    is Err(Preparation(WrongPhase)),
+    (Ok(finish_request_computation_preparation(parent, input)) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(WrongPhase)),
   )
   assert_true(
     (Ok(funded_policy_subjects_prepare(parent, input, environment)) catch { issue => Err(issue) })
@@ -441,7 +443,7 @@ test "funded policy subjects keep original work through verifier binding and com
     @checked.source_execution_subject(request_policy_checked_egress(parent)).request_value_policy
     is Some(_),
   )
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   assert_true(parent.compiled_program is Some(_))
   assert_true(physical_equal(parent.capacity, capacity))
   assert_true(physical_equal(parent.native_parameters.unwrap(), parameters))
@@ -501,8 +503,9 @@ test "funded policy subjects refuse a foreign policy without recompiling or refu
   )
   assert_true(physical_equal(child.policy_subject_work.unwrap(), work))
   assert_true(
-    finish_request_computation_preparation(parent, input)
-    is Err(Preparation(WrongPhase)),
+    (Ok(finish_request_computation_preparation(parent, input)) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(WrongPhase)),
   )
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -826,7 +829,7 @@ test "funded policy subjects preserve zero static fields on the same checked Req
   assert_true(physical_equal(parent.held_program.unwrap(), program))
   assert_true(physical_equal(parent.program_check.unwrap(), child))
   finish_request_computation_policy_subjects(parent, input, environment)
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   assert_true(parent.compiled_program is Some(_))
   assert_true(parent.program_capacity is Some(_))
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -864,7 +867,7 @@ test "funded policy subjects admit original scan Sources with zero static reques
   assert_true(physical_equal(parent.held_program.unwrap(), program))
   assert_true(physical_equal(parent.program_check.unwrap(), child))
   finish_request_computation_policy_subjects(parent, input, environment)
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   assert_true(parent.compiled_program is Some(_))
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)

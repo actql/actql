@@ -48,7 +48,7 @@ test "Request check boundary retains native Program Parameters and Unit reservat
   )
   // No compiler/body is selected merely by keeping the checked Request live.
   // The existing final continuation consumes that same checker exactly once.
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   assert_true(parent.phase == ProgramCompiled)
   assert_true(
     parent.compiled_program is Some(_) && parent.compiled_effect is None,
@@ -85,7 +85,7 @@ test "Request check boundary retains original Effect candidate before typed comp
   let checked_usage = @resources.ledger_usage(parent.ledger)
   finish_request_computation_check(parent, input)
   assert_eq(@resources.ledger_usage(parent.ledger), checked_usage)
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   assert_true(
     parent.phase == EffectCompiled && parent.compiled_effect is Some(_),
   )
@@ -120,8 +120,9 @@ test "Request check boundary rejects foreign input and closes without a compiler
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_true(parent.phase == Closed && child.phase == Retired)
   assert_true(
-    finish_request_computation_preparation(parent, input)
-    is Err(Preparation(WrongPhase)),
+    (Ok(finish_request_computation_preparation(parent, input)) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(WrongPhase)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }

@@ -19,7 +19,7 @@ test "Request-owned Parameters retain default and original supplied values throu
       ),
     )
     assert_true(physical_equal(parent.parameter_source.unwrap(), source))
-    finish_request_computation_preparation(parent, input).unwrap()
+    finish_request_computation_preparation(parent, input)
     assert_true(parent.parameter_source is None)
     let prepared = parent.compiled_program.unwrap()
     prepare_request_program_module_body(

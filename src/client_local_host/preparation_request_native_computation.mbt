@@ -295,17 +295,13 @@ fn[I] finish_request_checked_computation_targets(
   store : @update_targets.StoreTargetPublication?,
   command : @update_targets.CommandTargetPublication?,
 ) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
-  match
-    finish_request_computation_preparation(
-      owner,
-      input,
-      update_targets=update,
-      store_targets=store,
-      command_targets=command,
-    ) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  finish_request_computation_preparation(
+    owner,
+    input,
+    update_targets=update,
+    store_targets=store,
+    command_targets=command,
+  )
   match request_prepared_computation_kind(owner, input) {
     Err(issue) => raise Preparation(issue)
     Ok(kind) => kind

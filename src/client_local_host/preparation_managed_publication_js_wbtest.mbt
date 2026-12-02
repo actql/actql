@@ -86,7 +86,7 @@ test "managed Run publication uses the actual generic Request Plan and original 
       ),
     ),
   )
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   let prepared = parent.compiled_program.unwrap()
   reserve_request_program_plan(parent, input).unwrap()
   let plan = request_program_installed_plan(prepared)

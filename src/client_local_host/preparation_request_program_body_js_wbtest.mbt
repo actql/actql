@@ -2023,7 +2023,7 @@ test "Request module codec retains the selected checked profile without another 
     request_program_compilation_limits(parent, input)
     is Err(Preparation(WrongPhase)),
   )
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   let before = calls.val
   let usage = @resources.ledger_usage(parent.ledger)
   let selected = request_program_compilation_limits(parent, input).unwrap()

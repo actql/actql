@@ -81,7 +81,12 @@ fn effect_publication_source_original() -> EffectPublicationSourceOriginal raise
       let (owner, original_input) = effect_publication_source_check(
         document, selected_environment, 1000000,
       )
-      finish_request_computation_preparation(owner, original_input).unwrap()
+      let finished = Ok(
+        finish_request_computation_preparation(owner, original_input),
+      ) catch {
+        issue => Err(issue)
+      }
+      finished.unwrap()
       let prepared = owner.compiled_effect.unwrap()
       reserve_request_effect_plan(owner, original_input).unwrap()
       parent.val = Some(owner)

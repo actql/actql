@@ -265,7 +265,7 @@ test "Request native intent enters the same Program checker module and Run witho
   prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child) |> ignore
   reconcile_program_check_requests(child)
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   let prepared = parent.compiled_program.unwrap()
   prepare_request_program_module_body(
     parent,
