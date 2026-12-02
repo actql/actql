@@ -1117,7 +1117,9 @@ pub fn client_program_reconcile_program_check_contents(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_contents(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_contents(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1192,7 +1194,9 @@ pub fn client_program_reconcile_program_check_carriers(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_carriers(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_carriers(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -2016,12 +2020,16 @@ pub fn client_program_prepare_request_policy_subjects(
   input : ClientLocalPreparationInputOriginal,
   environment : @program_check.CheckEnvironment,
 ) -> ClientNodeReply[Int, @client_local_host.ClientRequestTerminalIssue] {
-  let result = @client_local_host.prepare_request_computation_policy_subjects(
-    parent,
-    input,
-    environment,
-    client_request_value_policy_limits(),
-  )
+  let result = Ok(
+    @client_local_host.prepare_request_computation_policy_subjects(
+      parent,
+      input,
+      environment,
+      client_request_value_policy_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -2035,9 +2043,13 @@ pub fn client_program_read_request_policy_subject(
   environment : @program_check.CheckEnvironment,
   index : Int,
 ) -> ClientNodeReply[String, @client_local_host.ClientRequestTerminalIssue] {
-  let result = @client_local_host.request_computation_policy_subject(
-    parent, input, environment, index,
-  )
+  let result = Ok(
+    @client_local_host.request_computation_policy_subject(
+      parent, input, environment, index,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -2053,9 +2065,13 @@ pub fn client_program_bind_request_policy_subject(
   index : Int,
   policy_cid : String?,
 ) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
-  let result = @client_local_host.bind_request_computation_policy_subject(
-    parent, input, environment, index, policy_cid,
-  )
+  let result = Ok(
+    @client_local_host.bind_request_computation_policy_subject(
+      parent, input, environment, index, policy_cid,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -2069,9 +2085,13 @@ pub fn client_program_finish_request_policy_subjects(
   input : ClientLocalPreparationInputOriginal,
   environment : @program_check.CheckEnvironment,
 ) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
-  let result = @client_local_host.finish_request_computation_policy_subjects(
-    parent, input, environment,
-  )
+  let result = Ok(
+    @client_local_host.finish_request_computation_policy_subjects(
+      parent, input, environment,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
