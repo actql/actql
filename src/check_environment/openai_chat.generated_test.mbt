@@ -25,7 +25,10 @@ test "OpenAI payload: raw Unicode and line endings" {
     model_limits().bodies,
     100000,
   ).unwrap()
-  assert_eq(@check_environment.model_openai_chat_instructions(prompt), Some("é\r\né\n😀"))
+  assert_eq(
+    @check_environment.model_openai_chat_instructions(prompt),
+    Some("é\r\né\n😀"),
+  )
 }
 
 ///|

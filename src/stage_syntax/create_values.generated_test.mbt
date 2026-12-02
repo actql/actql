@@ -142,7 +142,10 @@ test "independent create values header: missing_from" {
     format=Json,
   ).unwrap()
   let result = @stage_syntax.collect_effect_headers(program, 1, 100)
-  assert_eq(@stage_syntax.effect_header_issue_kind(result.unwrap_err()), InvalidSourceResult)
+  assert_eq(
+    @stage_syntax.effect_header_issue_kind(result.unwrap_err()),
+    InvalidSourceResult,
+  )
 }
 
 ///|
@@ -153,7 +156,10 @@ test "independent create values header: raw_payload_conflict" {
     format=Json,
   ).unwrap()
   let result = @stage_syntax.collect_effect_headers(program, 1, 100)
-  assert_eq(@stage_syntax.effect_header_issue_kind(result.unwrap_err()), InvalidSourceResult)
+  assert_eq(
+    @stage_syntax.effect_header_issue_kind(result.unwrap_err()),
+    InvalidSourceResult,
+  )
 }
 
 ///|
@@ -164,7 +170,10 @@ test "independent create values header: raw_payload_without_from" {
     format=Json,
   ).unwrap()
   let result = @stage_syntax.collect_effect_headers(program, 1, 100)
-  assert_eq(@stage_syntax.effect_header_issue_kind(result.unwrap_err()), InvalidSourceResult)
+  assert_eq(
+    @stage_syntax.effect_header_issue_kind(result.unwrap_err()),
+    InvalidSourceResult,
+  )
 }
 
 ///|
@@ -175,7 +184,10 @@ test "independent create values header: plain_untyped_value" {
     format=Json,
   ).unwrap()
   let result = @stage_syntax.collect_effect_headers(program, 1, 100)
-  assert_eq(@stage_syntax.effect_header_issue_kind(result.unwrap_err()), InvalidBody)
+  assert_eq(
+    @stage_syntax.effect_header_issue_kind(result.unwrap_err()),
+    InvalidBody,
+  )
 }
 
 ///|
@@ -186,5 +198,8 @@ test "independent create values header: ambiguous_value_form" {
     format=Json,
   ).unwrap()
   let result = @stage_syntax.collect_effect_headers(program, 1, 100)
-  assert_eq(@stage_syntax.effect_header_issue_kind(result.unwrap_err()), InvalidBody)
+  assert_eq(
+    @stage_syntax.effect_header_issue_kind(result.unwrap_err()),
+    InvalidBody,
+  )
 }

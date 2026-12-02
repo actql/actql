@@ -44,24 +44,24 @@ export function commandTargetBindingVectors(corpus: Corpus) {
       assert(!identities.has(identity));identities.add(identity);
     }
     output.push('','///|',`test ${JSON.stringify('Original Command target fixed identity '+vector.id)} {`,
-      '  let environment = read(',
+      '  let environment = @check_environment.read(',
       `    @utf8.encode(${JSON.stringify(canonicalText(environment))}),`,
       `    ${JSON.stringify(vector.environment_cid)}, caps(),`,
       '  ).unwrap()',
-      '  let contents = check_catalog_contents(check_contract_registry(environment, caps()).unwrap(), caps()).unwrap()');
+      '  let contents = @check_environment.check_catalog_contents(@check_environment.check_contract_registry(environment, caps()).unwrap(), caps()).unwrap()');
     if(vector.id==='legacy-field'){
-      output.push('  let target = select_command_target(contents, "command:mail.send.v1", 1000).unwrap()',
-        '  assert_true(select_published_command_binding(contents, "command:mail.send.v1", published_command_limits(), 1000) is Err(MissingBinding))');
+      output.push('  let target = @check_environment.select_command_target(contents, "command:mail.send.v1", 1000).unwrap()',
+        '  assert_true(@check_environment.select_published_command_binding(contents, "command:mail.send.v1", published_command_limits(), 1000) is Err(MissingBinding))');
     }else{
-      output.push('  let bound = select_published_command_binding(contents, "command:mail.send.v1", published_command_limits(), 1000).unwrap()',
-        '  let target = published_command_binding_target(bound)',
-        `  assert_eq(published_command_binding_mode(bound), ${vector.id==='installation'?'Installation':'Identifier'})`,
-        '  assert_true(select_command_target(contents, "command:mail.send.v1", 1000) is Err(InvalidCommand("command:mail.send.v1")))');
+      output.push('  let bound = @check_environment.select_published_command_binding(contents, "command:mail.send.v1", published_command_limits(), 1000).unwrap()',
+        '  let target = @check_environment.published_command_binding_target(bound)',
+        `  assert_eq(@check_environment.published_command_binding_mode(bound), ${vector.id==='installation'?'Installation':'Identifier'})`,
+        '  assert_true(@check_environment.select_command_target(contents, "command:mail.send.v1", 1000) is Err(InvalidCommand("command:mail.send.v1")))');
     }
-    output.push(`  assert_eq(command_target_cid(target), ${JSON.stringify(vector.command_cid)})`,
-      `  assert_eq(catalog_identity(command_target_catalog(target)).2, ${JSON.stringify(vector.catalog_cid)})`,
-      `  assert_eq(cid(member_environment(command_target_member(target))), ${JSON.stringify(vector.environment_cid)})`,
-      '  assert_true(physical_equal(member_environment(command_target_member(target)), environment))','}');
+    output.push(`  assert_eq(@check_environment.command_target_cid(target), ${JSON.stringify(vector.command_cid)})`,
+      `  assert_eq(@check_environment.catalog_identity(@check_environment.command_target_catalog(target)).2, ${JSON.stringify(vector.catalog_cid)})`,
+      `  assert_eq(@check_environment.cid(@check_environment.member_environment(@check_environment.command_target_member(target))), ${JSON.stringify(vector.environment_cid)})`,
+      '  assert_true(physical_equal(@check_environment.member_environment(@check_environment.command_target_member(target)), environment))','}');
   }
   return output.join('\n')+'\n';
 }

@@ -77,14 +77,14 @@ export function createValuesHeaderVectors(vectors: {programs: HeaderVector[]}) {
     '// Header/type structure only; original Mapping and execution are checked separately.', '',
     ...vectors.programs.flatMap(value => ['///|',
       `test ${JSON.stringify('independent create values header: ' + value.name)} {`,
-      `  let program = parse(${JSON.stringify(JSON.stringify(value.program))}, limits(), format=Json).unwrap()`,
-      '  let result = collect_effect_headers(program, 1, 100)',
+      `  let program = @stage_syntax.parse(${JSON.stringify(JSON.stringify(value.program))}, limits(), format=Json).unwrap()`,
+      '  let result = @stage_syntax.collect_effect_headers(program, 1, 100)',
       value.header_valid ? [
         '  let out = @encode.hashing_writer(10000, 1000, 40)',
-        '  emit_effect_header_semantics(effect_header_at(result.unwrap(), 0).unwrap(), out)',
+        '  @stage_syntax.emit_effect_header_semantics(@stage_syntax.effect_header_at(result.unwrap(), 0).unwrap(), out)',
         `  assert_eq("sha256:" + @encode.finish_hash(out), ${JSON.stringify(value.header_cid)})`,
       ].join('\n')
-        : `  assert_eq(effect_header_issue_kind(result.unwrap_err()), ${value.header_issue})`,
+        : `  assert_eq(@stage_syntax.effect_header_issue_kind(result.unwrap_err()), ${value.header_issue})`,
       '}', '']),
   ].join('\n');
   return execFileSync('moonfmt', ['-'], {input: text, encoding: 'utf8'});

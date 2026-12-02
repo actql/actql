@@ -53,9 +53,9 @@ const outputs: [path: string, text: string, summary: string][] = [];
   ];
   for (const c of corpus.cases) {
     lines.push('', '///|', `test ${literal('account config identity: ' + c.id)} {`,
-      `  assert_eq(account_configuration_cid_json(${literal(JSON.stringify(c.config))}), Ok(${literal(c.expected_cid)}))`,
+      `  assert_eq(@execution_authorization.account_configuration_cid_json(${literal(JSON.stringify(c.config))}), Ok(${literal(c.expected_cid)}))`,
       '  // Object member order is not part of the canonical spelling.',
-      `  assert_eq(account_configuration_cid_json(${literal(JSON.stringify(reversed(c.config)))}), Ok(${literal(c.expected_cid)}))`,
+      `  assert_eq(@execution_authorization.account_configuration_cid_json(${literal(JSON.stringify(reversed(c.config)))}), Ok(${literal(c.expected_cid)}))`,
       '}');
   }
   const base = corpus.cases[0].config;
@@ -65,23 +65,23 @@ const outputs: [path: string, text: string, summary: string][] = [];
     Object.assign(v, r.changes ?? {});
     if (r.entries) v.entries = r.entries;
     lines.push('', '///|', `test ${literal('account config rejects: ' + r.id)} {`,
-      `  assert_true(admit_account_configuration_json(${literal(JSON.stringify(v))}) is Err(_))`,
+      `  assert_true(@execution_authorization.admit_account_configuration_json(${literal(JSON.stringify(v))}) is Err(_))`,
       '}');
   }
   for (const c of corpus.overlap) {
     const expected = c.expected === 'conflict' ? 'Err(ConflictingOutcomes(_))' : 'Ok(_)';
     assert.ok(['conflict', 'valid'].includes(c.expected), c.id);
     lines.push('', '///|', `test ${literal('account config overlap: ' + c.id)} {`,
-      `  assert_true(admit_account_configuration_json(${literal(JSON.stringify(c.config))}) is ${expected})`,
+      `  assert_true(@execution_authorization.admit_account_configuration_json(${literal(JSON.stringify(c.config))}) is ${expected})`,
       '}');
   }
   const {config, cases} = corpus.evaluation;
   lines.push('', '///|', 'test "account config evaluation vectors" {',
-    `  let config = admit_account_configuration_json(${literal(JSON.stringify(config))}).unwrap()`);
+    `  let config = @execution_authorization.admit_account_configuration_json(${literal(JSON.stringify(config))}).unwrap()`);
   for (const c of cases) {
     const t = c.tuple;
     const tuple = `{ principal: ${literal(t.principal)}, connection: ${literal(t.connection)}, resource: ${literal(t.resource)}, operation: ${literal(t.operation)} }`;
-    const outcome = `evaluate_account(config, ${tuple})`;
+    const outcome = `@execution_authorization.evaluate_account(config, ${tuple})`;
     const e = c.expected;
     lines.push(`  // ${c.id}`);
     if (e.outcome === 'allow') lines.push(`  assert_true(${outcome} is Allow(${literal(e.entry_id)}))`);
@@ -109,7 +109,7 @@ const outputs: [path: string, text: string, summary: string][] = [];
     '// Ed25519 verification of the signatures is a Host port concern (Node test).',
     '',
     '///|',
-    'fn signature_vector_limits() -> WireLimits {',
+    'fn signature_vector_limits() -> @checkpoint_runtime.WireLimits {',
     '  { max_wire_bytes: 65536, max_nodes: 4096, max_depth: 32 }',
     '}',
   ];
@@ -118,8 +118,8 @@ const outputs: [path: string, text: string, summary: string][] = [];
       'verified_resolution_attestation_preimage';
     assert.ok(['checkpoint_resolution', 'verified_checkpoint_resolution'].includes(c.kind), c.id);
     lines.push('', '///|', `test ${literal('resolution signature preimage: ' + c.id)} {`,
-      `  assert_eq(${preimage}(${literal(JSON.stringify(c.artifact))}, signature_vector_limits()), Ok(${literal(c.expected_unsigned_cid)}))`,
-      `  assert_eq(${preimage}(${literal(JSON.stringify(reversed(c.artifact)))}, signature_vector_limits()), Ok(${literal(c.expected_unsigned_cid)}))`,
+      `  assert_eq(@checkpoint_runtime.${preimage}(${literal(JSON.stringify(c.artifact))}, signature_vector_limits()), Ok(${literal(c.expected_unsigned_cid)}))`,
+      `  assert_eq(@checkpoint_runtime.${preimage}(${literal(JSON.stringify(reversed(c.artifact)))}, signature_vector_limits()), Ok(${literal(c.expected_unsigned_cid)}))`,
       '  // The self CID includes the signature, so it is never the preimage.',
       `  assert_true(${literal(c.expected_self_cid)} != ${literal(c.expected_unsigned_cid)})`,
       '}');

@@ -165,69 +165,69 @@ export function responseProfileVectors() {
   for (const c of cases) {
     moon += `\n///|\ntest ${JSON.stringify('Response profile: ' + c.id)} {\n` +
       ` let wire = ${JSON.stringify(c.wire)}\n let cid = ${JSON.stringify(c.expected_cid)}\n` +
-      ' let limits : Limits = {max_bytes: 16384, max_nodes: 1024, max_depth: 20, max_members: 10}\n' +
-      ' let value = read_model_response_profile(@utf8.encode(wire), cid, limits, 100000)\n';
+      ' let limits : @check_environment.Limits = {max_bytes: 16384, max_nodes: 1024, max_depth: 20, max_members: 10}\n' +
+      ' let value = @check_environment.read_model_response_profile(@utf8.encode(wire), cid, limits, 100000)\n';
     if (c.accepted) {
-      moon += ` let admitted = value.unwrap()\n assert_eq(model_response_profile_identity(admitted), cid)\n` +
-        ` assert_eq(model_response_profile_usage(admitted), (${Buffer.byteLength(c.wire)}, ${c.expected_nodes}, ${c.expected_work}))\n` +
-        ` let exact : Limits = {..limits, max_bytes: ${Buffer.byteLength(c.wire)}, max_nodes: ${c.expected_nodes}}\n` +
-        ` assert_true(read_model_response_profile(@utf8.encode(wire), cid, exact, ${c.expected_work}) is Ok(_))\n` +
-        ` assert_true(read_model_response_profile(@utf8.encode(wire), cid, exact, ${c.expected_work! - 1}) is Err({kind: WorkLimit, ..}))\n` +
-        ` assert_true(read_model_response_profile(@utf8.encode(wire), cid, {..exact, max_bytes: exact.max_bytes - 1}, 100000) is Err({kind: BodyLimit, ..}))\n` +
-        ` assert_true(read_model_response_profile(@utf8.encode(wire), cid, {..exact, max_nodes: exact.max_nodes - 1}, 100000) is Err({kind: BodyLimit, ..}))\n`;
+      moon += ` let admitted = value.unwrap()\n assert_eq(@check_environment.model_response_profile_identity(admitted), cid)\n` +
+        ` assert_eq(@check_environment.model_response_profile_usage(admitted), (${Buffer.byteLength(c.wire)}, ${c.expected_nodes}, ${c.expected_work}))\n` +
+        ` let exact : @check_environment.Limits = {..limits, max_bytes: ${Buffer.byteLength(c.wire)}, max_nodes: ${c.expected_nodes}}\n` +
+        ` assert_true(@check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, ${c.expected_work}) is Ok(_))\n` +
+        ` assert_true(@check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, ${c.expected_work! - 1}) is Err({kind: WorkLimit, ..}))\n` +
+        ` assert_true(@check_environment.read_model_response_profile(@utf8.encode(wire), cid, {..exact, max_bytes: exact.max_bytes - 1}, 100000) is Err({kind: BodyLimit, ..}))\n` +
+        ` assert_true(@check_environment.read_model_response_profile(@utf8.encode(wire), cid, {..exact, max_nodes: exact.max_nodes - 1}, 100000) is Err({kind: BodyLimit, ..}))\n`;
     } else moon += ' assert_true(value is Err(_))\n';
     moon += '}\n';
   }
   const valid = cases[0], native = cases[1];
-  moon += `\n///|\nfn response_profile_fixture(wire : String, cid : String) -> ModelResponseProfile {\n` +
-    ' read_model_response_profile(@utf8.encode(wire), cid, model_limits().bodies, 100000).unwrap()\n}\n';
-  moon += '\n///|\nfn response_profile_generation_installation() -> ModelResponseProfileInstallation {\n' +
+  moon += `\n///|\nfn response_profile_fixture(wire : String, cid : String) -> @check_environment.ModelResponseProfile {\n` +
+    ' @check_environment.read_model_response_profile(@utf8.encode(wire), cid, model_limits().bodies, 100000).unwrap()\n}\n';
+  moon += '\n///|\nfn response_profile_generation_installation() -> @check_environment.ModelResponseProfileInstallation {\n' +
     installationLiteral(generation) + '\n}\n';
-  moon += '\n///|\nfn response_profile_native_installation() -> ModelResponseProfileInstallation {\n' +
+  moon += '\n///|\nfn response_profile_native_installation() -> @check_environment.ModelResponseProfileInstallation {\n' +
     installationLiteral(decision) + '\n}\n';
   moon += `\n///|\ntest "Response profile binds checked Task and exact installation facts without execution" {\n` +
     ` let generation = response_profile_fixture(${JSON.stringify(valid.wire)}, ${JSON.stringify(valid.expected_cid)})\n` +
-    ' let tasks = check_model_tasks(model_wire([sealed_fixture(model_core(), "contract_cid")]), model_limits()).unwrap()\n' +
-    ' let task = resolve_model_task(tasks, "model-task:risk-score.v1").unwrap()\n' +
+    ' let tasks = @check_environment.check_model_tasks(model_wire([sealed_fixture(model_core(), "contract_cid")]), model_limits()).unwrap()\n' +
+    ' let task = @check_environment.resolve_model_task(tasks, "model-task:risk-score.v1").unwrap()\n' +
     ' let installation = response_profile_generation_installation()\n' +
-    ' assert_eq(check_model_response_profile_binding(generation, task, installation, None), Ok(()))\n' +
-    ' assert_eq(check_model_response_profile_binding(generation, decision_fixture_task(), installation, None), Err(ReferenceMismatch))\n' +
-    ' assert_eq(check_model_response_profile_binding(generation, task, {..installation, endpoint: "https://foreign.invalid/"}, None), Err(ReferenceMismatch))\n' +
-    ' assert_eq(check_model_response_profile_binding(generation, task, {..installation, http_method: "GET"}, None), Err(ReferenceMismatch))\n' +
-    ' assert_eq(check_model_response_profile_binding(generation, task, {..installation, streaming: true}, None), Err(ReferenceMismatch))\n' +
-    ' assert_eq(check_model_response_profile_binding(generation, task, {..installation, build_artifact_cid: "sha256:" + "f".repeat(64)}, None), Err(ReferenceMismatch))\n' +
+    ' assert_eq(@check_environment.check_model_response_profile_binding(generation, task, installation, None), Ok(()))\n' +
+    ' assert_eq(@check_environment.check_model_response_profile_binding(generation, decision_fixture_task(), installation, None), Err(ReferenceMismatch))\n' +
+    ' assert_eq(@check_environment.check_model_response_profile_binding(generation, task, {..installation, endpoint: "https://foreign.invalid/"}, None), Err(ReferenceMismatch))\n' +
+    ' assert_eq(@check_environment.check_model_response_profile_binding(generation, task, {..installation, http_method: "GET"}, None), Err(ReferenceMismatch))\n' +
+    ' assert_eq(@check_environment.check_model_response_profile_binding(generation, task, {..installation, streaming: true}, None), Err(ReferenceMismatch))\n' +
+    ' assert_eq(@check_environment.check_model_response_profile_binding(generation, task, {..installation, build_artifact_cid: "sha256:" + "f".repeat(64)}, None), Err(ReferenceMismatch))\n' +
     ' for changed in [{..installation, builder_id: "foreign"}, {..installation, builder_revision: "foreign"}, {..installation, codec_id: "foreign"}, {..installation, codec_revision: "foreign"}, {..installation, validator_id: "foreign"}, {..installation, validator_revision: "foreign"}, {..installation, validator_artifact_cid: "sha256:" + "f".repeat(64)}, {..installation, completion_basis: "native_decision"}] {\n' +
-    '   assert_eq(check_model_response_profile_binding(generation, task, changed, None), Err(ReferenceMismatch))\n }\n' +
+    '   assert_eq(@check_environment.check_model_response_profile_binding(generation, task, changed, None), Err(ReferenceMismatch))\n }\n' +
     ` let native = response_profile_fixture(${JSON.stringify(native.wire)}, ${JSON.stringify(native.expected_cid)})\n` +
     ' let native_installation = response_profile_native_installation()\n' +
     ' let task = decision_fixture_task()\n' +
-    ' assert_eq(check_model_response_profile_binding(native, task, native_installation, Some(initial_jev_decision_profile())), Ok(()))\n' +
-    ' assert_eq(check_model_response_profile_binding(native, task, native_installation, None), Err(ReferenceMismatch))\n' +
+    ' assert_eq(@check_environment.check_model_response_profile_binding(native, task, native_installation, Some(@check_environment.initial_jev_decision_profile())), Ok(()))\n' +
+    ' assert_eq(@check_environment.check_model_response_profile_binding(native, task, native_installation, None), Err(ReferenceMismatch))\n' +
     ' let sdk = native_installation.sdk.unwrap()\n' +
-    ' assert_eq(check_model_response_profile_binding(native, task, {..native_installation, sdk: Some({..sdk, lock_artifact_cid: "sha256:" + "f".repeat(64)})}, Some(initial_jev_decision_profile())), Err(ReferenceMismatch))\n' +
+    ' assert_eq(@check_environment.check_model_response_profile_binding(native, task, {..native_installation, sdk: Some({..sdk, lock_artifact_cid: "sha256:" + "f".repeat(64)})}, Some(@check_environment.initial_jev_decision_profile())), Err(ReferenceMismatch))\n' +
     ' for changed in [None, Some({..sdk, package_name: "foreign"}), Some({..sdk, version: "foreign"}), Some({..sdk, interface: "foreign"})] {\n' +
-    '   assert_eq(check_model_response_profile_binding(native, task, {..native_installation, sdk: changed}, Some(initial_jev_decision_profile())), Err(ReferenceMismatch))\n }\n' +
+    '   assert_eq(@check_environment.check_model_response_profile_binding(native, task, {..native_installation, sdk: changed}, Some(@check_environment.initial_jev_decision_profile())), Err(ReferenceMismatch))\n }\n' +
     ` let estimated = response_profile_fixture(${JSON.stringify(cases[3].wire)}, ${JSON.stringify(cases[3].expected_cid)})\n` +
-    ' assert_eq(check_model_response_profile_binding(estimated, task, {..native_installation, completion_basis: "generation_finish"}, Some(initial_jev_decision_profile())), Err(ReferenceMismatch))\n' +
-    ' assert_eq(model_response_profile_observation_count(generation), 6)\n' +
-    ' assert_eq(model_response_profile_observation_at(generation, 5), Some("provider_metadata"))\n' +
-    ' assert_eq(model_response_profile_observation_at(generation, 6), None)\n}\n';
+    ' assert_eq(@check_environment.check_model_response_profile_binding(estimated, task, {..native_installation, completion_basis: "generation_finish"}, Some(@check_environment.initial_jev_decision_profile())), Err(ReferenceMismatch))\n' +
+    ' assert_eq(@check_environment.model_response_profile_observation_count(generation), 6)\n' +
+    ' assert_eq(@check_environment.model_response_profile_observation_at(generation, 5), Some("provider_metadata"))\n' +
+    ' assert_eq(@check_environment.model_response_profile_observation_at(generation, 6), None)\n}\n';
   for (const c of crossBindings) {
     moon += `\n///|\ntest ${JSON.stringify('Response profile binding: ' + c.id)} {\n` +
       ` let profile = response_profile_fixture(${JSON.stringify(c.wire)}, ${JSON.stringify(c.expected_cid)})\n` +
-      ' let tasks = check_model_tasks(model_wire([sealed_fixture(model_core(), "contract_cid")]), model_limits()).unwrap()\n' +
-      ' let task = resolve_model_task(tasks, "model-task:risk-score.v1").unwrap()\n' +
-      ` assert_eq(check_model_response_profile_binding(profile, task, response_profile_generation_installation(), None), Err(${c.issue}))\n}\n`;
+      ' let tasks = @check_environment.check_model_tasks(model_wire([sealed_fixture(model_core(), "contract_cid")]), model_limits()).unwrap()\n' +
+      ' let task = @check_environment.resolve_model_task(tasks, "model-task:risk-score.v1").unwrap()\n' +
+      ` assert_eq(@check_environment.check_model_response_profile_binding(profile, task, response_profile_generation_installation(), None), Err(${c.issue}))\n}\n`;
   }
   moon += `\n///|\ntest "Response profile rejects changed reference, self, body and noncanonical bytes" {\n` +
     ` let wire = ${JSON.stringify(valid.wire)}\n let cid = ${JSON.stringify(valid.expected_cid)}\n` +
     ' let limits = model_limits().bodies\n' +
-    ' assert_true(read_model_response_profile(@utf8.encode(wire), "sha256:" + "f".repeat(64), limits, 100000) is Err({kind: IdentityMismatch, ..}))\n' +
+    ' assert_true(@check_environment.read_model_response_profile(@utf8.encode(wire), "sha256:" + "f".repeat(64), limits, 100000) is Err({kind: IdentityMismatch, ..}))\n' +
     ' let foreign = "sha256:" + "f".repeat(64)\n' +
-    ' assert_true(read_model_response_profile(@utf8.encode(wire.replace(old=cid, new=foreign)), foreign, limits, 100000) is Err({kind: IdentityMismatch, ..}))\n' +
-    ' assert_true(read_model_response_profile(@utf8.encode(wire.replace(old="chat-one", new="chat-two")), cid, limits, 100000) is Err({kind: IdentityMismatch, ..}))\n' +
-    ' assert_true(read_model_response_profile(@utf8.encode(" " + wire), cid, limits, 100000) is Err({kind: InvalidBody, ..}))\n' +
-    ' assert_true(read_model_response_profile(@utf8.encode(wire), cid, {..limits, max_depth: 1}, 100000) is Err({kind: BodyLimit, ..}))\n}\n';
+    ' assert_true(@check_environment.read_model_response_profile(@utf8.encode(wire.replace(old=cid, new=foreign)), foreign, limits, 100000) is Err({kind: IdentityMismatch, ..}))\n' +
+    ' assert_true(@check_environment.read_model_response_profile(@utf8.encode(wire.replace(old="chat-one", new="chat-two")), cid, limits, 100000) is Err({kind: IdentityMismatch, ..}))\n' +
+    ' assert_true(@check_environment.read_model_response_profile(@utf8.encode(" " + wire), cid, limits, 100000) is Err({kind: InvalidBody, ..}))\n' +
+    ' assert_true(@check_environment.read_model_response_profile(@utf8.encode(wire), cid, {..limits, max_depth: 1}, 100000) is Err({kind: BodyLimit, ..}))\n}\n';
   moon = execFileSync(process.env.MOON_HOME ? join(process.env.MOON_HOME, 'bin/moonfmt')
     : 'moonfmt', ['-'], {input: moon, encoding: 'utf8'});
   let publication = '// Generated independent profile artifact caller fixtures.\n';
@@ -237,14 +237,14 @@ export function responseProfileVectors() {
       ` let body = ${JSON.stringify(c.expected_canonical_bytes)}\n` +
       ` let wire = ${JSON.stringify(c.wire)}\n` +
       ` let cid = ${JSON.stringify(c.expected_cid)}\n` +
-      ' let issued = seal_run_evidence_value("model_response_profile", body, 16384, 1024, 20).unwrap()\n' +
-      ' assert_eq(run_evidence_value_identity(issued), cid)\n' +
-      ' assert_eq(run_evidence_value_json(issued), wire)\n' +
-      ' let restored = admit_run_evidence_value("model_response_profile", wire, 16384, 1024, 20).unwrap()\n' +
-      ' assert_eq(run_evidence_value_json(restored), wire)\n' +
-      ' assert_true(admit_run_evidence_value("model_response_profile", " " + wire, 16384, 1024, 20) is Err(RunEvidenceInvalidWire))\n' +
-      ' assert_true(admit_run_evidence_value("model_response_profile", wire.replace(old="codec_revision", new="unregistered_revision"), 16384, 1024, 20) is Err(RunEvidenceInvalidShape))\n' +
-      ' assert_true(admit_run_evidence_value("model_response_profile", wire.replace(old="fixture", new="foreign"), 16384, 1024, 20) is Err(RunEvidenceIdentityMismatch))\n}\n';
+      ' let issued = @run_publication.seal_run_evidence_value("model_response_profile", body, 16384, 1024, 20).unwrap()\n' +
+      ' assert_eq(@run_publication.run_evidence_value_identity(issued), cid)\n' +
+      ' assert_eq(@run_publication.run_evidence_value_json(issued), wire)\n' +
+      ' let restored = @run_publication.admit_run_evidence_value("model_response_profile", wire, 16384, 1024, 20).unwrap()\n' +
+      ' assert_eq(@run_publication.run_evidence_value_json(restored), wire)\n' +
+      ' assert_true(@run_publication.admit_run_evidence_value("model_response_profile", " " + wire, 16384, 1024, 20) is Err(RunEvidenceInvalidWire))\n' +
+      ' assert_true(@run_publication.admit_run_evidence_value("model_response_profile", wire.replace(old="codec_revision", new="unregistered_revision"), 16384, 1024, 20) is Err(RunEvidenceInvalidShape))\n' +
+      ' assert_true(@run_publication.admit_run_evidence_value("model_response_profile", wire.replace(old="fixture", new="foreign"), 16384, 1024, 20) is Err(RunEvidenceIdentityMismatch))\n}\n';
   }
   publication = execFileSync(process.env.MOON_HOME ? join(process.env.MOON_HOME, 'bin/moonfmt')
     : 'moonfmt', ['-'], {input: publication, encoding: 'utf8'});

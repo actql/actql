@@ -135,8 +135,12 @@ test "slot observation exact ordered success and failure bindings" {
   ).unwrap()
   let a = @run_publication.bind_model_slot_capture(first, success).unwrap()
   let b = @run_publication.bind_model_slot_capture(second, timeout).unwrap()
-  assert_true(@run_publication.bind_model_slot_capture(first, timeout) is Err(_))
-  assert_true(@run_publication.bind_model_slot_capture(second, success) is Err(_))
+  assert_true(
+    @run_publication.bind_model_slot_capture(first, timeout) is Err(_),
+  )
+  assert_true(
+    @run_publication.bind_model_slot_capture(second, success) is Err(_),
+  )
   assert_true(
     @run_publication.verify_model_observation_slots(
       @run_publication.seal_run_evidence_value(
@@ -191,8 +195,14 @@ test "slot observation exact ordered success and failure bindings" {
     "observation_set", "{\"capture_completed_at\":null,\"capture_started_at\":null,\"captured_input_artifact_cids\":[],\"consistency\":\"no_external_sources\",\"data_policy_cid\":\"sha256:2222222222222222222222222222222222222222222222222222222222222222\",\"invocation_template_cid\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"model_slot_capture_cids\":[\"sha256:8ba35fae69d9c4cd3991cf9ee662ce1f3f028534ab19b90aa90f04963be7bad2\",\"sha256:55bd7323d1ba930c06059904b2d4fbbb556affdce3f26fff4830a4ba1dc98a99\"],\"replayability\":{\"availability_evidence_cids\":[],\"materialized\":false},\"source_evidence_cids\":[],\"version\":\"actql-observation-set/0.1\"}",
     16384, 1024, 20,
   ).unwrap()
-  assert_true(@run_publication.verify_model_observation_slots(observation, [b, a]) is Err(_))
-  assert_true(@run_publication.verify_model_observation_slots(observation, [a, a]) is Err(_))
+  assert_true(
+    @run_publication.verify_model_observation_slots(observation, [b, a])
+    is Err(_),
+  )
+  assert_true(
+    @run_publication.verify_model_observation_slots(observation, [a, a])
+    is Err(_),
+  )
   assert_true(
     @run_publication.verify_model_observation_slots(
       @run_publication.seal_run_evidence_value(
@@ -218,7 +228,10 @@ test "slot observation exact ordered success and failure bindings" {
     16384, 1024, 20,
   ).unwrap()
   assert_true(
-    @run_publication.issue_run_invocation(template, observation, 16384, 1024, 20) is Err(_),
+    @run_publication.issue_run_invocation(
+      template, observation, 16384, 1024, 20,
+    )
+    is Err(_),
   )
   let wire = "{\"capture_completed_at\":null,\"capture_started_at\":null,\"captured_input_artifact_cids\":[],\"consistency\":\"no_external_sources\",\"data_policy_cid\":\"sha256:2222222222222222222222222222222222222222222222222222222222222222\",\"invocation_template_cid\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"model_slot_capture_cids\":[\"sha256:8ba35fae69d9c4cd3991cf9ee662ce1f3f028534ab19b90aa90f04963be7bad2\",\"sha256:55bd7323d1ba930c06059904b2d4fbbb556affdce3f26fff4830a4ba1dc98a99\"],\"replayability\":{\"availability_evidence_cids\":[],\"materialized\":false},\"source_evidence_cids\":[],\"version\":\"actql-observation-set/0.1\"}".replace(
     old="sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -228,15 +241,36 @@ test "slot observation exact ordered success and failure bindings" {
     "observation_set", wire, 16384, 1024, 20,
   ).unwrap()
   assert_true(
-    @run_publication.issue_model_run_invocation(template, matched, [a, b], 16384, 1024, 20)
+    @run_publication.issue_model_run_invocation(
+      template,
+      matched,
+      [a, b],
+      16384,
+      1024,
+      20,
+    )
     is Ok(_),
   )
   assert_true(
-    @run_publication.issue_model_run_invocation(template, matched, [b, a], 16384, 1024, 20)
+    @run_publication.issue_model_run_invocation(
+      template,
+      matched,
+      [b, a],
+      16384,
+      1024,
+      20,
+    )
     is Err(_),
   )
   assert_true(
-    @run_publication.issue_model_run_invocation(template, matched, [a], 16384, 1024, 20)
+    @run_publication.issue_model_run_invocation(
+      template,
+      matched,
+      [a],
+      16384,
+      1024,
+      20,
+    )
     is Err(_),
   )
   let foreign = @run_publication.seal_run_evidence_value(
@@ -244,7 +278,14 @@ test "slot observation exact ordered success and failure bindings" {
     16384, 1024, 20,
   ).unwrap()
   assert_true(
-    @run_publication.issue_model_run_invocation(foreign, matched, [a, b], 16384, 1024, 20)
+    @run_publication.issue_model_run_invocation(
+      foreign,
+      matched,
+      [a, b],
+      16384,
+      1024,
+      20,
+    )
     is Err(RunEvidenceReferenceMismatch("observation.invocation_template_cid")),
   )
   let wire = wire.replace(
@@ -255,18 +296,35 @@ test "slot observation exact ordered success and failure bindings" {
     "observation_set", wire, 16384, 1024, 20,
   ).unwrap()
   assert_true(
-    @run_publication.issue_model_run_invocation(foreign, other_program, [a, b], 16384, 1024, 20)
+    @run_publication.issue_model_run_invocation(
+      foreign,
+      other_program,
+      [a, b],
+      16384,
+      1024,
+      20,
+    )
     is Err(
-      RunEvidenceReferenceMismatch("model_slot_capture.program_definition_cid")
+      RunEvidenceReferenceMismatch("model_slot_capture.program_definition_cid"),
     ),
   )
   let wire = "{\"capture_completed_at\":null,\"capture_started_at\":null,\"captured_input_artifact_cids\":[],\"consistency\":\"no_external_sources\",\"data_policy_cid\":\"sha256:2222222222222222222222222222222222222222222222222222222222222222\",\"invocation_template_cid\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"model_slot_capture_cids\":[],\"replayability\":{\"availability_evidence_cids\":[],\"materialized\":false},\"source_evidence_cids\":[],\"version\":\"actql-observation-set/0.1\"}".replace(
     old="sha256:1111111111111111111111111111111111111111111111111111111111111111",
     new=@run_publication.run_evidence_value_identity(template),
   )
-  let zero = @run_publication.seal_run_evidence_value("observation_set", wire, 16384, 1024, 20).unwrap()
+  let zero = @run_publication.seal_run_evidence_value(
+    "observation_set", wire, 16384, 1024, 20,
+  ).unwrap()
   assert_true(
-    @run_publication.issue_model_run_invocation(template, zero, [], 16384, 1024, 20) is Ok(_),
+    @run_publication.issue_model_run_invocation(
+      template,
+      zero,
+      [],
+      16384,
+      1024,
+      20,
+    )
+    is Ok(_),
   )
   assert_true(
     @run_publication.issue_run_invocation(
@@ -476,9 +534,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -490,9 +552,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_false(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_))
+  assert_false(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[{\"evidence\":{\"attempt\":1,\"authored_model_selector\":\"fixture-model\",\"finish_reason\":\"stop\",\"input_result_artifact_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"input_row_identity\":\"fixture-key\",\"input_row_identity_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"input_tokens\":1,\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"model_invocation_evidence_cid\":\"sha256:508b0ba46dd8050091264f721a001ad6f641ab6c69a69fbd892997c8c6ec2891\",\"model_task_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"observed_at\":\"2026-10-02T00:00:00.000Z\",\"output_tokens\":2,\"provider_reported_model_id\":\"fixture-model\",\"provider_request_id\":\"fixture-1\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response_artifact_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"validated_structured_output_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-model-invocation-evidence/0.1\"},\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response\":{}},{\"evidence\":{\"attempt\":1,\"authored_model_selector\":\"fixture-model\",\"finish_reason\":\"stop\",\"input_result_artifact_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"input_row_identity\":\"fixture-key\",\"input_row_identity_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"input_tokens\":1,\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"model_invocation_evidence_cid\":\"sha256:508b0ba46dd8050091264f721a001ad6f641ab6c69a69fbd892997c8c6ec2891\",\"model_task_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"observed_at\":\"2026-10-02T00:00:00.000Z\",\"output_tokens\":2,\"provider_reported_model_id\":\"fixture-model\",\"provider_request_id\":\"fixture-1\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response_artifact_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"validated_structured_output_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-model-invocation-evidence/0.1\"},\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response\":{}}],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -504,9 +570,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_false(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_))
+  assert_false(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[{\"evidence\":{\"attempt\":1,\"authored_model_selector\":\"fixture-model\",\"finish_reason\":\"stop\",\"input_result_artifact_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"input_row_identity\":\"fixture-key\",\"input_row_identity_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"input_tokens\":1,\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"model_invocation_evidence_cid\":\"sha256:508b0ba46dd8050091264f721a001ad6f641ab6c69a69fbd892997c8c6ec2891\",\"model_task_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"observed_at\":\"2026-10-02T00:00:00.000Z\",\"output_tokens\":2,\"provider_reported_model_id\":\"fixture-model\",\"provider_request_id\":\"fixture-1\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response_artifact_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"validated_structured_output_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-model-invocation-evidence/0.1\"},\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response\":{}}],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -518,9 +588,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_false(@run_publication.verify_model_slot_capture_bundle([a, a], read) is Ok(_))
+  assert_false(
+    @run_publication.verify_model_slot_capture_bundle([a, a], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, a], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, a], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -532,9 +606,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_true(@run_publication.verify_model_slot_capture_bundle([b], read) is Ok(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([b], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[{\"evidence\":{\"attempt\":1,\"authored_model_selector\":\"fixture-model\",\"finish_reason\":\"stop\",\"input_result_artifact_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"input_row_identity\":\"fixture-key\",\"input_row_identity_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"input_tokens\":1,\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"model_invocation_evidence_cid\":\"sha256:508b0ba46dd8050091264f721a001ad6f641ab6c69a69fbd892997c8c6ec2891\",\"model_task_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"observed_at\":\"2026-10-02T00:00:00.000Z\",\"output_tokens\":2,\"provider_reported_model_id\":\"fixture-model\",\"provider_request_id\":\"fixture-1\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response_artifact_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"validated_structured_output_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-model-invocation-evidence/0.1\"},\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response\":{}}],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -546,9 +624,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_false(@run_publication.verify_model_slot_capture_bundle([b], read) is Ok(_))
+  assert_false(
+    @run_publication.verify_model_slot_capture_bundle([b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([b], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[{\"evidence\":{\"attempt\":1,\"authored_model_selector\":\"fixture-model\",\"finish_reason\":\"stop\",\"input_result_artifact_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"input_row_identity\":\"fixture-key\",\"input_row_identity_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"input_tokens\":1,\"model_call_slot_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"model_invocation_evidence_cid\":\"sha256:3feb58a0b0c18aba9874ddd8d7e87d1e1ceebf5077475f68590571fc8d49e983\",\"model_task_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"observed_at\":\"2026-10-02T00:00:00.000Z\",\"output_tokens\":2,\"provider_reported_model_id\":\"fixture-model\",\"provider_request_id\":\"fixture-1\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response_artifact_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"validated_structured_output_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-model-invocation-evidence/0.1\"},\"model_call_slot_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response\":{}}],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -560,9 +642,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_false(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_))
+  assert_false(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[{\"evidence\":{\"attempt\":1,\"authored_model_selector\":\"fixture-model\",\"finish_reason\":\"stop\",\"input_result_artifact_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"input_row_identity\":\"fixture-key\",\"input_row_identity_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"input_tokens\":1,\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"model_invocation_evidence_cid\":\"sha256:f6c1ec92e63b10aff2e54741d4c452748084cc87c428cdebc917ac2fb15fec58\",\"model_task_contract_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"observed_at\":\"2026-10-02T00:00:00.000Z\",\"output_tokens\":2,\"provider_reported_model_id\":\"fixture-model\",\"provider_request_id\":\"fixture-1\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response_artifact_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"validated_structured_output_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-model-invocation-evidence/0.1\"},\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response\":{}}],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -574,9 +660,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_false(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_))
+  assert_false(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[{\"evidence\":{\"attempt\":1,\"authored_model_selector\":\"fixture-model\",\"finish_reason\":\"stop\",\"input_result_artifact_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"input_row_identity\":\"fixture-key\",\"input_row_identity_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"input_tokens\":1,\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"model_invocation_evidence_cid\":\"sha256:6f0cd151eb9758a0d10f979a8cd03aa14b9c82f1b6ad67a6ffea6585af4356d1\",\"model_task_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"observed_at\":\"2026-10-02T00:00:00.000Z\",\"output_tokens\":2,\"provider_reported_model_id\":\"fixture-model\",\"provider_request_id\":\"fixture-1\",\"semantic_request_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"structured_response_artifact_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"validated_structured_output_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-model-invocation-evidence/0.1\"},\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"semantic_request_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"structured_response\":{}}],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -588,9 +678,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_false(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_))
+  assert_false(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[{\"evidence\":{\"attempt\":1,\"authored_model_selector\":\"fixture-model\",\"finish_reason\":\"stop\",\"input_result_artifact_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"input_row_identity\":\"fixture-key\",\"input_row_identity_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"input_tokens\":1,\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"model_invocation_evidence_cid\":\"sha256:92bf928b84fa719292541efc59d71204ccb3e2719fda7da1f05d908e6fbfef57\",\"model_task_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"observed_at\":\"2026-10-02T00:00:00.000Z\",\"output_tokens\":2,\"provider_reported_model_id\":\"fixture-model\",\"provider_request_id\":\"fixture-1\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response_artifact_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"validated_structured_output_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-model-invocation-evidence/0.1\"},\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response\":{}}],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -602,9 +696,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_false(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_))
+  assert_false(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[{\"evidence\":{\"attempt\":1,\"authored_model_selector\":\"fixture-model\",\"finish_reason\":\"stop\",\"input_result_artifact_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"input_row_identity\":\"fixture-key\",\"input_row_identity_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"input_tokens\":1,\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"model_invocation_evidence_cid\":\"sha256:c4b1f7089883736180200b6f77e7d78546beb105253b037a57e123f89f734ae6\",\"model_task_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"observed_at\":\"2026-10-02T00:00:00.000Z\",\"output_tokens\":2,\"provider_reported_model_id\":\"fixture-model\",\"provider_request_id\":\"fixture-1\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response_artifact_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"validated_structured_output_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-model-invocation-evidence/0.1\"},\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response\":{}}],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -616,9 +714,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_false(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_))
+  assert_false(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[{\"evidence\":{\"attempt\":1,\"authored_model_selector\":\"fixture-model\",\"finish_reason\":\"stop\",\"input_result_artifact_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"input_row_identity\":\"fixture-key\",\"input_row_identity_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"input_tokens\":1,\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"model_invocation_evidence_cid\":\"sha256:7d3c1040298019481cc179d68de08c6dcde0804a63ca2b50d64172c5dcfc69d4\",\"model_task_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"observed_at\":\"2026-10-02T00:00:00.000Z\",\"output_tokens\":2,\"provider_reported_model_id\":\"fixture-model\",\"provider_request_id\":\"fixture-1\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response_artifact_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"validated_structured_output_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-model-invocation-evidence/0.1\"},\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response\":{}}],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -630,9 +732,13 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_false(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_))
+  assert_false(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_),
+  )
   let saved = @run_publication.seal_run_evidence_value(
     "model_capture_bundle", "{\"barrier_receipts\":[],\"captures\":[{\"evidence\":{\"attempt\":1,\"authored_model_selector\":\"fixture-model\",\"finish_reason\":\"stop\",\"input_result_artifact_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"input_row_identity\":\"fixture-key\",\"input_row_identity_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"input_tokens\":1,\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"model_invocation_evidence_cid\":\"sha256:50daa7b354c04250b60d5ad5094bc6766037d97adb43667176892e7c957e01f4\",\"model_task_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"observed_at\":\"2026-10-02T00:00:00.000Z\",\"output_tokens\":2,\"provider_reported_model_id\":\"fixture-model\",\"provider_request_id\":\"fixture-1\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response_artifact_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"validated_structured_output_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"version\":\"actql-model-invocation-evidence/0.1\"},\"model_call_slot_cid\":\"sha256:4a9210998cf1d4e699936ee121d6c9f969d1855db86b0d81d345906cbd70b4e2\",\"semantic_request_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"structured_response\":{}}],\"version\":\"actql-model-capture-bundle/0.1\"}",
     16384, 1024, 20,
@@ -644,7 +750,11 @@ test "adopted slots match only exact successful saved bundle records" {
     1024,
     20,
   ).unwrap()
-  assert_false(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_))
+  assert_false(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Ok(_),
+  )
   assert_true(@run_publication.release_model_capture_bundle_read(read))
-  assert_true(@run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_))
+  assert_true(
+    @run_publication.verify_model_slot_capture_bundle([a, b], read) is Err(_),
+  )
 }

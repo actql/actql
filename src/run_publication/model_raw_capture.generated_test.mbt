@@ -40,12 +40,16 @@ test "private Host raw capture selection" {
       body.replace(old="/0.1", new="/9.9"),
     ] {
     assert_true(
-      @run_publication.seal_run_evidence_value("model_raw_capture_policy", invalid, 8192, 128, 8)
+      @run_publication.seal_run_evidence_value(
+        "model_raw_capture_policy", invalid, 8192, 128, 8,
+      )
       is Err(RunEvidenceInvalidShape),
     )
   }
   assert_true(
-    @run_publication.admit_run_evidence_value("model_raw_capture_policy", wire, 32, 128, 8)
+    @run_publication.admit_run_evidence_value(
+      "model_raw_capture_policy", wire, 32, 128, 8,
+    )
     is Err(_),
   )
 }
@@ -54,7 +58,9 @@ test "private Host raw capture selection" {
 test "partial error response is raw observation not success" {
   let body = "{\"attempt\":1,\"attempt_cid\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"byte_count\":4,\"content_cid\":\"sha256:06381b7d11954460d9785b4831b0a42eaa9fdabfb55b3071c107002733517a08\",\"effective_data_policy_cid\":\"sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563\",\"http_status\":503,\"observed_at\":\"2026-10-12T00:00:01.000Z\",\"phase\":\"entered\",\"raw_capture_policy_cid\":\"sha256:8c05837fcdaa1233dd221da49e351ab244d929b219a75ff5ed2dc5f1d4f0408c\",\"response_profile_cid\":\"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"run_definition_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"scope_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"slot_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"store_authority_cid\":\"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"transport_eof\":false,\"version\":\"actql-model-raw-response/0.1\"}"
   let wire = "{\"attempt\":1,\"attempt_cid\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"byte_count\":4,\"content_cid\":\"sha256:06381b7d11954460d9785b4831b0a42eaa9fdabfb55b3071c107002733517a08\",\"effective_data_policy_cid\":\"sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563\",\"http_status\":503,\"observed_at\":\"2026-10-12T00:00:01.000Z\",\"phase\":\"entered\",\"raw_capture_policy_cid\":\"sha256:8c05837fcdaa1233dd221da49e351ab244d929b219a75ff5ed2dc5f1d4f0408c\",\"response_profile_cid\":\"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"run_definition_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"scope_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"self_cid\":\"sha256:197872d61f95ff0fc4b3dc7d3fb38331415b0fa048e8cadbe476d8b3a48f6c2d\",\"slot_cid\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"store_authority_cid\":\"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"transport_eof\":false,\"version\":\"actql-model-raw-response/0.1\"}"
-  let issued = @run_publication.seal_run_evidence_value("model_raw_response", body, 8192, 128, 8).unwrap()
+  let issued = @run_publication.seal_run_evidence_value(
+    "model_raw_response", body, 8192, 128, 8,
+  ).unwrap()
   assert_eq(
     @run_publication.run_evidence_value_identity(issued),
     "sha256:197872d61f95ff0fc4b3dc7d3fb38331415b0fa048e8cadbe476d8b3a48f6c2d",
@@ -72,7 +78,13 @@ test "partial error response is raw observation not success" {
     is Err(RunEvidenceIdentityMismatch),
   )
   assert_true(
-    @run_publication.admit_run_evidence_value("model_raw_response", " " + wire, 8192, 128, 8)
+    @run_publication.admit_run_evidence_value(
+      "model_raw_response",
+      " " + wire,
+      8192,
+      128,
+      8,
+    )
     is Err(RunEvidenceInvalidWire),
   )
   for
@@ -89,11 +101,16 @@ test "partial error response is raw observation not success" {
       body.replace(old="/0.1", new="/9.9"),
     ] {
     assert_true(
-      @run_publication.seal_run_evidence_value("model_raw_response", invalid, 8192, 128, 8)
+      @run_publication.seal_run_evidence_value(
+        "model_raw_response", invalid, 8192, 128, 8,
+      )
       is Err(RunEvidenceInvalidShape),
     )
   }
   assert_true(
-    @run_publication.admit_run_evidence_value("model_raw_response", wire, 32, 128, 8) is Err(_),
+    @run_publication.admit_run_evidence_value(
+      "model_raw_response", wire, 32, 128, 8,
+    )
+    is Err(_),
   )
 }

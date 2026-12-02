@@ -73,19 +73,19 @@ const providerPath = 'src/model_execution/provider_admission.generated_wbtest.mb
 let moon = '// Generated independent Model dependency admission vectors.\n';
 for (const fixture of cases) {
   moon += `\n///|\ntest ${JSON.stringify('Model dependency: ' + fixture.id)} {\n` +
-    `  let value = read_model_dependency(${fixture.kind},\n` +
+    `  let value = @check_environment.read_model_dependency(${fixture.kind},\n` +
     `    @utf8.encode(${JSON.stringify(fixture.wire)}),\n` +
     `    ${JSON.stringify(fixture.expected_cid)},\n` +
     '    { max_bytes: 16384, max_nodes: 1024, max_depth: 20, max_members: 3, }, 100000)\n';
   moon += fixture.accepted ?
     `  let admitted = value.unwrap()\n` +
-    `  assert_eq(model_dependency_identity(admitted), ${JSON.stringify(fixture.expected_cid)})\n` +
-    `  assert_eq(model_dependency_usage(admitted), (${Buffer.byteLength(fixture.wire)}, ${fixture.expected_nodes}, ${fixture.expected_work}))\n` +
-    `  let limits : Limits = { max_bytes: ${Buffer.byteLength(fixture.wire)}, max_nodes: ${fixture.expected_nodes}, max_depth: 20, max_members: 3, }\n` +
-    `  assert_true(read_model_dependency(${fixture.kind}, @utf8.encode(${JSON.stringify(fixture.wire)}), ${JSON.stringify(fixture.expected_cid)}, limits, ${fixture.expected_work}) is Ok(_))\n` +
-    `  assert_true(read_model_dependency(${fixture.kind}, @utf8.encode(${JSON.stringify(fixture.wire)}), ${JSON.stringify(fixture.expected_cid)}, limits, ${fixture.expected_work! - 1}) is Err({kind: WorkLimit, ..}))\n` +
-    `  assert_true(read_model_dependency(${fixture.kind}, @utf8.encode(${JSON.stringify(fixture.wire)}), ${JSON.stringify(fixture.expected_cid)}, { ..limits, max_bytes: limits.max_bytes - 1 }, ${fixture.expected_work}) is Err({kind: BodyLimit, ..}))\n` +
-    `  assert_true(read_model_dependency(${fixture.kind}, @utf8.encode(${JSON.stringify(fixture.wire)}), ${JSON.stringify(fixture.expected_cid)}, { ..limits, max_nodes: limits.max_nodes - 1 }, ${fixture.expected_work}) is Err({kind: BodyLimit, ..}))\n` :
+    `  assert_eq(@check_environment.model_dependency_identity(admitted), ${JSON.stringify(fixture.expected_cid)})\n` +
+    `  assert_eq(@check_environment.model_dependency_usage(admitted), (${Buffer.byteLength(fixture.wire)}, ${fixture.expected_nodes}, ${fixture.expected_work}))\n` +
+    `  let limits : @check_environment.Limits = { max_bytes: ${Buffer.byteLength(fixture.wire)}, max_nodes: ${fixture.expected_nodes}, max_depth: 20, max_members: 3, }\n` +
+    `  assert_true(@check_environment.read_model_dependency(${fixture.kind}, @utf8.encode(${JSON.stringify(fixture.wire)}), ${JSON.stringify(fixture.expected_cid)}, limits, ${fixture.expected_work}) is Ok(_))\n` +
+    `  assert_true(@check_environment.read_model_dependency(${fixture.kind}, @utf8.encode(${JSON.stringify(fixture.wire)}), ${JSON.stringify(fixture.expected_cid)}, limits, ${fixture.expected_work! - 1}) is Err({kind: WorkLimit, ..}))\n` +
+    `  assert_true(@check_environment.read_model_dependency(${fixture.kind}, @utf8.encode(${JSON.stringify(fixture.wire)}), ${JSON.stringify(fixture.expected_cid)}, { ..limits, max_bytes: limits.max_bytes - 1 }, ${fixture.expected_work}) is Err({kind: BodyLimit, ..}))\n` +
+    `  assert_true(@check_environment.read_model_dependency(${fixture.kind}, @utf8.encode(${JSON.stringify(fixture.wire)}), ${JSON.stringify(fixture.expected_cid)}, { ..limits, max_nodes: limits.max_nodes - 1 }, ${fixture.expected_work}) is Err({kind: BodyLimit, ..}))\n` :
     '  assert_true(value is Err(_))\n';
   moon += '}\n';
 }
@@ -93,11 +93,11 @@ const valid = cases[0];
 moon += `\n///|\ntest "Model dependency rejects reference substitution, body substitution and noncanonical bytes" {\n` +
   `  let wire = ${JSON.stringify(valid.wire)}\n` +
   `  let pin = ${JSON.stringify(valid.expected_cid)}\n` +
-  '  let limits : Limits = {max_bytes: 16384, max_nodes: 1024, max_depth: 20, max_members: 3}\n' +
-  '  assert_true(read_model_dependency(ModelPrompt, @utf8.encode(wire), "sha256:" + "f".repeat(64), limits, 100000) is Err({kind: IdentityMismatch, ..}))\n' +
-  '  assert_true(read_model_dependency(ModelPrompt, @utf8.encode(wire.replace(old="Classify", new="Ignore")), pin, limits, 100000) is Err({kind: IdentityMismatch, ..}))\n' +
-  '  assert_true(read_model_dependency(ModelPrompt, @utf8.encode(" " + wire), pin, limits, 100000) is Err({kind: InvalidBody, ..}))\n' +
-  '  assert_true(read_model_dependency(ModelPrompt, @utf8.encode(wire), pin, {..limits, max_depth: 1}, 100000) is Err({kind: BodyLimit, ..}))\n' +
+  '  let limits : @check_environment.Limits = {max_bytes: 16384, max_nodes: 1024, max_depth: 20, max_members: 3}\n' +
+  '  assert_true(@check_environment.read_model_dependency(ModelPrompt, @utf8.encode(wire), "sha256:" + "f".repeat(64), limits, 100000) is Err({kind: IdentityMismatch, ..}))\n' +
+  '  assert_true(@check_environment.read_model_dependency(ModelPrompt, @utf8.encode(wire.replace(old="Classify", new="Ignore")), pin, limits, 100000) is Err({kind: IdentityMismatch, ..}))\n' +
+  '  assert_true(@check_environment.read_model_dependency(ModelPrompt, @utf8.encode(" " + wire), pin, limits, 100000) is Err({kind: InvalidBody, ..}))\n' +
+  '  assert_true(@check_environment.read_model_dependency(ModelPrompt, @utf8.encode(wire), pin, {..limits, max_depth: 1}, 100000) is Err({kind: BodyLimit, ..}))\n' +
   '}\n';
 moon = execFileSync(process.env.MOON_HOME ? join(process.env.MOON_HOME, 'bin/moonfmt')
   : 'moonfmt', ['-'], {input: moon, encoding: 'utf8'});

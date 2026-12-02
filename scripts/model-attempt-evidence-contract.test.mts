@@ -59,12 +59,12 @@ const moonPath = 'src/run_publication/model_attempt_evidence.generated_test.mbt'
 let moon = '// Generated independent model attempt evidence vectors.\n';
 for (const [index, fixture] of corpus.cases.entries()) {
   moon += `\n///|\ntest "independent model attempt evidence ${index}" {\n` +
-    `  let value = seal_run_evidence_value(${JSON.stringify(fixture.kind)},\n` +
+    `  let value = @run_publication.seal_run_evidence_value(${JSON.stringify(fixture.kind)},\n` +
     `    ${JSON.stringify(fixture.expected_canonical_bytes)}, 16384, 256, 8).unwrap()\n` +
-    `  assert_eq(run_evidence_value_identity(value), ${JSON.stringify(fixture.expected_cid)})\n` +
-    `  let restored = admit_run_evidence_value(${JSON.stringify(fixture.kind)},\n` +
-    `    run_evidence_value_json(value), 16384, 256, 8).unwrap()\n` +
-    `  assert_eq(run_evidence_value_identity(restored), ${JSON.stringify(fixture.expected_cid)})\n` +
+    `  assert_eq(@run_publication.run_evidence_value_identity(value), ${JSON.stringify(fixture.expected_cid)})\n` +
+    `  let restored = @run_publication.admit_run_evidence_value(${JSON.stringify(fixture.kind)},\n` +
+    `    @run_publication.run_evidence_value_json(value), 16384, 256, 8).unwrap()\n` +
+    `  assert_eq(@run_publication.run_evidence_value_identity(restored), ${JSON.stringify(fixture.expected_cid)})\n` +
     `}\n`;
 }
 for (const [kind, body] of [['model_attempt_accounting', {...accounting, input_tokens: -1}],
@@ -88,7 +88,7 @@ for (const [kind, body] of [['model_attempt_accounting', {...accounting, input_t
     ['model_attachment_admission', {...attachment,
       attachments: [{...attachment.attachments[0], ...change}]}] as const)] as const) {
   moon += `\n///|\ntest ${JSON.stringify('invalid model attempt evidence ' + kind + ' ' + machineCid(body).slice(7, 15))} {\n` +
-    `  assert_true(seal_run_evidence_value(${JSON.stringify(kind)},\n` +
+    `  assert_true(@run_publication.seal_run_evidence_value(${JSON.stringify(kind)},\n` +
     `    ${JSON.stringify(canonicalText(body))}, 16384, 256, 8) is Err(RunEvidenceInvalidShape))\n}\n`;
 }
 moon = execFileSync(process.env.MOON_HOME ? join(process.env.MOON_HOME, 'bin/moonfmt')

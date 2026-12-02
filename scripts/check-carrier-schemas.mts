@@ -17,9 +17,9 @@ for(const c of corpus.cases){
   const cid='sha256:'+createHash('sha256').update(wire,'utf8').digest('hex');
   lines.push('', '///|',`test ${JSON.stringify('Carrier schema corpus: '+c.id)} {`,
     `  let modes = carrier_modes(@json.parse(${JSON.stringify(wire)}), ${JSON.stringify(c.carrier)})`,
-    '  let result = check_carrier_schemas(modes, carrier_limits())',
+    '  let result = @check_environment.check_carrier_schemas(modes, carrier_limits())',
     `  assert_eq(result is Ok(_), ${c.accepted})`);
-  if(c.accepted)lines.push(`  assert_eq(carrier_schema_body_cid(carrier_schema_at(result.unwrap(), 0).unwrap()), ${JSON.stringify(cid)})`,
+  if(c.accepted)lines.push(`  assert_eq(@check_environment.carrier_schema_body_cid(@check_environment.carrier_schema_at(result.unwrap(), 0).unwrap()), ${JSON.stringify(cid)})`,
     `  assert_carrier_dependencies(result.unwrap(), ${JSON.stringify(c.carrier)})`);
   lines.push('}');
 }

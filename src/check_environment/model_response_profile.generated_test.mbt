@@ -18,13 +18,31 @@ test "Response profile: non-SDK generation" {
   )
   let admitted = value.unwrap()
   assert_eq(@check_environment.model_response_profile_identity(admitted), cid)
-  assert_eq(@check_environment.model_response_profile_usage(admitted), (1761, 64, 6778))
-  let exact : @check_environment.Limits = { ..limits, max_bytes: 1761, max_nodes: 64, }
+  assert_eq(
+    @check_environment.model_response_profile_usage(admitted),
+    (1761, 64, 6778),
+  )
+  let exact : @check_environment.Limits = {
+    ..limits,
+    max_bytes: 1761,
+    max_nodes: 64,
+  }
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 6778) is Ok(_),
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      6778,
+    )
+    is Ok(_),
   )
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 6777)
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      6777,
+    )
     is Err({ kind: WorkLimit, .. }),
   )
   assert_true(
@@ -65,13 +83,31 @@ test "Response profile: SDK native Decision" {
   )
   let admitted = value.unwrap()
   assert_eq(@check_environment.model_response_profile_identity(admitted), cid)
-  assert_eq(@check_environment.model_response_profile_usage(admitted), (2017, 70, 7778))
-  let exact : @check_environment.Limits = { ..limits, max_bytes: 2017, max_nodes: 70, }
+  assert_eq(
+    @check_environment.model_response_profile_usage(admitted),
+    (2017, 70, 7778),
+  )
+  let exact : @check_environment.Limits = {
+    ..limits,
+    max_bytes: 2017,
+    max_nodes: 70,
+  }
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 7778) is Ok(_),
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      7778,
+    )
+    is Ok(_),
   )
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 7777)
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      7777,
+    )
     is Err({ kind: WorkLimit, .. }),
   )
   assert_true(
@@ -112,13 +148,31 @@ test "Response profile: no raw fields promised" {
   )
   let admitted = value.unwrap()
   assert_eq(@check_environment.model_response_profile_identity(admitted), cid)
-  assert_eq(@check_environment.model_response_profile_usage(admitted), (1644, 58, 6273))
-  let exact : @check_environment.Limits = { ..limits, max_bytes: 1644, max_nodes: 58, }
+  assert_eq(
+    @check_environment.model_response_profile_usage(admitted),
+    (1644, 58, 6273),
+  )
+  let exact : @check_environment.Limits = {
+    ..limits,
+    max_bytes: 1644,
+    max_nodes: 58,
+  }
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 6273) is Ok(_),
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      6273,
+    )
+    is Ok(_),
   )
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 6272)
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      6272,
+    )
     is Err({ kind: WorkLimit, .. }),
   )
   assert_true(
@@ -159,13 +213,31 @@ test "Response profile: estimated declaration is not native Task support" {
   )
   let admitted = value.unwrap()
   assert_eq(@check_environment.model_response_profile_identity(admitted), cid)
-  assert_eq(@check_environment.model_response_profile_usage(admitted), (2022, 70, 7798))
-  let exact : @check_environment.Limits = { ..limits, max_bytes: 2022, max_nodes: 70, }
+  assert_eq(
+    @check_environment.model_response_profile_usage(admitted),
+    (2022, 70, 7798),
+  )
+  let exact : @check_environment.Limits = {
+    ..limits,
+    max_bytes: 2022,
+    max_nodes: 70,
+  }
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 7798) is Ok(_),
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      7798,
+    )
+    is Ok(_),
   )
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 7797)
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      7797,
+    )
     is Err({ kind: WorkLimit, .. }),
   )
   assert_true(
@@ -206,13 +278,31 @@ test "Response profile: original revision strings" {
   )
   let admitted = value.unwrap()
   assert_eq(@check_environment.model_response_profile_identity(admitted), cid)
-  assert_eq(@check_environment.model_response_profile_usage(admitted), (1772, 64, 6819))
-  let exact : @check_environment.Limits = { ..limits, max_bytes: 1772, max_nodes: 64, }
+  assert_eq(
+    @check_environment.model_response_profile_usage(admitted),
+    (1772, 64, 6819),
+  )
+  let exact : @check_environment.Limits = {
+    ..limits,
+    max_bytes: 1772,
+    max_nodes: 64,
+  }
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 6819) is Ok(_),
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      6819,
+    )
+    is Ok(_),
   )
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 6818)
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      6818,
+    )
     is Err({ kind: WorkLimit, .. }),
   )
   assert_true(
@@ -728,13 +818,31 @@ test "Response profile: exact backing minimum" {
   )
   let admitted = value.unwrap()
   assert_eq(@check_environment.model_response_profile_identity(admitted), cid)
-  assert_eq(@check_environment.model_response_profile_usage(admitted), (1761, 64, 6778))
-  let exact : @check_environment.Limits = { ..limits, max_bytes: 1761, max_nodes: 64, }
+  assert_eq(
+    @check_environment.model_response_profile_usage(admitted),
+    (1761, 64, 6778),
+  )
+  let exact : @check_environment.Limits = {
+    ..limits,
+    max_bytes: 1761,
+    max_nodes: 64,
+  }
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 6778) is Ok(_),
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      6778,
+    )
+    is Ok(_),
   )
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(wire), cid, exact, 6777)
+    @check_environment.read_model_response_profile(
+      @utf8.encode(wire),
+      cid,
+      exact,
+      6777,
+    )
     is Err({ kind: WorkLimit, .. }),
   )
   assert_true(
@@ -1070,10 +1178,17 @@ test "Response profile binds checked Task and exact installation facts without e
     model_wire([sealed_fixture(model_core(), "contract_cid")]),
     model_limits(),
   ).unwrap()
-  let task = @check_environment.resolve_model_task(tasks, "model-task:risk-score.v1").unwrap()
+  let task = @check_environment.resolve_model_task(
+    tasks, "model-task:risk-score.v1",
+  ).unwrap()
   let installation = response_profile_generation_installation()
   assert_eq(
-    @check_environment.check_model_response_profile_binding(generation, task, installation, None),
+    @check_environment.check_model_response_profile_binding(
+      generation,
+      task,
+      installation,
+      None,
+    ),
     Ok(()),
   )
   assert_eq(
@@ -1133,7 +1248,12 @@ test "Response profile binds checked Task and exact installation facts without e
       { ..installation, completion_basis: "native_decision", },
     ] {
     assert_eq(
-      @check_environment.check_model_response_profile_binding(generation, task, changed, None),
+      @check_environment.check_model_response_profile_binding(
+        generation,
+        task,
+        changed,
+        None,
+      ),
       Err(ReferenceMismatch),
     )
   }
@@ -1204,12 +1324,18 @@ test "Response profile binds checked Task and exact installation facts without e
     ),
     Err(ReferenceMismatch),
   )
-  assert_eq(@check_environment.model_response_profile_observation_count(generation), 6)
+  assert_eq(
+    @check_environment.model_response_profile_observation_count(generation),
+    6,
+  )
   assert_eq(
     @check_environment.model_response_profile_observation_at(generation, 5),
     Some("provider_metadata"),
   )
-  assert_eq(@check_environment.model_response_profile_observation_at(generation, 6), None)
+  assert_eq(
+    @check_environment.model_response_profile_observation_at(generation, 6),
+    None,
+  )
 }
 
 ///|
@@ -1222,7 +1348,9 @@ test "Response profile binding: foreign Task CID" {
     model_wire([sealed_fixture(model_core(), "contract_cid")]),
     model_limits(),
   ).unwrap()
-  let task = @check_environment.resolve_model_task(tasks, "model-task:risk-score.v1").unwrap()
+  let task = @check_environment.resolve_model_task(
+    tasks, "model-task:risk-score.v1",
+  ).unwrap()
   assert_eq(
     @check_environment.check_model_response_profile_binding(
       profile,
@@ -1244,7 +1372,9 @@ test "Response profile binding: foreign input schema" {
     model_wire([sealed_fixture(model_core(), "contract_cid")]),
     model_limits(),
   ).unwrap()
-  let task = @check_environment.resolve_model_task(tasks, "model-task:risk-score.v1").unwrap()
+  let task = @check_environment.resolve_model_task(
+    tasks, "model-task:risk-score.v1",
+  ).unwrap()
   assert_eq(
     @check_environment.check_model_response_profile_binding(
       profile,
@@ -1266,7 +1396,9 @@ test "Response profile binding: foreign output schema" {
     model_wire([sealed_fixture(model_core(), "contract_cid")]),
     model_limits(),
   ).unwrap()
-  let task = @check_environment.resolve_model_task(tasks, "model-task:risk-score.v1").unwrap()
+  let task = @check_environment.resolve_model_task(
+    tasks, "model-task:risk-score.v1",
+  ).unwrap()
   assert_eq(
     @check_environment.check_model_response_profile_binding(
       profile,
@@ -1312,7 +1444,12 @@ test "Response profile rejects changed reference, self, body and noncanonical by
     is Err({ kind: IdentityMismatch, .. }),
   )
   assert_true(
-    @check_environment.read_model_response_profile(@utf8.encode(" " + wire), cid, limits, 100000)
+    @check_environment.read_model_response_profile(
+      @utf8.encode(" " + wire),
+      cid,
+      limits,
+      100000,
+    )
     is Err({ kind: InvalidBody, .. }),
   )
   assert_true(

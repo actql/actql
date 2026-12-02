@@ -69,8 +69,8 @@ export function openAIChatVectors() {
   let payloadMoon = '// Generated independent OpenAI prompt payload vectors.\n';
   for (const c of cases) {
     payloadMoon += `\n///|\ntest ${JSON.stringify('OpenAI payload: ' + c.id)} {\n` +
-      `  let prompt = read_model_dependency(ModelPrompt, @utf8.encode(${literal(c.body)}), ${JSON.stringify(c.expected_cid)}, model_limits().bodies, 100000).unwrap()\n` +
-      `  assert_eq(model_openai_chat_instructions(prompt), ${c.accepted ? 'Some(' + JSON.stringify(c.payload!.instructions) + ')' : 'None'})\n}\n`;
+      `  let prompt = @check_environment.read_model_dependency(ModelPrompt, @utf8.encode(${literal(c.body)}), ${JSON.stringify(c.expected_cid)}, model_limits().bodies, 100000).unwrap()\n` +
+      `  assert_eq(@check_environment.model_openai_chat_instructions(prompt), ${c.accepted ? 'Some(' + JSON.stringify(c.payload!.instructions) + ')' : 'None'})\n}\n`;
   }
   const limits = '{max_bytes:100000,max_nodes:10000,max_depth:100,max_members:10}';
   let modelMoon = `// Generated independent original Provider projection fixture.\n
