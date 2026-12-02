@@ -175,11 +175,11 @@ pub fn[I, P] take_program_check_registry(
     raise WrongPhase
   }
   owner.busy = true
-  current_program_check_preparation(owner) catch {
-    issue => {
+  {
+    errdefer {
       owner.busy = false
-      raise issue
     }
+    current_program_check_preparation(owner)
   }
   owner.busy = false
   transfer_program_check_input(owner)

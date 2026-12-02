@@ -18,12 +18,10 @@ pub fn[I, P] finish_program_check_preparation(
     raise WrongPhase
   }
   owner.busy = true
-  let result = finish_program_check_preparation_owned(owner, input, original) catch {
-    issue => {
-      owner.busy = false
-      raise issue
-    }
+  errdefer {
+    owner.busy = false
   }
+  let result = finish_program_check_preparation_owned(owner, input, original)
   owner.busy = false
   result
 }
@@ -161,14 +159,12 @@ pub fn[I, P] finish_effect_program_check_preparation(
     raise WrongPhase
   }
   owner.busy = true
+  errdefer {
+    owner.busy = false
+  }
   let result = finish_effect_program_check_preparation_owned(
     owner, input, original,
-  ) catch {
-    issue => {
-      owner.busy = false
-      raise issue
-    }
-  }
+  )
   owner.busy = false
   result
 }

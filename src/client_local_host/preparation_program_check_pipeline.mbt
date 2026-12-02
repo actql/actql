@@ -22,16 +22,14 @@ pub fn[I, P] prepare_program_check_source_pipeline(
     raise WrongPhase
   }
   owner.busy = true
+  errdefer {
+    owner.busy = false
+  }
   let result = prepare_program_check_source_pipeline_owned(
     owner,
     input,
     @checked.parsed_source_registration_read(original),
-  ) catch {
-    issue => {
-      owner.busy = false
-      raise issue
-    }
-  }
+  )
   owner.busy = false
   result
 }
