@@ -257,11 +257,23 @@ pub fn client_values_host_task_result_names(
 }
 
 ///|
+#external
+type JsTaskKeys
+
+///|
+extern "js" fn make_js_task_keys() -> JsTaskKeys =
+  #|() => []
+
+///|
+extern "js" fn append_js_task_key(keys : JsTaskKeys, key : String) -> Unit =
+  #|(keys, key) => { keys[keys.length] = key; }
+
+///|
 #export_name("clientValuesHostTaskKeys")
 pub fn client_values_host_task_keys(
   prepared : @host.PreparedClientProgram,
-) -> Result[Array[String], @host.ClientTaskFragmentIssue] {
-  let keys = []
+) -> Result[JsTaskKeys, @host.ClientTaskFragmentIssue] {
+  let keys = make_js_task_keys()
   for
     task in 0..<@strategy.graph_task_count(
       @host.prepared_client_graph(prepared),
@@ -278,7 +290,7 @@ pub fn client_values_host_task_keys(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    keys.push(@host.client_task_fragment_node_id(fragment))
+    append_js_task_key(keys, @host.client_task_fragment_node_id(fragment))
   }
   Ok(keys)
 }
