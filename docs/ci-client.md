@@ -144,6 +144,15 @@ README/Quickstart, normative specs, generated references, unclassified files and
 mixed changes retain their existing coverage. Manual and scheduled runs do not
 use this exception. A failed or unavailable diff never authorizes omission.
 
+Ready PRs whose changed files all lie under `proofs/` use the `tooling` profile.
+It runs the required preflight, lint, spec, `proof-checks` and
+`pipeline-differential` jobs and omits the Core, Host, Client, Native and wheel
+families. No product build, package, generator or runtime test reads `proofs`;
+lint checks that the proof modules a normal pack compiles are exactly the listed
+compiler inputs. Every other path keeps its existing coverage, including prose,
+benchmarks, review data, scripts, script tests and fixtures, because runtime,
+packed or performance jobs read them.
+
 Ready PRs may also use the existing maintenance/focused profiles or a
 compiler-owned Moon test plan.
 

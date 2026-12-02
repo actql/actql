@@ -1,7 +1,7 @@
 import {nativeCoreLinuxCommonPartitions} from './test-native-core-linux-common.mjs';
 import {nativeCoreCiPartitions} from './ci-core-partitions.mjs';
 import assert from 'node:assert/strict';
-import {readFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync, symlinkSync} from 'node:fs';
+import {existsSync, readFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync, symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -12,7 +12,7 @@ import test from 'node:test';
 import {parse} from 'yaml';
 import {parse as parseModule} from 'acorn';
 import ts from 'typescript';
-import {pullRequestDraft, readChanges, selectTargets, validateSelection, verifyGate, maintenanceFiles, documentationFiles, gateJobs, pythonWheelAcceptanceRequired, pythonWheelMatrix, pythonWheelPreparationOnly, deepProofRequired, differentialInput, gateJobRequired, readPushChanges} from './ci-targets.mjs';
+import {pullRequestDraft, readChanges, selectTargets, validateSelection, verifyGate, maintenanceFiles, documentationFiles, gateJobs, pythonWheelAcceptanceRequired, pythonWheelMatrix, pythonWheelPreparationOnly, deepProofRequired, differentialInput, gateJobRequired, readPushChanges, toolingRoots} from './ci-targets.mjs';
 import type {CiPlan} from './ci-targets.mjs';
 import {occurrences} from './check-owned-contract-versions.mjs';
 import {prepareNativeRuntimeBundle} from './native-runtime-bundle-fixture.mjs';
@@ -753,7 +753,7 @@ test('platform, per-file target, runtime ownership, identities and build retain 
     '.github/workflows/ci.yml', 'toolchain.json', 'moon.mod', 'package-lock.json',
     'spec/contracts/pin.json', 'scripts/ci-targets.mjs',
     'packages/python-sdk/src/actql_sdk/client.py', 'packages/python-local-runtime/README.md',
-    'src/random/new.S', 'src/encode_core/value.mbt', 'src/decode_scalar/value.mbt', 'src/a/pkg.generated.mbti', 'portability/corpus/value.json', 'proofs/relation-pipeline/run.mjs',
+    'src/random/new.S', 'src/encode_core/value.mbt', 'src/decode_scalar/value.mbt', 'src/a/pkg.generated.mbti', 'portability/corpus/value.json',
     'vendor/runtime/code.mbt']) {
     const result = selectTargets([path]);
     assert.deepEqual(result.targets, all, path);
@@ -1328,13 +1328,16 @@ test('maintenance inventory is nonempty unique and every existing reviewed modif
   assert.equal(maintenanceSelection(maintenanceFiles).profile, 'maintenance');
   for (const path of ['README.md', 'src/source_span/span.mbt', 'packages/sdk/README.md',
     'docs/spec/language.md', 'docs/design/something.md', 'docs/reviews/report.json',
-    'scripts/local-checks.mjs', 'proofs/relation-pipeline/run.mjs',
+    'scripts/local-checks.mjs',
     'scripts/ci-review.config.json', 'scripts/new-reporter.mjs',
     'scripts/ci-artifact-reader.mjs', 'scripts/ci-artifact-reader.test.mjs',
     'scripts/verification-actions.mjs', 'scripts/verification-actions.mts']) {
     assert.equal(maintenanceSelection([path]).profile, 'full', path);
     assert.equal(maintenanceSelection([maintenanceFiles[0], path]).profile, 'full', path);
   }
+  // Proof tooling has its own profile and does not combine with this inventory.
+  assert.equal(maintenanceSelection(['proofs/relation-pipeline/run.mjs']).profile, 'tooling');
+  assert.equal(maintenanceSelection([maintenanceFiles[0], 'proofs/relation-pipeline/run.mjs']).profile, 'full');
   assert.equal(selectTargets(maintenanceFiles).profile, 'full', 'paths alone are not modification evidence');
 });
 
@@ -1913,11 +1916,11 @@ test('real Git raw changes admit a regular modification and reject structural ch
 });
 
 
-test('unclassified proof records retain full coverage without a historical declaration profile', () => {
+test('unclassified proof records use the proof tooling jobs without a historical declaration profile', () => {
   const path = 'proofs/relation-pipeline/new-record.json';
   const selected = validateSelection(selectTargets([path]));
-  assert.equal(selected.profile, 'full');
-  assert.deepEqual(selected.targets, all);
+  assert.equal(selected.profile, 'tooling');
+  for (const name of ['proof-checks', 'pipeline-differential']) assert.equal(gateJobRequired(selected, name), true);
   assert.throws(() => validateSelection({...selected, profile: 'declaration'}), /Invalid selection profile/u);
   assert.throws(() => validateSelection({...selected, declarationChanges: []}), /Invalid selection fields/u);
 });
@@ -2789,7 +2792,7 @@ test('a pull request runs the differential for an input of its workspace only', 
     '.github/actions/typescript-emit-cache/action.yml', 'scripts/ci-targets.mts']) {
     assert.equal(differentialInput(path), true, path);
     const selection = selectTargets([path]);
-    assert.equal(selection.profile, 'full', path);
+    assert.equal(selection.profile, path.startsWith('proofs/') ? 'tooling' : 'full', path);
     assert.equal(deepProofRequired(selection), true, path);
     assert.equal(deepProofRequired(selectTargets(['adapters/store-local/new-owner.mts', path])), true, path);
   }
@@ -2830,7 +2833,7 @@ test('scheduled, manual, main and unknown changes always run the differential', 
 test('the aggregate requires a selected differential to succeed and an unselected one to be skipped', () => {
   for (const [event, path, deep] of [
     ['pull_request', 'src/execution_relation/bounded_index_sort.mbt', true],
-    ['pull_request', 'proofs/relation-pipeline/corpus.mts', true],
+    ['pull_request', 'vendor/duckdb/1.4.3/duckdb.h', true],
     ['pull_request', 'adapters/host-node/infer-original-installation.mts', false],
     ['pull_request', 'README.md', false],
     ['schedule', 'README.md', true],
@@ -2848,6 +2851,135 @@ test('the aggregate requires a selected differential to succeed and an unselecte
     }
     const published = {'select-targets': {outputs: {profile: 'full', deep_proofs: String(deep)}}};
     assert.equal(scheduled(name, published), deep, `${event}/${path}`);
+  }
+});
+
+const toolingJobs = ['select-targets', 'preflight', 'lint', 'spec', 'proof-checks', 'pipeline-differential'];
+
+test('a pull request confined to the proof tooling runs admission, lint, specification and proof jobs only', () => {
+  assert.deepEqual(toolingRoots, ['proofs/']);
+  for (const paths of [['proofs/relation-pipeline/corpus.mts'], ['proofs/relation-pipeline/harness.mbt'],
+    ['proofs/bounded-session/Session.lean'], ['proofs/relation-pipeline/README.md'],
+    ['proofs/relation-pipeline/capacity/census.json'], ['proofs/relation-pipeline/capacity/backing/probe/layout_stub.c'],
+    ['proofs/relation-pipeline/capacity/backing/probe/moon.pkg'], ['proofs/new-model/check.mts'],
+    ['proofs/relation-chain/check.mts', 'proofs/relation-chain/mutations.mts', 'proofs/README.md']]) {
+    for (const options of [{}, {draft: false}, {draft: false, targetSensitiveDiff: true}]) {
+      const selection = validateSelection(selectTargets(paths, options));
+      assert.equal(selection.profile, 'tooling', String(paths));
+      assert.deepEqual(selection.targets, ['js']);
+      assert.equal(selection.macos, false);
+      assert.equal(selection.darwinWheels, false);
+      assert.equal(deepProofRequired(selection), true);
+      assert.equal(pythonWheelAcceptanceRequired(selection), false);
+      assert.deepEqual(gateJobs.filter(name => gateJobRequired(selection, name)).sort(), [...toolingJobs].sort());
+      const needs = results(selection);
+      const lines = verifyGate(plan(selection), needs, context);
+      assert.equal(lines.filter(line => line.startsWith('PASS ')).length, toolingJobs.length);
+      // A failed or skipped required job, or an executed product family, is never accepted.
+      for (const name of gateJobs) {
+        for (const wrong of ['success', 'skipped', 'failure', 'cancelled', undefined].filter(value => value !== needs[name]!.result)) {
+          assert.throws(() => verifyGate(plan(selection), {...needs, [name]: {result: wrong}}, context), `${name}/${wrong}`);
+        }
+      }
+    }
+  }
+});
+
+test('every change outside the proof tooling keeps the complete selection', () => {
+  const proof = 'proofs/relation-pipeline/corpus.mts';
+  for (const other of [
+    // Product, build and release inputs.
+    'src/execution_relation/bounded_index_sort.mbt', 'packages/sdk/index.mts', 'adapters/host-node/compile-cache.mts',
+    'spec/contracts/example.json', 'portability/corpus/bound-join.json', 'release/policy.json', 'vendor/duckdb/1.4.3/duckdb.h',
+    'package.json', 'package-lock.json', 'toolchain.json', 'moon.mod', 'tsconfig.tooling.json',
+    // Workflows, actions, the selector and the local check entry.
+    '.github/workflows/ci.yml', '.github/workflows/release-candidate.yml', '.github/actions/setup-toolchain/action.yml',
+    'scripts/ci-targets.mts', 'scripts/local-checks.mts', 'scripts/local-checks-policy.mts',
+    // Scripts are pack inputs; their tests and fixtures run in product jobs.
+    'scripts/packed-client-packages.mts', 'scripts/new-tool.mts', 'scripts/packed-client-packages.test.mts',
+    'scripts/fixtures/node-wait-cpu.actor.mts', 'scripts/fixtures/python-product-installed.py',
+    // Prose, review data and benchmarks have runtime, packed or performance readers.
+    'README.md', 'docs/guides/node.md', 'docs/spec/language.md', 'docs/reference/check-reasons.md',
+    'docs/design/versioning.md', 'docs/reviews/fixtures/analytic-offset.expected.json', 'docs/reviews/report.md',
+    'benchmarks/retained-results/fixtures.mts', 'benchmarks/retained-results/managed-boundary-model.md',
+    'examples/sheets/acceptance.mts', 'packages/sdk/README.md', 'proofs-other/check.mts', 'unknown/config',
+  ]) {
+    assert.equal(selectTargets([other]).profile, 'full', other);
+    for (const paths of [[proof, other], [other, proof]]) {
+      const selection = validateSelection(selectTargets(paths));
+      assert.equal(selection.profile, 'full', other);
+      for (const name of ['core', 'host', 'client', 'native', 'proof-checks']) {
+        assert.equal(gateJobRequired(selection, name), true, `${other}/${name}`);
+      }
+    }
+  }
+  // The exact reviewed inventories stay separate profiles and do not combine with it.
+  assert.equal(maintenanceSelection(['docs/ci-client.md']).profile, 'documentation');
+  assert.equal(maintenanceSelection(['scripts/ci-timing.mts']).profile, 'maintenance');
+  assert.equal(selectTargets([proof, 'scripts/ci-timing.mts'],
+    {maintenanceChanges: changes(['scripts/ci-timing.mts'])}).profile, 'full');
+  // Draft preparation, other events and an unavailable diff are unchanged.
+  assert.equal(selectTargets([proof], {draft: true}).profile, 'draft');
+  for (const event of ['schedule', 'workflow_dispatch', 'push']) {
+    const selection = selectTargets([proof], {event});
+    assert.equal(selection.profile, 'full', event);
+    assert.deepEqual(selection.targets, all);
+  }
+  assert.equal(selectTargets([proof], {failure: 'unavailable'}).profile, 'full');
+  assert.equal(selectTargets([]).profile, 'full');
+});
+
+test('a tooling selection cannot name a path outside its roots or another event', () => {
+  const selection = validateSelection(selectTargets(['proofs/relation-pipeline/corpus.mts']));
+  for (const mutation of [{paths: ['proofs/relation-pipeline/corpus.mts', 'src/query/new-case.mbt']},
+    {paths: ['scripts/new-tool.mts']}, {paths: []}, {event: 'schedule'}, {event: 'push'},
+    {targets: all}, {macos: true}, {darwinWheels: true}]) {
+    assert.throws(() => validateSelection({...selection, ...mutation}), JSON.stringify(mutation));
+    assert.throws(() => verifyGate(plan({...selection, ...mutation} as Selection), results(selection), context));
+  }
+});
+
+test('the workflow starts exactly the tooling jobs for the tooling profile', () => {
+  // Every producer succeeded, so only the profile can keep a job from starting.
+  const needs = (profile: string): GateNeeds => ({
+    ...Object.fromEntries(Object.keys(jobs).map(name => [name, {result: 'success', outputs: {}}])),
+    'select-targets': {result: 'success', outputs: {profile, deep_proofs: 'true',
+      targets: '["js"]', macos: 'false', python_wheels: 'false', python_wheel_pair: 'false', python_runtime_only: 'false'}}});
+  let product = 0;
+  for (const [name, job] of Object.entries(jobs)) {
+    if (!job.needs?.includes('select-targets') || !/^\$\{\{ .* \}\}$/u.test(job.if ?? '')) continue;
+    if (!job.if.includes('needs.select-targets.outputs.profile')) continue;
+    const started = scheduled(name, needs('tooling'));
+    if (['proof-checks', 'pipeline-differential'].includes(name)) {
+      assert.equal(started, true, name);
+      assert.equal(scheduled(name, needs('full')), true, name);
+      assert.equal(scheduled(name, needs('maintenance')), false, name);
+    } else {
+      assert.equal(Boolean(started), false, name);
+      product += 1;
+    }
+  }
+  assert(product >= 20, String(product));
+  for (const name of ['preflight', 'lint', 'spec']) assert.equal(scheduled(name, needs('tooling')), true, name);
+  assert.equal(scheduled('pipeline-differential', {'select-targets': {outputs: {profile: 'tooling', deep_proofs: 'false'}}}), false);
+});
+
+// A normal pack copies and compiles the proof modules that the compiler
+// configuration lists. The emitted proof modules being exactly those is what
+// keeps a proof-only change out of every product build.
+test('the tooling roots reach product builds only through the listed compiler inputs', async () => {
+  const {BUILD_INPUTS} = await import('./packed-client-packages.mjs');
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const {include}: {include: string[]} = JSON.parse(readFileSync(join(root, 'tsconfig.tooling.json'), 'utf8'));
+  for (const tooling of toolingRoots) {
+    for (const input of BUILD_INPUTS) assert(!input.startsWith(tooling) && !tooling.startsWith(input + '/'), input);
+    const tracked = spawnSync('git', ['ls-files', '-z', '--', tooling], {cwd: root, encoding: 'utf8'});
+    assert.equal(tracked.status, 0, tracked.stderr);
+    const emitted = tracked.stdout.split('\0').filter(path => /(?<!\.d)\.[mc]ts$/u.test(path)
+      && existsSync(join(root, path.replace(/ts$/u, 'js')))).sort();
+    const listed = include.filter(path => path.startsWith(tooling)).sort();
+    assert(listed.length > 0);
+    assert.deepEqual(emitted, listed);
   }
 });
 

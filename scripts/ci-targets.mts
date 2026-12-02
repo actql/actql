@@ -32,7 +32,7 @@ type SelectionOptions = {
   moonGraphFailure?: string | null;
   darwinWorkflowChanges?: PlatformChanges | null;
 };
-type SelectionProfile = 'full' | 'documentation' | 'maintenance' | 'focused-tests' | 'draft' | 'draft-focused';
+type SelectionProfile = 'full' | 'documentation' | 'maintenance' | 'tooling' | 'focused-tests' | 'draft' | 'draft-focused';
 type CoreTarget = 'js' | 'wasm' | 'native';
 type Selection = {
   schema: 'actql-ci-targets/0.1';
@@ -100,6 +100,18 @@ export const maintenanceFiles = Object.freeze([
   'scripts/operation-performance-policy.test.mjs',
 ]);
 const maintenance = new Set(maintenanceFiles);
+// Roots whose files no product build, package, generator, release step or
+// runtime test reads. Only the proof jobs execute `proofs`; a normal pack copies
+// the proof modules that the compiler configuration lists, and lint checks that
+// the emitted proof modules are exactly those. Prose, benchmarks, review data,
+// script tests and fixtures are NOT here: runtime, packed or performance jobs
+// read them. A pull request confined to these roots runs admission, lint, the
+// specification checks and the proof jobs, and omits the product families.
+// Adding a root requires reviewing every reader of it first.
+export const toolingRoots = Object.freeze(['proofs/']);
+function toolingOnly(paths: readonly string[]) {
+  return paths.length > 0 && paths.every(path => toolingRoots.some(root => path.startsWith(root)));
+}
 export const gateJobs = Object.freeze(['select-targets', 'preflight', 'lint', 'core', 'host', 'client',
   'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'spec', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-wheels',
   'native-separated-network', 'workers', 'connector-addition', 'duckdb-node', 'focused-tests', 'main-performance', 'health-quick', 'client-readme-packed', 'client-direct-model']);
@@ -155,13 +167,15 @@ export function differentialInput(path: string) {
 // the differential. A pull request runs it for a changed input only.
 export function deepProofRequired(selection: Selection) {
   validateSelection(selection);
-  if (selection.profile !== 'full') return false;
+  if (!['full', 'tooling'].includes(selection.profile)) return false;
   if (selection.event !== 'pull_request' || !selection.paths.length) return true;
   return selection.paths.some(differentialInput);
 }
 export function gateJobRequired(selection: Selection, name: string) {
   if (['select-targets', 'preflight', 'lint', 'spec'].includes(name)) return true;
   if (selection.profile === 'documentation') return false;
+  if (selection.profile === 'tooling') return name === 'proof-checks'
+    || name === 'pipeline-differential' && deepProofRequired(selection);
   if (name === 'client-readme-packed' || name === 'client-direct-model') return selection.profile === 'full';
   if (name === 'main-performance') return selection.profile === 'full' &&
     ['schedule', 'pull_request'].includes(selection.event);
@@ -350,6 +364,10 @@ export function selectTargets(paths: unknown, {draft = null, event = 'pull_reque
     return {...full('Reviewed fixed-request tests: execute changed files and owning JS family; unrelated runtime/proof families not applicable'),
       profile: 'focused-tests', targets: ['js'], macos: false, darwinWheels: false, maintenanceChanges, focusedChanges, focusedTests};
   }
+  // No changed file leaves the reviewed tooling roots, so no product family
+  // can observe the change. Any other path keeps the complete selection.
+  if (toolingOnly(paths)) return {...full('Proof tooling only: admission, lint, specification and proof jobs required; product families not applicable'),
+    profile: 'tooling', targets: ['js'], macos: false, darwinWheels: false};
   // The existing macOS workload and wheel selectors still decide those jobs;
   // a change that selects either keeps the complete selection.
   if (!paths.some(coreTargetInput)) {
@@ -407,7 +425,7 @@ export function validateSelection(value: unknown): Selection {
   assert.equal(typeof selection.macos, 'boolean');
   assert.equal(typeof selection.darwinWheels, 'boolean');
   assert(typeof selection.reason === 'string' && selection.reason.trim());
-  assert(['full', 'documentation', 'maintenance', 'focused-tests', 'draft', 'draft-focused'].includes(selection.profile), 'Invalid selection profile');
+  assert(['full', 'documentation', 'maintenance', 'tooling', 'focused-tests', 'draft', 'draft-focused'].includes(selection.profile), 'Invalid selection profile');
   assert(typeof selection.event === 'string' && selection.event.length, 'Missing selection event');
   assert(Array.isArray(selection.paths) && selection.paths.every(validPath), 'Invalid selection paths');
   if (Object.hasOwn(selection, 'moonTests')) {
@@ -423,6 +441,10 @@ export function validateSelection(value: unknown): Selection {
     assert.deepEqual(selection.targets, ['js']);
     assert.equal(selection.macos, false);
   } else if (!focused) assert.equal(selection.maintenanceChanges, null, 'Unexpected maintenance inventory');
+  if (selection.profile === 'tooling') {
+    assert(toolingOnly(selection.paths), 'Tooling profile requires changes confined to the tooling roots');
+    assert.deepEqual(selection.targets, ['js']);
+  }
   if (selection.profile.startsWith('draft')) {
     assert.equal(selection.event, 'pull_request', 'Draft profile requires a PR event');
     assert.deepEqual(selection.targets, ['js']);
