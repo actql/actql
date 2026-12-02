@@ -127,6 +127,17 @@ export function assertReleasedComputationCleanup(completed: ComputationCustody |
   }
 }
 
+export function assertCompletedComputationCleanup(completed: ComputationCustody | undefined, pending: ComputationCustody | undefined, released: ComputationCustody | undefined) {
+  assert.ok(completed && pending && released,
+    'the original completed computation must report pending and then actual release');
+  assert.ok(BigInt(pending.resourceUsage.reservedExecutionBytes) > 0n);
+  assertReleasedComputationCleanup(pending, released);
+  for (const name of ['transferredBytes', 'planningWork'] as const) {
+    assert.ok(BigInt(pending.resourceUsage[name]) >= BigInt(completed.resourceUsage[name]),
+      name + ' must not be refunded while cleanup is pending');
+  }
+}
+
 export async function observeGraphCompositionAcceptance({installedSourceProfiles, retainedNamedResults,
   custodyBefore, readCustody, readJournal, runDefinitionCid}: {
   installedSourceProfiles: number; retainedNamedResults: readonly RetainedResult[]; custodyBefore: number;
