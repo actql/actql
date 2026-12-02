@@ -83,10 +83,8 @@ fn NativeClientRunJournal::saved_run_state_locked(
     @host.SameRequest {
     return Err(ChangedIntent)
   }
-  if @publication.publication_contract_identity(run.definition) !=
-    admission.run_definition_cid {
-    return Err(ForeignRun)
-  }
+  // The shared Submission reader has already joined this exact Definition to
+  // the admitted Reference, logical Request and original Run revision.
   Ok((original, run))
 }
 
@@ -469,46 +467,15 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
         .saved_run_state_locked(reference, request, reads~)
         .bind(saved => {
           let (submitted, run) = saved
-          guard submitted.restored_state_original is Some(retained) &&
-            retained.requires_model_proof() else {
-            return restore_native_saved_run_state(submitted, run).map(value => {
-              (value, false)
-            })
-          }
-          match (capture, reads, model_store) {
+          let model = match (capture, reads, model_store) {
             (
               Some(captured),
               Some(physical),
               Some((store, namespace_id, operation)),
-            ) => {
-              let failure = Ref(None)
-              let state = if retained.requires_dependent_model_unknown_proof() {
-                let resolve_unknown = (attempt, entry_digest) => {
-                  match
-                    captured.restore_saved_dependent_model_unknown_locked(
-                      authority,
-                      run,
-                      store,
-                      namespace_id,
-                      operation,
-                      (attempt, entry_digest),
-                      physical,
-                    ) {
-                    Ok(_) => true
-                    Err(issue) => {
-                      failure.val = Some(issue)
-                      false
-                    }
-                  }
-                }
-                restore_native_saved_run_state(
-                  submitted,
-                  run,
-                  resolve_dependent_model_unknown=Some(resolve_unknown),
-                )
-              } else {
-                let resolve = (attempt, raw) => {
-                  match
+            ) =>
+              Some(
+                (
+                  (attempt, raw) => {
                     captured.restore_saved_model_failure_locked(
                       authority,
                       run,
@@ -517,27 +484,27 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
                       operation,
                       (attempt, raw),
                       physical,
-                    ) {
-                    Ok(value) => Some(value)
-                    Err(issue) => {
-                      failure.val = Some(issue)
-                      None
-                    }
-                  }
-                }
-                restore_native_saved_run_state(
-                  submitted,
-                  run,
-                  resolve_model_failure=Some(resolve),
-                )
-              }
-              match failure.val {
-                Some(issue) => Err(issue)
-                None => state.map(value => (value, false))
-              }
-            }
-            (_, _, None) => Ok((None, true))
-            _ => Err(CustodyLost)
+                    )
+                  },
+                  (attempt, digest) => {
+                    captured.restore_saved_dependent_model_unknown_locked(
+                      authority,
+                      run,
+                      store,
+                      namespace_id,
+                      operation,
+                      (attempt, digest),
+                      physical,
+                    )
+                  },
+                ),
+              )
+            _ => None
+          }
+          match restore_native_saved_run_state(submitted, run, model~) {
+            Ok((None, true)) if model_store is Some(_) && model is None =>
+              Err(CustodyLost)
+            other => other
           }
         })
       if !authority.current_for(self.journal, request) {

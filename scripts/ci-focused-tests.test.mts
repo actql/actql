@@ -300,7 +300,7 @@ test('focused runner prepares typed tooling and MoonBit while preserving upstrea
   assert(prepare >= 0 && prepare < consumer);
   assert.equal(focused[prepare].if, undefined);
   assert.equal(focused[prepare]['continue-on-error'], undefined);
-  assert(focused.some(step => step.run?.includes('node scripts/setup-moonbit.mjs')));
+  assert(focused.some(step => step.run?.includes('node --experimental-strip-types scripts/setup-moonbit.mts')));
   const artifact = 'node --test proofs/relation-pipeline/ci-artifacts.test.mjs';
   assert.equal(jobs.preflight.steps.filter(step => step.run === artifact).length, 1);
   assert(jobs['pipeline-validation'].steps.some(step => step.run?.includes('if [[ "$test" != proofs/relation-pipeline/ci-artifacts.test.mjs ]]')));

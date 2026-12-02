@@ -1399,8 +1399,8 @@
       ]
     },
     {
-      "module": "scripts/check-connector.mjs",
-      "sha256": "613b7af59261343231cd3b142d74d1aef34657e78fe404d8f702b0848a23731c",
+      "module": "scripts/check-connector.mts",
+      "sha256": "affc953d70e884c4b06a413b4f52c370164a3b5f5c3b0a46415cc0966d8241c0",
       "exports": [
         "connectorCheckUsage",
         "connectorSourceCheckPlan",
@@ -1410,40 +1410,38 @@
         {
           "name": "connectorSourceCheckPlan",
           "parameters": [
-            "root",
-            "name",
-            "tests",
-            "timeoutSeconds"
+            "root: string",
+            "{name, tests, timeoutSeconds}: CheckOptions"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "connectorSourceCheckPlan/connectorSourceCheckPlan",
-          "parameters": [
-            "item"
-          ],
-          "async": false
-        },
-        {
-          "name": "connectorSourceCheckPlan/connectorSourceCheckPlan#2",
-          "parameters": [
-            "role"
-          ],
-          "async": false
-        },
-        {
-          "name": "connectorSourceCheckPlan/selected/selected",
+          "name": "connectorSourceCheckPlan/<call>",
           "parameters": [
             "path"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "connectorSourceCheckPlan/<call>#2",
+          "parameters": [
+            "item"
+          ],
+          "result": null
+        },
+        {
+          "name": "connectorSourceCheckPlan/<call>#3",
+          "parameters": [
+            "role"
+          ],
+          "result": null
         },
         {
           "name": "parseConnectorCheckArguments",
           "parameters": [
-            "args"
+            "args: readonly string[]"
           ],
-          "async": false
+          "result": "CheckArguments"
         }
       ],
       "imports": [
@@ -1465,9 +1463,9 @@
           "operations": [
             "<module>",
             "connectorSourceCheckPlan",
-            "connectorSourceCheckPlan/connectorSourceCheckPlan",
-            "connectorSourceCheckPlan/connectorSourceCheckPlan#2",
-            "connectorSourceCheckPlan/selected/selected",
+            "connectorSourceCheckPlan/<call>",
+            "connectorSourceCheckPlan/<call>#2",
+            "connectorSourceCheckPlan/<call>#3",
             "parseConnectorCheckArguments"
           ],
           "exports": [
@@ -1508,7 +1506,7 @@
             ],
             "failure": [
               {
-                "path": "scripts/check-connector.test.mjs",
+                "path": "scripts/check-connector.test.mts",
                 "anchor": "unsupported stages and flags cannot silently turn installed acceptance into source checks"
               }
             ],
@@ -1532,7 +1530,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/check-connector.test.mjs",
+                "path": "scripts/check-connector.test.mts",
                 "anchor": "author selection checks complete normal generation without selecting or writing a partial assembly"
               }
             ]

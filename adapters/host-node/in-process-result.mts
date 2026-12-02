@@ -1,6 +1,6 @@
 // Translate one authorized, owner-recorded JSONL delivery into typed Local
 // frames. The canonical serializer and delivery attempt stay in MoonBit.
-import {deliverAuthorizedResult} from './result-access.mjs';
+import type {deliverAuthorizedResult} from './result-access.mjs';
 
 type Delivery = Parameters<typeof deliverAuthorizedResult>;
 export type NodeResultDelivery = (request: Delivery[1], sink: Delivery[2], signal?: Delivery[3]) => unknown;
@@ -12,10 +12,9 @@ type CleanupPending = Readonly<{cleanupPending?: unknown}> | null | undefined;
 const terminator = Uint8Array.of(0x1e);
 
 export function authorizedLocalResultFrames(
-  service: Delivery[0] | undefined, request: LocalReadRequest, signal: Delivery[3], {maxRowBytes}: FrameLimits,
-  deliver: NodeResultDelivery = (input, sink, cancellation) => deliverAuthorizedResult(service!, input, sink, cancellation),
+  deliver: NodeResultDelivery, request: LocalReadRequest, signal: Delivery[3], {maxRowBytes}: FrameLimits,
 ) {
-  if (!Number.isSafeInteger(maxRowBytes) || maxRowBytes < 1 ||
+  if (typeof deliver !== 'function' || !Number.isSafeInteger(maxRowBytes) || maxRowBytes < 1 ||
       request === null || typeof request !== 'object' ||
       signal === null || signal !== undefined &&
         typeof signal.throwIfAborted !== 'function') {

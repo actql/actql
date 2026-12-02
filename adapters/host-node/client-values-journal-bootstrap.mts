@@ -33,6 +33,7 @@ export type NodeValuesJournal = Readonly<{
   store: ReturnType<OpenStore>;
   facts: NodeJournalFactStore<ReadRows, Rows>;
   epoch: ReturnType<typeof bindNodeSubmissionEpochCustody>;
+  submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
   close(): undefined;
   withPublisherInstallation<Data extends SynchronousRuntimeData>(
     runtime: unknown, use: (installation: SelectedNodeJournalInstallation, policy: NodeValuesInstalledPolicy | undefined) => Data,
@@ -44,7 +45,6 @@ export type NodeValuesJournal = Readonly<{
 type VisitStorage = Parameters<typeof stageSdkDeliveryStoragePlan>[1];
 type JournalAdoption = NonNullable<LocalSqliteStoreProfile['journalAdoption']>;
 export type NodeValuesJournalStartupScope = Readonly<{
-  statePath: string;
   stateIdentity: LocalSqliteFileIdentity;
   databaseSize: bigint;
   files: LocalSqliteStartupFiles;
@@ -59,7 +59,8 @@ type OriginalState = Readonly<{
   policyFiles?: NodeValuesPolicyFiles;
 }> & (
   | Readonly<{kind: 'fresh'; selectAdoption: SelectAdoption<'fresh'>}>
-  | Readonly<{kind: 'retained'; file: LocalSqliteFileIdentity; selectAdoption: SelectAdoption<'retained'>}>
+  | Readonly<{kind: 'retained'; file: LocalSqliteFileIdentity; selectAdoption: SelectAdoption<'retained'>;
+      requireInstalledPolicy?(policy: NodeValuesInstalledPolicy): undefined}>
 );
 type Runtime = Readonly<{
   clientVisitNodeValuesGenesis(authenticationKey: Uint8Array, maxRecords: number,
@@ -160,13 +161,20 @@ export function openNodeValuesJournal(original: OriginalState,
       fail('LocalSqliteOriginalFileChanged');
     }
     const adoption = state.withStartupFiles(fresh, files => {
-      const scope = Object.freeze({statePath: root, stateIdentity: adoptedDirectory,
+      const scope = Object.freeze({stateIdentity: adoptedDirectory,
         databaseSize: selectedFile.size, files});
       return original.kind === 'fresh'
         ? originalNodeJournalAdoption(original.selectAdoption(file, scope), 'fresh', adoptedDirectory, file, moon)
         : originalNodeJournalAdoption(original.selectAdoption(file, scope), 'retained', adoptedDirectory, file, moon);
     });
     const selected = bindNodeValuesJournalBootstrap(moon, maxRecords, adoption.profile, original.installationRows);
+    const policy = original.policyFiles === undefined ? undefined :
+      selectNodeValuesInstalledPolicy(moon, adoption.installation, original.policyFiles, adoption.profile.body);
+    if (original.kind === 'retained' && original.requireInstalledPolicy !== undefined) {
+      if (policy === undefined || original.requireInstalledPolicy(policy) !== undefined) {
+        fail('LocalAccountJournalOriginalUnavailable');
+      }
+    }
     current();
     const store = fresh
       ? primary.openStore({...limits, file, selection: selected.fresh})
@@ -199,10 +207,8 @@ export function openNodeValuesJournal(original: OriginalState,
       return fail('LocalSqlitePhysicalConnectionUnavailable');
     }
     physical.assertCurrent();
-    const policy = original.policyFiles === undefined ? undefined :
-      selectNodeValuesInstalledPolicy(moon, adoption.installation, original.policyFiles, adoption.profile.body);
-    physical.assertCurrent();
     return Object.freeze({store, facts, epoch, close,
+      submissionLimits: Object.freeze({maxRecords, maxRetainedIntentBytes: BigInt(maxDatabaseBytes)}),
       withPublisherInstallation<Data extends SynchronousRuntimeData>(
         runtime: unknown, use: (installation: SelectedNodeJournalInstallation, policy: NodeValuesInstalledPolicy | undefined) => Data,
       ): Data {

@@ -23,6 +23,7 @@ import {
   "actql/actql/connectors/duckdb/host" @acquisition_host,
   "actql/actql/connectors/duckdb/acquisition" @duckdb_acquisition,
   "actql/actql/physical_resources" @resources,
+  "actql/actql/value_admission" @values,
   "moonbitlang/core/encoding/utf8",
 }
 

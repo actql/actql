@@ -1,7 +1,7 @@
 ///|
 #export_name("clientReadNodeValuesSdkDeliveryAttempt")
 pub fn client_read_node_values_sdk_delivery_attempt(
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   result_name : String,

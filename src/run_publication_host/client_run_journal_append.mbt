@@ -26,6 +26,7 @@ pub(all) enum ClientRunJournalAppendIssue[E] {
   Observation(E)
   ChangedIntent
   ForeignRun
+  RequestCancelled
   CapacityExceeded
   InvalidOriginal
   Encoding(ClientJournalEncodingIssue)
