@@ -51,6 +51,8 @@ pub fn admit_captured_local_effect_source(CapturedEffectSourceArtifact, String, 
 
 pub fn admit_captured_result_snapshot(PublicationContract, PublicationContract, String, Array[String], Int32, Int32, Int32) -> Result[CapturedResultSnapshot, CapturedRunIssuanceIssue]
 
+pub fn admit_captured_result_snapshot_from_view(PublicationContract, PublicationContract, String, ArrayView[String], Int32, Int32, Int32) -> Result[CapturedResultSnapshot, CapturedRunIssuanceIssue]
+
 pub fn admit_catalog_effect_dependency_body(String, String, Int32, Int32, Int32) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
 pub fn admit_checked_run_publication(RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, PublicationContract, String, String, String, String) -> Result[RunPublicationAdmission, RunPublicationAdmissionIssue]

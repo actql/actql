@@ -764,14 +764,14 @@ pub fn strategy_admit_captured_result_snapshot(
   definition : @publication.PublicationContract,
   artifact : @publication.PublicationContract,
   rows_wire : String,
-  fields : Array[String],
+  fields : FixedArray[String],
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
 ) -> @publication.CapturedResultSnapshot raise NodeHostFailure {
   match
-    @publication.admit_captured_result_snapshot(
-      definition, artifact, rows_wire, fields, max_wire_bytes, max_nodes, max_depth,
+    @publication.admit_captured_result_snapshot_from_view(
+      definition, artifact, rows_wire, fields[:], max_wire_bytes, max_nodes, max_depth,
     ) {
     Ok(value) => value
     Err(_) => raise InvalidCommand

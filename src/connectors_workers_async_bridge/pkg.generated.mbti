@@ -53,7 +53,7 @@ pub fn strategy_admit_captured_effect_source_from_table_input(@run_publication.E
 
 pub fn strategy_admit_captured_local_effect_source(@run_publication.CapturedEffectSourceArtifact, String, String, String, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32) -> @run_publication.CapturedLocalEffectSourceEvidence raise NodeHostFailure
 
-pub fn strategy_admit_captured_result_snapshot(@run_publication.PublicationContract, @run_publication.PublicationContract, String, Array[String], Int32, Int32, Int32) -> @run_publication.CapturedResultSnapshot raise NodeHostFailure
+pub fn strategy_admit_captured_result_snapshot(@run_publication.PublicationContract, @run_publication.PublicationContract, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.CapturedResultSnapshot raise NodeHostFailure
 
 pub fn strategy_admit_effect_computation_preview(String, String, String, Int32, Int32, Int32) -> @run_publication.EffectPreviewIdentity raise NodeHostFailure
 

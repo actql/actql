@@ -264,11 +264,43 @@ pub fn admit_captured_result_snapshot(
   max_depth : Int32,
 ) -> Result[CapturedResultSnapshot, CapturedRunIssuanceIssue] {
   // Explicit synchronous callers drain the same owner; environments poll it.
-  let preparation = match
+  finish_captured_result_snapshot_preparation(
     start_captured_result_snapshot(
       definition, artifact, rows_wire, fields, max_wire_bytes, max_nodes, max_depth,
       2147483647,
-    ) {
+    ),
+  )
+}
+
+///|
+pub fn admit_captured_result_snapshot_from_view(
+  definition : PublicationContract,
+  artifact : PublicationContract,
+  rows_wire : String,
+  fields : ArrayView[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[CapturedResultSnapshot, CapturedRunIssuanceIssue] {
+  finish_captured_result_snapshot_preparation(
+    start_captured_result_snapshot_selected(
+      definition,
+      artifact,
+      rows_wire,
+      FieldView(fields),
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      2147483647,
+    ),
+  )
+}
+
+///|
+fn finish_captured_result_snapshot_preparation(
+  selected : Result[CapturedResultSnapshotPreparation, CapturedRunIssuanceIssue],
+) -> Result[CapturedResultSnapshot, CapturedRunIssuanceIssue] {
+  let preparation = match selected {
     Ok(preparation) => preparation
     Err(issue) => return Err(issue)
   }

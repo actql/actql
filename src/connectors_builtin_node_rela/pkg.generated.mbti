@@ -3052,7 +3052,7 @@ pub fn strategy_admit_captured_effect_source_from_table_input(@run_publication.E
 
 pub fn strategy_admit_captured_local_effect_source(@run_publication.CapturedEffectSourceArtifact, String, String, String, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32) -> @run_publication.CapturedLocalEffectSourceEvidence raise NodeHostFailure
 
-pub fn strategy_admit_captured_result_snapshot(@run_publication.PublicationContract, @run_publication.PublicationContract, String, Array[String], Int32, Int32, Int32) -> @run_publication.CapturedResultSnapshot raise NodeHostFailure
+pub fn strategy_admit_captured_result_snapshot(@run_publication.PublicationContract, @run_publication.PublicationContract, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.CapturedResultSnapshot raise NodeHostFailure
 
 pub fn strategy_admit_effect_computation_preview(String, String, String, Int32, Int32, Int32) -> @run_publication.EffectPreviewIdentity raise NodeHostFailure
 
@@ -3110,7 +3110,7 @@ pub fn strategy_captured_run_finish_retained(@run_publication.CapturedRunIssuanc
 
 pub fn strategy_captured_run_fixture_phase(@run_publication.CapturedRunIssuancePreparation) -> String
 
-pub fn strategy_captured_run_preparation_limits(@run_publication.CapturedRunIssuancePreparation) -> Array[Int32]?
+pub fn strategy_captured_run_preparation_limits(@run_publication.CapturedRunIssuancePreparation) -> JsCapturedRunPreparationLimits
 
 pub fn strategy_check_effect_member_receipt_row_partition_evidence(@run_publication.EffectPreviewIdentity, Int32, Array[@logical_request_scope.LogicalRequestScope], Array[@effect_application.LogicalItemLocator], Array[@effect_application.EffectDispatchKey], Array[@effect_application.EffectLedgerBasis], Array[@effect_application.EffectLedgerEntry?], Array[Bool], Array[String?], String, Int32, Int32, Int32, Int32) -> Bool raise NodeHostFailure
 
@@ -4763,6 +4763,11 @@ pub(all) enum ClientSourcePreparationIssue {
   Alias(@source_frontend.AliasIssue)
   Frontend(@source_frontend.Issue)
   ArrayProfile(@source_frontend.ArrayProfileIssue)
+}
+
+pub enum JsCapturedRunPreparationLimits {
+  LimitsUnavailable
+  LimitsAvailable(FixedArray[Int32])
 }
 
 type NativeJsonValue

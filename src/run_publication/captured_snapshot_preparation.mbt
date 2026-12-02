@@ -26,7 +26,7 @@ struct CapturedResultSnapshotPreparation {
   max_depth : Int32
   max_workspace : Int32
   mut wire : String?
-  mut source_fields : Array[String]?
+  mut source_fields : SnapshotFieldOriginal?
   mut rows : @json.CanonicalValue?
   fields : Array[String]
   keys : Array[Array[String]]
@@ -43,11 +43,59 @@ struct CapturedResultSnapshotPreparation {
 }
 
 ///|
+priv enum SnapshotFieldOriginal {
+  FieldArray(Array[String])
+  FieldView(ArrayView[String])
+}
+
+///|
+fn SnapshotFieldOriginal::length(self : SnapshotFieldOriginal) -> Int32 {
+  match self {
+    FieldArray(fields) => fields.length()
+    FieldView(fields) => fields.length()
+  }
+}
+
+///|
+fn SnapshotFieldOriginal::at(
+  self : SnapshotFieldOriginal,
+  index : Int32,
+) -> String {
+  match self {
+    FieldArray(fields) => fields[index]
+    FieldView(fields) => fields[index]
+  }
+}
+
+///|
 pub fn start_captured_result_snapshot(
   definition : PublicationContract,
   artifact : PublicationContract,
   rows_wire : String,
   fields : Array[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
+) -> Result[CapturedResultSnapshotPreparation, CapturedRunIssuanceIssue] {
+  start_captured_result_snapshot_selected(
+    definition,
+    artifact,
+    rows_wire,
+    FieldArray(fields),
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    max_workspace,
+  )
+}
+
+///|
+fn start_captured_result_snapshot_selected(
+  definition : PublicationContract,
+  artifact : PublicationContract,
+  rows_wire : String,
+  fields : SnapshotFieldOriginal,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -145,7 +193,7 @@ fn start_captured_snapshot_value_check(
     max_depth,
     max_workspace,
     wire: None,
-    source_fields: Some(fields),
+    source_fields: Some(FieldArray(fields)),
     rows: Some(rows),
     fields: [],
     keys: [],
@@ -277,7 +325,7 @@ fn CapturedResultSnapshotPreparation::step(
           self.source_fields = None
           self.phase = Sort(sort)
         } else {
-          let field = fields[self.field]
+          let field = fields.at(self.field)
           guard !field.is_empty() &&
             @canonical.normalize_nfc_lf(field) is Ok(normalized) else {
             return Err(CaptureIssuanceInvalidFields(self.name))

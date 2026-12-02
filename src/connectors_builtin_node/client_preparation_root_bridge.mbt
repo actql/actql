@@ -1306,13 +1306,21 @@ pub fn client_program_preparation_capacity_refusal(
 }
 
 ///|
+/// Preserve the JavaScript bridge's tagged presence and raw three-value payload.
+pub enum JsCapturedRunPreparationLimits {
+  LimitsUnavailable
+  LimitsAvailable(FixedArray[Int32])
+}
+
+///|
 #export_name("strategyCapturedRunPreparationLimits")
 pub fn strategy_captured_run_preparation_limits(
   original : @publication.CapturedRunIssuancePreparation,
-) -> Array[Int32]? {
-  @publication.captured_run_preparation_limits(original).map(values => {
-    [values.0, values.1, values.2]
-  })
+) -> JsCapturedRunPreparationLimits {
+  match @publication.captured_run_preparation_limits(original) {
+    None => LimitsUnavailable
+    Some((bytes, nodes, depth)) => LimitsAvailable([bytes, nodes, depth])
+  }
 }
 
 ///|
