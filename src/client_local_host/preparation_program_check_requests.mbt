@@ -32,7 +32,9 @@ pub fn[I, P] prepare_program_check_requests(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let observed = prepare_program_check_requests_owned(owner, input, original)
+  let observed = Ok(prepare_program_check_requests_owned(owner, input, original)) catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   if observed is Err(issue) {
     return Err(issue)
@@ -50,7 +52,9 @@ pub fn[I, P] prepare_program_check_requests(
     Ok(_) => ()
   }
   owner.busy = true
-  let result = prepare_program_check_requests_owned(owner, input, original)
+  let result = Ok(prepare_program_check_requests_owned(owner, input, original)) catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   result
 }
@@ -60,7 +64,7 @@ fn[I, P] prepare_program_check_requests_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   original : @checked.ParsedCheckRegistry,
-) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   if owner.phase == CarriersRetained {
     if owner.requests_quote is None {
       guard program_catalog_extent_cost(
@@ -72,20 +76,20 @@ fn[I, P] prepare_program_check_requests_owned(
         )
         is Some(held) &&
         held <= peak else {
-        return Err(Overflow)
+        raise Overflow
       }
       owner.requests_quote = Some((peak, held))
     }
     let (metadata, _) = owner.requests_quote.unwrap()
     let (r, e) = match
       @resources.preparation_capacity_working_extents(owner.capacity, input) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(r, metadata, 1L)
       is Some(r1) &&
       @execution.checked_preparation_add_product(e, metadata, 1L) is Some(e1) else {
-      return Err(Overflow)
+      raise Overflow
     }
     match
       @resources.reserve_working_preparation_phase(
@@ -94,7 +98,7 @@ fn[I, P] prepare_program_check_requests_owned(
         r1,
         e1,
       ) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(_) => owner.phase = RequestsObservationFunded
     }
   }
@@ -108,7 +112,7 @@ fn[I, P] prepare_program_check_requests_owned(
       ) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(value) => value
     }
@@ -125,21 +129,21 @@ fn[I, P] prepare_program_check_requests_owned(
     match @resources.finish_preparation_phase_work64(work) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => owner.work = None
     }
     match charged {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => ()
     }
     match observed {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Prelude(issue))
+        raise Prelude(issue)
       }
       Ok(_) => ()
     }
@@ -148,13 +152,13 @@ fn[I, P] prepare_program_check_requests_owned(
     owner.phase = RequestsInspected
     // Return the entire observation/Map frame before reconciliation. The
     // immutable input remains retained and is reused after a failed grow.
-    return Ok(original)
+    return original
   }
-  guard owner.phase == RequestsMetadataRetained else { return Err(WrongPhase) }
+  guard owner.phase == RequestsMetadataRetained else { raise WrongPhase }
   let prepared = owner.requests_input.unwrap()
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   if owner.requests_body_quote is None {
@@ -167,18 +171,18 @@ fn[I, P] prepare_program_check_requests_owned(
       )
       is Some(retained) &&
       retained <= bytes else {
-      return Err(Overflow)
+      raise Overflow
     }
     owner.requests_body_quote = Some((bytes, retained))
   }
   let (bytes, retained) = owner.requests_body_quote.unwrap()
   guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r1) &&
     @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e1) else {
-    return Err(Overflow)
+    raise Overflow
   }
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r1, e1) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
   let work = match
@@ -190,7 +194,7 @@ fn[I, P] prepare_program_check_requests_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -203,26 +207,26 @@ fn[I, P] prepare_program_check_requests_owned(
   match @resources.finish_preparation_phase_work64(work) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.work = None
   }
   match charged {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
   match result {
     Err(issue) => {
       owner.phase = Failed
-      Err(Catalog(issue))
+      raise Catalog(issue)
     }
     Ok(_) => {
       owner.environment_scratch = Some(bytes - retained)
       owner.phase = RequestsPrepared
-      Ok(original)
+      original
     }
   }
 }

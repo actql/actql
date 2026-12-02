@@ -17,7 +17,9 @@ pub fn[I, P] prepare_program_check_references(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let result = prepare_program_check_references_owned(owner, input, original)
+  let result = Ok(prepare_program_check_references_owned(owner, input, original)) catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   result
 }
@@ -27,7 +29,7 @@ fn[I, P] prepare_program_check_references_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   original : @checked.ParsedCheckRegistry,
-) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   if owner.phase == ContentsRetained {
     let work = match
       @resources.begin_preparation_phase_work64(
@@ -38,7 +40,7 @@ fn[I, P] prepare_program_check_references_owned(
       ) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(value) => value
     }
@@ -55,21 +57,21 @@ fn[I, P] prepare_program_check_references_owned(
     match @resources.finish_preparation_phase_work64(work) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => owner.work = None
     }
     match charged {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => ()
     }
     match observed {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Prelude(issue))
+        raise Prelude(issue)
       }
       Ok(_) => ()
     }
@@ -78,7 +80,7 @@ fn[I, P] prepare_program_check_references_owned(
   let prepared = owner.references_input.unwrap()
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   guard program_catalog_extent_cost(
@@ -92,11 +94,11 @@ fn[I, P] prepare_program_check_references_owned(
     retained <= bytes &&
     @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r1) &&
     @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e1) else {
-    return Err(Overflow)
+    raise Overflow
   }
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r1, e1) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
   let work = match
@@ -108,7 +110,7 @@ fn[I, P] prepare_program_check_references_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -121,26 +123,26 @@ fn[I, P] prepare_program_check_references_owned(
   match @resources.finish_preparation_phase_work64(work) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.work = None
   }
   match charged {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
   match result {
     Err(issue) => {
       owner.phase = Failed
-      Err(Catalog(issue))
+      raise Catalog(issue)
     }
     Ok(_) => {
       owner.environment_scratch = Some(bytes - retained)
       owner.phase = ReferencesPrepared
-      Ok(original)
+      original
     }
   }
 }
