@@ -315,18 +315,16 @@ fn LocalCommandBusinessPreparation::request_compilation(
       }
       return @run_host.Tasks(compilation)
     }
-    match
-      @local_values.prepare_request_program_compilation(
-        parent,
-        input,
-        self.installed_contracts,
-        manifests=native_request_manifests,
-        compilation_limits=limits,
-        retained_output=false,
-        provider_factory=native_request_provider_factory,
-      ) {
-      Ok(value) => value
-      Err(issue) => {
+    @local_values.prepare_request_program_compilation(
+      parent,
+      input,
+      self.installed_contracts,
+      manifests=native_request_manifests,
+      compilation_limits=limits,
+      retained_output=false,
+      provider_factory=native_request_provider_factory,
+    ) catch {
+      issue => {
         local_compilation_failure_tags(issue, native_timing_amount)
         stop("LocalCompilationNotReady")
       }

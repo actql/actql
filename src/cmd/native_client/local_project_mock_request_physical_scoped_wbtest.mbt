@@ -2062,15 +2062,22 @@ fn native_pure_file_capture_plan(
   let limits = selected_limits.native_file_route_value(
     "retain original compiler limits",
   )
-  let artifact = @local_values.prepare_request_program_compilation(
-    facility.parent,
-    facility.input,
-    contracts,
-    manifests=native_request_manifests,
-    compilation_limits=limits,
-    retained_output=false,
-    provider_factory=native_request_provider_factory,
-  ).native_file_route_value("compile original Source Program once")
+  let compiled = Ok(
+    @local_values.prepare_request_program_compilation(
+      facility.parent,
+      facility.input,
+      contracts,
+      manifests=native_request_manifests,
+      compilation_limits=limits,
+      retained_output=false,
+      provider_factory=native_request_provider_factory,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  let artifact = compiled.native_file_route_value(
+    "compile original Source Program once",
+  )
   let transport = row.limits.page.max_bytes.to_int64()
   // Exercise the actual CLI module constructor, preserving its SAME original
   // parent/input/assets and the already compiled artifact above. This remains

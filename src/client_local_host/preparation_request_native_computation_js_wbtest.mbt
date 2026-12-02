@@ -953,7 +953,7 @@ test "static Debug Plan uses the checked Request without admitting execution" {
       providers.val += 1
       []
     },
-  ).unwrap()
+  )
   |> ignore
   let loan = prepare_request_original_explanation(
       parent,

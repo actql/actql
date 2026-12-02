@@ -582,7 +582,7 @@ test "configured Native query result keeps answer and public Source keeps main" 
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=false,
       provider_factory=_ => [],
-    ).unwrap()
+    )
     let names = match artifact {
       @publication_host.Values(original) =>
         @publication_host.client_values_compilation_result_names(original)
@@ -627,7 +627,7 @@ test "configured Native query result preserves explicit Source exports" {
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=false,
       provider_factory=_ => [],
-    ).unwrap()
+    )
     let names = match artifact {
       @publication_host.Values(original) =>
         @publication_host.client_values_compilation_result_names(original)

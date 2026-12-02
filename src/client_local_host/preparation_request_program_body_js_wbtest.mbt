@@ -1341,7 +1341,7 @@ fn request_timed_invocation_backing_fixture(
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   (parent, input, holder, artifact)
 }
 
@@ -1960,7 +1960,7 @@ test "successful Request artifact retires returned compiler scratch before runti
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let constructor_peak = parent.program_artifact_quote.unwrap()
   let measurement = parent.program_measurement_quote.unwrap()
   let (artifact_retained, constructor_scratch) = program_artifact_construction_extents(

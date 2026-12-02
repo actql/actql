@@ -974,7 +974,7 @@ fn request_numeric_100000_profile_fixture(
       compilation_limits=module_limits,
       retained_output=retained_file_output,
       provider_factory=factory,
-    ).unwrap()
+    )
     |> ignore
     artifact_peak.val = parent.program_artifact_quote
   }

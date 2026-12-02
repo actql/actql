@@ -35,7 +35,7 @@ test "ordinary compiler artifact precedes module and transfers once without anot
       compilation_limits~,
       retained_output=true,
       provider_factory=factory,
-    ).unwrap()
+    )
     assert_eq(calls.val, 0)
     assert_true(physical_equal(parent.program_compilation.unwrap(), artifact))
     assert_true(
@@ -63,15 +63,19 @@ test "ordinary compiler artifact precedes module and transfers once without anot
       is Err(AlreadyClaimed),
     )
     assert_true(
-      prepare_request_program_compilation(
-        parent,
-        input,
-        contracts,
-        manifests~,
-        compilation_limits~,
-        retained_output=true,
-        provider_factory=factory,
-      )
+      (Ok(
+        prepare_request_program_compilation(
+          parent,
+          input,
+          contracts,
+          manifests~,
+          compilation_limits~,
+          retained_output=true,
+          provider_factory=factory,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase)),
     )
     let request = if captured {
@@ -145,15 +149,19 @@ test "early compilation refuses changed module originals before any factory or s
     []
   }
   assert_true(
-    prepare_request_program_compilation(
-      parent,
-      [999],
-      contracts,
-      manifests~,
-      compilation_limits~,
-      retained_output=true,
-      provider_factory=factory,
-    )
+    (Ok(
+      prepare_request_program_compilation(
+        parent,
+        [999],
+        contracts,
+        manifests~,
+        compilation_limits~,
+        retained_output=true,
+        provider_factory=factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   let artifact = prepare_request_program_compilation(
@@ -164,7 +172,7 @@ test "early compilation refuses changed module originals before any factory or s
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let spent = parent.program_artifact_work_spent
   assert_true(
     prepare_request_program_module_body(
@@ -233,7 +241,7 @@ test "module throw after early compilation retains its spent artifact until orig
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let spent = parent.program_artifact_work_spent
   assert_eq(calls.val, 0)
   assert_true(
@@ -256,15 +264,19 @@ test "module throw after early compilation retains its spent artifact until orig
   assert_true(parent.program_artifact_work is None)
   assert_eq(parent.program_artifact_work_spent, spent)
   assert_true(
-    prepare_request_program_compilation(
-      parent,
-      input,
-      contracts,
-      manifests~,
-      compilation_limits~,
-      retained_output=true,
-      provider_factory=factory,
-    )
+    (Ok(
+      prepare_request_program_compilation(
+        parent,
+        input,
+        contracts,
+        manifests~,
+        compilation_limits~,
+        retained_output=true,
+        provider_factory=factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -300,7 +312,7 @@ test "single Values compilation uses the same original output slot through modul
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   assert_true(artifact is @publication_host.Values(_))
   assert_eq(calls.val, 0)
   let spent = parent.program_artifact_work_spent

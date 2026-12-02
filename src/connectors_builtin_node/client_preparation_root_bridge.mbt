@@ -1572,7 +1572,7 @@ pub fn client_program_prepare_request_program_compilation(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_program_compilation(
+  let compilation = @client_local_host.prepare_request_program_compilation(
     parent,
     input,
     contracts,
@@ -1580,8 +1580,13 @@ pub fn client_program_prepare_request_program_compilation(
     compilation_limits~,
     retained_output~,
     provider_factory=installed_client_family_providers,
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(compilation))
 }
 
 ///|

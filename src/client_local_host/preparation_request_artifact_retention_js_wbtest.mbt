@@ -12,15 +12,19 @@ test "artifact constructor fits exact output retention with wide execution and s
     []
   }
   let compile = () => {
-    prepare_request_program_compilation(
-      parent,
-      input,
-      contracts,
-      manifests~,
-      compilation_limits~,
-      retained_output=true,
-      provider_factory=factory,
-    )
+    Ok(
+      prepare_request_program_compilation(
+        parent,
+        input,
+        contracts,
+        manifests~,
+        compilation_limits~,
+        retained_output=true,
+        provider_factory=factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
   }
   reserve_request_program_plan(parent, input).unwrap()
   let capacity = parent.program_capacity.unwrap()
@@ -98,15 +102,19 @@ test "artifact one-byte-short execution preserves same quote and refuses before 
     []
   }
   let compile = () => {
-    prepare_request_program_compilation(
-      parent,
-      input,
-      contracts,
-      manifests~,
-      compilation_limits~,
-      retained_output=true,
-      provider_factory=factory,
-    )
+    Ok(
+      prepare_request_program_compilation(
+        parent,
+        input,
+        contracts,
+        manifests~,
+        compilation_limits~,
+        retained_output=true,
+        provider_factory=factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
   }
   reserve_request_program_plan(parent, input).unwrap()
   let capacity = parent.program_capacity.unwrap()
@@ -219,15 +227,19 @@ test "default JSON100k retains its original intent before the same artifact cons
   let base = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   let limits = request_program_compilation_limits(parent, input)
   let artifact = match
-    prepare_request_program_compilation(
-      parent,
-      input,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=limits,
-      retained_output=false,
-      provider_factory=_ => [],
-    ) {
+    (Ok(
+      prepare_request_program_compilation(
+        parent,
+        input,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=limits,
+        retained_output=false,
+        provider_factory=_ => [],
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) {
     Ok(value) => value
     Err(Preparation(Capacity(issue))) =>
       fail(

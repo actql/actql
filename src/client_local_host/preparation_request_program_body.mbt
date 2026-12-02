@@ -508,12 +508,9 @@ pub fn[I] prepare_request_program_compilation(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-) -> Result[
-  @publication_host.ClientRunCompilation,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientRunCompilation raise ClientRequestProgramPlanIssue {
   if owner.program_compilation is Some(_) {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   let prepared = retain_request_program_module_inputs(
     owner,
@@ -524,11 +521,12 @@ pub fn[I] prepare_request_program_compilation(
     compilation_limits~,
     retained_output~,
     provider_factory~,
-  ) catch {
-    issue => return Err(issue)
-  }
+  )
   owner.phase = Selecting
-  preparation_module_call(
+  let selected : Result[
+    @publication_host.ClientRunCompilation,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       match
         @publication_host.bind_prepared_client_compiler_contracts(
@@ -553,6 +551,10 @@ pub fn[I] prepare_request_program_compilation(
       }
     },
   )
+  match selected {
+    Ok(artifact) => artifact
+    Err(issue) => raise issue
+  }
 }
 
 ///|

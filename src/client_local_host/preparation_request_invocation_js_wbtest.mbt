@@ -102,7 +102,7 @@ fn request_invocation_fixture(
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let compiled = request_invocation_issue_run(prepared, artifact)
   let definition = @publication_host.issue_client_compiled_run_definition(
     compiled, "request-invocation", "same-original", "2026-10-31T00:00:00.000Z",

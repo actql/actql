@@ -48,19 +48,17 @@ fn compile_retained_project_whole_file(
   }
   let contracts = value.installed_sequences.contracts
   let provider_factory = _ => []
-  match
-    @local_host.prepare_request_program_compilation(
-      parent,
-      slot,
-      contracts,
-      manifests~,
-      compilation_limits=limits,
-      retained_output=false,
-      provider_factory~,
-    ) {
-    Err(Preparation(issue)) => return Err(mock_project_request_issue(issue))
-    Err(_) => return Err(-20)
-    Ok(_) => ()
+  let _ = @local_host.prepare_request_program_compilation(
+    parent,
+    slot,
+    contracts,
+    manifests~,
+    compilation_limits=limits,
+    retained_output=false,
+    provider_factory~,
+  ) catch {
+    Preparation(issue) => return Err(mock_project_request_issue(issue))
+    _ => return Err(-20)
   }
   match
     @local_host.prepare_request_whole_file_module(

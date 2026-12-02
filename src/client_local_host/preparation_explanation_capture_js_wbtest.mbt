@@ -260,7 +260,7 @@ test "optional Facts late quote refusal restores working debit and preserves the
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let capacity = parent.program_capacity.unwrap()
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   let spent = parent.program_artifact_work_spent
@@ -335,7 +335,7 @@ test "working original Facts loan survives body completion and keeps same Reques
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let loan = prepare_request_original_explanation(
       parent, input, 65536, 8192, 64,
     )
@@ -385,7 +385,7 @@ test "pre-admitted Facts move once through SAME owner Run adoption without growi
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let loan = prepare_request_original_explanation(
       parent, input, 65536, 8192, 64,
     )
@@ -511,7 +511,7 @@ test "optional Facts current loss remains a typed admission failure rather than 
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   |> ignore
   armed.val = true
   assert_true(
@@ -550,7 +550,7 @@ test "optional Node wrapper entry is backed before any admitted measuring prefix
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let before = @resources.ledger_usage(parent.ledger)
   let limits = @resources.ledger_limits(parent.ledger)
   // Independent shared H16/R8/W8 tariff: Core token400 plus the explicitly
@@ -596,7 +596,7 @@ test "static Request Plan read uses its admitted original without module provide
       provider_calls.val += 1
       []
     },
-  ).unwrap()
+  )
   let spent = parent.program_artifact_work_spent
   let loan = prepare_request_original_explanation(
       parent, input, 65536, 8192, 64,
@@ -637,7 +637,7 @@ test "static Request Plan read refuses retired original before projection" {
       provider_calls.val += 1
       []
     },
-  ).unwrap()
+  )
   |> ignore
   let loan = prepare_request_original_explanation(
       parent, input, 65536, 8192, 64,

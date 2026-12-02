@@ -305,7 +305,7 @@ test "Project File Request preserves two named Results over one original acquisi
     @resources.ledger_usage(parent.ledger).transferred_bytes,
     before_provider.transferred_bytes,
   )
-  let artifact = match
+  let compiled = Ok(
     prepare_request_program_compilation(
       parent,
       input,
@@ -314,7 +314,11 @@ test "Project File Request preserves two named Results over one original acquisi
       compilation_limits~,
       retained_output=false,
       provider_factory~,
-    ) {
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  let artifact = match compiled {
     Ok(value) => value
     Err(TaskCompilation(Plan(TaskGraph(UnsupportedGraph)))) =>
       fail("the original two-Result compilation refused its graph")
