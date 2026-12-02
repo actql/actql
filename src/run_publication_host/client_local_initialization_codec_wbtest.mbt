@@ -171,3 +171,65 @@ test "shared initialization accepts equivalent Account syntax under a fresh orig
   ).unwrap()
   assert_true(changed != expected)
 }
+
+///|
+test "installation accepts oversized Account only with its exact prepared original" {
+  let size_limit = @authorization.MAX_CONFIG_INPUT_BYTES
+  let padding = " ".repeat(size_limit)
+  let wire = @utf8.decode(initialization_fixture_account())
+  let body = @utf8.encode(padding + wire)
+  let equivalent = @utf8.encode("\t" + " ".repeat(size_limit - 1) + wire)
+  let prepared = @authorization.admit_account_configuration_json_prepared(
+      padding + wire,
+      _ => true,
+    )
+    .unwrap()
+    .unwrap()
+  let unprepared = @authorization.admit_account_configuration_json(
+    padding + wire,
+  ).unwrap()
+  let settings = b"{}"
+  let physical = {
+    ..initialization_fixture_physical(),
+    source_generation: (1UL, 2UL, body.length().to_int64()),
+  }
+  let marker = client_local_initialization_record_body(
+    prepared,
+    physical,
+    content_cid="sha256:" + @sha.hex(body),
+    settings_cid="sha256:" + @sha.hex(settings),
+  ).unwrap()
+  assert_true(
+    select_client_local_journal_installation(
+      prepared, body, settings, physical, marker,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    select_client_local_journal_installation(
+      unprepared, body, settings, physical, marker,
+    )
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    select_client_local_journal_installation(
+      prepared, equivalent, settings, physical, marker,
+    )
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    select_client_local_journal_installation(
+      prepared,
+      body,
+      settings,
+      physical,
+      marker,
+      selected_state_name="foreign",
+    )
+    is Err(ForeignState),
+  )
+  assert_true(
+    client_local_initialization_body(prepared, body, settings, physical)
+    is Err(InvalidOriginal),
+  )
+}

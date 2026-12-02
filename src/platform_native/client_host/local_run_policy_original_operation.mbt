@@ -148,12 +148,7 @@ fn NativeLocalHostConnection::bind_adopted_sdk_run_policy(
   let roles = @host.client_local_product_sdk_settings()
   let (principal, connection) = @host.client_local_product_default_control()
   let expected_files = roles.file_names()
-  let account = self.session.configuration
   guard self.session.canonical_journal is Some(_) &&
-    (
-      self.session.saved_account is Some(_) ||
-      (account.account_id() == principal && account.bootstrap_profile() is None)
-    ) &&
     self.session.settings.files.length() == expected_files.length() &&
     expected_files.all(name => {
       self.session.settings.files.any(file => file.name == name)

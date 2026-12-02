@@ -497,7 +497,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-object-read.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-object-read.test.mts",
                 "anchor": "test('actual bound identity"
               },
               {
@@ -998,11 +998,11 @@
                 "anchor": "- Verification:"
               },
               {
-                "path": "adapters/connectors/hubspot/test/installed-hubspot-source.test.mjs",
+                "path": "adapters/connectors/hubspot/test/installed-hubspot-source.test.mts",
                 "anchor": "managed metadata children retain the same parent target and their independent current decisions"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-installation-materials.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-installation-materials.fixture.mts",
                 "anchor": "HubSpot standard Source consumes the same shared materials before opening its original Site"
               }
             ]
@@ -2100,7 +2100,7 @@
                 "anchor": "- Verification:"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-update-driver.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-update-driver.fixture.mts",
                 "anchor": "test('HubSpot installed one-response decoder preserves two serial targets"
               },
               {
@@ -2435,7 +2435,7 @@
                 "anchor": "- Verification:"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-update-driver.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-update-driver.fixture.mts",
                 "anchor": "test('HubSpot installed one-response decoder preserves two serial targets"
               },
               {
@@ -3177,7 +3177,7 @@
                 "anchor": "- Verification:"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-mapping-parent.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-mapping-parent.fixture.mts",
                 "anchor": "test('HubSpot real material factory leaves credential policy selection"
               },
               {

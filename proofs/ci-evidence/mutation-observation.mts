@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {mutationIds, mutationContracts} from './mutation-inventory.mjs';
-// @ts-expect-error TS7016: The session input encoder is maintained in JavaScript.
 import {encode} from '../bounded-session/action-inputs.mjs';
 import {createHash} from 'node:crypto';
 

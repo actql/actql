@@ -1,5 +1,7 @@
 # FROM postfix and Graph static refusal fixture repair
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-12-frontend-from-shape-repair/prepared-checks.mjs) refer to the linked historical revision.
+
 Original full-Core source: `d62f4de55f98badeb37af933f6fdb0e5dbfeae22`.
 Adopted main: `1442806de57d028e29e650814278b58985e8ac02`.
 Tested fixture source: `1b7bea02b499a0bdb67cd13b2fc7f13a22736eea`.

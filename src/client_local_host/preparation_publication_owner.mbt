@@ -380,7 +380,46 @@ pub fn prepare_installed_node_infer_journal_materials(
     managed_run_publication_body(owner, prepared) is Ok(holder) else {
     return Err(@publication_host.Encoding)
   }
-  fn fund(retained, scratch) {
+  @publication_host.prepare_client_local_node_infer_first_write_materials(
+    material,
+    installed_node_journal_material_funding(owner, prepared, holder, current),
+    current,
+  )
+}
+
+///|
+pub fn prepare_installed_node_captured_task_journal_materials(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  material : @publication_host.ClientCapturedTaskRunMaterials,
+  current : () -> Bool,
+) -> Result[
+  @publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials,
+  @publication_host.ClientJournalEncodingIssue,
+] {
+  guard current() &&
+    physical_equal(owner.request, request) &&
+    managed_run_publication_body(owner, prepared) is Ok(holder) else {
+    return Err(@publication_host.Encoding)
+  }
+  @publication_host.prepare_client_local_node_captured_task_first_write_materials(
+    material,
+    installed_node_journal_material_funding(owner, prepared, holder, current),
+    current,
+  )
+}
+
+///|
+fn installed_node_journal_material_funding(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  holder : @resources.PreparationBodyBorrow[
+    @publication_host.PreparedClientProgram,
+  ],
+  current : () -> Bool,
+) -> (Int64, Int64) -> Bool {
+  (retained, scratch) => {
     guard current() &&
       managed_run_publication_body(owner, prepared) is Ok(actual) &&
       physical_equal(holder, actual) &&
@@ -404,9 +443,6 @@ pub fn prepare_installed_node_infer_journal_materials(
     }
     true
   }
-  @publication_host.prepare_client_local_node_infer_first_write_materials(
-    material, fund, current,
-  )
 }
 
 ///|

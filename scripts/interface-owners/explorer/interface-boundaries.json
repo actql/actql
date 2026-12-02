@@ -4073,7 +4073,7 @@
                 "anchor": "structural Story explains original fields and JOIN keys in EN/JA with unprojected input origins"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               },
               {
@@ -4233,7 +4233,7 @@
                 "anchor": "test('original explanation read refuses stale scope and propagates original Owner refusal without repair'"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Explorer renders retained Saved Context from one attached Execution read"
               }
             ]
@@ -4289,7 +4289,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation discards a late read"
               }
             ],
@@ -4307,11 +4307,11 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation uses one SDK read"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Static Context renders deterministic EN and JA"
               }
             ]
@@ -5075,7 +5075,7 @@
                 "anchor": "structural construction admits escaped expansion before the native quote call"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               },
               {
@@ -5239,7 +5239,7 @@
                 "anchor": "test('original explanation read refuses stale scope and propagates original Owner refusal without repair'"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Explorer renders retained Saved Context from one attached Execution read"
               }
             ]
@@ -5303,7 +5303,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation discards a late read"
               }
             ],
@@ -5321,11 +5321,11 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation uses one SDK read"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Static Context renders deterministic EN and JA"
               }
             ]
@@ -7647,7 +7647,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               },
               {
@@ -7749,7 +7749,7 @@
                 "anchor": "test('original explanation read refuses stale scope and propagates original Owner refusal without repair'"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Explorer renders retained Saved Context from one attached Execution read"
               }
             ]
@@ -7886,7 +7886,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation discards a late read"
               }
             ],
@@ -7904,11 +7904,11 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation uses one SDK read"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Static Context renders deterministic EN and JA"
               },
               {
@@ -8282,7 +8282,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation discards a late read"
               }
             ],
@@ -8300,11 +8300,11 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation uses one SDK read"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Static Context renders deterministic EN and JA"
               },
               {
@@ -8439,7 +8439,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/launcher.test.mjs",
+                "path": "packages/explorer/launcher.test.mts",
                 "anchor": "the installed loader admits actual frozen SPA bytes"
               }
             ]
@@ -8928,7 +8928,7 @@
                 "anchor": "test('original explanation read refuses stale scope and propagates original Owner refusal without repair'"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Explorer renders retained Saved Context from one attached Execution read"
               }
             ]
@@ -8978,7 +8978,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation discards a late read"
               }
             ],
@@ -8996,11 +8996,11 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation uses one SDK read"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Static Context renders deterministic EN and JA"
               }
             ]
@@ -9491,7 +9491,7 @@
                 "anchor": "test('original explanation read refuses stale scope and propagates original Owner refusal without repair'"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Explorer renders retained Saved Context from one attached Execution read"
               }
             ]
@@ -9542,7 +9542,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation discards a late read"
               }
             ],
@@ -9560,11 +9560,11 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation uses one SDK read"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Static Context renders deterministic EN and JA"
               }
             ]
@@ -10377,7 +10377,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation uses one SDK read"
               },
               {
@@ -10851,11 +10851,11 @@
                 "anchor": "a known socket close failure still retains the original outstanding SDK read"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "Explorer static explanation uses one SDK read"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Explorer renders retained Saved Context from one attached Execution read"
               },
               {
@@ -11146,7 +11146,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/launcher.test.mjs",
+                "path": "packages/explorer/launcher.test.mts",
                 "anchor": "test("
               }
             ]
@@ -11309,7 +11309,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/launcher.test.mjs",
+                "path": "packages/explorer/launcher.test.mts",
                 "anchor": "test("
               }
             ]
