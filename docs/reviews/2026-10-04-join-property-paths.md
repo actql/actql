@@ -189,7 +189,7 @@ its own FROM-less SELECT instead succeeds and returns exactly that row.
 This control is diagnostic isolation; it does not replace the shared-producer
 fixture or satisfy its acceptance obligation.
 
-The [saved ten-step generated Program](../../scripts/fixtures/join-property-shared-seed.repro.program.json)
+The saved ten-step generated Program
 is a reproduction, **not** a lowering oracle, saved from the ordinarily prepared
 source. Minimal JSON preparation/execution was not executed at that earlier SHA;
 the integrated-source diagnosis below now executes this unchanged document. The larger

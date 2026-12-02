@@ -157,7 +157,7 @@ first mismatch, all member values were identical. This is a common single-Values
 AoA emission defect, independent of text argument lowering. No Host route,
 compiler guard or fallback was changed to bypass it.
 
-The [minimal authored JSON reproduction](../../scripts/fixtures/aggregate-property-member-order.repro.program.json)
+The minimal authored JSON reproduction
 expects one row `{"n":1}`. Common preparation must accept either JSON member
 order and emit the same canonical AoA identity. This boundary belongs to the
 common owner: `run_publication_host::emit_client_values_pipeline_graph` and
@@ -208,7 +208,7 @@ comparisons at the failure are empty; no specific rejected candidate has been
 identified. This is an unresolved dispatch boundary, not proof that the capacity
 budget is insufficient or that a provider kernel returned wrong rows.
 
-The [generated Program](../../scripts/fixtures/aggregate-property-data-generated.repro.program.json)
+The generated Program
 is diagnostic product output, **not an independent expectation**. It was saved
 without patching any steps, predicates, parameters or limits. Submitting exactly
 that document through the public JSON input with the original parameter values

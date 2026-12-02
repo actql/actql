@@ -132,7 +132,7 @@ MATCH case exposes its selected `p` property with independently expected values
 10/20; numeric key projection remains covered through the row Bridge cases.
 The valid explicit identity preimage is coordinated with the authored property
 selection, never copied from a product identity. The original complete
-[colliding JSON](../../scripts/fixtures/subgraph-property-key-collision.repro.program.json)
+colliding JSON
 is retained separately, and the same collision is a public preparation refusal.
 It is not silently reclassified as a successful control.
 
@@ -157,9 +157,9 @@ failure. The disposable preparation adapter was restored byte-for-byte in
 `finally`; its original digest and diagnostic logs are retained beside the
 receipt. This overlay is diagnosis, not a pristine packed pass.
 
-The unchanged [larger source](../../scripts/fixtures/subgraph-task-limit.repro.aql)
+The unchanged larger source
 passes ordinary semantic checking (**1/1**, `run-h1lfiA`,
-`focused-test-cphBZk`). Its [generated diagnostic Program](../../scripts/fixtures/subgraph-task-limit-generated.repro.program.json)
+`focused-test-cphBZk`). Its generated diagnostic Program
 contains 37 pipeline steps and is **not an expectation or oracle**. The standard
 Host selects `max_tasks: 32`; task admission therefore remains a distinct
 obligation. No limit is raised and no common physical strategy is changed.

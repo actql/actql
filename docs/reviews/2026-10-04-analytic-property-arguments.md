@@ -159,7 +159,7 @@ requirement `AnalyticEnvelope`. The independent JSON's occurrence is stage 0,
 step 1, group 0, index 3. This is preparation diagnosis, not public execution
 or a trace of the private cause inside the pristine packed Host.
 
-The [scalar-only handwritten control](../../scripts/fixtures/analytic-envelope.repro.program.json)
+The scalar-only handwritten control
 also returns the same code and occurrence. It contains one Values row `{id: 1}`
 and `LAG(id)`, with **no object/property expression or Frontend involvement**.
 Its independently required Named `answer` is `[{id: 1, previous: null}]` with
