@@ -33,7 +33,7 @@ pub fn client_prepare_node_values_payload_allocation(
   record_body : Bytes,
   previous_revision : Int32,
   previous_body : Bytes?,
-  identity_words : Array[Double],
+  identity_words : FixedArray[Double],
   stage : (String, String, String, Int32, Bytes) -> Bool,
 ) -> Result[
   ClientNodeValuesPayloadAllocationWrite,
@@ -50,7 +50,7 @@ pub fn client_prepare_node_values_payload_allocation(
       )
     Some(previous_body) if previous_revision >= 0 &&
       identity_words.length() == 4 => {
-      guard node_local_journal_identity(identity_words, 0)
+      guard node_local_journal_fixed_identity(identity_words, 0)
         is Some((device, inode)) else {
         return Err(ForeignOriginal)
       }
