@@ -5234,7 +5234,7 @@ pub fn client_project_model_registry_task_file(@run_publication_host.ClientProje
 
 pub fn client_project_model_registry_task_name(@run_publication_host.ClientProjectModelRegistry, Int32) -> String?
 
-pub fn client_project_node_local_settings(Array[(String, Bytes, Array[Double])], String, Array[Double], (Bytes) -> String, ((String, String, Bytes) -> Bool)?) -> Result[@run_publication_host.ClientLocalJournalSettingsOriginal, @run_publication_host.ClientLocalOriginalCodecIssue]
+pub fn client_project_node_local_settings(FixedArray[(String, Bytes, FixedArray[Double])], String, FixedArray[Double], (Bytes) -> String, ((String, String, Bytes) -> Bool)?) -> Result[@run_publication_host.ClientLocalJournalSettingsOriginal, @run_publication_host.ClientLocalOriginalCodecIssue]
 
 pub fn client_project_profile_matches(@run_publication_host.ClientProjectProfileSelection, @run_publication_host.ClientProjectConfiguration?, String?) -> Bool
 
@@ -5316,9 +5316,9 @@ pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@r
 
 pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
 
-pub fn client_select_node_local_journal_adoption(ClientNodeLocalJournalInstallation, String, Array[Double], (Bytes, Bytes) -> (String, Bytes, Bytes, Bytes), (String, String, Double, Double, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalJournalFirstAdoption?, @run_publication_host.ClientLocalJournalAdoptionIssue]
+pub fn client_select_node_local_journal_adoption(ClientNodeLocalJournalInstallation, String, FixedArray[Double], (Bytes, Bytes) -> (String, Bytes, Bytes, Bytes), (String, String, Double, Double, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalJournalFirstAdoption?, @run_publication_host.ClientLocalJournalAdoptionIssue]
 
-pub fn client_select_node_local_journal_installation(AuthorizationAccount, Bytes, @run_publication_host.ClientLocalJournalSettingsOriginal, String, String, String, String, Array[Double], (Bytes) -> Bytes) -> Result[ClientNodeLocalJournalInstallation, @run_publication_host.ClientLocalJournalAdoptionIssue]
+pub fn client_select_node_local_journal_installation(AuthorizationAccount, Bytes, @run_publication_host.ClientLocalJournalSettingsOriginal, String, String, String, String, FixedArray[Double], (Bytes) -> Bytes) -> Result[ClientNodeLocalJournalInstallation, @run_publication_host.ClientLocalJournalAdoptionIssue]
 
 pub fn client_select_node_local_publication_store(ClientNodeLocalJournalInstallation, String, String, String, Array[Double]) -> Result[@run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication_host.ClientLocalPublicationStoreIssue]
 
