@@ -1974,10 +1974,10 @@ pub fn client_program_prepare_request_native_computation(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   values_max_rows : Int?,
 ) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
-  let selected = match
-    @client_local_host.request_default_program_preparation_limits(parent, input) {
-    Ok(limits) => limits
-    Err(issue) => return ClientNodeReply(Err(issue))
+  let selected = @client_local_host.request_default_program_preparation_limits(
+    parent, input,
+  ) catch {
+    issue => return ClientNodeReply(Err(issue))
   }
   let result = Ok(
     @client_local_host.prepare_request_native_computation_check(

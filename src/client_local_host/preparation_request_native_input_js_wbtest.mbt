@@ -69,7 +69,7 @@ test "standard native Program input retains the original public 100 by 99 Values
   let document = request_native_wide_public_program()
   assert_eq(document.length(), 98034)
   let (parent, input) = native_driver_parent(document)
-  let limits = request_default_program_preparation_limits(parent, input).unwrap().checking.input
+  let limits = request_default_program_preparation_limits(parent, input).checking.input
   let admitted = @syntax.admit_captured_program_input(
     request_native_test_value(document),
     native_json_reader,
@@ -94,13 +94,17 @@ test "explicit native input limits remain tight and default selection cannot bor
   let (parent, input) = native_driver_parent(document)
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
-    request_default_program_preparation_limits(parent, [1])
+    (Ok(request_default_program_preparation_limits(parent, [1])) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_true(
-    request_default_program_preparation_limits(parent, input) is Err(_),
+    (Ok(request_default_program_preparation_limits(parent, input)) catch {
+      issue => Err(issue)
+    }) is Err(_),
   )
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
@@ -119,7 +123,7 @@ test "default native Program input covers original numeric 10000 and 10001 rows"
   for count in [10000, 10001] {
     let document = request_native_numeric_public_program(count)
     let (parent, input) = native_driver_parent(document)
-    let limits = request_default_program_preparation_limits(parent, input).unwrap().checking.input
+    let limits = request_default_program_preparation_limits(parent, input).checking.input
     let admitted = @syntax.admit_captured_program_input(
       request_native_test_value(document),
       native_json_reader,
@@ -1208,7 +1212,7 @@ test "default native Request input uses its original observed snapshot instead o
   let observed_values = 262144L
   reserve_request_snapshot(parent, input, observed_units, observed_values).unwrap()
   let before = @resources.ledger_usage(parent.ledger)
-  let selected = request_default_program_preparation_limits(parent, input).unwrap()
+  let selected = request_default_program_preparation_limits(parent, input)
   assert_true(
     selected.checking.input.source.max_input_bytes >= document.length(),
   )
@@ -1225,10 +1229,14 @@ test "default native Request input uses its original observed snapshot instead o
   )
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 0L, 0L))
   assert_eq(@resources.ledger_usage(parent.ledger), before)
-  assert_true(request_default_program_preparation_limits(parent, [1]) is Err(_))
+  assert_true((Ok(request_default_program_preparation_limits(parent, [1])) catch {
+    issue => Err(issue)
+  }) is Err(_))
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   assert_true(
-    request_default_program_preparation_limits(parent, input) is Err(_),
+    (Ok(request_default_program_preparation_limits(parent, input)) catch {
+      issue => Err(issue)
+    }) is Err(_),
   )
 }

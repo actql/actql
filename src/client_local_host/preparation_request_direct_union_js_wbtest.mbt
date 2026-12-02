@@ -605,7 +605,7 @@ test "ordinary encoded and native Program input share observed Stage and step bo
             environment,
             publication,
             [],
-            request_default_program_preparation_limits(parent, input).unwrap(),
+            request_default_program_preparation_limits(parent, input),
             @publication_host.client_standard_effect_computation_limits(),
           ),
         ) catch {
@@ -662,7 +662,7 @@ test "explicit small Program budget remains explicit after common observed selec
     "],\"results\":{\"main\":{\"from\":{\"stage\":\"two\",\"result\":\"rows\"}}}}"
   let (environment, publication) = request_query_publication_fixture()
   let (parent, input) = native_driver_parent(document)
-  let selected = request_default_program_preparation_limits(parent, input).unwrap()
+  let selected = request_default_program_preparation_limits(parent, input)
   let explicit = {
     ..selected,
     checking: {
@@ -786,11 +786,13 @@ test "raw Native default selection consumes only its original funded wire withou
     client_local_resource_policy(),
   ).unwrap()
   assert_true(
-    request_default_program_preparation_limits(parent, input)
+    (Ok(request_default_program_preparation_limits(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Policy)),
   )
   reserve_request_native_intake_wire(parent, input, 4096).unwrap()
-  let limits = request_default_program_preparation_limits(parent, input).unwrap()
+  let limits = request_default_program_preparation_limits(parent, input)
   assert_eq(limits.checking.input.source.max_input_bytes, 4096)
   assert_eq(limits.checking.input.tree.max_nodes, 4096)
   assert_eq(limits.checking.compilation.structure.stages, 4096)
@@ -801,7 +803,9 @@ test "raw Native default selection consumes only its original funded wire withou
   assert_eq((parent.snapshot_units, parent.snapshot_values), (0L, 0L))
   assert_true(parent.submitted_intent is None && parent.snapshot_base is None)
   assert_true(
-    request_default_program_preparation_limits(parent, [72])
+    (Ok(request_default_program_preparation_limits(parent, [72])) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_source_lexical_work("SELECT 7 AS n"), Some(26))

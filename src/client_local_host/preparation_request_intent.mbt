@@ -54,15 +54,12 @@ fn request_retained_intent_limits(wire : String) -> @source.ParseLimits? {
 pub fn[I] request_default_program_preparation_limits(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[
-  @publication_host.ClientProgramPreparationLimits,
-  ClientRequestTerminalIssue,
-] {
+) -> @publication_host.ClientProgramPreparationLimits raise ClientRequestTerminalIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   guard owner.phase == Open && request_intent_input_ready(owner) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   let standard = @publication_host.client_standard_program_preparation_limits()
   let selected : @source.ParseLimits = if owner.snapshot_units == 0L &&
@@ -89,7 +86,7 @@ pub fn[I] request_default_program_preparation_limits(
         owner.snapshot_values,
       ) {
       Some(selected) => selected
-      None => return Err(Preparation(Policy))
+      None => raise Preparation(Policy)
     }
   }
   // Both native Program DATA and encoded SQL/Pipe/JSON/YAML documents belong
@@ -105,9 +102,9 @@ pub fn[I] request_default_program_preparation_limits(
       standard.checking.compilation,
     )
     is Some(work) else {
-    return Err(Preparation(ProgramCheck(Overflow)))
+    raise Preparation(ProgramCheck(Overflow))
   }
-  Ok({
+  {
     ..standard,
     checking: {
       input: {
@@ -132,7 +129,7 @@ pub fn[I] request_default_program_preparation_limits(
         },
       },
     },
-  })
+  }
 }
 
 ///|

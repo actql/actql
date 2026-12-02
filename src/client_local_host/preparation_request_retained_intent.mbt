@@ -149,9 +149,8 @@ pub fn[I] check_request_owned_submitted_intent(
   // Program and Source select the same observed default inventory. The Source
   // entrance selects it once below, after retaining its original document.
   let program_limits = if kind == "program" {
-    match request_default_program_preparation_limits(owner, input) {
-      Err(issue) => return Err(Request(issue))
-      Ok(value) => value
+    request_default_program_preparation_limits(owner, input) catch {
+      issue => return Err(Request(issue))
     }
   } else {
     @publication_host.client_standard_program_preparation_limits()

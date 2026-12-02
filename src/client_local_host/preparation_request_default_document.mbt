@@ -16,10 +16,8 @@ pub fn[I, T] prepare_request_default_source_computation_check(
   supplied? : T? = None,
   public_primary? : Bool = true,
 ) -> Result[Unit, ClientRequestTerminalIssue] {
-  let original_limits = match
-    request_default_program_preparation_limits(owner, input) {
-    Err(issue) => return Err(issue)
-    Ok(limits) => limits
+  let original_limits = request_default_program_preparation_limits(owner, input) catch {
+    issue => return Err(issue)
   }
   let program_limits = { ..original_limits, values_max_rows, }
   prepare_request_native_source_computation_input(

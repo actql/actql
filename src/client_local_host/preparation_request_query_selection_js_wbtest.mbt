@@ -65,7 +65,7 @@ test "default Source caller keeps captured byte selection beyond the old standar
     document.length().to_int64() + 32L,
   ).unwrap()
   let (environment, publication) = request_query_publication_fixture()
-  let expected = request_default_program_preparation_limits(parent, input).unwrap()
+  let expected = request_default_program_preparation_limits(parent, input)
   assert_true(expected.checking.input.source.max_input_bytes > 70000)
   prepare_request_default_source_computation_check(
     parent,

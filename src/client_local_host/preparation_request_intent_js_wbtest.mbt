@@ -756,7 +756,7 @@ fn request_numeric_100000_profile_fixture(
   ).unwrap()
   reserve_request_snapshot(parent, input, 1703936L, 262144L).unwrap()
   let original_limits = @resources.ledger_limits(parent.ledger)
-  let selected = request_default_program_preparation_limits(parent, input).unwrap()
+  let selected = request_default_program_preparation_limits(parent, input)
   assert_true(
     selected.checking.input.source.max_input_bytes >= document.length(),
   )
@@ -799,7 +799,7 @@ fn request_numeric_100000_profile_fixture(
     @publication_host.client_submitted_intent_wire(original).length() > 1048576,
   )
   finish_request_submitted_intent(parent, input).unwrap()
-  let continued = request_default_program_preparation_limits(parent, input).unwrap()
+  let continued = request_default_program_preparation_limits(parent, input)
   assert_eq(
     continued.checking.input.source.max_input_bytes,
     selected.checking.input.source.max_input_bytes,
@@ -1244,7 +1244,7 @@ fn request_numeric_100000_profile_fixture(
   retain_request_submitted_intent(restored, restored_input, original).unwrap()
   let restored_limits = request_default_program_preparation_limits(
     restored, restored_input,
-  ).unwrap()
+  )
   assert_true(
     restored_limits.checking.input.source.max_input_bytes >= document.length(),
   )

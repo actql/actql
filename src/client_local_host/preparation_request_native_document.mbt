@@ -81,11 +81,7 @@ pub fn[I] prepare_request_native_document_check(
   guard owner.input is Some(original) && physical_equal(original, input) else {
     raise Preparation(ForeignOriginal)
   }
-  let standard = match
-    request_default_program_preparation_limits(owner, input) {
-    Err(issue) => raise issue
-    Ok(limits) => limits
-  }
+  let standard = request_default_program_preparation_limits(owner, input)
   let limits = match
     request_native_document_limits(document, standard.checking.input) {
     None => raise Preparation(Policy)
