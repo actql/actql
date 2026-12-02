@@ -1681,7 +1681,7 @@ test "Request Whole domain retains each original route before its plural Plan" {
   let original_capacity = parent.program_capacity.unwrap()
   let (direct, sources) = reserve_request_whole_source_construction(
     parent, input, request,
-  ).unwrap()
+  )
   assert_eq(sources.length(), 2)
   assert_true(parent.phase == ProgramPlanReserved)
   assert_true(parent.program_domain_quote is None)
@@ -1842,9 +1842,11 @@ test "Request Whole domain exact and one-short keep the same original reservatio
           0L
         },
       ).unwrap()
-      let result = reserve_request_whole_source_construction(
-        parent, input, request,
-      )
+      let result = Ok(
+        reserve_request_whole_source_construction(parent, input, request),
+      ) catch {
+        issue => Err(issue)
+      }
       if shortage == 0L {
         assert_true(result is Ok(_))
         assert_true(parent.phase == ProgramPlanReserved)
@@ -1867,14 +1869,20 @@ test "Request Whole domain does not revive its original after current loss" {
     current.val
   })
   current.val = false
-  assert_true(
-    reserve_request_whole_source_construction(parent, input, request) is Err(_),
-  )
+  let lost = Ok(
+    reserve_request_whole_source_construction(parent, input, request),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(lost is Err(_))
   assert_true(parent.phase != ProgramPlanReserved)
   current.val = true
-  assert_true(
-    reserve_request_whole_source_construction(parent, input, request) is Err(_),
-  )
+  let retry = Ok(
+    reserve_request_whole_source_construction(parent, input, request),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(retry is Err(_))
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }

@@ -7,14 +7,11 @@ pub fn[I] reserve_request_whole_source_construction(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
-) -> Result[
-  (
-    @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisition],
-  ),
-  ClientRequestProgramPlanIssue,
-] {
-  preparation_module_call(
+) -> (
+  @publication_host.ClientDirectAcquisitionOccurrences,
+  Array[@sourceviews.SourceAcquisition],
+) raise ClientRequestProgramPlanIssue {
+  let selected = preparation_module_call(
     () => {
       let (direct, sources) = reserve_request_whole_source_routes(
         owner, input, request,
@@ -28,6 +25,10 @@ pub fn[I] reserve_request_whole_source_construction(
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  match selected {
+    Ok(sources) => sources
+    Err(issue) => raise issue
+  }
 }
 
 ///|
