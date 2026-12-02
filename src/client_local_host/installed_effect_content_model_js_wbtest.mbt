@@ -78,7 +78,7 @@ fn installed_effect_content_model_fixture(
     manifests~,
     compilation_limits~,
     model_occurrence=Some(occurrence),
-  ).unwrap()
+  )
   let graph = prepare_request_model_graph(
     parent,
     input,

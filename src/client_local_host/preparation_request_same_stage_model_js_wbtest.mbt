@@ -190,7 +190,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   let (occurrence, execution) = request_model_graph_inputs(prepared)
   let graph = prepare_request_model_graph(
     parent,

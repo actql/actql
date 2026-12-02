@@ -457,7 +457,7 @@ test "same Request retains Content component before the original serialized Mode
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   assert_true(parent.phase == ModelPlanReserved)
   let (occurrence, execution) = request_model_graph_inputs(prepared)
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
@@ -535,7 +535,7 @@ test "same Request serialized Model Graph current refusal retains its original C
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   let (occurrence, execution) = request_model_graph_inputs(prepared)
   armed.val = true
   assert_true(
@@ -636,7 +636,7 @@ fn request_serialized_model_fixture(
         contracts,
         manifests~,
         compilation_limits~,
-      ).unwrap(),
+      ),
     )
   } else {
     Some(
@@ -653,7 +653,7 @@ fn request_serialized_model_fixture(
         contracts,
         manifests~,
         compilation_limits~,
-      ).unwrap(),
+      ),
     )
   }
   let (occurrence, execution) = request_model_graph_inputs(prepared)

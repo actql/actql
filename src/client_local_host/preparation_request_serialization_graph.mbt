@@ -88,28 +88,21 @@ pub fn[I] prepare_request_serialization_graph(
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
   model_occurrence? : @publication_host.ClientInferOccurrence? = None,
-) -> Result[
-  @publication_host.ClientSerializationPlanGraph,
-  ClientRequestProgramPlanIssue,
-] {
-  Ok(
-    prepare_request_serialization_graph_owned(
-      owner,
-      input,
-      task,
-      step,
-      Some((policy_cid, policy_wire)),
-      max_rows,
-      max_bytes,
-      include_results,
-      contracts,
-      manifests~,
-      compilation_limits~,
-      model_occurrence~,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+) -> @publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue {
+  prepare_request_serialization_graph_owned(
+    owner,
+    input,
+    task,
+    step,
+    Some((policy_cid, policy_wire)),
+    max_rows,
+    max_bytes,
+    include_results,
+    contracts,
+    manifests~,
+    compilation_limits~,
+    model_occurrence~,
+  )
 }
 
 ///|
@@ -127,28 +120,21 @@ pub fn[I] prepare_request_acquired_serialization_graph(
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
   model_occurrence? : @publication_host.ClientInferOccurrence? = None,
-) -> Result[
-  @publication_host.ClientSerializationPlanGraph,
-  ClientRequestProgramPlanIssue,
-] {
-  Ok(
-    prepare_request_serialization_graph_owned(
-      owner,
-      input,
-      task,
-      step,
-      None,
-      max_rows,
-      max_bytes,
-      include_results,
-      contracts,
-      manifests~,
-      compilation_limits~,
-      model_occurrence~,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+) -> @publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue {
+  prepare_request_serialization_graph_owned(
+    owner,
+    input,
+    task,
+    step,
+    None,
+    max_rows,
+    max_bytes,
+    include_results,
+    contracts,
+    manifests~,
+    compilation_limits~,
+    model_occurrence~,
+  )
 }
 
 ///|

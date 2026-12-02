@@ -58,7 +58,7 @@ fn request_keyed_constructor_fixture(
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),

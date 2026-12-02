@@ -71,7 +71,7 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       contracts,
       manifests~,
       compilation_limits~,
-    ).unwrap()
+    )
     let compilation = prepare_request_serialization_compilation(
       parent,
       input,

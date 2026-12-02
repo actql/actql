@@ -56,7 +56,7 @@ test "same Request reserves Content Graph before issuer and transfers original c
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   assert_true(after.0 > before.0 && after.1 > before.1)
   assert_true(
@@ -69,7 +69,7 @@ test "same Request reserves Content Graph before issuer and transfers original c
   )
   assert_true(physical_equal(graph.owner, prepared))
   // Once selected, even equal arguments cannot allocate a replacement Graph.
-  assert_true(
+  let duplicate = Ok(
     prepare_request_serialization_graph(
       parent,
       input,
@@ -83,9 +83,11 @@ test "same Request reserves Content Graph before issuer and transfers original c
       contracts,
       manifests~,
       compilation_limits=limits,
-    )
-    is Err(Preparation(ForeignOriginal)),
-  )
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(duplicate is Err(Preparation(ForeignOriginal)))
   assert_eq(
     @resources.preparation_capacity_working_extents(capacity, input).unwrap(),
     after,
@@ -141,20 +143,24 @@ test "Content Graph current refusal fences reentry before policy and original Gr
   original.val = Some(parent)
   let contracts = request_program_module_contracts()
   let run = () => {
-    prepare_request_serialization_graph(
-      parent,
-      input,
-      0,
-      1,
-      request_graph_policy_cid,
-      request_graph_policy_wire,
-      2,
-      128,
-      true,
-      contracts,
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    )
+    Ok(
+      prepare_request_serialization_graph(
+        parent,
+        input,
+        0,
+        1,
+        request_graph_policy_cid,
+        request_graph_policy_wire,
+        2,
+        128,
+        true,
+        contracts,
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
   }
   again.val = Some(run)
   let before = request_preparation_accounting(parent)
@@ -181,7 +187,7 @@ test "Content Graph foreign input cannot grow and invalid original policy retain
   let manifests = request_program_module_manifests()
   let limits = @publication_host.client_standard_pure_compilation_limits()
   let before = request_preparation_accounting(parent)
-  assert_true(
+  let foreign = Ok(
     prepare_request_serialization_graph(
       parent,
       [1],
@@ -195,11 +201,13 @@ test "Content Graph foreign input cannot grow and invalid original policy retain
       contracts,
       manifests~,
       compilation_limits=limits,
-    )
-    is Err(Preparation(ForeignOriginal)),
-  )
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(foreign is Err(Preparation(ForeignOriginal)))
   assert_eq(request_preparation_accounting(parent), before)
-  assert_true(
+  let invalid_policy = Ok(
     prepare_request_serialization_graph(
       parent,
       input,
@@ -213,9 +221,11 @@ test "Content Graph foreign input cannot grow and invalid original policy retain
       contracts,
       manifests~,
       compilation_limits=limits,
-    )
-    is Err(SerializationGraph(Policy(_))),
-  )
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(invalid_policy is Err(SerializationGraph(Policy(_))))
   assert_true(
     parent.phase == ProgramBodyFailed &&
     parent.program_compilation is None &&

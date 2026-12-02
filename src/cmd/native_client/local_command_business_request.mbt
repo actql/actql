@@ -283,23 +283,21 @@ fn LocalCommandBusinessPreparation::request_compilation(
       )
       let rows = local_serialization_host_ceiling(policy, "max_artifact_rows")
       let bytes = local_serialization_host_ceiling(policy, "max_artifact_bytes")
-      let graph = match
-        @local_values.prepare_request_serialization_graph(
-          parent,
-          input,
-          task,
-          step,
-          installed.result_policy_cid,
-          installed.result_policy_wire,
-          rows,
-          bytes,
-          true,
-          self.installed_contracts,
-          manifests=native_request_manifests,
-          compilation_limits=limits,
-        ) {
-        Ok(value) => value
-        Err(issue) => {
+      let graph = @local_values.prepare_request_serialization_graph(
+        parent,
+        input,
+        task,
+        step,
+        installed.result_policy_cid,
+        installed.result_policy_wire,
+        rows,
+        bytes,
+        true,
+        self.installed_contracts,
+        manifests=native_request_manifests,
+        compilation_limits=limits,
+      ) catch {
+        issue => {
           local_compilation_failure_tags(issue, native_timing_amount)
           stop("LocalSerializationGraphNotReady")
         }

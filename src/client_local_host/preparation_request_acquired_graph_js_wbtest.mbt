@@ -30,7 +30,7 @@ test "same Request acquired Graph reserves its provenance and keeps original com
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   let actual_wire = @publication.captured_effect_dependency_body_json(
     graph.policy,
   )
@@ -77,19 +77,22 @@ test "acquired Graph original-current refusal enters no policy issuer and leaves
   let before = request_preparation_accounting(parent)
   armed.val = true
   assert_true(
-    prepare_request_acquired_serialization_graph(
-      parent,
-      input,
-      selected.serialization_task,
-      selected.serialization_step,
-      3,
-      4096,
-      true,
-      selected.installed_contracts,
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    )
-    is Err(Preparation(Capacity(_))),
+    (Ok(
+      prepare_request_acquired_serialization_graph(
+        parent,
+        input,
+        selected.serialization_task,
+        selected.serialization_step,
+        3,
+        4096,
+        true,
+        selected.installed_contracts,
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(Capacity(_))),
   )
   armed.val = false
   assert_true(

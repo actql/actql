@@ -2251,7 +2251,7 @@ pub fn client_program_prepare_request_serialization_graph(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_serialization_graph(
+  let graph = @client_local_host.prepare_request_serialization_graph(
     parent,
     input,
     task,
@@ -2264,8 +2264,13 @@ pub fn client_program_prepare_request_serialization_graph(
     contracts,
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(graph))
 }
 
 ///|
@@ -2289,7 +2294,7 @@ pub fn client_program_prepare_request_acquired_serialization_graph(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_acquired_serialization_graph(
+  let graph = @client_local_host.prepare_request_acquired_serialization_graph(
     parent,
     input,
     task,
@@ -2300,8 +2305,13 @@ pub fn client_program_prepare_request_acquired_serialization_graph(
     contracts,
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(graph))
 }
 
 ///|
@@ -2448,7 +2458,7 @@ pub fn client_program_prepare_request_model_serialization_graph(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_serialization_graph(
+  let graph = @client_local_host.prepare_request_serialization_graph(
     parent,
     input,
     task,
@@ -2462,8 +2472,13 @@ pub fn client_program_prepare_request_model_serialization_graph(
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     model_occurrence=Some(occurrence),
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(graph))
 }
 
 ///|
@@ -2489,7 +2504,7 @@ pub fn client_program_prepare_request_model_acquired_serialization_graph(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_acquired_serialization_graph(
+  let graph = @client_local_host.prepare_request_acquired_serialization_graph(
     parent,
     input,
     task,
@@ -2501,8 +2516,13 @@ pub fn client_program_prepare_request_model_acquired_serialization_graph(
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     model_occurrence=Some(occurrence),
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(graph))
 }
 
 ///|
