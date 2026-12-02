@@ -2379,726 +2379,730 @@ async function exerciseStrategyGraph(
   const focusedCancelCase = process.env.ACTQL_STANDARD_HOST_CANCEL_CASE;
   // A focused cancellation probe avoids the independent publication and fault
   // corpus; the default test still executes both corpora in their original order.
-  if (focusedCancelCase === undefined) {
-  // Current Graph execution positives use the sole typed-key constructor.
-  // Unsupported algorithm acceptance belongs to the shared public refusal
-  // test, not to historical tuple fixtures in this execution/custody matrix.
-  const graphPublicationCases = [{
-    name: 'node-match',
-    step: {from:'g', match_nodes:{definition:'N', where:'true',
-      fields:['id','node_name']}, as:'out'},
-    fields:['id','node_name'], secondFields:['node_name'],
-    expected:[{id:1,node_name:'first'},{id:2,node_name:'second'}],
-    // VALUES, fused constructor/MATCH, two consumers, and the tail.
-    completedTasks:5,
-  }, {
-    name:'retained-node-match', retainedOutput:true, selectedStructural:true,
-    step:{from:'g', match_nodes:{definition:'N', where:'true',
-      fields:['id','node_name']}, as:'out'},
-    fields:['id','node_name'], secondFields:['node_name'],
-    expected:[{id:1,node_name:'first'},{id:2,node_name:'second'}],
-  }, {
-    name: 'retained-relation-selected-subgraph',
-    retainedOutput:true, selectedStructural:true,
-    steps:[
-      {from:'g',match_nodes:{definition:'N',bindings:{identity:'element'},
-        where:'true',fields:['element']},as:'selected'},
-      {from:'g',subgraph:{nodes:{from:'selected',id:'element'}},as:'slice'},
-      {from:'slice',match_nodes:{definition:'N',where:'true',
-        fields:['id','node_name']},as:'out'},
-    ],
-    fields:['id','node_name'],secondFields:['node_name'],
-    expected:[{id:1,node_name:'first'},{id:2,node_name:'second'}],
-  }, {
-    name: 'retained-normalized-node-match', retainedOutput:true,
-    steps:[
-      {from:'g',normalize_graph:true,as:'normalized'},
-      {from:'normalized',match_nodes:{definition:'N',where:'true',
-        fields:['id','node_name']},as:'out'},
-    ],
-    fields:['id','node_name'], secondFields:['node_name'],
-    expected:[{id:1,node_name:'first'},{id:2,node_name:'second'}],
-  }, {
-    name: 'retained-graph-bounds', retainedOutput:true,
-    selectedStructural:true,
-    step:{from:'g',graph_bounds:{max_nodes:1,max_edges:1},as:'out'},
-    fields:['kind','node_id','actual','max'],secondFields:['kind'],
-    expected:[
-      {kind:'nodes',node_id:null,actual:2,max:1},
-      {kind:'edges',node_id:null,actual:2,max:1},
-    ],
-  }, {
-    name:'retained-graph-bounds-typed-self-loop', retainedOutput:true,
-    selectedStructural:true,
-    inputRows:[
-      {id:1,src:1,dst:1,node_name:'first',weight:10},
-      {id:2,src:2,dst:1,node_name:'second',weight:20},
-    ],
-    edgeDefinitions:[
-      {name:'E',from:'rows',key:['id'],
-        source:{definition:'N',key:['src']},
-        target:{definition:'N',key:['dst']},
-        labels:[{name:'Link',properties:{mode:'all_columns'}}]},
-      {name:'F',from:'edges_alt',key:['id'],
-        source:{definition:'N',key:['src']},
-        target:{definition:'N',key:['dst']},
-        labels:[{name:'Alternate',properties:{mode:'all_columns'}}]},
-    ],
-    step:{from:'g',graph_bounds:{max_edges:3,max_degree:3},as:'out'},
-    fields:['kind','actual','max'],secondFields:['kind'],
-    expected:[
-      {kind:'edges',actual:4,max:3},
-      {kind:'degree',actual:6,max:3},
-    ],
-  }, {
-    name: 'retained-graph-bounds-all-thresholds', retainedOutput:true,
-    selectedStructural:true,
-    inputRows:[
-      {id:1,src:1,dst:2,node_name:'first',weight:10},
-      {id:2,src:2,dst:1,node_name:'second',weight:20},
-      {id:3,src:3,dst:1,node_name:'third',weight:30},
-    ],
-    step:{from:'g',graph_bounds:{max_nodes:2,max_edges:2,max_degree:2},as:'out'},
-    fields:['kind','actual','max'],secondFields:['kind'],
-    expected:[
-      {kind:'nodes',actual:3,max:2},
-      {kind:'edges',actual:3,max:2},
-      {kind:'degree',actual:3,max:2},
-    ],
-  }, {
-    name: 'retained-graph-bounds-empty', retainedOutput:true,
-    selectedStructural:true,inputRows:[],
-    step:{from:'g',graph_bounds:{max_nodes:0,max_edges:0,max_degree:0},as:'out'},
-    fields:['kind','node_id','actual','max'],secondFields:['kind'],
-    expected:[],
-  }, {
-    name: 'retained-graph-equality',retainedOutput:true,
-    selectedStructural:true,duplicateGraph:true,
-    step:{from:'g',graphs_equal:{with:'peer'},as:'out'},
-    fields:['equal'],secondFields:['equal'],
-    expected:[{equal:true}],
-  }, {
-    name: 'retained-degree-metrics', retainedOutput:true,
-    selectedStructural:true,
-    step:{from:'g',degree:{direction:'both'},as:'out'},
-    fields:['degree'],secondFields:['degree'],
-    expected:[{degree:2},{degree:2}],
-  }, {
-    name:'retained-degree-typed-self-loop', retainedOutput:true,
-    selectedStructural:true,
-    inputRows:[
-      {id:1,src:1,dst:1,node_name:'first',weight:10},
-      {id:2,src:2,dst:1,node_name:'second',weight:20},
-    ],
-    edgeDefinitions:[
-      {name:'E',from:'rows',key:['id'],
-        source:{definition:'N',key:['src']},
-        target:{definition:'N',key:['dst']},
-        labels:[{name:'Link',properties:{mode:'all_columns'}}]},
-      {name:'F',from:'edges_alt',key:['id'],
-        source:{definition:'N',key:['src']},
-        target:{definition:'N',key:['dst']},
-        labels:[{name:'Alternate',properties:{mode:'all_columns'}}]},
-    ],
-    step:{from:'g',degree:{direction:'both'},as:'out'},
-    fields:['degree'],secondFields:['degree'],
-    expected:[{degree:6},{degree:2}],
-  }, {
-    name: 'retained-degree-in', retainedOutput:true,
-    selectedStructural:true,
-    inputRows:[
-      {id:1,src:1,dst:2,node_name:'first',weight:10},
-      {id:2,src:2,dst:1,node_name:'second',weight:20},
-      {id:3,src:3,dst:1,node_name:'third',weight:30},
-    ],
-    step:{from:'g',degree:{direction:'in'},as:'out'},
-    fields:['degree'],secondFields:['degree'],
-    expected:[{degree:2},{degree:1},{degree:0}],
-  }, {
-    name: 'retained-degree-out', retainedOutput:true,
-    selectedStructural:true,
-    inputRows:[
-      {id:1,src:1,dst:2,node_name:'first',weight:10},
-      {id:2,src:2,dst:1,node_name:'second',weight:20},
-      {id:3,src:3,dst:1,node_name:'third',weight:30},
-    ],
-    step:{from:'g',degree:{direction:'out'},as:'out'},
-    fields:['degree'],secondFields:['degree'],
-    expected:[{degree:1},{degree:1},{degree:1}],
-  }, {
-    name: 'retained-degree-empty', retainedOutput:true,
-    selectedStructural:true,inputRows:[],
-    step:{from:'g',degree:{direction:'both'},as:'out'},
-    fields:['degree'],secondFields:['degree'],expected:[],
-  }, {
-    name: 'retained-weak-components', retainedOutput:true,
-    selectedStructural:true,
-    inputRows:[
-      {id:1,src:1,dst:2,node_name:'first',weight:10},
-      {id:2,src:2,dst:2,node_name:'second',weight:20},
-    ],
-    step:{from:'g',components:{kind:'weak'},as:'out'},
-    fields:['component_size'],secondFields:['component_size'],
-    expected:[{component_size:2},{component_size:2}],
-  }, {
-    name: 'retained-strong-components', retainedOutput:true,
-    selectedStructural:true,
-    inputRows:[
-      {id:1,src:1,dst:2,node_name:'first',weight:10},
-      {id:2,src:2,dst:2,node_name:'second',weight:20},
-    ],
-    step:{from:'g',components:{kind:'strong'},as:'out'},
-    fields:['component_size'],secondFields:['component_size'],
-    expected:[{component_size:1},{component_size:1}],
-  }, {
-    name:'retained-labelled-node-match', retainedOutput:true,
-    selectedStructural:true,
-    step:{from:'g', match_nodes:{definition:'N', label:'Node',
-      where:"node_name = 'second'", fields:['id','node_name']}, as:'out'},
-    fields:['id','node_name'], secondFields:['node_name'],
-    expected:[{id:2,node_name:'second'}],
-  }, {
-    name:'node-match-filter-sort-take',
-    steps:[
-      {from:'g',match_nodes:{definition:'N',where:'true',
-        fields:['id','node_name']},as:'matched'},
-      {from:'matched',filter:'id > 1',as:'filtered'},
-      {from:'filtered',sort:[{id:'desc'}],as:'ordered'},
-      {from:'ordered',take:{count:1,offset:0},as:'out'},
-    ],
-    fields:['id','node_name'],secondFields:['node_name'],
-    expected:[{id:2,node_name:'second'}],completedTasks:9,
-  }, {
-    name: 'retained-external-relation-subgraph',
-    retainedOutput:true,retainedTraversal:true,
-    steps:[
-      {from:'g',subgraph:{nodes:{from:'seeds',id:'element'}},as:'slice'},
-      {from:'slice',match_nodes:{definition:'N',where:'true',
-        fields:['id','node_name']},as:'out'},
-    ],
-    fields:['id','node_name'],secondFields:['node_name'],
-    expected:[{id:1,node_name:'first'},{id:2,node_name:'second'}],
-  }, {
-    name:'retained-trail-relation-filter', retainedOutput:true,
-    retainedTraversal:true,
-    steps:[
-      {from:'g',traverse:{start:{from:'seeds',id:'element'},
-        direction:'out',min_hops:1,max_hops:3,path_mode:'trail',
-        emit:'paths'},as:'paths'},
-      {from:'paths',filter:'hop_count > 0',as:'out'},
-    ],
-    fields:['hop_count'],secondFields:['hop_count'],
-    expected:[{hop_count:1},{hop_count:2},{hop_count:1},{hop_count:2}],
-  }, {
-    name:'retained-trail-property-predicates',retainedOutput:true,
-    retainedTraversal:true,
-    steps:[
-      {from:'g',traverse:{start:{from:'seeds',id:'element'},
-        hops:[{direction:'out',edge_types:['Link'],
-          edge_where:'weight > 10',node_where:"node_name = 'first'"}],
-        path_mode:'trail',emit:'paths'},as:'paths'},
-      {from:'paths',filter:'hop_count > 0',as:'out'},
-    ],
-    fields:['hop_count'],secondFields:['hop_count'],
-    expected:[{hop_count:1}],
-  }, {
-    name:'retained-walk-relation-filter', retainedOutput:true,
-    retainedTraversal:true,
-    steps:[
-      {from:'g',traverse:{start:{from:'seeds',id:'element'},
-        direction:'out',min_hops:1,max_hops:3,path_mode:'walk',
-        emit:'paths'},as:'paths'},
-      {from:'paths',filter:'hop_count > 0',as:'out'},
-    ],
-    fields:['hop_count'],secondFields:['hop_count'],
-    expected:[{hop_count:1},{hop_count:2},{hop_count:3},
-      {hop_count:1},{hop_count:2},{hop_count:3}],
-  }, {
-    name:'retained-acyclic-relation-filter', retainedOutput:true,
-    retainedTraversal:true,
-    steps:[
-      {from:'g',traverse:{start:{from:'seeds',id:'element'},
-        direction:'out',min_hops:1,max_hops:3,path_mode:'acyclic',
-        emit:'paths'},as:'paths'},
-      {from:'paths',filter:'hop_count > 0',as:'out'},
-    ],
-    fields:['hop_count'],secondFields:['hop_count'],
-    expected:[{hop_count:1},{hop_count:1}],
-  }, {
-    name:'retained-labelled-hop-pattern', retainedOutput:true,
-    retainedTraversal:true,
-    steps:[
-      {from:'g',traverse:{start:{from:'seeds',id:'element'},
-        hops:[
-          {direction:'out',edge_types:['Link']},
-          {direction:'out',edge_types:['Link']},
-        ],path_mode:'trail',emit:'paths'},as:'paths'},
-      {from:'paths',filter:'hop_count = 2',as:'out'},
-    ],
-    fields:['hop_count'],secondFields:['hop_count'],
-    expected:[{hop_count:2},{hop_count:2}],
-  }, {
-    name:'retained-unmatched-hop-label', retainedOutput:true,
-    retainedTraversal:true,
-    steps:[
-      {from:'g',traverse:{start:{from:'seeds',id:'element'},
-        hops:[{direction:'out',edge_types:['Missing']}],
-        path_mode:'trail',emit:'paths'},as:'paths'},
-      {from:'paths',filter:'hop_count > 0',as:'out'},
-    ],
-    fields:['hop_count'],secondFields:['hop_count'],expected:[],
-  }, {
-    name:'edge-match',
-    step:{from:'g',match_edges:{definition:'E',where:'true',
-      fields:['src','dst','weight']},as:'out'},
-    fields:['src','dst','weight'],secondFields:['weight','src'],
-    expected:[{src:1,dst:2,weight:10},{src:2,dst:1,weight:20}],
-    completedTasks:5,
-  }, {
-    name:'retained-labelled-edge-match', retainedOutput:true,
-    selectedStructural:true,
-    step:{from:'g',match_edges:{definition:'E',label:'Link',
-      where:'weight > 10',fields:['src','dst','weight']},as:'out'},
-    fields:['src','dst','weight'],secondFields:['weight','src'],
-    expected:[{src:2,dst:1,weight:20}],
-  }, {
-    name:'retained-empty-edge-types', retainedOutput:true,
-    selectedStructural:true,
-    step:{from:'g',match_edges:{definition:'E',label:'Link',types:[],
-      where:'true',fields:['src','dst','weight']},as:'out'},
-    fields:['src','dst','weight'],secondFields:['weight','src'],
-    expected:[],
-  }, {
-    name:'retained-repeated-edge-types', retainedOutput:true,
-    selectedStructural:true,
-    step:{from:'g',match_edges:{definition:'E',label:'Link',
-      types:['Link','Link'],where:'true',fields:['src','dst','weight']},
-    as:'out'},
-    fields:['src','dst','weight'],secondFields:['weight','src'],
-    expected:[{src:1,dst:2,weight:10},{src:2,dst:1,weight:20}],
-  }];
-  const graphFailureCases = [
-    'construction-capacity', 'consumer-filter', 'following-relation-filter',
-    'match-predicate', 'normalize-following-filter',
-  ];
-  const focusedGraphCase = process.env.ACTQL_STANDARD_HOST_GRAPH_CASE;
-  if (focusedGraphCase !== undefined) {
-    assert(graphPublicationCases.some(value => value.name === focusedGraphCase) ||
-      graphFailureCases.includes(focusedGraphCase),
-      `Unknown focused Graph case: ${focusedGraphCase}`);
-  }
-  for (const publicationCase of graphPublicationCases) {
+  async function exercisePublicationCases(): Promise<boolean> {
+  async function exerciseGraphPublications(): Promise<boolean> {
+    // Current Graph execution positives use the sole typed-key constructor.
+    // Unsupported algorithm acceptance belongs to the shared public refusal
+    // test, not to historical tuple fixtures in this execution/custody matrix.
+    const graphPublicationCases = [{
+      name: 'node-match',
+      step: {from:'g', match_nodes:{definition:'N', where:'true',
+        fields:['id','node_name']}, as:'out'},
+      fields:['id','node_name'], secondFields:['node_name'],
+      expected:[{id:1,node_name:'first'},{id:2,node_name:'second'}],
+      // VALUES, fused constructor/MATCH, two consumers, and the tail.
+      completedTasks:5,
+    }, {
+      name:'retained-node-match', retainedOutput:true, selectedStructural:true,
+      step:{from:'g', match_nodes:{definition:'N', where:'true',
+        fields:['id','node_name']}, as:'out'},
+      fields:['id','node_name'], secondFields:['node_name'],
+      expected:[{id:1,node_name:'first'},{id:2,node_name:'second'}],
+    }, {
+      name: 'retained-relation-selected-subgraph',
+      retainedOutput:true, selectedStructural:true,
+      steps:[
+        {from:'g',match_nodes:{definition:'N',bindings:{identity:'element'},
+          where:'true',fields:['element']},as:'selected'},
+        {from:'g',subgraph:{nodes:{from:'selected',id:'element'}},as:'slice'},
+        {from:'slice',match_nodes:{definition:'N',where:'true',
+          fields:['id','node_name']},as:'out'},
+      ],
+      fields:['id','node_name'],secondFields:['node_name'],
+      expected:[{id:1,node_name:'first'},{id:2,node_name:'second'}],
+    }, {
+      name: 'retained-normalized-node-match', retainedOutput:true,
+      steps:[
+        {from:'g',normalize_graph:true,as:'normalized'},
+        {from:'normalized',match_nodes:{definition:'N',where:'true',
+          fields:['id','node_name']},as:'out'},
+      ],
+      fields:['id','node_name'], secondFields:['node_name'],
+      expected:[{id:1,node_name:'first'},{id:2,node_name:'second'}],
+    }, {
+      name: 'retained-graph-bounds', retainedOutput:true,
+      selectedStructural:true,
+      step:{from:'g',graph_bounds:{max_nodes:1,max_edges:1},as:'out'},
+      fields:['kind','node_id','actual','max'],secondFields:['kind'],
+      expected:[
+        {kind:'nodes',node_id:null,actual:2,max:1},
+        {kind:'edges',node_id:null,actual:2,max:1},
+      ],
+    }, {
+      name:'retained-graph-bounds-typed-self-loop', retainedOutput:true,
+      selectedStructural:true,
+      inputRows:[
+        {id:1,src:1,dst:1,node_name:'first',weight:10},
+        {id:2,src:2,dst:1,node_name:'second',weight:20},
+      ],
+      edgeDefinitions:[
+        {name:'E',from:'rows',key:['id'],
+          source:{definition:'N',key:['src']},
+          target:{definition:'N',key:['dst']},
+          labels:[{name:'Link',properties:{mode:'all_columns'}}]},
+        {name:'F',from:'edges_alt',key:['id'],
+          source:{definition:'N',key:['src']},
+          target:{definition:'N',key:['dst']},
+          labels:[{name:'Alternate',properties:{mode:'all_columns'}}]},
+      ],
+      step:{from:'g',graph_bounds:{max_edges:3,max_degree:3},as:'out'},
+      fields:['kind','actual','max'],secondFields:['kind'],
+      expected:[
+        {kind:'edges',actual:4,max:3},
+        {kind:'degree',actual:6,max:3},
+      ],
+    }, {
+      name: 'retained-graph-bounds-all-thresholds', retainedOutput:true,
+      selectedStructural:true,
+      inputRows:[
+        {id:1,src:1,dst:2,node_name:'first',weight:10},
+        {id:2,src:2,dst:1,node_name:'second',weight:20},
+        {id:3,src:3,dst:1,node_name:'third',weight:30},
+      ],
+      step:{from:'g',graph_bounds:{max_nodes:2,max_edges:2,max_degree:2},as:'out'},
+      fields:['kind','actual','max'],secondFields:['kind'],
+      expected:[
+        {kind:'nodes',actual:3,max:2},
+        {kind:'edges',actual:3,max:2},
+        {kind:'degree',actual:3,max:2},
+      ],
+    }, {
+      name: 'retained-graph-bounds-empty', retainedOutput:true,
+      selectedStructural:true,inputRows:[],
+      step:{from:'g',graph_bounds:{max_nodes:0,max_edges:0,max_degree:0},as:'out'},
+      fields:['kind','node_id','actual','max'],secondFields:['kind'],
+      expected:[],
+    }, {
+      name: 'retained-graph-equality',retainedOutput:true,
+      selectedStructural:true,duplicateGraph:true,
+      step:{from:'g',graphs_equal:{with:'peer'},as:'out'},
+      fields:['equal'],secondFields:['equal'],
+      expected:[{equal:true}],
+    }, {
+      name: 'retained-degree-metrics', retainedOutput:true,
+      selectedStructural:true,
+      step:{from:'g',degree:{direction:'both'},as:'out'},
+      fields:['degree'],secondFields:['degree'],
+      expected:[{degree:2},{degree:2}],
+    }, {
+      name:'retained-degree-typed-self-loop', retainedOutput:true,
+      selectedStructural:true,
+      inputRows:[
+        {id:1,src:1,dst:1,node_name:'first',weight:10},
+        {id:2,src:2,dst:1,node_name:'second',weight:20},
+      ],
+      edgeDefinitions:[
+        {name:'E',from:'rows',key:['id'],
+          source:{definition:'N',key:['src']},
+          target:{definition:'N',key:['dst']},
+          labels:[{name:'Link',properties:{mode:'all_columns'}}]},
+        {name:'F',from:'edges_alt',key:['id'],
+          source:{definition:'N',key:['src']},
+          target:{definition:'N',key:['dst']},
+          labels:[{name:'Alternate',properties:{mode:'all_columns'}}]},
+      ],
+      step:{from:'g',degree:{direction:'both'},as:'out'},
+      fields:['degree'],secondFields:['degree'],
+      expected:[{degree:6},{degree:2}],
+    }, {
+      name: 'retained-degree-in', retainedOutput:true,
+      selectedStructural:true,
+      inputRows:[
+        {id:1,src:1,dst:2,node_name:'first',weight:10},
+        {id:2,src:2,dst:1,node_name:'second',weight:20},
+        {id:3,src:3,dst:1,node_name:'third',weight:30},
+      ],
+      step:{from:'g',degree:{direction:'in'},as:'out'},
+      fields:['degree'],secondFields:['degree'],
+      expected:[{degree:2},{degree:1},{degree:0}],
+    }, {
+      name: 'retained-degree-out', retainedOutput:true,
+      selectedStructural:true,
+      inputRows:[
+        {id:1,src:1,dst:2,node_name:'first',weight:10},
+        {id:2,src:2,dst:1,node_name:'second',weight:20},
+        {id:3,src:3,dst:1,node_name:'third',weight:30},
+      ],
+      step:{from:'g',degree:{direction:'out'},as:'out'},
+      fields:['degree'],secondFields:['degree'],
+      expected:[{degree:1},{degree:1},{degree:1}],
+    }, {
+      name: 'retained-degree-empty', retainedOutput:true,
+      selectedStructural:true,inputRows:[],
+      step:{from:'g',degree:{direction:'both'},as:'out'},
+      fields:['degree'],secondFields:['degree'],expected:[],
+    }, {
+      name: 'retained-weak-components', retainedOutput:true,
+      selectedStructural:true,
+      inputRows:[
+        {id:1,src:1,dst:2,node_name:'first',weight:10},
+        {id:2,src:2,dst:2,node_name:'second',weight:20},
+      ],
+      step:{from:'g',components:{kind:'weak'},as:'out'},
+      fields:['component_size'],secondFields:['component_size'],
+      expected:[{component_size:2},{component_size:2}],
+    }, {
+      name: 'retained-strong-components', retainedOutput:true,
+      selectedStructural:true,
+      inputRows:[
+        {id:1,src:1,dst:2,node_name:'first',weight:10},
+        {id:2,src:2,dst:2,node_name:'second',weight:20},
+      ],
+      step:{from:'g',components:{kind:'strong'},as:'out'},
+      fields:['component_size'],secondFields:['component_size'],
+      expected:[{component_size:1},{component_size:1}],
+    }, {
+      name:'retained-labelled-node-match', retainedOutput:true,
+      selectedStructural:true,
+      step:{from:'g', match_nodes:{definition:'N', label:'Node',
+        where:"node_name = 'second'", fields:['id','node_name']}, as:'out'},
+      fields:['id','node_name'], secondFields:['node_name'],
+      expected:[{id:2,node_name:'second'}],
+    }, {
+      name:'node-match-filter-sort-take',
+      steps:[
+        {from:'g',match_nodes:{definition:'N',where:'true',
+          fields:['id','node_name']},as:'matched'},
+        {from:'matched',filter:'id > 1',as:'filtered'},
+        {from:'filtered',sort:[{id:'desc'}],as:'ordered'},
+        {from:'ordered',take:{count:1,offset:0},as:'out'},
+      ],
+      fields:['id','node_name'],secondFields:['node_name'],
+      expected:[{id:2,node_name:'second'}],completedTasks:9,
+    }, {
+      name: 'retained-external-relation-subgraph',
+      retainedOutput:true,retainedTraversal:true,
+      steps:[
+        {from:'g',subgraph:{nodes:{from:'seeds',id:'element'}},as:'slice'},
+        {from:'slice',match_nodes:{definition:'N',where:'true',
+          fields:['id','node_name']},as:'out'},
+      ],
+      fields:['id','node_name'],secondFields:['node_name'],
+      expected:[{id:1,node_name:'first'},{id:2,node_name:'second'}],
+    }, {
+      name:'retained-trail-relation-filter', retainedOutput:true,
+      retainedTraversal:true,
+      steps:[
+        {from:'g',traverse:{start:{from:'seeds',id:'element'},
+          direction:'out',min_hops:1,max_hops:3,path_mode:'trail',
+          emit:'paths'},as:'paths'},
+        {from:'paths',filter:'hop_count > 0',as:'out'},
+      ],
+      fields:['hop_count'],secondFields:['hop_count'],
+      expected:[{hop_count:1},{hop_count:2},{hop_count:1},{hop_count:2}],
+    }, {
+      name:'retained-trail-property-predicates',retainedOutput:true,
+      retainedTraversal:true,
+      steps:[
+        {from:'g',traverse:{start:{from:'seeds',id:'element'},
+          hops:[{direction:'out',edge_types:['Link'],
+            edge_where:'weight > 10',node_where:"node_name = 'first'"}],
+          path_mode:'trail',emit:'paths'},as:'paths'},
+        {from:'paths',filter:'hop_count > 0',as:'out'},
+      ],
+      fields:['hop_count'],secondFields:['hop_count'],
+      expected:[{hop_count:1}],
+    }, {
+      name:'retained-walk-relation-filter', retainedOutput:true,
+      retainedTraversal:true,
+      steps:[
+        {from:'g',traverse:{start:{from:'seeds',id:'element'},
+          direction:'out',min_hops:1,max_hops:3,path_mode:'walk',
+          emit:'paths'},as:'paths'},
+        {from:'paths',filter:'hop_count > 0',as:'out'},
+      ],
+      fields:['hop_count'],secondFields:['hop_count'],
+      expected:[{hop_count:1},{hop_count:2},{hop_count:3},
+        {hop_count:1},{hop_count:2},{hop_count:3}],
+    }, {
+      name:'retained-acyclic-relation-filter', retainedOutput:true,
+      retainedTraversal:true,
+      steps:[
+        {from:'g',traverse:{start:{from:'seeds',id:'element'},
+          direction:'out',min_hops:1,max_hops:3,path_mode:'acyclic',
+          emit:'paths'},as:'paths'},
+        {from:'paths',filter:'hop_count > 0',as:'out'},
+      ],
+      fields:['hop_count'],secondFields:['hop_count'],
+      expected:[{hop_count:1},{hop_count:1}],
+    }, {
+      name:'retained-labelled-hop-pattern', retainedOutput:true,
+      retainedTraversal:true,
+      steps:[
+        {from:'g',traverse:{start:{from:'seeds',id:'element'},
+          hops:[
+            {direction:'out',edge_types:['Link']},
+            {direction:'out',edge_types:['Link']},
+          ],path_mode:'trail',emit:'paths'},as:'paths'},
+        {from:'paths',filter:'hop_count = 2',as:'out'},
+      ],
+      fields:['hop_count'],secondFields:['hop_count'],
+      expected:[{hop_count:2},{hop_count:2}],
+    }, {
+      name:'retained-unmatched-hop-label', retainedOutput:true,
+      retainedTraversal:true,
+      steps:[
+        {from:'g',traverse:{start:{from:'seeds',id:'element'},
+          hops:[{direction:'out',edge_types:['Missing']}],
+          path_mode:'trail',emit:'paths'},as:'paths'},
+        {from:'paths',filter:'hop_count > 0',as:'out'},
+      ],
+      fields:['hop_count'],secondFields:['hop_count'],expected:[],
+    }, {
+      name:'edge-match',
+      step:{from:'g',match_edges:{definition:'E',where:'true',
+        fields:['src','dst','weight']},as:'out'},
+      fields:['src','dst','weight'],secondFields:['weight','src'],
+      expected:[{src:1,dst:2,weight:10},{src:2,dst:1,weight:20}],
+      completedTasks:5,
+    }, {
+      name:'retained-labelled-edge-match', retainedOutput:true,
+      selectedStructural:true,
+      step:{from:'g',match_edges:{definition:'E',label:'Link',
+        where:'weight > 10',fields:['src','dst','weight']},as:'out'},
+      fields:['src','dst','weight'],secondFields:['weight','src'],
+      expected:[{src:2,dst:1,weight:20}],
+    }, {
+      name:'retained-empty-edge-types', retainedOutput:true,
+      selectedStructural:true,
+      step:{from:'g',match_edges:{definition:'E',label:'Link',types:[],
+        where:'true',fields:['src','dst','weight']},as:'out'},
+      fields:['src','dst','weight'],secondFields:['weight','src'],
+      expected:[],
+    }, {
+      name:'retained-repeated-edge-types', retainedOutput:true,
+      selectedStructural:true,
+      step:{from:'g',match_edges:{definition:'E',label:'Link',
+        types:['Link','Link'],where:'true',fields:['src','dst','weight']},
+      as:'out'},
+      fields:['src','dst','weight'],secondFields:['weight','src'],
+      expected:[{src:1,dst:2,weight:10},{src:2,dst:1,weight:20}],
+    }];
+    const graphFailureCases = [
+      'construction-capacity', 'consumer-filter', 'following-relation-filter',
+      'match-predicate', 'normalize-following-filter',
+    ];
+    const focusedGraphCase = process.env.ACTQL_STANDARD_HOST_GRAPH_CASE;
+    if (focusedGraphCase !== undefined) {
+      assert(graphPublicationCases.some(value => value.name === focusedGraphCase) ||
+        graphFailureCases.includes(focusedGraphCase),
+        `Unknown focused Graph case: ${focusedGraphCase}`);
+    }
+    for (const publicationCase of graphPublicationCases) {
+      if (focusedGraphCase !== undefined &&
+          publicationCase.name !== focusedGraphCase) continue;
+      const graphProgram = structuredClone(graphProgramBase);
+      if (publicationCase.inputRows !== undefined) {
+        graphProgram.stages.find(stage => stage.id === 'values')!
+          .steps[0].values!.rows = publicationCase.inputRows;
+      }
+      const graphStage = graphProgram.stages.find(stage => stage.id === 'graph')!;
+      if (publicationCase.edgeDefinitions !== undefined) {
+        graphStage.inputs.edges_alt =
+          {result:{stage:'values',result:'r'}};
+        graphStage.steps[0].graph!.edges =
+          publicationCase.edgeDefinitions;
+      }
+      const consumerA = graphProgram.stages.find(stage => stage.id === 'consumer_a')!;
+      const consumerB = graphProgram.stages.find(stage => stage.id === 'consumer_b')!;
+      const tail = graphProgram.stages.find(stage => stage.id === 'tail');
+      if (publicationCase.retainedTraversal) {
+        const seedSource = {
+          id:'seed_source',
+          inputs:{rows:{result:{stage:'values',result:'r'}}},
+          steps:[structuredClone(graphStage.steps[0]),{
+            from:'g',match_nodes:{definition:'N',
+              bindings:{identity:'element'},where:'true',fields:['element']},
+            as:'seeds',
+          }],
+          results:{r:{from:'seeds',fields:['element']}},
+        };
+        graphProgram.stages.splice(graphProgram.stages.indexOf(graphStage),0,seedSource);
+        graphStage.inputs.seeds = {result:{stage:'seed_source',result:'r'}};
+      }
+      graphStage.steps.splice(
+        1,
+        1,
+        ...(publicationCase.steps ?? [publicationCase.step!]),
+      );
+      if (publicationCase.duplicateGraph) {
+        graphStage.steps.splice(1,0,{
+          ...structuredClone(graphStage.steps[0]),as:'peer',
+        });
+      }
+      if (publicationCase.selectedStructural) {
+        graphStage.steps.at(-1)!.as = 'projected';
+        graphStage.steps.push({
+          from: 'projected', filter: 'true', as: 'out',
+        });
+      }
+      graphStage.results.r.fields = publicationCase.fields;
+      consumerA.steps[0].select = publicationCase.fields;
+      consumerA.results.r.fields = publicationCase.fields;
+      consumerB.steps[0].select = publicationCase.secondFields;
+      consumerB.results.r.fields = publicationCase.secondFields;
+      if (tail) {
+        tail.steps[0].select = [publicationCase.fields[0]];
+        tail.results.r.fields = [publicationCase.fields[0]];
+      }
+      if (publicationCase.name === 'node-match-filter-sort-take' ||
+          publicationCase.retainedOutput) {
+        graphProgram.results.consumed_a = {
+          from: {stage: 'consumer_a', result: 'r'},
+        };
+        graphProgram.results.consumed_b = {
+          from: {stage: 'consumer_b', result: 'r'},
+        };
+      }
+      if (publicationCase.name === 'retained-trail-property-predicates') {
+        const invalidProgram = structuredClone(graphProgram);
+        invalidProgram.stages.find(stage => stage.id === 'graph')!
+          .steps[1].traverse!.hops![0].edge_where = 'missing_property > 10';
+        // Static rejection occurs before acquisition, Run or Store creation.
+        assert.throws(() => fixture.strategyFixtureSgaCreate(
+          ...sgaEnvironmentArguments(args), JSON.stringify(invalidProgram),
+        ));
+      }
+      const createSgaFixture = fixture.strategyFixtureSgaCreate;
+      let sgaFixture;
+      try {
+        sgaFixture = createSgaFixture(
+          ...sgaEnvironmentArguments(args),
+          JSON.stringify(graphProgram),
+        );
+      } catch (error) {
+        throw new Error(`SGA fixture ${publicationCase.name} failed to check`,
+          {cause: error});
+      }
+      const sgaCapture = await runNativeHostQuery(
+        grant,
+        fixture.strategyFixtureAcquisition(sgaFixture),
+        suppliedLimits,
+      );
+      const sgaPublicationDirectory = await mkdtemp(join(
+        root,
+        '_build/duckdb-fixtures/sga-publication-entry-',
+      ));
+      const sgaRetained = publicationCase.retainedOutput
+        ? await createCarrierRetainedStore('sga', {
+          failCleanupLease: publicationCase.name === 'retained-node-match'
+            || publicationCase.name === 'retained-normalized-node-match'
+            ? 1 : undefined,
+        })
+        : undefined;
+      let sgaPublicationOwner: PublishedOwner | undefined;
+      const rejected: {execution?: RejectedExecution} = {};
+      let sgaPublicationStore: RetainedPublication | undefined;
+      try {
+        assert.equal(
+          fixture.strategyFixtureOpen(sgaFixture, sgaCapture.source()),
+          true,
+        );
+        const setup = publicationCase.name === 'retained-node-match'
+          ? fixture.strategyFixtureSgaRetainedNodeLimit(sgaFixture, 2)
+          : publicationCase.retainedOutput
+            ? fixture.strategyFixtureSgaRetainedSubset(sgaFixture)
+            : fixture.strategyFixtureSgaSubset(sgaFixture);
+        const runtime = runtimeCore(hostRuntime);
+        const resultCount = runtime.resultInventory(setup).length;
+        assert.equal(
+          resultCount,
+          publicationCase.name === 'node-match-filter-sort-take' ||
+            publicationCase.retainedOutput ? 3 : 1,
+        );
+        sgaPublicationStore = await openLocalPublicationStore({
+          directory: sgaPublicationDirectory,
+          storeAuthorityCid: hash('sga-publication-store'),
+          capacityBytes: 4 * 1024 * 1024,
+          maxObjectBytes: publicationResultExportLimits.maxWireBytes,
+          maxObjects: 100,
+          maxContractNodes: 10000,
+          maxContractDepth: 64,
+        }, runtime.publicationControl);
+        const plan = standardPublicationPlan(
+          runtime,
+          runtime.programDefinitionCid(setup),
+          resultCount,
+          `sga-publication-attempt-${publicationCase.name}`,
+        );
+        sgaPublicationOwner = await runPublishedCapturedStrategy(
+          setup,
+          {store: sgaPublicationStore, plan},
+          sgaRetained === undefined
+            ? {} : {local: sgaRetained.configuration},
+          new AbortController().signal,
+        );
+        assert.equal(sgaPublicationOwner.status, 'published');
+        assert.equal(
+          sgaPublicationOwner.publication.publication.state,
+          'succeeded',
+        );
+        if (!publicationCase.retainedOutput) {
+          assert.deepEqual(
+            sgaPublicationOwner.execution.completed.map(value => value.realization),
+            Array(publicationCase.completedTasks ?? 7)
+              .fill('local-managed'),
+            publicationCase.name,
+          );
+        } else {
+          assert(sgaRetained!.leases.length > 0);
+          assert(sgaPublicationOwner.execution.completed.some(value =>
+            value.outputRepresentation === 'retained-file'));
+          assert(sgaPublicationOwner.execution.completed.some(value =>
+            value.outputRepresentation === 'managed-local-carrier'));
+          assert(sgaPublicationOwner.execution.completed.some(value =>
+            value.outputRepresentation === 'managed-local-memory'));
+        }
+        if (publicationCase.name === 'node-match-filter-sort-take') {
+          assert.deepEqual(
+            sgaPublicationOwner.execution.completed.map(value => value.task),
+            [1, 2, 3, 4, 5, 6, 7, 8, 9],
+          );
+        }
+        const expectedResults: Record<string, unknown> = {
+          published: publicationCase.expected,
+          ...(publicationCase.name === 'node-match-filter-sort-take' ||
+            publicationCase.retainedOutput ? {
+            consumed_a: publicationCase.expected,
+            consumed_b: publicationCase.expected.map(row =>
+              Object.fromEntries(publicationCase.secondFields.map(field =>
+                [field, (row as Record<string, unknown>)[field]]))),
+          } : {}),
+        };
+        assert.deepEqual(
+          sgaPublicationOwner.execution.publicationInventory.occurrences
+            .map(occurrence => occurrence.name).sort(),
+          Object.keys(expectedResults).sort(),
+          `${publicationCase.name}/published result names`,
+        );
+        for (const occurrence of
+          sgaPublicationOwner.execution.publicationInventory.occurrences) {
+          const received: Buffer[] = [];
+          await sgaPublicationStore.consumeCommittedResult({
+            namespaceId: plan.request.namespaceId,
+            authorityScopeCid: plan.request.authorityScopeCid,
+            runDefinitionCid: plan.runDefinition.identity,
+          }, (occurrence!.definitionContract as DefinitionIdentity).identity, () => true,
+          chunk => received.push(Buffer.from(chunk)));
+          const actual = JSON.parse(Buffer.concat(received).toString('utf8'));
+          const expected = expectedResults[occurrence.name];
+          assert.deepEqual(
+            actual,
+            expected,
+            `${publicationCase.name}/${occurrence.name}`,
+          );
+          if (publicationCase.name === 'edge-match' &&
+              occurrence.name === 'published') {
+            assert.throws(
+              () => assert.deepEqual([...(actual as readonly unknown[])].reverse(), expected),
+              {code: 'ERR_ASSERTION'},
+              'the published edge-row assertion must reject reversed output',
+            );
+          }
+        }
+      } catch (error) {
+        rejected.execution = (error as NodeFixtureError).execution;
+        console.error('Current Graph publication failure', publicationCase.name,
+          inspect({status:rejected.execution?.status,
+            failure:rejected.execution?.failure,
+            completed:rejected.execution?.completed}, {depth:8}));
+        throw error;
+      } finally {
+        const failedGraphExecution = rejected.execution;
+        if (failedGraphExecution !== undefined) {
+          await failedGraphExecution.close();
+          assert.equal(await failedGraphExecution.cleanup(), true);
+          assert.equal(failedGraphExecution.cleanupPending(), false);
+          assert.equal((failedGraphExecution.usage() as LedgerUsage).heldBytes, 0n);
+          assert.equal((failedGraphExecution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
+        }
+        if (sgaPublicationOwner !== undefined) {
+          if (publicationCase.name === 'retained-node-match' ||
+              publicationCase.name === 'retained-normalized-node-match') {
+            // One row-file and the other completed managed generations have
+            // distinct physical leases. Snapshot readback/reclamation is part
+            // of those originals, including the later Named Result producers.
+            const physicalOutputs = sgaPublicationOwner.execution.completed.filter(
+              value => value.outputRepresentation === 'retained-file' ||
+                value.snapshot !== undefined || value.relationSnapshot !== undefined);
+            const resultTasks = new Set(sgaPublicationOwner.execution
+              .publicationInventory.occurrences.map(value => value.task));
+            assert.equal(sgaRetained!.leases.length, physicalOutputs.length,
+              'each original row-file or snapshot owns its physical Store lease');
+            assert(physicalOutputs.some(value => value.outputRepresentation === 'retained-file'));
+            for (const output of physicalOutputs) {
+              const snapshot = (output.snapshot ?? output.relationSnapshot) as
+                SnapshotEvidence | undefined;
+              if (snapshot === undefined) continue;
+              assert.equal(snapshot.verifiedReadBytes, snapshot.bytes);
+              assert.equal(snapshot.sourceReleased, true);
+              assert.equal(snapshot.restored, true);
+              assert.equal(snapshot.temporaryBodyReclaimed, true);
+              if (output.relationSnapshot !== undefined) {
+                assert.equal(snapshot.sourceReadRejected, true);
+              }
+            }
+            for (const task of resultTasks) {
+              assert(physicalOutputs.some(value => value.task === task),
+                'each explicit Result keeps its original physical Store producer');
+            }
+            assert(physicalOutputs.some(value => !resultTasks.has(value.task)),
+              'ordinary intermediate generations also use the physical Store');
+            await assert.rejects(
+              async () => sgaPublicationOwner!.close(),
+              error => assertCarrierRetainedCleanupFailure(error, sgaRetained!),
+            );
+            assert.equal(sgaPublicationOwner.cleanupPending(), true);
+            assert.equal(sgaRetained!.cleanupFailures(), 1);
+            assert((sgaPublicationOwner.execution.usage() as LedgerUsage).heldBytes > 0n ||
+              (sgaPublicationOwner.execution.usage() as LedgerUsage).reservedExecutionBytes > 0n);
+            sgaRetained!.permitCleanup();
+          } else await sgaPublicationOwner.close();
+          assert.equal(await sgaPublicationOwner.cleanup(), true);
+          assert.equal(sgaPublicationOwner.cleanupPending(), false);
+          assert.equal((sgaPublicationOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
+          assert.equal(
+            (sgaPublicationOwner.execution.usage() as LedgerUsage).reservedExecutionBytes,
+            0n,
+          );
+          await sgaRetained?.assertReclaimed();
+        }
+        sgaCapture.close();
+        await sgaPublicationStore?.close();
+        await rm(sgaPublicationDirectory, {recursive: true, force: true});
+        await sgaRetained?.close();
+      }
+    }
     if (focusedGraphCase !== undefined &&
-        publicationCase.name !== focusedGraphCase) continue;
-    const graphProgram = structuredClone(graphProgramBase);
-    if (publicationCase.inputRows !== undefined) {
-      graphProgram.stages.find(stage => stage.id === 'values')!
-        .steps[0].values!.rows = publicationCase.inputRows;
-    }
-    const graphStage = graphProgram.stages.find(stage => stage.id === 'graph')!;
-    if (publicationCase.edgeDefinitions !== undefined) {
-      graphStage.inputs.edges_alt =
-        {result:{stage:'values',result:'r'}};
-      graphStage.steps[0].graph!.edges =
-        publicationCase.edgeDefinitions;
-    }
-    const consumerA = graphProgram.stages.find(stage => stage.id === 'consumer_a')!;
-    const consumerB = graphProgram.stages.find(stage => stage.id === 'consumer_b')!;
-    const tail = graphProgram.stages.find(stage => stage.id === 'tail');
-    if (publicationCase.retainedTraversal) {
-      const seedSource = {
-        id:'seed_source',
-        inputs:{rows:{result:{stage:'values',result:'r'}}},
-        steps:[structuredClone(graphStage.steps[0]),{
-          from:'g',match_nodes:{definition:'N',
-            bindings:{identity:'element'},where:'true',fields:['element']},
-          as:'seeds',
-        }],
-        results:{r:{from:'seeds',fields:['element']}},
-      };
-      graphProgram.stages.splice(graphProgram.stages.indexOf(graphStage),0,seedSource);
-      graphStage.inputs.seeds = {result:{stage:'seed_source',result:'r'}};
-    }
-    graphStage.steps.splice(
-      1,
-      1,
-      ...(publicationCase.steps ?? [publicationCase.step!]),
-    );
-    if (publicationCase.duplicateGraph) {
-      graphStage.steps.splice(1,0,{
-        ...structuredClone(graphStage.steps[0]),as:'peer',
+        !graphFailureCases.includes(focusedGraphCase)) return true;
+    for (const failureCase of graphFailureCases) {
+      if (focusedGraphCase !== undefined && failureCase !== focusedGraphCase) {
+        continue;
+      }
+      const failureProgram = structuredClone(graphProgramBase);
+      const normalizeFirst = failureCase === 'normalize-following-filter';
+      failureProgram.stages[2].steps.splice(1,1,
+        ...(normalizeFirst ? [{from:'g',normalize_graph:true,as:'normalized'}] : []),
+        {from:normalizeFirst ? 'normalized' : 'g', match_nodes:{definition:'N',
+          where:failureCase === 'match-predicate' ? '1 / (id - id) > 0' : 'true',
+        fields:['id','node_name']}, as:'out',
+        });
+      failureProgram.stages[2].steps.at(-1)!.as = 'projected';
+      failureProgram.stages[2].steps.push({
+        from:'projected',
+        filter:failureCase === 'following-relation-filter' || normalizeFirst
+          ? '1 / (id - id) > 0' : 'true',
+        as:'out',
       });
-    }
-    if (publicationCase.selectedStructural) {
-      graphStage.steps.at(-1)!.as = 'projected';
-      graphStage.steps.push({
-        from: 'projected', filter: 'true', as: 'out',
-      });
-    }
-    graphStage.results.r.fields = publicationCase.fields;
-    consumerA.steps[0].select = publicationCase.fields;
-    consumerA.results.r.fields = publicationCase.fields;
-    consumerB.steps[0].select = publicationCase.secondFields;
-    consumerB.results.r.fields = publicationCase.secondFields;
-    if (tail) {
-      tail.steps[0].select = [publicationCase.fields[0]];
-      tail.results.r.fields = [publicationCase.fields[0]];
-    }
-    if (publicationCase.name === 'node-match-filter-sort-take' ||
-        publicationCase.retainedOutput) {
-      graphProgram.results.consumed_a = {
+      failureProgram.results.consumed_a = {
         from: {stage: 'consumer_a', result: 'r'},
       };
-      graphProgram.results.consumed_b = {
-        from: {stage: 'consumer_b', result: 'r'},
-      };
-    }
-    if (publicationCase.name === 'retained-trail-property-predicates') {
-      const invalidProgram = structuredClone(graphProgram);
-      invalidProgram.stages.find(stage => stage.id === 'graph')!
-        .steps[1].traverse!.hops![0].edge_where = 'missing_property > 10';
-      // Static rejection occurs before acquisition, Run or Store creation.
-      assert.throws(() => fixture.strategyFixtureSgaCreate(
-        ...sgaEnvironmentArguments(args), JSON.stringify(invalidProgram),
-      ));
-    }
-    const createSgaFixture = fixture.strategyFixtureSgaCreate;
-    let sgaFixture;
-    try {
-      sgaFixture = createSgaFixture(
-        ...sgaEnvironmentArguments(args),
-        JSON.stringify(graphProgram),
-      );
-    } catch (error) {
-      throw new Error(`SGA fixture ${publicationCase.name} failed to check`,
-        {cause: error});
-    }
-    const sgaCapture = await runNativeHostQuery(
-      grant,
-      fixture.strategyFixtureAcquisition(sgaFixture),
-      suppliedLimits,
-    );
-    const sgaPublicationDirectory = await mkdtemp(join(
-      root,
-      '_build/duckdb-fixtures/sga-publication-entry-',
-    ));
-    const sgaRetained = publicationCase.retainedOutput
-      ? await createCarrierRetainedStore('sga', {
-        failCleanupLease: publicationCase.name === 'retained-node-match'
-          || publicationCase.name === 'retained-normalized-node-match'
-          ? 1 : undefined,
-      })
-      : undefined;
-    let sgaPublicationOwner: PublishedOwner | undefined;
-    const rejected: {execution?: RejectedExecution} = {};
-    let sgaPublicationStore: RetainedPublication | undefined;
-    try {
-      assert.equal(
-        fixture.strategyFixtureOpen(sgaFixture, sgaCapture.source()),
-        true,
-      );
-      const setup = publicationCase.name === 'retained-node-match'
-        ? fixture.strategyFixtureSgaRetainedNodeLimit(sgaFixture, 2)
-        : publicationCase.retainedOutput
-          ? fixture.strategyFixtureSgaRetainedSubset(sgaFixture)
-          : fixture.strategyFixtureSgaSubset(sgaFixture);
-      const runtime = runtimeCore(hostRuntime);
-      const resultCount = runtime.resultInventory(setup).length;
-      assert.equal(
-        resultCount,
-        publicationCase.name === 'node-match-filter-sort-take' ||
-          publicationCase.retainedOutput ? 3 : 1,
-      );
-      sgaPublicationStore = await openLocalPublicationStore({
-        directory: sgaPublicationDirectory,
-        storeAuthorityCid: hash('sga-publication-store'),
-        capacityBytes: 4 * 1024 * 1024,
-        maxObjectBytes: publicationResultExportLimits.maxWireBytes,
-        maxObjects: 100,
-        maxContractNodes: 10000,
-        maxContractDepth: 64,
-      }, runtime.publicationControl);
-      const plan = standardPublicationPlan(
-        runtime,
-        runtime.programDefinitionCid(setup),
-        resultCount,
-        `sga-publication-attempt-${publicationCase.name}`,
-      );
-      sgaPublicationOwner = await runPublishedCapturedStrategy(
-        setup,
-        {store: sgaPublicationStore, plan},
-        sgaRetained === undefined
-          ? {} : {local: sgaRetained.configuration},
-        new AbortController().signal,
-      );
-      assert.equal(sgaPublicationOwner.status, 'published');
-      assert.equal(
-        sgaPublicationOwner.publication.publication.state,
-        'succeeded',
-      );
-      if (!publicationCase.retainedOutput) {
-        assert.deepEqual(
-          sgaPublicationOwner.execution.completed.map(value => value.realization),
-          Array(publicationCase.completedTasks ?? 7)
-            .fill('local-managed'),
-          publicationCase.name,
-        );
+      if (failureCase === 'match-predicate') {
+        failureProgram.stages.pop();
       } else {
-        assert(sgaRetained!.leases.length > 0);
-        assert(sgaPublicationOwner.execution.completed.some(value =>
-          value.outputRepresentation === 'retained-file'));
-        assert(sgaPublicationOwner.execution.completed.some(value =>
-          value.outputRepresentation === 'managed-local-carrier'));
-        assert(sgaPublicationOwner.execution.completed.some(value =>
-          value.outputRepresentation === 'managed-local-memory'));
+        failureProgram.results.consumed_b = {
+          from: {stage: 'consumer_b', result: 'r'},
+        };
       }
-      if (publicationCase.name === 'node-match-filter-sort-take') {
-        assert.deepEqual(
-          sgaPublicationOwner.execution.completed.map(value => value.task),
-          [1, 2, 3, 4, 5, 6, 7, 8, 9],
-        );
+      if (failureCase === 'consumer-filter') {
+        failureProgram.stages[3].steps = [{
+          filter: '1 / (id - id) > 0', as: 'filtered',
+        }, {
+          from: 'filtered', select: ['id', 'node_name'], as: 'out',
+        }];
       }
-      const expectedResults: Record<string, unknown> = {
-        published: publicationCase.expected,
-        ...(publicationCase.name === 'node-match-filter-sort-take' ||
-          publicationCase.retainedOutput ? {
-          consumed_a: publicationCase.expected,
-          consumed_b: publicationCase.expected.map(row =>
-            Object.fromEntries(publicationCase.secondFields.map(field =>
-              [field, (row as Record<string, unknown>)[field]]))),
-        } : {}),
-      };
-      assert.deepEqual(
-        sgaPublicationOwner.execution.publicationInventory.occurrences
-          .map(occurrence => occurrence.name).sort(),
-        Object.keys(expectedResults).sort(),
-        `${publicationCase.name}/published result names`,
+      const failureFixture = fixture.strategyFixtureSgaCreate(
+        ...sgaEnvironmentArguments(args), JSON.stringify(failureProgram),
       );
-      for (const occurrence of
-        sgaPublicationOwner.execution.publicationInventory.occurrences) {
-        const received: Buffer[] = [];
-        await sgaPublicationStore.consumeCommittedResult({
+      const failureCapture = await runNativeHostQuery(
+        grant,
+        fixture.strategyFixtureAcquisition(failureFixture),
+        suppliedLimits,
+      );
+      const failureDirectory = await mkdtemp(join(
+        root, `_build/duckdb-fixtures/sga-${failureCase}-entry-`,
+      ));
+      const failureRetained = await createCarrierRetainedStore(failureCase);
+      let failurePublicationStore: RetainedPublication | undefined;
+      const rejected: {execution?: RejectedExecution} = {};
+      try {
+        assert.equal(fixture.strategyFixtureOpen(
+          failureFixture, failureCapture.source()), true);
+        const setup = failureCase === 'construction-capacity'
+          ? fixture.strategyFixtureSgaRetainedNodeLimit(failureFixture, 1)
+          : fixture.strategyFixtureSgaRetainedSubset(failureFixture);
+        const runtime = runtimeCore(hostRuntime);
+        failurePublicationStore = await openLocalPublicationStore({
+          directory: failureDirectory,
+          storeAuthorityCid: hash(`sga-${failureCase}-store`),
+          capacityBytes: 4 * 1024 * 1024,
+          maxObjectBytes: publicationResultExportLimits.maxWireBytes,
+          maxObjects: 100,
+          maxContractNodes: 10000,
+          maxContractDepth: 64,
+        }, runtime.publicationControl);
+        const plan = standardPublicationPlan(
+          runtime,
+          runtime.programDefinitionCid(setup),
+          runtime.resultInventory(setup).length,
+          `sga-${failureCase}-attempt`,
+        );
+        await assert.rejects(runPublishedCapturedStrategy(
+          setup, {store: failurePublicationStore, plan},
+          {local: failureRetained.configuration},
+          new AbortController().signal,
+        ), error => {
+          rejected.execution = (error as NodeFixtureError).execution;
+          return (error as NodeFixtureError).code === 'CapturedRunExecutionFailed';
+        });
+        const failureExecution = rejected.execution!;
+        assert.equal(failureExecution.status, 'host-tasks-failed');
+        assert(failureRetained.leases.length > 0);
+        assert(failureExecution.completed.some(value =>
+          value.outputRepresentation === 'retained-file'));
+        assert.equal(failureExecution.completed.some(value =>
+          value.outputRepresentation === 'managed-local-carrier'),
+        failureCase !== 'construction-capacity');
+        assert.equal(failureExecution.failure?.code, 'MoonBitHostFailure');
+        assert(failureExecution.failure.cause);
+        // The Graph provider preserves its typed InputSet rejection; row
+        // kernels preserve their exact scalar error and authored location.
+        assert.equal(failureCase === 'construction-capacity' ||
+            failureCase === 'match-predicate'
+          ? fixture.strategyFixtureSgaConstructionLimitFailure(
+            failureExecution.failure.cause)
+          : failureCase === 'following-relation-filter' || normalizeFirst
+            ? fixture.strategyFixtureManagedFilterArithmetic(
+              failureExecution.failure.cause, normalizeFirst ? 3 : 2)
+          : fixture.strategyFixtureSgaConsumerFilterArithmetic(
+            failureExecution.failure.cause), true,
+        `${failureCase}: preserve the selected typed failure; ` +
+          JSON.stringify(failureExecution.failure.cause,
+            (_, value) => typeof value === 'bigint' ? value.toString() : value));
+        await assert.rejects(failurePublicationStore.lookupCommittedIndex({
           namespaceId: plan.request.namespaceId,
           authorityScopeCid: plan.request.authorityScopeCid,
           runDefinitionCid: plan.runDefinition.identity,
-        }, (occurrence!.definitionContract as DefinitionIdentity).identity, () => true,
-        chunk => received.push(Buffer.from(chunk)));
-        const actual = JSON.parse(Buffer.concat(received).toString('utf8'));
-        const expected = expectedResults[occurrence.name];
-        assert.deepEqual(
-          actual,
-          expected,
-          `${publicationCase.name}/${occurrence.name}`,
-        );
-        if (publicationCase.name === 'edge-match' &&
-            occurrence.name === 'published') {
-          assert.throws(
-            () => assert.deepEqual([...(actual as readonly unknown[])].reverse(), expected),
-            {code: 'ERR_ASSERTION'},
-            'the published edge-row assertion must reject reversed output',
-          );
+        }, () => true), /PublicationLookupDenied/);
+      } finally {
+        const failureExecution = rejected.execution;
+        if (failureExecution !== undefined) {
+          await failureExecution.close();
+          assert.equal(await failureExecution.cleanup(), true);
+          assert.equal(failureExecution.cleanupPending(), false);
+          assert.equal((failureExecution.usage() as LedgerUsage).heldBytes, 0n);
+          assert.equal((failureExecution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
         }
+        failureCapture.close();
+        await failurePublicationStore?.close();
+        await rm(failureDirectory, {recursive: true, force: true});
+        await failureRetained.close();
       }
-    } catch (error) {
-      rejected.execution = (error as NodeFixtureError).execution;
-      console.error('Current Graph publication failure', publicationCase.name,
-        inspect({status:rejected.execution?.status,
-          failure:rejected.execution?.failure,
-          completed:rejected.execution?.completed}, {depth:8}));
-      throw error;
-    } finally {
-      const failedGraphExecution = rejected.execution;
-      if (failedGraphExecution !== undefined) {
-        await failedGraphExecution.close();
-        assert.equal(await failedGraphExecution.cleanup(), true);
-        assert.equal(failedGraphExecution.cleanupPending(), false);
-        assert.equal((failedGraphExecution.usage() as LedgerUsage).heldBytes, 0n);
-        assert.equal((failedGraphExecution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
-      }
-      if (sgaPublicationOwner !== undefined) {
-        if (publicationCase.name === 'retained-node-match' ||
-            publicationCase.name === 'retained-normalized-node-match') {
-          // One row-file and the other completed managed generations have
-          // distinct physical leases. Snapshot readback/reclamation is part
-          // of those originals, including the later Named Result producers.
-          const physicalOutputs = sgaPublicationOwner.execution.completed.filter(
-            value => value.outputRepresentation === 'retained-file' ||
-              value.snapshot !== undefined || value.relationSnapshot !== undefined);
-          const resultTasks = new Set(sgaPublicationOwner.execution
-            .publicationInventory.occurrences.map(value => value.task));
-          assert.equal(sgaRetained!.leases.length, physicalOutputs.length,
-            'each original row-file or snapshot owns its physical Store lease');
-          assert(physicalOutputs.some(value => value.outputRepresentation === 'retained-file'));
-          for (const output of physicalOutputs) {
-            const snapshot = (output.snapshot ?? output.relationSnapshot) as
-              SnapshotEvidence | undefined;
-            if (snapshot === undefined) continue;
-            assert.equal(snapshot.verifiedReadBytes, snapshot.bytes);
-            assert.equal(snapshot.sourceReleased, true);
-            assert.equal(snapshot.restored, true);
-            assert.equal(snapshot.temporaryBodyReclaimed, true);
-            if (output.relationSnapshot !== undefined) {
-              assert.equal(snapshot.sourceReadRejected, true);
-            }
-          }
-          for (const task of resultTasks) {
-            assert(physicalOutputs.some(value => value.task === task),
-              'each explicit Result keeps its original physical Store producer');
-          }
-          assert(physicalOutputs.some(value => !resultTasks.has(value.task)),
-            'ordinary intermediate generations also use the physical Store');
-          await assert.rejects(
-            async () => sgaPublicationOwner!.close(),
-            error => assertCarrierRetainedCleanupFailure(error, sgaRetained!),
-          );
-          assert.equal(sgaPublicationOwner.cleanupPending(), true);
-          assert.equal(sgaRetained!.cleanupFailures(), 1);
-          assert((sgaPublicationOwner.execution.usage() as LedgerUsage).heldBytes > 0n ||
-            (sgaPublicationOwner.execution.usage() as LedgerUsage).reservedExecutionBytes > 0n);
-          sgaRetained!.permitCleanup();
-        } else await sgaPublicationOwner.close();
-        assert.equal(await sgaPublicationOwner.cleanup(), true);
-        assert.equal(sgaPublicationOwner.cleanupPending(), false);
-        assert.equal((sgaPublicationOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
-        assert.equal(
-          (sgaPublicationOwner.execution.usage() as LedgerUsage).reservedExecutionBytes,
-          0n,
-        );
-        await sgaRetained?.assertReclaimed();
-      }
-      sgaCapture.close();
-      await sgaPublicationStore?.close();
-      await rm(sgaPublicationDirectory, {recursive: true, force: true});
-      await sgaRetained?.close();
     }
+    if (focusedGraphCase !== undefined) return true;
+    return false;
   }
-  if (focusedGraphCase !== undefined &&
-      !graphFailureCases.includes(focusedGraphCase)) return;
-  for (const failureCase of graphFailureCases) {
-    if (focusedGraphCase !== undefined && failureCase !== focusedGraphCase) {
-      continue;
-    }
-    const failureProgram = structuredClone(graphProgramBase);
-    const normalizeFirst = failureCase === 'normalize-following-filter';
-    failureProgram.stages[2].steps.splice(1,1,
-      ...(normalizeFirst ? [{from:'g',normalize_graph:true,as:'normalized'}] : []),
-      {from:normalizeFirst ? 'normalized' : 'g', match_nodes:{definition:'N',
-        where:failureCase === 'match-predicate' ? '1 / (id - id) > 0' : 'true',
-      fields:['id','node_name']}, as:'out',
-      });
-    failureProgram.stages[2].steps.at(-1)!.as = 'projected';
-    failureProgram.stages[2].steps.push({
-      from:'projected',
-      filter:failureCase === 'following-relation-filter' || normalizeFirst
-        ? '1 / (id - id) > 0' : 'true',
-      as:'out',
-    });
-    failureProgram.results.consumed_a = {
-      from: {stage: 'consumer_a', result: 'r'},
-    };
-    if (failureCase === 'match-predicate') {
-      failureProgram.stages.pop();
-    } else {
-      failureProgram.results.consumed_b = {
-        from: {stage: 'consumer_b', result: 'r'},
-      };
-    }
-    if (failureCase === 'consumer-filter') {
-      failureProgram.stages[3].steps = [{
-        filter: '1 / (id - id) > 0', as: 'filtered',
-      }, {
-        from: 'filtered', select: ['id', 'node_name'], as: 'out',
-      }];
-    }
-    const failureFixture = fixture.strategyFixtureSgaCreate(
-      ...sgaEnvironmentArguments(args), JSON.stringify(failureProgram),
-    );
-    const failureCapture = await runNativeHostQuery(
-      grant,
-      fixture.strategyFixtureAcquisition(failureFixture),
-      suppliedLimits,
-    );
-    const failureDirectory = await mkdtemp(join(
-      root, `_build/duckdb-fixtures/sga-${failureCase}-entry-`,
-    ));
-    const failureRetained = await createCarrierRetainedStore(failureCase);
-    let failurePublicationStore: RetainedPublication | undefined;
-    const rejected: {execution?: RejectedExecution} = {};
-    try {
-      assert.equal(fixture.strategyFixtureOpen(
-        failureFixture, failureCapture.source()), true);
-      const setup = failureCase === 'construction-capacity'
-        ? fixture.strategyFixtureSgaRetainedNodeLimit(failureFixture, 1)
-        : fixture.strategyFixtureSgaRetainedSubset(failureFixture);
-      const runtime = runtimeCore(hostRuntime);
-      failurePublicationStore = await openLocalPublicationStore({
-        directory: failureDirectory,
-        storeAuthorityCid: hash(`sga-${failureCase}-store`),
-        capacityBytes: 4 * 1024 * 1024,
-        maxObjectBytes: publicationResultExportLimits.maxWireBytes,
-        maxObjects: 100,
-        maxContractNodes: 10000,
-        maxContractDepth: 64,
-      }, runtime.publicationControl);
-      const plan = standardPublicationPlan(
-        runtime,
-        runtime.programDefinitionCid(setup),
-        runtime.resultInventory(setup).length,
-        `sga-${failureCase}-attempt`,
-      );
-      await assert.rejects(runPublishedCapturedStrategy(
-        setup, {store: failurePublicationStore, plan},
-        {local: failureRetained.configuration},
-        new AbortController().signal,
-      ), error => {
-        rejected.execution = (error as NodeFixtureError).execution;
-        return (error as NodeFixtureError).code === 'CapturedRunExecutionFailed';
-      });
-      const failureExecution = rejected.execution!;
-      assert.equal(failureExecution.status, 'host-tasks-failed');
-      assert(failureRetained.leases.length > 0);
-      assert(failureExecution.completed.some(value =>
-        value.outputRepresentation === 'retained-file'));
-      assert.equal(failureExecution.completed.some(value =>
-        value.outputRepresentation === 'managed-local-carrier'),
-      failureCase !== 'construction-capacity');
-      assert.equal(failureExecution.failure?.code, 'MoonBitHostFailure');
-      assert(failureExecution.failure.cause);
-      // The Graph provider preserves its typed InputSet rejection; row
-      // kernels preserve their exact scalar error and authored location.
-      assert.equal(failureCase === 'construction-capacity' ||
-          failureCase === 'match-predicate'
-        ? fixture.strategyFixtureSgaConstructionLimitFailure(
-          failureExecution.failure.cause)
-        : failureCase === 'following-relation-filter' || normalizeFirst
-          ? fixture.strategyFixtureManagedFilterArithmetic(
-            failureExecution.failure.cause, normalizeFirst ? 3 : 2)
-        : fixture.strategyFixtureSgaConsumerFilterArithmetic(
-          failureExecution.failure.cause), true,
-      `${failureCase}: preserve the selected typed failure; ` +
-        JSON.stringify(failureExecution.failure.cause,
-          (_, value) => typeof value === 'bigint' ? value.toString() : value));
-      await assert.rejects(failurePublicationStore.lookupCommittedIndex({
-        namespaceId: plan.request.namespaceId,
-        authorityScopeCid: plan.request.authorityScopeCid,
-        runDefinitionCid: plan.runDefinition.identity,
-      }, () => true), /PublicationLookupDenied/);
-    } finally {
-      const failureExecution = rejected.execution;
-      if (failureExecution !== undefined) {
-        await failureExecution.close();
-        assert.equal(await failureExecution.cleanup(), true);
-        assert.equal(failureExecution.cleanupPending(), false);
-        assert.equal((failureExecution.usage() as LedgerUsage).heldBytes, 0n);
-        assert.equal((failureExecution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
-      }
-      failureCapture.close();
-      await failurePublicationStore?.close();
-      await rm(failureDirectory, {recursive: true, force: true});
-      await failureRetained.close();
-    }
-  }
-  if (focusedGraphCase !== undefined) return;
+  if (await exerciseGraphPublications()) return true;
   const vectorExpressionProgram = {
     version: 'actql/0.1',
     id: 'p',
@@ -3643,211 +3647,51 @@ async function exerciseStrategyGraph(
     });
     await carrierVectorRetained.close();
   }
-  const rankingFields = ['q', 'id', 'score', 'rank'];
-  const rankingInputSchema = {
-    q: {type: 'number', nullable: false},
-    id: {type: 'number', nullable: false},
-    rank: {type: 'number', nullable: false},
-  };
-  const rankingPublicationProgram: CapturedCaseProgram = {
-    version: 'actql/0.1',
-    id: 'p',
-    params: {minimum: {type: 'number', nullable: false}},
-    stages: [carrierVectorPublicationProgram.stages[0], ...([
-      ['left', [
-        {q: 1, id: 1, rank: 1},
-        {q: 1, id: 2, rank: 2},
-        {q: 2, id: 1, rank: 1},
-      ]],
-      ['right', [
-        {q: 1, id: 3, rank: 1},
-        {q: 1, id: 1, rank: 2},
-        {q: 2, id: 1, rank: 1},
-      ]],
-    ] satisfies [string, Record<string, unknown>[]][]).map(([id, rows]) => ({
-      id,
-      inputs: {},
-      steps: [{values: {schema: rankingInputSchema, rows}, as: 'out'}],
-      results: {r: {from: 'out', fields: ['q', 'id', 'rank']}},
-    })), {
-      id: 'fusion',
-      inputs: {
-        left: {result: {stage: 'left', result: 'r'}},
-        right: {result: {stage: 'right', result: 'r'}},
-      },
-      steps: [{
-        from: 'left',
-        merge_rankings: {
-          with: ['right'], by: ['q'], candidate: 'id', rank: 'rank',
-          score_policy: {rrf: {
-            rank_constant: 1, weights: [1, 1], rank_window: 2,
-          }},
-          k: 2,
-        },
-        as: 'ranked',
-      }, {
-        from: 'ranked', filter: 'q = 1', as: 'out',
-      }],
-      results: {r: {from: 'out', fields: rankingFields}},
-    }, ...['a', 'b'].map(id => ({
-      id: `consumer_${id}`,
-      inputs: {x: {result: {stage: 'fusion', result: 'r'}}},
-      steps: [{select: rankingFields, as: 'out'}],
-      results: {r: {from: 'out', fields: rankingFields}},
-    }))],
-    results: {
-      published: {from: {stage: 'fusion', result: 'r'}},
-      consumed_a: {from: {stage: 'consumer_a', result: 'r'}},
-      consumed_b: {from: {stage: 'consumer_b', result: 'r'}},
-    },
-  };
-  // This success fixture keeps every output and its publication evidence.
-  // Select the existing accounted profile before capture, retaining all other
-  // graph limits rather than weakening the actual capacity quote or cleanup.
-  const rankingPublicationFixture = fixture.strategyFixtureAccounted(fixture.strategyFixtureVecaCreate(
-    ...args, JSON.stringify(rankingPublicationProgram), orderedContract,
-  ));
-  const rankingCapture = await runNativeHostQuery(
-    grant,
-    fixture.strategyFixtureAcquisition(rankingPublicationFixture),
-    suppliedLimits,
-  );
-  const rankingPublicationDirectory = await mkdtemp(join(
-    root, '_build/duckdb-fixtures/ranking-publication-entry-',
-  ));
-  const rankingRetained = await createCarrierRetainedStore('ranking-filter');
-  let rankingPublicationOwner;
-  let rankingPublicationStore: RetainedPublication | undefined;
-  try {
-    assert.equal(fixture.strategyFixtureOpen(
-      rankingPublicationFixture, rankingCapture.source()), true);
-    const setup = fixture.strategyFixtureVecaRetainedSubset(
-      rankingPublicationFixture,
-    );
-    const runtime = runtimeCore(hostRuntime);
-    const resultCount = runtime.resultInventory(setup).length;
-    assert.equal(resultCount, 3);
-    rankingPublicationStore = await openLocalPublicationStore({
-      directory: rankingPublicationDirectory,
-      storeAuthorityCid: hash('ranking-filter-publication-store'),
-      capacityBytes: 4 * 1024 * 1024,
-      maxObjectBytes: publicationResultExportLimits.maxWireBytes,
-      maxObjects: 100,
-      maxContractNodes: 10000,
-      maxContractDepth: 64,
-    }, runtime.publicationControl);
-    const plan = standardPublicationPlan(
-      runtime,
-      runtime.programDefinitionCid(setup),
-      resultCount,
-      'ranking-filter-publication-attempt',
-    );
-    rankingPublicationOwner = await runPublishedCapturedStrategy(
-      setup,
-      {store: rankingPublicationStore, plan},
-      {local: rankingRetained.configuration},
-      new AbortController().signal,
-    ).catch(cause => {
-      // Preserve the original execution/cleanup carrier as the cause while
-      // making this selected fixture's first typed failure visible in CI.
-      throw new Error(inspect(cause.primaryFailure ?? cause.cause, {depth: 5}), {cause});
-    });
-    assert.equal(rankingPublicationOwner.status, 'published');
-    assert.equal(rankingPublicationOwner.publication.publication.state,
-      'succeeded');
-    assert(rankingRetained.leases.length > 0);
-    assert(rankingPublicationOwner.execution.completed.some(value =>
-      value.outputRepresentation === 'retained-file'));
-    const expectedRows = [
-      {id: 1, q: 1, rank: 1, score: 0.8333333333333333},
-      {id: 3, q: 1, rank: 2, score: 0.5},
-    ];
-    for (const occurrence of rankingPublicationOwner.execution
-      .publicationInventory.occurrences) {
-      const received: Buffer[] = [];
-      await rankingPublicationStore.consumeCommittedResult({
-        namespaceId: plan.request.namespaceId,
-        authorityScopeCid: plan.request.authorityScopeCid,
-        runDefinitionCid: plan.runDefinition.identity,
-      }, (occurrence!.definitionContract as DefinitionIdentity).identity, () => true,
-      chunk => received.push(Buffer.from(chunk)));
-      assert.deepEqual(
-        JSON.parse(Buffer.concat(received).toString('utf8')),
-        expectedRows,
-      );
-    }
-  } finally {
-    if (rankingPublicationOwner !== undefined) {
-      await rankingPublicationOwner.close();
-      assert.equal(rankingPublicationOwner.cleanupPending(), false);
-      assert.equal(await rankingPublicationOwner.cleanup(), true);
-      assert.equal((rankingPublicationOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
-      assert.equal((rankingPublicationOwner.execution.usage() as LedgerUsage)
-        .reservedExecutionBytes, 0n);
-    }
-    rankingCapture.close();
-    await rankingPublicationStore?.close();
-    await rm(rankingPublicationDirectory, {recursive: true, force: true});
-    await rankingRetained.close();
-  }
-  const scoreContract = {
-    domain: 'unit.v1', normalization: 'unit.v1', range: [0, 1],
-  };
-  const scoreSchema = {
-    q: {type: 'number', nullable: false},
-    id: {type: 'number', nullable: false},
-    score: {type: 'number', nullable: false},
-  };
-  const scoredEnvironment = JSON.parse(args[0]);
-  scoredEnvironment.schema_snapshots = ['right', 'left'].map(input => ({
-    output_carrier: 'relation',
-    schema: {
-      type: 'object', nullable: false, additional_properties: false,
-      fields: Object.fromEntries(Object.entries(scoreSchema).map(
-        ([name, field]) => [name, {type: field.type, nullable: false}],
-      )),
-    },
-    score_contracts: {score: scoreContract},
-    source_ref: `source:local/fusion/${input}`,
-    version: 'actql-local-input-schema/0.1',
-  })).sort((left, right) => canonicalHash(left).localeCompare(
-    canonicalHash(right)));
-  const scoredEnvironmentBody = {...scoredEnvironment};
-  delete scoredEnvironmentBody.evidence_bundle_cid;
-  scoredEnvironment.evidence_bundle_cid = canonicalHash(scoredEnvironmentBody);
-  const scoredArgs = [
-    canonical(scoredEnvironment),
-    scoredEnvironment.evidence_bundle_cid,
-    ...args.slice(2),
-  ];
-  for (const {name, policy, score, failConsumer = false,
-    cancelRanking = false} of [
-    {name: 'maximum', policy: 'max', score: 0.75},
-    {name: 'weighted', policy: {weighted_sum: {left: 0.5, right: 0.5}},
-      score: 0.6875},
-    {name: 'maximum-consumer-failure', policy: 'max', score: 0.75,
-      failConsumer: true},
-    {name: 'maximum-in-flight-cancel', policy: 'max', score: 0.75,
-      cancelRanking: true},
-  ]) {
-    const scoredProgram: CapturedCaseProgram = {
-      version: 'actql/0.1', id: 'p',
+  async function exerciseRankingPublications() {
+    const rankingFields = ['q', 'id', 'score', 'rank'];
+    const rankingInputSchema = {
+      q: {type: 'number', nullable: false},
+      id: {type: 'number', nullable: false},
+      rank: {type: 'number', nullable: false},
+    };
+    const rankingPublicationProgram: CapturedCaseProgram = {
+      version: 'actql/0.1',
+      id: 'p',
       params: {minimum: {type: 'number', nullable: false}},
-      stages: [carrierVectorPublicationProgram.stages[0], {
+      stages: [carrierVectorPublicationProgram.stages[0], ...([
+        ['left', [
+          {q: 1, id: 1, rank: 1},
+          {q: 1, id: 2, rank: 2},
+          {q: 2, id: 1, rank: 1},
+        ]],
+        ['right', [
+          {q: 1, id: 3, rank: 1},
+          {q: 1, id: 1, rank: 2},
+          {q: 2, id: 1, rank: 1},
+        ]],
+      ] satisfies [string, Record<string, unknown>[]][]).map(([id, rows]) => ({
+        id,
+        inputs: {},
+        steps: [{values: {schema: rankingInputSchema, rows}, as: 'out'}],
+        results: {r: {from: 'out', fields: ['q', 'id', 'rank']}},
+      })), {
         id: 'fusion',
         inputs: {
-          left: {carrier: 'relation', schema: scoreSchema},
-          right: {carrier: 'relation', schema: scoreSchema},
+          left: {result: {stage: 'left', result: 'r'}},
+          right: {result: {stage: 'right', result: 'r'}},
         },
         steps: [{
           from: 'left',
           merge_rankings: {
-            with: 'right', by: ['q'], candidate: 'id', score: 'score',
-            score_policy: policy, score_contract: scoreContract, k: 2,
+            with: ['right'], by: ['q'], candidate: 'id', rank: 'rank',
+            score_policy: {rrf: {
+              rank_constant: 1, weights: [1, 1], rank_window: 2,
+            }},
+            k: 2,
           },
           as: 'ranked',
         }, {
-          from: 'ranked', filter: 'id = 2', as: 'out',
+          from: 'ranked', filter: 'q = 1', as: 'out',
         }],
         results: {r: {from: 'out', fields: rankingFields}},
       }, ...['a', 'b'].map(id => ({
@@ -3862,122 +3706,35 @@ async function exerciseStrategyGraph(
         consumed_b: {from: {stage: 'consumer_b', result: 'r'}},
       },
     };
-    if (failConsumer) {
-      scoredProgram.stages.find(stage => stage.id === 'consumer_a')!.steps = [{
-        filter: '1 / (id - id) > 0', as: 'failed',
-      }, {from: 'failed', select: rankingFields, as: 'out'}];
-    }
-    const scoredFixture = fixture.strategyFixtureVecaScoredCreate(
-      ...scoredArgs, JSON.stringify(scoredProgram), orderedContract, 2,
-    );
-    const scoredCapture = await runNativeHostQuery(
-      grant, fixture.strategyFixtureAcquisition(scoredFixture), suppliedLimits,
-    );
-    const scoredDirectory = await mkdtemp(join(
-      root, `_build/duckdb-fixtures/ranking-${name}-publication-entry-`,
+    // This success fixture keeps every output and its publication evidence.
+    // Select the existing accounted profile before capture, retaining all other
+    // graph limits rather than weakening the actual capacity quote or cleanup.
+    const rankingPublicationFixture = fixture.strategyFixtureAccounted(fixture.strategyFixtureVecaCreate(
+      ...args, JSON.stringify(rankingPublicationProgram), orderedContract,
     ));
-    const scoredAbort = new AbortController();
-    let rankingDispatched = false, rankingAdvanced = false;
-    let cancellationScheduled = false, rankingCancelRequested = false;
-    let rankingCompletedBeforeCancel = false, rankingStopped = false;
-    const scoredRetained = await createCarrierRetainedStore(`ranking-${name}`,
-      {
-        failCleanupLease: failConsumer ? 1 : undefined,
-        beforeClose() {
-          if (cancelRanking && scoredAbort.signal.aborted) {
-            assert.equal(rankingStopped, true,
-              'supplied ranking output release must follow stop');
-          }
-        },
-      });
-    let scoredOwner;
-    let scoredFailureExecution: RejectedExecution | undefined;
-    let scoredStore;
-    let scoredSetup: object | undefined;
-    let computeEntrances = 0;
-    const scoredRuntime = new Proxy(hostRuntime, {
-      get(target, property, receiver) {
-        if ((property !== 'strategyModule_local_Dispatch' &&
-             property !== 'strategyModule_local_ManagedStart' &&
-             property !== 'strategyModule_local_ManagedStartRetained') ||
-            !cancelRanking) return Reflect.get(target, property, receiver);
-        return (...args: unknown[]) => {
-          const setup = property === 'strategyModule_local_Dispatch'
-            ? args[0] : scoredSetup;
-          const producers = target.strategyHostManagedProducers(setup);
-          const ranking = target.strategyHostManagedInputCount(setup) === 2 &&
-            Array.isArray(producers) && producers.length === 2 &&
-            producers.every(value => value === -1);
-          const operations = checked(target[property](...args)) as LocalOperations;
-          if (!ranking) return {$tag: 1, _0: operations};
-          rankingDispatched = true;
-          return {$tag: 1, _0: new Proxy(operations, {
-            get(operation, member, receiver) {
-              if (member === 'execute') {
-                assert.fail('supplied ranking used synchronous execution');
-              }
-              if (member === 'execution_stopped') return () => {
-                const value = operation.execution_stopped();
-                if (scoredAbort.signal.aborted && value) rankingStopped = true;
-                return value;
-              };
-              if (member === 'request_cancel') return () => {
-                rankingCancelRequested = true;
-                return operation.request_cancel();
-              };
-              if (member !== 'advance') {
-                return Reflect.get(operation, member, receiver);
-              }
-              return (quantum: number) => {
-                const value = operation.advance(Math.min(quantum, 1));
-                const poll = checked(value) as Progress;
-                if (poll.complete && !scoredAbort.signal.aborted) {
-                  rankingCompletedBeforeCancel = true;
-                }
-                if (!poll.complete && poll.progress > 0n) {
-                  rankingAdvanced = true;
-                  if (!cancellationScheduled) {
-                    cancellationScheduled = true;
-                    // Abort while this original operation is still observed
-                    // incomplete; a later timer can run after it has finished.
-                    scoredAbort.abort();
-                  }
-                }
-                return value;
-              };
-            },
-          })};
-        };
-      },
-    });
-    const scoredHost = createNodeHostEntry(() => scoredRuntime,
-      async (...installationArgs) => {
-        const contributions = await installStrategyContributions(
-          ...installationArgs) as readonly InstalledContribution[];
-        return contributions.map((contribution): InstalledContribution => ({
-          ...contribution,
-          run(...args: Parameters<InstalledContribution['run']>) {
-            computeEntrances++;
-            return contribution.run(...args);
-          },
-          ...(typeof contribution.runPrepared === 'function' ? {
-            runPrepared(...args: Parameters<NonNullable<InstalledContribution['runPrepared']>>) {
-              computeEntrances++;
-              return contribution.runPrepared!(...args);
-            },
-          } : {}),
-        }));
-      });
+    const rankingCapture = await runNativeHostQuery(
+      grant,
+      fixture.strategyFixtureAcquisition(rankingPublicationFixture),
+      suppliedLimits,
+    );
+    const rankingPublicationDirectory = await mkdtemp(join(
+      root, '_build/duckdb-fixtures/ranking-publication-entry-',
+    ));
+    const rankingRetained = await createCarrierRetainedStore('ranking-filter');
+    let rankingPublicationOwner;
+    let rankingPublicationStore: RetainedPublication | undefined;
     try {
       assert.equal(fixture.strategyFixtureOpen(
-        scoredFixture, scoredCapture.source()), true);
-      const setup = fixture.strategyFixtureVecaRetainedSubset(scoredFixture);
-      scoredSetup = setup;
-      const runtime = runtimeCore(scoredRuntime);
-      assert.equal(runtime.resultInventory(setup).length, 3);
-      scoredStore = await openLocalPublicationStore({
-        directory: scoredDirectory,
-        storeAuthorityCid: hash(`ranking-${name}-publication-store`),
+        rankingPublicationFixture, rankingCapture.source()), true);
+      const setup = fixture.strategyFixtureVecaRetainedSubset(
+        rankingPublicationFixture,
+      );
+      const runtime = runtimeCore(hostRuntime);
+      const resultCount = runtime.resultInventory(setup).length;
+      assert.equal(resultCount, 3);
+      rankingPublicationStore = await openLocalPublicationStore({
+        directory: rankingPublicationDirectory,
+        storeAuthorityCid: hash('ranking-filter-publication-store'),
         capacityBytes: 4 * 1024 * 1024,
         maxObjectBytes: publicationResultExportLimits.maxWireBytes,
         maxObjects: 100,
@@ -3985,102 +3742,352 @@ async function exerciseStrategyGraph(
         maxContractDepth: 64,
       }, runtime.publicationControl);
       const plan = standardPublicationPlan(
-        runtime, runtime.programDefinitionCid(setup), 3,
-        `ranking-${name}-publication-attempt`,
+        runtime,
+        runtime.programDefinitionCid(setup),
+        resultCount,
+        'ranking-filter-publication-attempt',
       );
-      try {
-        scoredOwner = await scoredHost.runPublishedCapturedStrategy(
-          setup, {store: scoredStore, plan},
-          {local: scoredRetained.configuration}, scoredAbort.signal,
-        ) as PublishedOwner;
-      } catch (error) {
-        scoredFailureExecution = (error as NodeFixtureError).execution;
-        if (!failConsumer && !cancelRanking) throw error;
-        assert.equal((error as NodeFixtureError).code, 'CapturedRunExecutionFailed');
-      }
-      const publicationKey = {
-        namespaceId: plan.request.namespaceId,
-        authorityScopeCid: plan.request.authorityScopeCid,
-        runDefinitionCid: plan.runDefinition.identity,
-      };
-      if (cancelRanking) {
-        assert.equal(scoredOwner, undefined);
-        assert.equal(rankingDispatched, true);
-        assert.equal(rankingAdvanced, true);
-        assert.equal(cancellationScheduled, true);
-        assert.equal(rankingCancelRequested, true);
-        assert.equal(rankingCompletedBeforeCancel, false);
-        assert.equal(rankingStopped, true);
-        assert.equal(scoredFailureExecution!.status, 'host-tasks-failed');
-        assert.equal(scoredFailureExecution!.failure?.name, 'AbortError');
-        await assert.rejects(scoredStore.lookupCommittedIndex(
-          publicationKey, () => true), /PublicationLookupDenied/);
-      } else if (failConsumer) {
-        assert(scoredRetained.leases.length > 0);
-        assert.equal(scoredOwner, undefined);
-        assert(computeEntrances > 0);
-        assert.equal(scoredFailureExecution!.status, 'host-tasks-failed');
-        assert(scoredFailureExecution!.completed.some(value =>
-          value.outputRepresentation === 'retained-file'));
-        assert.equal(scoredFailureExecution!.failure?.code, 'MoonBitHostFailure');
-        assert.equal(fixture.strategyFixtureRetainedCapturedFilterArithmetic(
-          scoredFailureExecution!.failure.cause), true);
-        await assert.rejects(scoredStore.lookupCommittedIndex(
-          publicationKey, () => true), /PublicationLookupDenied/);
-      } else {
-        assert(scoredRetained.leases.length > 0);
-        assert.equal(scoredOwner!.status, 'published');
-        assert.equal(scoredOwner!.publication.publication.state, 'succeeded');
-        assert(scoredOwner!.execution.completed.some(value =>
-          value.outputRepresentation === 'retained-file'));
-        const committedIndex = await scoredStore.lookupCommittedIndex(
-          publicationKey, () => true);
-        const committedManifest = JSON.parse((await scoredStore
-          .readPublicationContract(committedIndex.result_manifest_cid,
-            'result_manifest')).wire);
-        assert.deepEqual(Object.keys(committedManifest.results).sort(),
-          ['consumed_a', 'consumed_b', 'published']);
-        for (const resultName of ['published', 'consumed_a', 'consumed_b']) {
-          const received: Buffer[] = [];
-          await scoredStore.consumeCommittedResult(
-            publicationKey,
-            committedManifest.results[resultName].result_definition_cid,
-            () => true, chunk => received.push(Buffer.from(chunk)),
-          );
-          assert.deepEqual(JSON.parse(Buffer.concat(received).toString('utf8')),
-            [{q: 1, id: 2, score, rank: 2}]);
-        }
+      rankingPublicationOwner = await runPublishedCapturedStrategy(
+        setup,
+        {store: rankingPublicationStore, plan},
+        {local: rankingRetained.configuration},
+        new AbortController().signal,
+      ).catch(cause => {
+        // Preserve the original execution/cleanup carrier as the cause while
+        // making this selected fixture's first typed failure visible in CI.
+        throw new Error(inspect(cause.primaryFailure ?? cause.cause, {depth: 5}), {cause});
+      });
+      assert.equal(rankingPublicationOwner.status, 'published');
+      assert.equal(rankingPublicationOwner.publication.publication.state,
+        'succeeded');
+      assert(rankingRetained.leases.length > 0);
+      assert(rankingPublicationOwner.execution.completed.some(value =>
+        value.outputRepresentation === 'retained-file'));
+      const expectedRows = [
+        {id: 1, q: 1, rank: 1, score: 0.8333333333333333},
+        {id: 3, q: 1, rank: 2, score: 0.5},
+      ];
+      for (const occurrence of rankingPublicationOwner.execution
+        .publicationInventory.occurrences) {
+        const received: Buffer[] = [];
+        await rankingPublicationStore.consumeCommittedResult({
+          namespaceId: plan.request.namespaceId,
+          authorityScopeCid: plan.request.authorityScopeCid,
+          runDefinitionCid: plan.runDefinition.identity,
+        }, (occurrence!.definitionContract as DefinitionIdentity).identity, () => true,
+        chunk => received.push(Buffer.from(chunk)));
+        assert.deepEqual(
+          JSON.parse(Buffer.concat(received).toString('utf8')),
+          expectedRows,
+        );
       }
     } finally {
-      if (scoredOwner !== undefined) {
-        await scoredOwner.close();
-        assert.equal(scoredOwner.cleanupPending(), false);
-        assert.equal(await scoredOwner.cleanup(), true);
-        assert.equal((scoredOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
-        assert.equal((scoredOwner.execution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
-      } else if (scoredFailureExecution !== undefined) {
-        const entrancesAtFailure = computeEntrances;
-        if (failConsumer) {
-          await assert.rejects(async () => scoredFailureExecution!.close(),
-            error => assertCarrierRetainedCleanupFailure(error, scoredRetained));
-          assert.equal(computeEntrances, entrancesAtFailure);
-          assert.equal(scoredRetained.cleanupFailures(), 1);
-          assert.equal(scoredFailureExecution.cleanupPending(), true);
-          scoredRetained.permitCleanup();
-        } else await scoredFailureExecution.close();
-        assert.equal(await scoredFailureExecution.cleanup(), true);
-        assert.equal(scoredFailureExecution.cleanupPending(), false);
-        assert.equal(computeEntrances, entrancesAtFailure);
-        assert.equal((scoredFailureExecution.usage() as LedgerUsage).heldBytes, 0n);
-        assert.equal((scoredFailureExecution.usage() as LedgerUsage).reservedExecutionBytes,
-          0n);
+      if (rankingPublicationOwner !== undefined) {
+        await rankingPublicationOwner.close();
+        assert.equal(rankingPublicationOwner.cleanupPending(), false);
+        assert.equal(await rankingPublicationOwner.cleanup(), true);
+        assert.equal((rankingPublicationOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
+        assert.equal((rankingPublicationOwner.execution.usage() as LedgerUsage)
+          .reservedExecutionBytes, 0n);
       }
-      scoredCapture.close();
-      await scoredStore?.close();
-      await rm(scoredDirectory, {recursive: true, force: true});
-      await scoredRetained.close();
+      rankingCapture.close();
+      await rankingPublicationStore?.close();
+      await rm(rankingPublicationDirectory, {recursive: true, force: true});
+      await rankingRetained.close();
+    }
+    const scoreContract = {
+      domain: 'unit.v1', normalization: 'unit.v1', range: [0, 1],
+    };
+    const scoreSchema = {
+      q: {type: 'number', nullable: false},
+      id: {type: 'number', nullable: false},
+      score: {type: 'number', nullable: false},
+    };
+    const scoredEnvironment = JSON.parse(args[0]);
+    scoredEnvironment.schema_snapshots = ['right', 'left'].map(input => ({
+      output_carrier: 'relation',
+      schema: {
+        type: 'object', nullable: false, additional_properties: false,
+        fields: Object.fromEntries(Object.entries(scoreSchema).map(
+          ([name, field]) => [name, {type: field.type, nullable: false}],
+        )),
+      },
+      score_contracts: {score: scoreContract},
+      source_ref: `source:local/fusion/${input}`,
+      version: 'actql-local-input-schema/0.1',
+    })).sort((left, right) => canonicalHash(left).localeCompare(
+      canonicalHash(right)));
+    const scoredEnvironmentBody = {...scoredEnvironment};
+    delete scoredEnvironmentBody.evidence_bundle_cid;
+    scoredEnvironment.evidence_bundle_cid = canonicalHash(scoredEnvironmentBody);
+    const scoredArgs = [
+      canonical(scoredEnvironment),
+      scoredEnvironment.evidence_bundle_cid,
+      ...args.slice(2),
+    ];
+    for (const {name, policy, score, failConsumer = false,
+      cancelRanking = false} of [
+      {name: 'maximum', policy: 'max', score: 0.75},
+      {name: 'weighted', policy: {weighted_sum: {left: 0.5, right: 0.5}},
+        score: 0.6875},
+      {name: 'maximum-consumer-failure', policy: 'max', score: 0.75,
+        failConsumer: true},
+      {name: 'maximum-in-flight-cancel', policy: 'max', score: 0.75,
+        cancelRanking: true},
+    ]) {
+      const scoredProgram: CapturedCaseProgram = {
+        version: 'actql/0.1', id: 'p',
+        params: {minimum: {type: 'number', nullable: false}},
+        stages: [carrierVectorPublicationProgram.stages[0], {
+          id: 'fusion',
+          inputs: {
+            left: {carrier: 'relation', schema: scoreSchema},
+            right: {carrier: 'relation', schema: scoreSchema},
+          },
+          steps: [{
+            from: 'left',
+            merge_rankings: {
+              with: 'right', by: ['q'], candidate: 'id', score: 'score',
+              score_policy: policy, score_contract: scoreContract, k: 2,
+            },
+            as: 'ranked',
+          }, {
+            from: 'ranked', filter: 'id = 2', as: 'out',
+          }],
+          results: {r: {from: 'out', fields: rankingFields}},
+        }, ...['a', 'b'].map(id => ({
+          id: `consumer_${id}`,
+          inputs: {x: {result: {stage: 'fusion', result: 'r'}}},
+          steps: [{select: rankingFields, as: 'out'}],
+          results: {r: {from: 'out', fields: rankingFields}},
+        }))],
+        results: {
+          published: {from: {stage: 'fusion', result: 'r'}},
+          consumed_a: {from: {stage: 'consumer_a', result: 'r'}},
+          consumed_b: {from: {stage: 'consumer_b', result: 'r'}},
+        },
+      };
+      if (failConsumer) {
+        scoredProgram.stages.find(stage => stage.id === 'consumer_a')!.steps = [{
+          filter: '1 / (id - id) > 0', as: 'failed',
+        }, {from: 'failed', select: rankingFields, as: 'out'}];
+      }
+      const scoredFixture = fixture.strategyFixtureVecaScoredCreate(
+        ...scoredArgs, JSON.stringify(scoredProgram), orderedContract, 2,
+      );
+      const scoredCapture = await runNativeHostQuery(
+        grant, fixture.strategyFixtureAcquisition(scoredFixture), suppliedLimits,
+      );
+      const scoredDirectory = await mkdtemp(join(
+        root, `_build/duckdb-fixtures/ranking-${name}-publication-entry-`,
+      ));
+      const scoredAbort = new AbortController();
+      let rankingDispatched = false, rankingAdvanced = false;
+      let cancellationScheduled = false, rankingCancelRequested = false;
+      let rankingCompletedBeforeCancel = false, rankingStopped = false;
+      const scoredRetained = await createCarrierRetainedStore(`ranking-${name}`,
+        {
+          failCleanupLease: failConsumer ? 1 : undefined,
+          beforeClose() {
+            if (cancelRanking && scoredAbort.signal.aborted) {
+              assert.equal(rankingStopped, true,
+                'supplied ranking output release must follow stop');
+            }
+          },
+        });
+      let scoredOwner;
+      let scoredFailureExecution: RejectedExecution | undefined;
+      let scoredStore;
+      let scoredSetup: object | undefined;
+      let computeEntrances = 0;
+      const scoredRuntime = new Proxy(hostRuntime, {
+        get(target, property, receiver) {
+          if ((property !== 'strategyModule_local_Dispatch' &&
+               property !== 'strategyModule_local_ManagedStart' &&
+               property !== 'strategyModule_local_ManagedStartRetained') ||
+              !cancelRanking) return Reflect.get(target, property, receiver);
+          return (...args: unknown[]) => {
+            const setup = property === 'strategyModule_local_Dispatch'
+              ? args[0] : scoredSetup;
+            const producers = target.strategyHostManagedProducers(setup);
+            const ranking = target.strategyHostManagedInputCount(setup) === 2 &&
+              Array.isArray(producers) && producers.length === 2 &&
+              producers.every(value => value === -1);
+            const operations = checked(target[property](...args)) as LocalOperations;
+            if (!ranking) return {$tag: 1, _0: operations};
+            rankingDispatched = true;
+            return {$tag: 1, _0: new Proxy(operations, {
+              get(operation, member, receiver) {
+                if (member === 'execute') {
+                  assert.fail('supplied ranking used synchronous execution');
+                }
+                if (member === 'execution_stopped') return () => {
+                  const value = operation.execution_stopped();
+                  if (scoredAbort.signal.aborted && value) rankingStopped = true;
+                  return value;
+                };
+                if (member === 'request_cancel') return () => {
+                  rankingCancelRequested = true;
+                  return operation.request_cancel();
+                };
+                if (member !== 'advance') {
+                  return Reflect.get(operation, member, receiver);
+                }
+                return (quantum: number) => {
+                  const value = operation.advance(Math.min(quantum, 1));
+                  const poll = checked(value) as Progress;
+                  if (poll.complete && !scoredAbort.signal.aborted) {
+                    rankingCompletedBeforeCancel = true;
+                  }
+                  if (!poll.complete && poll.progress > 0n) {
+                    rankingAdvanced = true;
+                    if (!cancellationScheduled) {
+                      cancellationScheduled = true;
+                      // Abort while this original operation is still observed
+                      // incomplete; a later timer can run after it has finished.
+                      scoredAbort.abort();
+                    }
+                  }
+                  return value;
+                };
+              },
+            })};
+          };
+        },
+      });
+      const scoredHost = createNodeHostEntry(() => scoredRuntime,
+        async (...installationArgs) => {
+          const contributions = await installStrategyContributions(
+            ...installationArgs) as readonly InstalledContribution[];
+          return contributions.map((contribution): InstalledContribution => ({
+            ...contribution,
+            run(...args: Parameters<InstalledContribution['run']>) {
+              computeEntrances++;
+              return contribution.run(...args);
+            },
+            ...(typeof contribution.runPrepared === 'function' ? {
+              runPrepared(...args: Parameters<NonNullable<InstalledContribution['runPrepared']>>) {
+                computeEntrances++;
+                return contribution.runPrepared!(...args);
+              },
+            } : {}),
+          }));
+        });
+      try {
+        assert.equal(fixture.strategyFixtureOpen(
+          scoredFixture, scoredCapture.source()), true);
+        const setup = fixture.strategyFixtureVecaRetainedSubset(scoredFixture);
+        scoredSetup = setup;
+        const runtime = runtimeCore(scoredRuntime);
+        assert.equal(runtime.resultInventory(setup).length, 3);
+        scoredStore = await openLocalPublicationStore({
+          directory: scoredDirectory,
+          storeAuthorityCid: hash(`ranking-${name}-publication-store`),
+          capacityBytes: 4 * 1024 * 1024,
+          maxObjectBytes: publicationResultExportLimits.maxWireBytes,
+          maxObjects: 100,
+          maxContractNodes: 10000,
+          maxContractDepth: 64,
+        }, runtime.publicationControl);
+        const plan = standardPublicationPlan(
+          runtime, runtime.programDefinitionCid(setup), 3,
+          `ranking-${name}-publication-attempt`,
+        );
+        try {
+          scoredOwner = await scoredHost.runPublishedCapturedStrategy(
+            setup, {store: scoredStore, plan},
+            {local: scoredRetained.configuration}, scoredAbort.signal,
+          ) as PublishedOwner;
+        } catch (error) {
+          scoredFailureExecution = (error as NodeFixtureError).execution;
+          if (!failConsumer && !cancelRanking) throw error;
+          assert.equal((error as NodeFixtureError).code, 'CapturedRunExecutionFailed');
+        }
+        const publicationKey = {
+          namespaceId: plan.request.namespaceId,
+          authorityScopeCid: plan.request.authorityScopeCid,
+          runDefinitionCid: plan.runDefinition.identity,
+        };
+        if (cancelRanking) {
+          assert.equal(scoredOwner, undefined);
+          assert.equal(rankingDispatched, true);
+          assert.equal(rankingAdvanced, true);
+          assert.equal(cancellationScheduled, true);
+          assert.equal(rankingCancelRequested, true);
+          assert.equal(rankingCompletedBeforeCancel, false);
+          assert.equal(rankingStopped, true);
+          assert.equal(scoredFailureExecution!.status, 'host-tasks-failed');
+          assert.equal(scoredFailureExecution!.failure?.name, 'AbortError');
+          await assert.rejects(scoredStore.lookupCommittedIndex(
+            publicationKey, () => true), /PublicationLookupDenied/);
+        } else if (failConsumer) {
+          assert(scoredRetained.leases.length > 0);
+          assert.equal(scoredOwner, undefined);
+          assert(computeEntrances > 0);
+          assert.equal(scoredFailureExecution!.status, 'host-tasks-failed');
+          assert(scoredFailureExecution!.completed.some(value =>
+            value.outputRepresentation === 'retained-file'));
+          assert.equal(scoredFailureExecution!.failure?.code, 'MoonBitHostFailure');
+          assert.equal(fixture.strategyFixtureRetainedCapturedFilterArithmetic(
+            scoredFailureExecution!.failure.cause), true);
+          await assert.rejects(scoredStore.lookupCommittedIndex(
+            publicationKey, () => true), /PublicationLookupDenied/);
+        } else {
+          assert(scoredRetained.leases.length > 0);
+          assert.equal(scoredOwner!.status, 'published');
+          assert.equal(scoredOwner!.publication.publication.state, 'succeeded');
+          assert(scoredOwner!.execution.completed.some(value =>
+            value.outputRepresentation === 'retained-file'));
+          const committedIndex = await scoredStore.lookupCommittedIndex(
+            publicationKey, () => true);
+          const committedManifest = JSON.parse((await scoredStore
+            .readPublicationContract(committedIndex.result_manifest_cid,
+              'result_manifest')).wire);
+          assert.deepEqual(Object.keys(committedManifest.results).sort(),
+            ['consumed_a', 'consumed_b', 'published']);
+          for (const resultName of ['published', 'consumed_a', 'consumed_b']) {
+            const received: Buffer[] = [];
+            await scoredStore.consumeCommittedResult(
+              publicationKey,
+              committedManifest.results[resultName].result_definition_cid,
+              () => true, chunk => received.push(Buffer.from(chunk)),
+            );
+            assert.deepEqual(JSON.parse(Buffer.concat(received).toString('utf8')),
+              [{q: 1, id: 2, score, rank: 2}]);
+          }
+        }
+      } finally {
+        if (scoredOwner !== undefined) {
+          await scoredOwner.close();
+          assert.equal(scoredOwner.cleanupPending(), false);
+          assert.equal(await scoredOwner.cleanup(), true);
+          assert.equal((scoredOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
+          assert.equal((scoredOwner.execution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
+        } else if (scoredFailureExecution !== undefined) {
+          const entrancesAtFailure = computeEntrances;
+          if (failConsumer) {
+            await assert.rejects(async () => scoredFailureExecution!.close(),
+              error => assertCarrierRetainedCleanupFailure(error, scoredRetained));
+            assert.equal(computeEntrances, entrancesAtFailure);
+            assert.equal(scoredRetained.cleanupFailures(), 1);
+            assert.equal(scoredFailureExecution.cleanupPending(), true);
+            scoredRetained.permitCleanup();
+          } else await scoredFailureExecution.close();
+          assert.equal(await scoredFailureExecution.cleanup(), true);
+          assert.equal(scoredFailureExecution.cleanupPending(), false);
+          assert.equal(computeEntrances, entrancesAtFailure);
+          assert.equal((scoredFailureExecution.usage() as LedgerUsage).heldBytes, 0n);
+          assert.equal((scoredFailureExecution.usage() as LedgerUsage).reservedExecutionBytes,
+            0n);
+        }
+        scoredCapture.close();
+        await scoredStore?.close();
+        await rm(scoredDirectory, {recursive: true, force: true});
+        await scoredRetained.close();
+      }
     }
   }
+  await exerciseRankingPublications();
   async function exerciseNearestPublication() {
     const nearestFields = ['query_id', 'candidate_id', 'score', 'rank'];
     const nearestSchema = {
@@ -4390,389 +4397,682 @@ async function exerciseStrategyGraph(
     }
   }
   await exerciseNearestPublication();
-  // A zero-input row source and its Carrier Bridge share an authored Stage.
-  // The physical split must retain the Events/Vectors generation for a later
-  // Bridge task, then publish and independently consume its Relation view.
-  for (const carrierCase of [{
-    name: 'events',
-    source: eventPublicationProgram,
-    create: program => fixture.strategyFixtureTeaCreate(
-      ...args, JSON.stringify(program)),
-    configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
-    fields: ['event_id', 'occurred_at', 'payload'],
-    secondFields: ['payload', 'event_id'],
-    rows: [
-      {event_id: 1, occurred_at: 5, payload: 'first'},
-      {event_id: 2, occurred_at: 15, payload: 'second'},
-    ],
-  }, {
-    name: 'events-watermark',
-    source: eventPublicationProgram,
-    create: program => fixture.strategyFixtureTeaCreate(
-      ...args, JSON.stringify(program)),
-    configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
-    transform: {
-      from: 'source',
-      watermark_events: {watermark_ms: 10, policy: 'mark'},
-      as: 'marked',
-    },
-    fields: [
-      'event_id', 'occurred_at', 'payload',
-      'watermark_ms', 'late', 'watermark_decision',
-    ],
-    secondFields: ['watermark_decision', 'late', 'event_id'],
-    rows: [
-      {event_id: 1, occurred_at: 5, payload: 'first'},
-      {event_id: 2, occurred_at: 15, payload: 'second'},
-    ],
-    expectedRows: [
-      {event_id: 1, occurred_at: 5, payload: 'first',
-        watermark_ms: 10, late: true, watermark_decision: 'mark'},
-      {event_id: 2, occurred_at: 15, payload: 'second',
-        watermark_ms: 10, late: false, watermark_decision: 'keep'},
-    ],
-  }, {
-    name: 'events-dedupe',
-    source: eventPublicationProgram,
-    create: program => fixture.strategyFixtureTeaCreate(
-      ...args, JSON.stringify(program)),
-    configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
-    transform: {
-      from: 'source',
-      dedupe_events: {
-        by: ['payload'],
-        order_by: [{field: 'occurred_at', dir: 'asc', nulls: 'last'}],
+  async function exerciseCarrierHandoffs() {
+    // A zero-input row source and its Carrier Bridge share an authored Stage.
+    // The physical split must retain the Events/Vectors generation for a later
+    // Bridge task, then publish and independently consume its Relation view.
+    for (const carrierCase of [{
+      name: 'events',
+      source: eventPublicationProgram,
+      create: program => fixture.strategyFixtureTeaCreate(
+        ...args, JSON.stringify(program)),
+      configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
+      fields: ['event_id', 'occurred_at', 'payload'],
+      secondFields: ['payload', 'event_id'],
+      rows: [
+        {event_id: 1, occurred_at: 5, payload: 'first'},
+        {event_id: 2, occurred_at: 15, payload: 'second'},
+      ],
+    }, {
+      name: 'events-watermark',
+      source: eventPublicationProgram,
+      create: program => fixture.strategyFixtureTeaCreate(
+        ...args, JSON.stringify(program)),
+      configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
+      transform: {
+        from: 'source',
+        watermark_events: {watermark_ms: 10, policy: 'mark'},
+        as: 'marked',
       },
-      as: 'deduped',
-    },
-    fields: ['event_id', 'occurred_at', 'payload'],
-    secondFields: ['payload', 'event_id'],
-    rows: [
-      {event_id: 1, occurred_at: 20, payload: 'a'},
-      {event_id: 2, occurred_at: 10, payload: 'a'},
-      {event_id: 3, occurred_at: 30, payload: 'b'},
-    ],
-    expectedRows: [
-      {event_id: 2, occurred_at: 10, payload: 'a'},
-      {event_id: 3, occurred_at: 30, payload: 'b'},
-    ],
-  }, {
-    name: 'events-session',
-    source: eventPublicationProgram,
-    create: program => fixture.strategyFixtureTeaCreate(
-      ...args, JSON.stringify(program)),
-    configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
-    transform: {
-      from: 'source', session: {by: ['payload'], gap: 10}, as: 'sessioned',
-    },
-    fields: [
-      'event_id', 'occurred_at', 'payload',
-      'session_start_ms', 'session_end_ms',
-    ],
-    secondFields: ['payload', 'session_start_ms', 'event_id'],
-    rows: [
-      {event_id: 1, occurred_at: 5, payload: 'shared'},
-      {event_id: 2, occurred_at: 9, payload: 'shared'},
-    ],
-    expectedRows: [
-      {event_id: 1, occurred_at: 5, payload: 'shared',
-        session_start_ms: 5, session_end_ms: 19},
-      {event_id: 2, occurred_at: 9, payload: 'shared',
-        session_start_ms: 5, session_end_ms: 19},
-    ],
-  }, {
-    name: 'events-fixed-window',
-    source: eventPublicationProgram,
-    create: program => fixture.strategyFixtureTeaCreate(
-      ...args, JSON.stringify(program)),
-    configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
-    transform: {
-      from: 'source', window_events: {kind: 'fixed', size: 10},
-      as: 'windowed',
-    },
-    fields: [
-      'event_id', 'occurred_at', 'payload',
-      'window_start_ms', 'window_end_ms',
-    ],
-    secondFields: ['payload', 'window_start_ms', 'event_id'],
-    rows: [
-      {event_id: 1, occurred_at: 9, payload: 'first'},
-      {event_id: 2, occurred_at: 10, payload: 'second'},
-    ],
-    expectedRows: [
-      {event_id: 1, occurred_at: 9, payload: 'first',
-        window_start_ms: 0, window_end_ms: 10},
-      {event_id: 2, occurred_at: 10, payload: 'second',
-        window_start_ms: 10, window_end_ms: 20},
-    ],
-  }, {
-    name: 'events-sliding-window',
-    source: eventPublicationProgram,
-    create: program => fixture.strategyFixtureTeaCreate(
-      ...args, JSON.stringify(program)),
-    configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
-    transform: {
-      from: 'source', window_events: {kind: 'sliding', size: 10, step: 5},
-      as: 'windowed',
-    },
-    fields: [
-      'event_id', 'occurred_at', 'payload',
-      'window_start_ms', 'window_end_ms',
-    ],
-    secondFields: ['payload', 'window_start_ms', 'event_id'],
-    rows: [
-      {event_id: 1, occurred_at: 9, payload: 'first'},
-      {event_id: 2, occurred_at: 10, payload: 'second'},
-    ],
-    expectedRows: [
-      {event_id: 1, occurred_at: 9, payload: 'first',
-        window_start_ms: 0, window_end_ms: 10},
-      {event_id: 1, occurred_at: 9, payload: 'first',
-        window_start_ms: 5, window_end_ms: 15},
-      {event_id: 2, occurred_at: 10, payload: 'second',
-        window_start_ms: 5, window_end_ms: 15},
-      {event_id: 2, occurred_at: 10, payload: 'second',
-        window_start_ms: 10, window_end_ms: 20},
-    ],
-  }, {
-    name: 'events-asof-filter',
-    source: eventPublicationProgram,
-    create: program => fixture.strategyFixtureTeaCreate(
-      ...args, JSON.stringify(program)),
-    configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
-    additionalSteps: [{
-      values: {
-        schema: {
-          event_id: {type: 'number', nullable: false},
-          occurred_at: {type: 'number', nullable: false},
-          payload: {type: 'string', nullable: false},
+      fields: [
+        'event_id', 'occurred_at', 'payload',
+        'watermark_ms', 'late', 'watermark_decision',
+      ],
+      secondFields: ['watermark_decision', 'late', 'event_id'],
+      rows: [
+        {event_id: 1, occurred_at: 5, payload: 'first'},
+        {event_id: 2, occurred_at: 15, payload: 'second'},
+      ],
+      expectedRows: [
+        {event_id: 1, occurred_at: 5, payload: 'first',
+          watermark_ms: 10, late: true, watermark_decision: 'mark'},
+        {event_id: 2, occurred_at: 15, payload: 'second',
+          watermark_ms: 10, late: false, watermark_decision: 'keep'},
+      ],
+    }, {
+      name: 'events-dedupe',
+      source: eventPublicationProgram,
+      create: program => fixture.strategyFixtureTeaCreate(
+        ...args, JSON.stringify(program)),
+      configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
+      transform: {
+        from: 'source',
+        dedupe_events: {
+          by: ['payload'],
+          order_by: [{field: 'occurred_at', dir: 'asc', nulls: 'last'}],
         },
-        rows: [
-          {event_id: 10, occurred_at: 8, payload: 'eight'},
-          {event_id: 11, occurred_at: 10, payload: 'ten'},
-        ],
+        as: 'deduped',
       },
-      as: 'right',
-    }],
-    transform: {
-      from: 'source', asof_join: {
-        with: 'right', kind: 'left', by: [],
-        left_time: 'occurred_at', right_time: 'occurred_at',
-        direction: 'backward', tolerance: 10,
-        right_tie_break: ['event_id'],
-        select: {id: 'left.event_id', value: 'right.payload'},
-      }, as: 'matched',
-    },
-    relationOutput: true,
-    fields: ['id', 'value'],
-    secondFields: ['value', 'id'],
-    rows: [
-      {event_id: 1, occurred_at: 11, payload: 'first'},
-      {event_id: 2, occurred_at: 9, payload: 'second'},
-    ],
-    // As-of order is left time, then identity, not source row order.
-    expectedRows: [{id: 2, value: 'eight'}, {id: 1, value: 'ten'}],
-  }, {
-    name: 'vectors',
-    source: carrierVectorPublicationProgram,
-    create: program => fixture.strategyFixtureVecaCreate(
-      ...args, JSON.stringify(program), orderedContract),
-    configure: value => fixture.strategyFixtureVecaRetainedSubset(value),
-    fields: ['id', 'embedding'],
-    secondFields: ['embedding', 'id'],
-    rows: [
-      {id: 1, embedding: [3, 4]},
-      {id: 2, embedding: [0, 2]},
-    ],
-  }, {
-    name: 'vectors-normalize',
-    source: carrierVectorPublicationProgram,
-    create: program => fixture.strategyFixtureVecaCreate(
-      ...args, JSON.stringify(program), orderedContract),
-    configure: value => fixture.strategyFixtureVecaRetainedSubset(value),
-    transform: {
-      from: 'source', normalize_vectors: true, as: 'normalized',
-    },
-    fields: ['id', 'embedding'],
-    secondFields: ['embedding', 'id'],
-    rows: [
-      {id: 1, embedding: [3, 4]},
-      {id: 2, embedding: [0, 2]},
-    ],
-    expectedRows: [
-      {id: 1, embedding: [0.6000000238418579, 0.800000011920929]},
-      {id: 2, embedding: [0, 1]},
-    ],
-  }, {
-    name: 'vectors-score',
-    source: carrierVectorPublicationProgram,
-    create: program => fixture.strategyFixtureVecaCreate(
-      ...args, JSON.stringify(program), orderedContract),
-    configure: value => fixture.strategyFixtureVecaRetainedSubset(value),
-    transform: {
-      from: 'source', score_vectors: {query: [1, 0], metric: 'dot'},
-      as: 'scored',
-    },
-    fields: ['id', 'embedding', 'score'],
-    secondFields: ['score', 'embedding', 'id'],
-    rows: [
-      {id: 1, embedding: [3, 4]},
-      {id: 2, embedding: [0, 2]},
-    ],
-    expectedRows: [
-      {id: 1, embedding: [3, 4], score: 3},
-      {id: 2, embedding: [0, 2], score: 0},
-    ],
-  }, {
-    name: 'relation-vectors-pool',
-    source: carrierVectorPublicationProgram,
-    create: program => fixture.strategyFixtureVecaCreate(
-      ...args, JSON.stringify(program), orderedContract),
-    configure: value => fixture.strategyFixtureVecaRetainedSubset(value),
-    relationSource: true,
-    transform: {
-      from: 'source',
-      pool_vectors: {vector: 'embedding', by: ['group'], method: 'sum'},
-      as: 'pooled',
-    },
-    additionalTransforms: [{
-      from: 'pooled', normalize_vectors: true, as: 'same_carrier',
-    }],
-    fields: ['group', 'embedding', 'member_count'],
-    secondFields: ['member_count', 'embedding', 'group'],
-    rows: [
-      {id: 2, group: 1, embedding: [0, 2]},
-      {id: 1, group: 1, embedding: [3, 4]},
-    ],
-    expectedRows: [{group: 1, embedding: [3, 6], member_count: 2}],
-  }, {
-    name: 'vectors-pool',
-    source: carrierVectorPublicationProgram,
-    create: program => fixture.strategyFixtureVecaCreate(
-      ...args, JSON.stringify(program), orderedContract),
-    configure: value => fixture.strategyFixtureVecaRetainedSubset(value),
-    transform: {
-      from: 'source',
-      pool_vectors: {by: ['group'], method: 'sum'},
-      as: 'pooled',
-    },
-    fields: ['group', 'embedding', 'member_count'],
-    secondFields: ['member_count', 'embedding', 'group'],
-    rows: [
-      {id: 1, group: 1, embedding: [3, 4]},
-      {id: 2, group: 1, embedding: [0, 2]},
-    ],
-    expectedRows: [
-      {group: 1, embedding: [3, 6], member_count: 2},
-    ],
-  }] satisfies CarrierHandoffCase[]) {
-    const directProgram: CapturedCaseProgram = structuredClone(carrierCase.source);
-    const rowStep = directProgram.stages[1].steps[0];
-    rowStep.as = 'rows';
-    if (carrierCase.name === 'vectors-pool' || carrierCase.relationSource) {
-      rowStep.values!.schema.group = {type: 'number', nullable: false};
+      fields: ['event_id', 'occurred_at', 'payload'],
+      secondFields: ['payload', 'event_id'],
+      rows: [
+        {event_id: 1, occurred_at: 20, payload: 'a'},
+        {event_id: 2, occurred_at: 10, payload: 'a'},
+        {event_id: 3, occurred_at: 30, payload: 'b'},
+      ],
+      expectedRows: [
+        {event_id: 2, occurred_at: 10, payload: 'a'},
+        {event_id: 3, occurred_at: 30, payload: 'b'},
+      ],
+    }, {
+      name: 'events-session',
+      source: eventPublicationProgram,
+      create: program => fixture.strategyFixtureTeaCreate(
+        ...args, JSON.stringify(program)),
+      configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
+      transform: {
+        from: 'source', session: {by: ['payload'], gap: 10}, as: 'sessioned',
+      },
+      fields: [
+        'event_id', 'occurred_at', 'payload',
+        'session_start_ms', 'session_end_ms',
+      ],
+      secondFields: ['payload', 'session_start_ms', 'event_id'],
+      rows: [
+        {event_id: 1, occurred_at: 5, payload: 'shared'},
+        {event_id: 2, occurred_at: 9, payload: 'shared'},
+      ],
+      expectedRows: [
+        {event_id: 1, occurred_at: 5, payload: 'shared',
+          session_start_ms: 5, session_end_ms: 19},
+        {event_id: 2, occurred_at: 9, payload: 'shared',
+          session_start_ms: 5, session_end_ms: 19},
+      ],
+    }, {
+      name: 'events-fixed-window',
+      source: eventPublicationProgram,
+      create: program => fixture.strategyFixtureTeaCreate(
+        ...args, JSON.stringify(program)),
+      configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
+      transform: {
+        from: 'source', window_events: {kind: 'fixed', size: 10},
+        as: 'windowed',
+      },
+      fields: [
+        'event_id', 'occurred_at', 'payload',
+        'window_start_ms', 'window_end_ms',
+      ],
+      secondFields: ['payload', 'window_start_ms', 'event_id'],
+      rows: [
+        {event_id: 1, occurred_at: 9, payload: 'first'},
+        {event_id: 2, occurred_at: 10, payload: 'second'},
+      ],
+      expectedRows: [
+        {event_id: 1, occurred_at: 9, payload: 'first',
+          window_start_ms: 0, window_end_ms: 10},
+        {event_id: 2, occurred_at: 10, payload: 'second',
+          window_start_ms: 10, window_end_ms: 20},
+      ],
+    }, {
+      name: 'events-sliding-window',
+      source: eventPublicationProgram,
+      create: program => fixture.strategyFixtureTeaCreate(
+        ...args, JSON.stringify(program)),
+      configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
+      transform: {
+        from: 'source', window_events: {kind: 'sliding', size: 10, step: 5},
+        as: 'windowed',
+      },
+      fields: [
+        'event_id', 'occurred_at', 'payload',
+        'window_start_ms', 'window_end_ms',
+      ],
+      secondFields: ['payload', 'window_start_ms', 'event_id'],
+      rows: [
+        {event_id: 1, occurred_at: 9, payload: 'first'},
+        {event_id: 2, occurred_at: 10, payload: 'second'},
+      ],
+      expectedRows: [
+        {event_id: 1, occurred_at: 9, payload: 'first',
+          window_start_ms: 0, window_end_ms: 10},
+        {event_id: 1, occurred_at: 9, payload: 'first',
+          window_start_ms: 5, window_end_ms: 15},
+        {event_id: 2, occurred_at: 10, payload: 'second',
+          window_start_ms: 5, window_end_ms: 15},
+        {event_id: 2, occurred_at: 10, payload: 'second',
+          window_start_ms: 10, window_end_ms: 20},
+      ],
+    }, {
+      name: 'events-asof-filter',
+      source: eventPublicationProgram,
+      create: program => fixture.strategyFixtureTeaCreate(
+        ...args, JSON.stringify(program)),
+      configure: value => fixture.strategyFixtureTeaRetainedSubset(value),
+      additionalSteps: [{
+        values: {
+          schema: {
+            event_id: {type: 'number', nullable: false},
+            occurred_at: {type: 'number', nullable: false},
+            payload: {type: 'string', nullable: false},
+          },
+          rows: [
+            {event_id: 10, occurred_at: 8, payload: 'eight'},
+            {event_id: 11, occurred_at: 10, payload: 'ten'},
+          ],
+        },
+        as: 'right',
+      }],
+      transform: {
+        from: 'source', asof_join: {
+          with: 'right', kind: 'left', by: [],
+          left_time: 'occurred_at', right_time: 'occurred_at',
+          direction: 'backward', tolerance: 10,
+          right_tie_break: ['event_id'],
+          select: {id: 'left.event_id', value: 'right.payload'},
+        }, as: 'matched',
+      },
+      relationOutput: true,
+      fields: ['id', 'value'],
+      secondFields: ['value', 'id'],
+      rows: [
+        {event_id: 1, occurred_at: 11, payload: 'first'},
+        {event_id: 2, occurred_at: 9, payload: 'second'},
+      ],
+      // As-of order is left time, then identity, not source row order.
+      expectedRows: [{id: 2, value: 'eight'}, {id: 1, value: 'ten'}],
+    }, {
+      name: 'vectors',
+      source: carrierVectorPublicationProgram,
+      create: program => fixture.strategyFixtureVecaCreate(
+        ...args, JSON.stringify(program), orderedContract),
+      configure: value => fixture.strategyFixtureVecaRetainedSubset(value),
+      fields: ['id', 'embedding'],
+      secondFields: ['embedding', 'id'],
+      rows: [
+        {id: 1, embedding: [3, 4]},
+        {id: 2, embedding: [0, 2]},
+      ],
+    }, {
+      name: 'vectors-normalize',
+      source: carrierVectorPublicationProgram,
+      create: program => fixture.strategyFixtureVecaCreate(
+        ...args, JSON.stringify(program), orderedContract),
+      configure: value => fixture.strategyFixtureVecaRetainedSubset(value),
+      transform: {
+        from: 'source', normalize_vectors: true, as: 'normalized',
+      },
+      fields: ['id', 'embedding'],
+      secondFields: ['embedding', 'id'],
+      rows: [
+        {id: 1, embedding: [3, 4]},
+        {id: 2, embedding: [0, 2]},
+      ],
+      expectedRows: [
+        {id: 1, embedding: [0.6000000238418579, 0.800000011920929]},
+        {id: 2, embedding: [0, 1]},
+      ],
+    }, {
+      name: 'vectors-score',
+      source: carrierVectorPublicationProgram,
+      create: program => fixture.strategyFixtureVecaCreate(
+        ...args, JSON.stringify(program), orderedContract),
+      configure: value => fixture.strategyFixtureVecaRetainedSubset(value),
+      transform: {
+        from: 'source', score_vectors: {query: [1, 0], metric: 'dot'},
+        as: 'scored',
+      },
+      fields: ['id', 'embedding', 'score'],
+      secondFields: ['score', 'embedding', 'id'],
+      rows: [
+        {id: 1, embedding: [3, 4]},
+        {id: 2, embedding: [0, 2]},
+      ],
+      expectedRows: [
+        {id: 1, embedding: [3, 4], score: 3},
+        {id: 2, embedding: [0, 2], score: 0},
+      ],
+    }, {
+      name: 'relation-vectors-pool',
+      source: carrierVectorPublicationProgram,
+      create: program => fixture.strategyFixtureVecaCreate(
+        ...args, JSON.stringify(program), orderedContract),
+      configure: value => fixture.strategyFixtureVecaRetainedSubset(value),
+      relationSource: true,
+      transform: {
+        from: 'source',
+        pool_vectors: {vector: 'embedding', by: ['group'], method: 'sum'},
+        as: 'pooled',
+      },
+      additionalTransforms: [{
+        from: 'pooled', normalize_vectors: true, as: 'same_carrier',
+      }],
+      fields: ['group', 'embedding', 'member_count'],
+      secondFields: ['member_count', 'embedding', 'group'],
+      rows: [
+        {id: 2, group: 1, embedding: [0, 2]},
+        {id: 1, group: 1, embedding: [3, 4]},
+      ],
+      expectedRows: [{group: 1, embedding: [3, 6], member_count: 2}],
+    }, {
+      name: 'vectors-pool',
+      source: carrierVectorPublicationProgram,
+      create: program => fixture.strategyFixtureVecaCreate(
+        ...args, JSON.stringify(program), orderedContract),
+      configure: value => fixture.strategyFixtureVecaRetainedSubset(value),
+      transform: {
+        from: 'source',
+        pool_vectors: {by: ['group'], method: 'sum'},
+        as: 'pooled',
+      },
+      fields: ['group', 'embedding', 'member_count'],
+      secondFields: ['member_count', 'embedding', 'group'],
+      rows: [
+        {id: 1, group: 1, embedding: [3, 4]},
+        {id: 2, group: 1, embedding: [0, 2]},
+      ],
+      expectedRows: [
+        {group: 1, embedding: [3, 6], member_count: 2},
+      ],
+    }] satisfies CarrierHandoffCase[]) {
+      const directProgram: CapturedCaseProgram = structuredClone(carrierCase.source);
+      const rowStep = directProgram.stages[1].steps[0];
+      rowStep.as = 'rows';
+      if (carrierCase.name === 'vectors-pool' || carrierCase.relationSource) {
+        rowStep.values!.schema.group = {type: 'number', nullable: false};
+      }
+      rowStep.values!.rows = carrierCase.rows;
+      const carrierStage = directProgram.stages[2];
+      carrierStage.inputs = {};
+      carrierStage.steps = [
+        rowStep,
+        carrierCase.relationSource
+          ? {from: 'rows', assert_rows: {unique_by: ['id']}, as: 'source'}
+          : carrierStage.steps[0],
+        ...(carrierCase.additionalSteps ?? []),
+        ...(carrierCase.transform ? [carrierCase.transform] : []),
+        ...(carrierCase.additionalTransforms ?? []),
+        carrierCase.relationOutput
+          ? {filter: 'true', as: 'out'} : carrierStage.steps.at(-1)!,
+      ];
+      carrierStage.steps.at(-1)!.from =
+        carrierCase.transform?.as ?? 'source';
+      carrierStage.results.r.fields = carrierCase.fields;
+      directProgram.stages.splice(1, 1);
+      for (const consumer of directProgram.stages.slice(2)) {
+        const fields = consumer.id === 'consumer_a'
+          ? carrierCase.fields : carrierCase.secondFields;
+        consumer.steps = [{select: fields, as: 'out'}];
+        consumer.results.r.fields = fields;
+      }
+      const directFixture = carrierCase.create(directProgram);
+      const directCapture = await runNativeHostQuery(
+        grant,
+        fixture.strategyFixtureAcquisition(directFixture),
+        suppliedLimits,
+      );
+      const directDirectory = await mkdtemp(join(
+        root,
+        `_build/duckdb-fixtures/${carrierCase.name}-handoff-entry-`,
+      ));
+      const directRetained = await createCarrierRetainedStore(
+        `${carrierCase.name}-handoff`,
+      );
+      let directOwner;
+      const rejected: {execution?: RejectedExecution} = {};
+      let directStore;
+      try {
+        assert.equal(
+          fixture.strategyFixtureOpen(directFixture, directCapture.source()),
+          true,
+        );
+        const setup = carrierCase.configure(directFixture);
+        const runtime = runtimeCore(hostRuntime);
+        const resultCount = runtime.resultInventory(setup).length;
+        assert.equal(resultCount, 3);
+        directStore = await openLocalPublicationStore({
+          directory: directDirectory,
+          storeAuthorityCid: hash(`${carrierCase.name}-handoff-store`),
+          capacityBytes: 4 * 1024 * 1024,
+          maxObjectBytes: publicationResultExportLimits.maxWireBytes,
+          maxObjects: 100,
+          maxContractNodes: 10000,
+          maxContractDepth: 64,
+        }, runtime.publicationControl);
+        const plan = standardPublicationPlan(
+          runtime,
+          runtime.programDefinitionCid(setup),
+          resultCount,
+          `${carrierCase.name}-handoff-attempt`,
+        );
+        try {
+          directOwner = await runPublishedCapturedStrategy(
+            setup,
+            {store: directStore, plan},
+            {local: directRetained.configuration},
+            new AbortController().signal,
+          );
+        } catch (error) {
+          rejected.execution = (error as NodeFixtureError).execution;
+          throw new Error(`${carrierCase.name}: ${String((error as NodeFixtureError).cause)}; ` +
+            `completed=${inspect(rejected.execution?.completed?.map(item => item.task))}; ` +
+            `failure=${inspect(rejected.execution?.failure, {depth: 7})}`,
+          {cause: error});
+        }
+        assert.equal(directOwner.status, 'published');
+        assert.equal(directOwner.publication.publication.state, 'succeeded');
+        assert(directRetained.leases.length > 0);
+        assert(directOwner.execution.completed.some(value =>
+          value.outputRepresentation === 'retained-file'));
+        assert.equal(directOwner.execution.completed.filter(value =>
+          value.outputRepresentation === 'managed-local-carrier').length,
+        carrierCase.transform && !carrierCase.relationOutput ? 2 : 1);
+        const rows = carrierCase.expectedRows ?? carrierCase.rows;
+        const expected: Record<string, unknown> = {
+          published: rows,
+          consumed_a: rows,
+          consumed_b: rows.map(row =>
+            Object.fromEntries(carrierCase.secondFields.map(
+              field => [field, (row as Record<string, unknown>)[field]]))),
+        };
+        const occurrences = directOwner.execution.publicationInventory.occurrences;
+        assert.deepEqual(occurrences.map(value => value.name).sort(),
+          ['consumed_a', 'consumed_b', 'published']);
+        for (const name of ['published', 'consumed_a', 'consumed_b']) {
+          const occurrence = occurrences.find(value => value.name === name);
+          const received: Buffer[] = [];
+          await directStore.consumeCommittedResult({
+            namespaceId: plan.request.namespaceId,
+            authorityScopeCid: plan.request.authorityScopeCid,
+            runDefinitionCid: plan.runDefinition.identity,
+          }, (occurrence!.definitionContract as DefinitionIdentity).identity, () => true,
+          chunk => received.push(Buffer.from(chunk)));
+          assert.deepEqual(
+            JSON.parse(Buffer.concat(received).toString('utf8')),
+            expected[occurrence!.name],
+          );
+        }
+      } finally {
+        const directFailedExecution = rejected.execution;
+        if (directOwner !== undefined) {
+          await directOwner.close();
+          assert.equal(directOwner.cleanupPending(), false);
+          assert.equal(await directOwner.cleanup(), true);
+          assert.equal((directOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
+          assert.equal(
+            (directOwner.execution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
+        } else if (directFailedExecution !== undefined) {
+          await directFailedExecution.close();
+          assert.equal(await directFailedExecution.cleanup(), true);
+          assert.equal((directFailedExecution.usage() as LedgerUsage).heldBytes, 0n);
+          assert.equal((directFailedExecution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
+        }
+        directCapture.close();
+        await directStore?.close();
+        await rm(directDirectory, {recursive: true, force: true});
+        await directRetained.close();
+      }
     }
-    rowStep.values!.rows = carrierCase.rows;
-    const carrierStage = directProgram.stages[2];
-    carrierStage.inputs = {};
-    carrierStage.steps = [
-      rowStep,
-      carrierCase.relationSource
-        ? {from: 'rows', assert_rows: {unique_by: ['id']}, as: 'source'}
-        : carrierStage.steps[0],
-      ...(carrierCase.additionalSteps ?? []),
-      ...(carrierCase.transform ? [carrierCase.transform] : []),
-      ...(carrierCase.additionalTransforms ?? []),
-      carrierCase.relationOutput
-        ? {filter: 'true', as: 'out'} : carrierStage.steps.at(-1)!,
+    // Relation pooling retains its source generation until confirmed stop;
+    // cleanup retry must not invoke the selected Compute again.
+    for (const {name} of [{name: 'relation-pool-in-flight-cancel'},
+      {name: 'relation-pool-consumer-failure-cleanup'}]) {
+      const cancelling = name === 'relation-pool-in-flight-cancel';
+      const fields = ['group', 'candidate_id', 'embedding', 'member_count'];
+      const program = structuredClone(carrierVectorPublicationProgram);
+      program.stages[2].inputs = {};
+      program.stages[2].steps = [{
+        values: {schema: {
+          id: {type: 'number', nullable: false},
+          group: {type: 'number', nullable: false},
+          embedding: {type: 'vector', dimensions: 2, nullable: false},
+        }, rows: [{id: 2, group: 1, embedding: [0, 2]},
+          {id: 1, group: 1, embedding: [3, 4]}]}, as: 'rows',
+      }, {
+        from: 'rows', assert_rows: {unique_by: ['id']}, as: 'keyed',
+      }, {
+        from: 'keyed', pool_vectors: {vector: 'embedding', by: ['group'],
+          method: 'sum', output_id: 'candidate_id'}, as: 'pooled',
+      }, {from: 'pooled', vectors: true, as: 'out'}];
+      program.stages[2].results.r.fields = fields;
+      program.stages.splice(1, 1);
+      for (const consumer of program.stages.slice(2)) {
+        consumer.steps = !cancelling && consumer.id === 'consumer_a' ? [{
+          filter: '1 / (candidate_id - candidate_id) > 0', as: 'filtered',
+        }, {from: 'filtered', select: fields, as: 'out'}]
+          : [{select: fields, as: 'out'}];
+        consumer.results.r.fields = fields;
+      }
+      const poolFixture = fixture.strategyFixtureVecaCreate(
+        ...args, JSON.stringify(program), orderedContract);
+      const capture = await runNativeHostQuery(grant,
+        fixture.strategyFixtureAcquisition(poolFixture), suppliedLimits);
+      const directory = await mkdtemp(join(root,
+        `_build/duckdb-fixtures/${name}-`));
+      const cancellation = new AbortController();
+      let entrances = 0, scheduled = false, stopped = false;
+      let advanced = false;
+      const retained = await createCarrierRetainedStore(name, {
+        failCleanupLease: cancelling ? undefined : 1,
+        beforeClose() {
+          if (cancellation.signal.aborted) {
+            assert.equal(stopped, true, 'pool input release must follow stop');
+          }
+        },
+      });
+      const observed = new Proxy(hostRuntime, {
+        get(target, property, receiver) {
+          if (property !== 'strategyModule_local_Dispatch' &&
+              property !== 'strategyModule_local_ManagedStart' &&
+              property !== 'strategyModule_local_ManagedStartRetained') {
+            return Reflect.get(target, property, receiver);
+          }
+          return (...args: unknown[]) => {
+            const entrance = ++entrances;
+            const operations = checked(target[property](...args)) as LocalOperations;
+            return {$tag: 1, _0: new Proxy(operations, {
+              get(operation, member, receiver) {
+                if (member === 'execute') assert.fail('pool used synchronous execution');
+                if (member === 'execution_stopped') return () => {
+                  const value = operation.execution_stopped();
+                  if (entrance === 3 && cancellation.signal.aborted && value) stopped = true;
+                  return value;
+                };
+                if (member !== 'advance') return Reflect.get(operation, member, receiver);
+                return (quantum: number) => {
+                  const value = operation.advance(Math.min(quantum, 1));
+                  const poll = checked(value) as Progress;
+                  if (entrance === 3 && !poll.complete && poll.progress > 0n) {
+                    advanced = true;
+                    if (cancelling && !scheduled) {
+                      scheduled = true;
+                      // Deliver after this incomplete advance returns, before
+                      // another advance can finish the tiny pooling fixture.
+                      queueMicrotask(() => cancellation.abort());
+                    }
+                  }
+                  return value;
+                };
+              },
+            })};
+          };
+        },
+      });
+      const host = createNodeHostEntry(() => observed, installStrategyContributions);
+      let store: RetainedPublication | undefined, closeAttempted = false;
+      const rejectedPool: {execution?: RejectedExecution} = {};
+      try {
+        assert.equal(fixture.strategyFixtureOpen(poolFixture, capture.source()), true);
+        const setup = fixture.strategyFixtureVecaRetainedSubset(poolFixture);
+        const runtime = runtimeCore(observed);
+        store = await openLocalPublicationStore({
+          directory, storeAuthorityCid: hash(`${name}-store`),
+          capacityBytes: 4 * 1024 * 1024,
+          maxObjectBytes: publicationResultExportLimits.maxWireBytes,
+          maxObjects: 100, maxContractNodes: 10000, maxContractDepth: 64,
+        }, runtime.publicationControl);
+        const plan = standardPublicationPlan(runtime,
+          runtime.programDefinitionCid(setup), runtime.resultInventory(setup).length, name);
+        await assert.rejects(host.runPublishedCapturedStrategy(setup,
+          {store, plan}, {local: retained.configuration}, cancellation.signal), error => {
+          rejectedPool.execution = (error as NodeFixtureError).execution;
+          return (error as NodeFixtureError).code === 'CapturedRunExecutionFailed';
+        });
+        const execution = rejectedPool.execution!;
+        assert.equal(execution.status, 'host-tasks-failed');
+        assert.equal(advanced, true);
+        assert.equal(entrances, cancelling ? 3 : 5);
+        assert.deepEqual(execution.completed.map(value => value.task),
+          cancelling ? [1, 2] : [1, 2, 3, 4]);
+        if (cancelling) {
+          assert.equal(stopped, true);
+          assert.equal((execution.failure as NodeFixtureError | undefined)?.name, 'AbortError');
+        } else {
+          assert.equal((execution.failure as NodeFixtureError | undefined)?.code, 'MoonBitHostFailure');
+          assert.equal(fixture.strategyFixtureVecaConsumerFilterArithmetic(
+            (execution.failure as NodeFixtureError).cause), true);
+        }
+        await assert.rejects(store.lookupCommittedIndex({
+          namespaceId: plan.request.namespaceId,
+          authorityScopeCid: plan.request.authorityScopeCid,
+          runDefinitionCid: plan.runDefinition.identity,
+        }, () => true), /PublicationLookupDenied/);
+        const atFailure = entrances;
+        closeAttempted = true;
+        if (!cancelling) {
+          await assert.rejects(async () => execution.close(),
+            error => assertCarrierRetainedCleanupFailure(error, retained));
+          assert.equal(execution.cleanupPending(), true);
+          assert((execution.usage() as LedgerUsage).heldBytes > 0n ||
+            (execution.usage() as LedgerUsage).reservedExecutionBytes > 0n);
+          assert.equal(entrances, atFailure);
+          retained.permitCleanup();
+        } else await execution.close();
+        assert.equal(await execution.cleanup(), true);
+        assert.equal(entrances, atFailure);
+        assert.equal(execution.cleanupPending(), false);
+        assert.equal((execution.usage() as LedgerUsage).heldBytes, 0n);
+        assert.equal((execution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
+      } finally {
+        const execution = rejectedPool.execution;
+        retained.permitCleanup();
+        if (execution !== undefined && !closeAttempted) await execution.close();
+        await execution?.cleanup();
+        capture.close();
+        await store?.close();
+        await retained.close();
+        await rm(directory, {recursive: true, force: true});
+      }
+    }
+  }
+  await exerciseCarrierHandoffs();
+  async function exerciseRetainedCarrierPublications() {
+    // Sequence matching is a Relation-producing Events consumer. Its selected
+    // step must remain executable when an authored filter follows in the same
+    // Stage; both later consumers read the retained filtered generation.
+    const retainedSequenceCase = {name: 'events-sequence-filter'};
+    const retainedSequenceProgram = structuredClone(eventPublicationProgram);
+    retainedSequenceProgram.stages[2].id = 'matched';
+    (retainedSequenceProgram.stages[3].inputs.x as StageResultInput).result.stage = 'matched';
+    (retainedSequenceProgram.stages[4].inputs.x as StageResultInput).result.stage = 'matched';
+    (retainedSequenceProgram.results.published.from as StageResultInput['result']).stage = 'matched';
+    // The capacity fixture proves 40 source rows; only the first pair lies
+    // within the authored interval, leaving a hand-written one-match oracle.
+    retainedSequenceProgram.stages[1].steps[0].values!.rows.push(
+      ...Array.from({length: 38}, (_, index) => ({
+        event_id: index + 3,
+        occurred_at: 1000 + index * 100,
+        payload: `far-${index}`,
+      })),
+    );
+    retainedSequenceProgram.stages[2].steps = [{
+      from: 'rows', to_events: {id: 'event_id', time: 'occurred_at'},
+      as: 'source',
+    }, {
+      from: 'source',
+      sequence: {
+        by: [], id: 'event_id', time: 'occurred_at',
+        pattern: [
+          {as: 'start', where: {literal: true}},
+          {as: 'end', where: {literal: true}},
+        ],
+        within: 10, overlap: 'allow', contiguity: 'subsequence',
+      },
+      as: 'matched',
+    }, {from: 'matched', filter: 'true', as: 'out'}];
+    const sequenceFields = [
+      'match_start_ms', 'match_end_ms', 'start_id',
+      'start_time_ms', 'end_id', 'end_time_ms',
     ];
-    carrierStage.steps.at(-1)!.from =
-      carrierCase.transform?.as ?? 'source';
-    carrierStage.results.r.fields = carrierCase.fields;
-    directProgram.stages.splice(1, 1);
-    for (const consumer of directProgram.stages.slice(2)) {
-      const fields = consumer.id === 'consumer_a'
-        ? carrierCase.fields : carrierCase.secondFields;
-      consumer.steps = [{select: fields, as: 'out'}];
-      consumer.results.r.fields = fields;
-    }
-    const directFixture = carrierCase.create(directProgram);
-    const directCapture = await runNativeHostQuery(
+    retainedSequenceProgram.stages[2].results.r.fields = sequenceFields;
+    retainedSequenceProgram.stages[3].steps = [
+      {select: sequenceFields, as: 'out'},
+    ];
+    retainedSequenceProgram.stages[3].results.r.fields = sequenceFields;
+    retainedSequenceProgram.stages[4].steps = [
+      {select: ['end_id', 'start_id'], as: 'out'},
+    ];
+    retainedSequenceProgram.stages[4].results.r.fields = [
+      'end_id', 'start_id',
+    ];
+    const retainedSequenceFixture = fixture.strategyFixtureTeaSequenceCreate(
+      ...args, JSON.stringify(retainedSequenceProgram));
+    const retainedSequenceCapture = await runNativeHostQuery(
       grant,
-      fixture.strategyFixtureAcquisition(directFixture),
+      fixture.strategyFixtureAcquisition(retainedSequenceFixture),
       suppliedLimits,
     );
-    const directDirectory = await mkdtemp(join(
-      root,
-      `_build/duckdb-fixtures/${carrierCase.name}-handoff-entry-`,
-    ));
-    const directRetained = await createCarrierRetainedStore(
-      `${carrierCase.name}-handoff`,
-    );
-    let directOwner;
-    const rejected: {execution?: RejectedExecution} = {};
-    let directStore;
+    const retainedSequenceRetained = await createCarrierRetainedStore(
+      retainedSequenceCase.name);
+    const retainedSequenceDirectory = await mkdtemp(join(
+      root, '_build/duckdb-fixtures/events-sequence-filter-publication-'));
+    let retainedSequenceOwner;
+    let retainedSequenceStore;
     try {
-      assert.equal(
-        fixture.strategyFixtureOpen(directFixture, directCapture.source()),
-        true,
-      );
-      const setup = carrierCase.configure(directFixture);
+      assert.equal(fixture.strategyFixtureOpen(
+        retainedSequenceFixture, retainedSequenceCapture.source()), true);
+      const setup = fixture.strategyFixtureTeaRetainedSubset(
+        retainedSequenceFixture);
       const runtime = runtimeCore(hostRuntime);
-      const resultCount = runtime.resultInventory(setup).length;
-      assert.equal(resultCount, 3);
-      directStore = await openLocalPublicationStore({
-        directory: directDirectory,
-        storeAuthorityCid: hash(`${carrierCase.name}-handoff-store`),
+      const plan = standardPublicationPlan(
+        runtime,
+        runtime.programDefinitionCid(setup),
+        runtime.resultInventory(setup).length,
+        'events-sequence-filter-attempt',
+      );
+      retainedSequenceStore = await openLocalPublicationStore({
+        directory: retainedSequenceDirectory,
+        storeAuthorityCid: hash('events-sequence-filter-store'),
         capacityBytes: 4 * 1024 * 1024,
         maxObjectBytes: publicationResultExportLimits.maxWireBytes,
         maxObjects: 100,
         maxContractNodes: 10000,
         maxContractDepth: 64,
       }, runtime.publicationControl);
-      const plan = standardPublicationPlan(
-        runtime,
-        runtime.programDefinitionCid(setup),
-        resultCount,
-        `${carrierCase.name}-handoff-attempt`,
+      retainedSequenceOwner = await runPublishedCapturedStrategy(
+        setup,
+        {store: retainedSequenceStore, plan},
+        {local: retainedSequenceRetained.configuration},
+        new AbortController().signal,
       );
-      try {
-        directOwner = await runPublishedCapturedStrategy(
-          setup,
-          {store: directStore, plan},
-          {local: directRetained.configuration},
-          new AbortController().signal,
-        );
-      } catch (error) {
-        rejected.execution = (error as NodeFixtureError).execution;
-        throw new Error(`${carrierCase.name}: ${String((error as NodeFixtureError).cause)}; ` +
-          `completed=${inspect(rejected.execution?.completed?.map(item => item.task))}; ` +
-          `failure=${inspect(rejected.execution?.failure, {depth: 7})}`,
-        {cause: error});
-      }
-      assert.equal(directOwner.status, 'published');
-      assert.equal(directOwner.publication.publication.state, 'succeeded');
-      assert(directRetained.leases.length > 0);
-      assert(directOwner.execution.completed.some(value =>
-        value.outputRepresentation === 'retained-file'));
-      assert.equal(directOwner.execution.completed.filter(value =>
-        value.outputRepresentation === 'managed-local-carrier').length,
-      carrierCase.transform && !carrierCase.relationOutput ? 2 : 1);
-      const rows = carrierCase.expectedRows ?? carrierCase.rows;
-      const expected: Record<string, unknown> = {
-        published: rows,
-        consumed_a: rows,
-        consumed_b: rows.map(row =>
-          Object.fromEntries(carrierCase.secondFields.map(
-            field => [field, (row as Record<string, unknown>)[field]]))),
+      assert.equal(retainedSequenceOwner.status, 'published');
+      assert.equal(retainedSequenceOwner.execution.status,
+        'host-tasks-completed');
+      assert.equal(retainedSequenceOwner.execution.completed.filter(value =>
+        value.outputRepresentation === 'managed-local-carrier').length, 1);
+      assert(retainedSequenceRetained.leases.length > 0);
+      const match = {
+        match_start_ms: 5, match_end_ms: 15,
+        start_id: 1, start_time_ms: 5, end_id: 2, end_time_ms: 15,
       };
-      const occurrences = directOwner.execution.publicationInventory.occurrences;
-      assert.deepEqual(occurrences.map(value => value.name).sort(),
-        ['consumed_a', 'consumed_b', 'published']);
-      for (const name of ['published', 'consumed_a', 'consumed_b']) {
-        const occurrence = occurrences.find(value => value.name === name);
+      const expected: Record<string, unknown> = {
+        published: [match],
+        consumed_a: [match],
+        consumed_b: [{end_id: 2, start_id: 1}],
+      };
+      for (const occurrence of retainedSequenceOwner.execution
+        .publicationInventory.occurrences) {
         const received: Buffer[] = [];
-        await directStore.consumeCommittedResult({
+        await retainedSequenceStore.consumeCommittedResult({
           namespaceId: plan.request.namespaceId,
           authorityScopeCid: plan.request.authorityScopeCid,
           runDefinitionCid: plan.runDefinition.identity,
@@ -4784,284 +5084,117 @@ async function exerciseStrategyGraph(
         );
       }
     } finally {
-      const directFailedExecution = rejected.execution;
-      if (directOwner !== undefined) {
-        await directOwner.close();
-        assert.equal(directOwner.cleanupPending(), false);
-        assert.equal(await directOwner.cleanup(), true);
-        assert.equal((directOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
-        assert.equal(
-          (directOwner.execution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
-      } else if (directFailedExecution !== undefined) {
-        await directFailedExecution.close();
-        assert.equal(await directFailedExecution.cleanup(), true);
-        assert.equal((directFailedExecution.usage() as LedgerUsage).heldBytes, 0n);
-        assert.equal((directFailedExecution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
+      if (retainedSequenceOwner !== undefined) {
+        await retainedSequenceOwner.close();
+        assert.equal(await retainedSequenceOwner.cleanup(), true);
+        assert.equal((retainedSequenceOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
+        assert.equal((retainedSequenceOwner.execution.usage() as LedgerUsage)
+          .reservedExecutionBytes, 0n);
       }
-      directCapture.close();
-      await directStore?.close();
-      await rm(directDirectory, {recursive: true, force: true});
-      await directRetained.close();
+      retainedSequenceCapture.close();
+      await retainedSequenceStore?.close();
+      await rm(retainedSequenceDirectory, {recursive: true, force: true});
+      await retainedSequenceRetained.close();
     }
-  }
-  // Relation pooling retains its source generation until confirmed stop;
-  // cleanup retry must not invoke the selected Compute again.
-  for (const {name} of [{name: 'relation-pool-in-flight-cancel'},
-    {name: 'relation-pool-consumer-failure-cleanup'}]) {
-    const cancelling = name === 'relation-pool-in-flight-cancel';
-    const fields = ['group', 'candidate_id', 'embedding', 'member_count'];
-    const program = structuredClone(carrierVectorPublicationProgram);
-    program.stages[2].inputs = {};
-    program.stages[2].steps = [{
-      values: {schema: {
-        id: {type: 'number', nullable: false},
-        group: {type: 'number', nullable: false},
-        embedding: {type: 'vector', dimensions: 2, nullable: false},
-      }, rows: [{id: 2, group: 1, embedding: [0, 2]},
-        {id: 1, group: 1, embedding: [3, 4]}]}, as: 'rows',
+    const scoredVectorPublicationProgram = structuredClone(
+      carrierVectorPublicationProgram,
+    );
+    scoredVectorPublicationProgram.results = {
+      published: {from: {stage: 'vectors', result: 'r'}},
+    };
+    scoredVectorPublicationProgram.stages[1].steps[0].values!.rows = [
+      {id: 1, embedding: [3, 4]},
+      {id: 2, embedding: [0, 5]},
+    ];
+    scoredVectorPublicationProgram.stages[2].steps = [{
+      from: 'rows',
+      to_vectors: {id: 'id', vector: 'embedding'},
+      as: 'source',
     }, {
-      from: 'rows', assert_rows: {unique_by: ['id']}, as: 'keyed',
+      from: 'source',
+      score_vectors: {query: [0, 1], metric: 'dot'},
+      as: 'scored',
     }, {
-      from: 'keyed', pool_vectors: {vector: 'embedding', by: ['group'],
-        method: 'sum', output_id: 'candidate_id'}, as: 'pooled',
-    }, {from: 'pooled', vectors: true, as: 'out'}];
-    program.stages[2].results.r.fields = fields;
-    program.stages.splice(1, 1);
-    for (const consumer of program.stages.slice(2)) {
-      consumer.steps = !cancelling && consumer.id === 'consumer_a' ? [{
-        filter: '1 / (candidate_id - candidate_id) > 0', as: 'filtered',
-      }, {from: 'filtered', select: fields, as: 'out'}]
-        : [{select: fields, as: 'out'}];
-      consumer.results.r.fields = fields;
-    }
-    const poolFixture = fixture.strategyFixtureVecaCreate(
-      ...args, JSON.stringify(program), orderedContract);
-    const capture = await runNativeHostQuery(grant,
-      fixture.strategyFixtureAcquisition(poolFixture), suppliedLimits);
-    const directory = await mkdtemp(join(root,
-      `_build/duckdb-fixtures/${name}-`));
-    const cancellation = new AbortController();
-    let entrances = 0, scheduled = false, stopped = false;
-    let advanced = false;
-    const retained = await createCarrierRetainedStore(name, {
-      failCleanupLease: cancelling ? undefined : 1,
-      beforeClose() {
-        if (cancellation.signal.aborted) {
-          assert.equal(stopped, true, 'pool input release must follow stop');
-        }
-      },
-    });
-    const observed = new Proxy(hostRuntime, {
-      get(target, property, receiver) {
-        if (property !== 'strategyModule_local_Dispatch' &&
-            property !== 'strategyModule_local_ManagedStart' &&
-            property !== 'strategyModule_local_ManagedStartRetained') {
-          return Reflect.get(target, property, receiver);
-        }
-        return (...args: unknown[]) => {
-          const entrance = ++entrances;
-          const operations = checked(target[property](...args)) as LocalOperations;
-          return {$tag: 1, _0: new Proxy(operations, {
-            get(operation, member, receiver) {
-              if (member === 'execute') assert.fail('pool used synchronous execution');
-              if (member === 'execution_stopped') return () => {
-                const value = operation.execution_stopped();
-                if (entrance === 3 && cancellation.signal.aborted && value) stopped = true;
-                return value;
-              };
-              if (member !== 'advance') return Reflect.get(operation, member, receiver);
-              return (quantum: number) => {
-                const value = operation.advance(Math.min(quantum, 1));
-                const poll = checked(value) as Progress;
-                if (entrance === 3 && !poll.complete && poll.progress > 0n) {
-                  advanced = true;
-                  if (cancelling && !scheduled) {
-                    scheduled = true;
-                    // Deliver after this incomplete advance returns, before
-                    // another advance can finish the tiny pooling fixture.
-                    queueMicrotask(() => cancellation.abort());
-                  }
-                }
-                return value;
-              };
-            },
-          })};
-        };
-      },
-    });
-    const host = createNodeHostEntry(() => observed, installStrategyContributions);
-    let store: RetainedPublication | undefined, closeAttempted = false;
-    const rejectedPool: {execution?: RejectedExecution} = {};
+      from: 'scored', normalize_vectors: true, as: 'same_carrier',
+    }, {
+      from: 'scored', vectors: true, as: 'out',
+    }];
+    scoredVectorPublicationProgram.stages[2].results.r.fields =
+      ['id', 'embedding', 'score'];
+    scoredVectorPublicationProgram.stages[3].steps[0].select =
+      ['id', 'embedding', 'score'];
+    scoredVectorPublicationProgram.stages[3].results.r.fields =
+      ['id', 'embedding', 'score'];
+    scoredVectorPublicationProgram.stages[4].steps[0].select =
+      ['score', 'embedding', 'id'];
+    scoredVectorPublicationProgram.stages[4].results.r.fields =
+      ['score', 'embedding', 'id'];
+    const scoredVectorPublicationFixture = fixture.strategyFixtureVecaCreate(
+      ...args,
+      JSON.stringify(scoredVectorPublicationProgram),
+      orderedContract,
+    );
+    const scoredVectorCapture = await runNativeHostQuery(
+      grant,
+      fixture.strategyFixtureAcquisition(scoredVectorPublicationFixture),
+      suppliedLimits,
+    );
+    const scoredVectorPublicationDirectory = await mkdtemp(join(
+      root,
+      '_build/duckdb-fixtures/scored-vector-publication-entry-',
+    ));
+    let scoredVectorPublicationOwner;
+    let scoredVectorPublicationStore: RetainedPublication | undefined;
     try {
-      assert.equal(fixture.strategyFixtureOpen(poolFixture, capture.source()), true);
-      const setup = fixture.strategyFixtureVecaRetainedSubset(poolFixture);
-      const runtime = runtimeCore(observed);
-      store = await openLocalPublicationStore({
-        directory, storeAuthorityCid: hash(`${name}-store`),
+      assert.equal(
+        fixture.strategyFixtureOpen(
+          scoredVectorPublicationFixture,
+          scoredVectorCapture.source(),
+        ),
+        true,
+      );
+      const setup = fixture.strategyFixtureVecaSubset(
+        scoredVectorPublicationFixture,
+      );
+      const runtime = runtimeCore(hostRuntime);
+      const resultCount = runtime.resultInventory(setup).length;
+      assert.equal(resultCount, 1);
+      scoredVectorPublicationStore = await openLocalPublicationStore({
+        directory: scoredVectorPublicationDirectory,
+        storeAuthorityCid: hash('scored-vector-publication-store'),
         capacityBytes: 4 * 1024 * 1024,
         maxObjectBytes: publicationResultExportLimits.maxWireBytes,
-        maxObjects: 100, maxContractNodes: 10000, maxContractDepth: 64,
+        maxObjects: 100,
+        maxContractNodes: 10000,
+        maxContractDepth: 64,
       }, runtime.publicationControl);
-      const plan = standardPublicationPlan(runtime,
-        runtime.programDefinitionCid(setup), runtime.resultInventory(setup).length, name);
-      await assert.rejects(host.runPublishedCapturedStrategy(setup,
-        {store, plan}, {local: retained.configuration}, cancellation.signal), error => {
-        rejectedPool.execution = (error as NodeFixtureError).execution;
-        return (error as NodeFixtureError).code === 'CapturedRunExecutionFailed';
-      });
-      const execution = rejectedPool.execution!;
-      assert.equal(execution.status, 'host-tasks-failed');
-      assert.equal(advanced, true);
-      assert.equal(entrances, cancelling ? 3 : 5);
-      assert.deepEqual(execution.completed.map(value => value.task),
-        cancelling ? [1, 2] : [1, 2, 3, 4]);
-      if (cancelling) {
-        assert.equal(stopped, true);
-        assert.equal((execution.failure as NodeFixtureError | undefined)?.name, 'AbortError');
-      } else {
-        assert.equal((execution.failure as NodeFixtureError | undefined)?.code, 'MoonBitHostFailure');
-        assert.equal(fixture.strategyFixtureVecaConsumerFilterArithmetic(
-          (execution.failure as NodeFixtureError).cause), true);
-      }
-      await assert.rejects(store.lookupCommittedIndex({
-        namespaceId: plan.request.namespaceId,
-        authorityScopeCid: plan.request.authorityScopeCid,
-        runDefinitionCid: plan.runDefinition.identity,
-      }, () => true), /PublicationLookupDenied/);
-      const atFailure = entrances;
-      closeAttempted = true;
-      if (!cancelling) {
-        await assert.rejects(async () => execution.close(),
-          error => assertCarrierRetainedCleanupFailure(error, retained));
-        assert.equal(execution.cleanupPending(), true);
-        assert((execution.usage() as LedgerUsage).heldBytes > 0n ||
-          (execution.usage() as LedgerUsage).reservedExecutionBytes > 0n);
-        assert.equal(entrances, atFailure);
-        retained.permitCleanup();
-      } else await execution.close();
-      assert.equal(await execution.cleanup(), true);
-      assert.equal(entrances, atFailure);
-      assert.equal(execution.cleanupPending(), false);
-      assert.equal((execution.usage() as LedgerUsage).heldBytes, 0n);
-      assert.equal((execution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
-    } finally {
-      const execution = rejectedPool.execution;
-      retained.permitCleanup();
-      if (execution !== undefined && !closeAttempted) await execution.close();
-      await execution?.cleanup();
-      capture.close();
-      await store?.close();
-      await retained.close();
-      await rm(directory, {recursive: true, force: true});
-    }
-  }
-  // Sequence matching is a Relation-producing Events consumer. Its selected
-  // step must remain executable when an authored filter follows in the same
-  // Stage; both later consumers read the retained filtered generation.
-  const retainedSequenceCase = {name: 'events-sequence-filter'};
-  const retainedSequenceProgram = structuredClone(eventPublicationProgram);
-  retainedSequenceProgram.stages[2].id = 'matched';
-  (retainedSequenceProgram.stages[3].inputs.x as StageResultInput).result.stage = 'matched';
-  (retainedSequenceProgram.stages[4].inputs.x as StageResultInput).result.stage = 'matched';
-  (retainedSequenceProgram.results.published.from as StageResultInput['result']).stage = 'matched';
-  // The capacity fixture proves 40 source rows; only the first pair lies
-  // within the authored interval, leaving a hand-written one-match oracle.
-  retainedSequenceProgram.stages[1].steps[0].values!.rows.push(
-    ...Array.from({length: 38}, (_, index) => ({
-      event_id: index + 3,
-      occurred_at: 1000 + index * 100,
-      payload: `far-${index}`,
-    })),
-  );
-  retainedSequenceProgram.stages[2].steps = [{
-    from: 'rows', to_events: {id: 'event_id', time: 'occurred_at'},
-    as: 'source',
-  }, {
-    from: 'source',
-    sequence: {
-      by: [], id: 'event_id', time: 'occurred_at',
-      pattern: [
-        {as: 'start', where: {literal: true}},
-        {as: 'end', where: {literal: true}},
-      ],
-      within: 10, overlap: 'allow', contiguity: 'subsequence',
-    },
-    as: 'matched',
-  }, {from: 'matched', filter: 'true', as: 'out'}];
-  const sequenceFields = [
-    'match_start_ms', 'match_end_ms', 'start_id',
-    'start_time_ms', 'end_id', 'end_time_ms',
-  ];
-  retainedSequenceProgram.stages[2].results.r.fields = sequenceFields;
-  retainedSequenceProgram.stages[3].steps = [
-    {select: sequenceFields, as: 'out'},
-  ];
-  retainedSequenceProgram.stages[3].results.r.fields = sequenceFields;
-  retainedSequenceProgram.stages[4].steps = [
-    {select: ['end_id', 'start_id'], as: 'out'},
-  ];
-  retainedSequenceProgram.stages[4].results.r.fields = [
-    'end_id', 'start_id',
-  ];
-  const retainedSequenceFixture = fixture.strategyFixtureTeaSequenceCreate(
-    ...args, JSON.stringify(retainedSequenceProgram));
-  const retainedSequenceCapture = await runNativeHostQuery(
-    grant,
-    fixture.strategyFixtureAcquisition(retainedSequenceFixture),
-    suppliedLimits,
-  );
-  const retainedSequenceRetained = await createCarrierRetainedStore(
-    retainedSequenceCase.name);
-  const retainedSequenceDirectory = await mkdtemp(join(
-    root, '_build/duckdb-fixtures/events-sequence-filter-publication-'));
-  let retainedSequenceOwner;
-  let retainedSequenceStore;
-  try {
-    assert.equal(fixture.strategyFixtureOpen(
-      retainedSequenceFixture, retainedSequenceCapture.source()), true);
-    const setup = fixture.strategyFixtureTeaRetainedSubset(
-      retainedSequenceFixture);
-    const runtime = runtimeCore(hostRuntime);
-    const plan = standardPublicationPlan(
-      runtime,
-      runtime.programDefinitionCid(setup),
-      runtime.resultInventory(setup).length,
-      'events-sequence-filter-attempt',
-    );
-    retainedSequenceStore = await openLocalPublicationStore({
-      directory: retainedSequenceDirectory,
-      storeAuthorityCid: hash('events-sequence-filter-store'),
-      capacityBytes: 4 * 1024 * 1024,
-      maxObjectBytes: publicationResultExportLimits.maxWireBytes,
-      maxObjects: 100,
-      maxContractNodes: 10000,
-      maxContractDepth: 64,
-    }, runtime.publicationControl);
-    retainedSequenceOwner = await runPublishedCapturedStrategy(
-      setup,
-      {store: retainedSequenceStore, plan},
-      {local: retainedSequenceRetained.configuration},
-      new AbortController().signal,
-    );
-    assert.equal(retainedSequenceOwner.status, 'published');
-    assert.equal(retainedSequenceOwner.execution.status,
-      'host-tasks-completed');
-    assert.equal(retainedSequenceOwner.execution.completed.filter(value =>
-      value.outputRepresentation === 'managed-local-carrier').length, 1);
-    assert(retainedSequenceRetained.leases.length > 0);
-    const match = {
-      match_start_ms: 5, match_end_ms: 15,
-      start_id: 1, start_time_ms: 5, end_id: 2, end_time_ms: 15,
-    };
-    const expected: Record<string, unknown> = {
-      published: [match],
-      consumed_a: [match],
-      consumed_b: [{end_id: 2, start_id: 1}],
-    };
-    for (const occurrence of retainedSequenceOwner.execution
-      .publicationInventory.occurrences) {
+      const plan = standardPublicationPlan(
+        runtime,
+        runtime.programDefinitionCid(setup),
+        resultCount,
+        'scored-vector-publication-attempt',
+      );
+      scoredVectorPublicationOwner = await runPublishedCapturedStrategy(
+        setup,
+        {store: scoredVectorPublicationStore, plan},
+        {},
+        new AbortController().signal,
+      );
+      assert.equal(scoredVectorPublicationOwner.status, 'published');
+      assert.equal(
+        scoredVectorPublicationOwner.publication.publication.state,
+        'succeeded',
+      );
+      assert.deepEqual(
+        scoredVectorPublicationOwner.execution.completed.map(
+          value => value.realization,
+        ),
+        Array(4).fill('local-managed'),
+      );
+      const occurrence = scoredVectorPublicationOwner.execution
+        .publicationInventory.occurrences[0];
       const received: Buffer[] = [];
-      await retainedSequenceStore.consumeCommittedResult({
+      await scoredVectorPublicationStore.consumeCommittedResult({
         namespaceId: plan.request.namespaceId,
         authorityScopeCid: plan.request.authorityScopeCid,
         runDefinitionCid: plan.runDefinition.identity,
@@ -5069,288 +5202,170 @@ async function exerciseStrategyGraph(
       chunk => received.push(Buffer.from(chunk)));
       assert.deepEqual(
         JSON.parse(Buffer.concat(received).toString('utf8')),
-        expected[occurrence!.name],
+        [
+          {id: 2, embedding: [0, 5], score: 5},
+          {id: 1, embedding: [3, 4], score: 4},
+        ],
       );
+    } finally {
+      if (scoredVectorPublicationOwner !== undefined) {
+        await scoredVectorPublicationOwner.close();
+        assert.equal(scoredVectorPublicationOwner.cleanupPending(), false);
+        assert.equal(await scoredVectorPublicationOwner.cleanup(), true);
+        assert.equal(
+          (scoredVectorPublicationOwner.execution.usage() as LedgerUsage).heldBytes,
+          0n,
+        );
+        assert.equal(
+          (scoredVectorPublicationOwner.execution.usage() as LedgerUsage)
+            .reservedExecutionBytes,
+          0n,
+        );
+      }
+      scoredVectorCapture.close();
+      await scoredVectorPublicationStore?.close();
+      await rm(scoredVectorPublicationDirectory, {
+        recursive: true,
+        force: true,
+      });
     }
-  } finally {
-    if (retainedSequenceOwner !== undefined) {
-      await retainedSequenceOwner.close();
-      assert.equal(await retainedSequenceOwner.cleanup(), true);
-      assert.equal((retainedSequenceOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
-      assert.equal((retainedSequenceOwner.execution.usage() as LedgerUsage)
-        .reservedExecutionBytes, 0n);
-    }
-    retainedSequenceCapture.close();
-    await retainedSequenceStore?.close();
-    await rm(retainedSequenceDirectory, {recursive: true, force: true});
-    await retainedSequenceRetained.close();
-  }
-  const scoredVectorPublicationProgram = structuredClone(
-    carrierVectorPublicationProgram,
-  );
-  scoredVectorPublicationProgram.results = {
-    published: {from: {stage: 'vectors', result: 'r'}},
-  };
-  scoredVectorPublicationProgram.stages[1].steps[0].values!.rows = [
-    {id: 1, embedding: [3, 4]},
-    {id: 2, embedding: [0, 5]},
-  ];
-  scoredVectorPublicationProgram.stages[2].steps = [{
-    from: 'rows',
-    to_vectors: {id: 'id', vector: 'embedding'},
-    as: 'source',
-  }, {
-    from: 'source',
-    score_vectors: {query: [0, 1], metric: 'dot'},
-    as: 'scored',
-  }, {
-    from: 'scored', normalize_vectors: true, as: 'same_carrier',
-  }, {
-    from: 'scored', vectors: true, as: 'out',
-  }];
-  scoredVectorPublicationProgram.stages[2].results.r.fields =
-    ['id', 'embedding', 'score'];
-  scoredVectorPublicationProgram.stages[3].steps[0].select =
-    ['id', 'embedding', 'score'];
-  scoredVectorPublicationProgram.stages[3].results.r.fields =
-    ['id', 'embedding', 'score'];
-  scoredVectorPublicationProgram.stages[4].steps[0].select =
-    ['score', 'embedding', 'id'];
-  scoredVectorPublicationProgram.stages[4].results.r.fields =
-    ['score', 'embedding', 'id'];
-  const scoredVectorPublicationFixture = fixture.strategyFixtureVecaCreate(
-    ...args,
-    JSON.stringify(scoredVectorPublicationProgram),
-    orderedContract,
-  );
-  const scoredVectorCapture = await runNativeHostQuery(
-    grant,
-    fixture.strategyFixtureAcquisition(scoredVectorPublicationFixture),
-    suppliedLimits,
-  );
-  const scoredVectorPublicationDirectory = await mkdtemp(join(
-    root,
-    '_build/duckdb-fixtures/scored-vector-publication-entry-',
-  ));
-  let scoredVectorPublicationOwner;
-  let scoredVectorPublicationStore: RetainedPublication | undefined;
-  try {
-    assert.equal(
-      fixture.strategyFixtureOpen(
-        scoredVectorPublicationFixture,
-        scoredVectorCapture.source(),
-      ),
-      true,
+    const pooledVectorPublicationProgram = structuredClone(
+      carrierVectorPublicationProgram,
     );
-    const setup = fixture.strategyFixtureVecaSubset(
-      scoredVectorPublicationFixture,
+    pooledVectorPublicationProgram.results = {
+      published: {from: {stage: 'vectors', result: 'r'}},
+    };
+    pooledVectorPublicationProgram.stages[1].steps[0].values!.schema.group =
+      {type: 'number', nullable: false};
+    pooledVectorPublicationProgram.stages[1].steps[0].values!.rows = [
+      {id: 1, group: 1, embedding: [3, 4]},
+      {id: 2, group: 1, embedding: [0, 5]},
+    ];
+    pooledVectorPublicationProgram.stages[1].results.r.fields =
+      ['id', 'group', 'embedding'];
+    pooledVectorPublicationProgram.stages[2].steps = [{
+      from: 'rows',
+      to_vectors: {id: 'id', vector: 'embedding'},
+      as: 'source',
+    }, {
+      from: 'source',
+      pool_vectors: {by: ['group'], method: 'sum'},
+      as: 'pooled',
+    }, {
+      from: 'pooled', normalize_vectors: true, as: 'same_carrier',
+    }, {
+      from: 'pooled', vectors: true, as: 'out',
+    }];
+    const pooledFields = ['group', 'embedding', 'member_count'];
+    pooledVectorPublicationProgram.stages[2].results.r.fields = pooledFields;
+    pooledVectorPublicationProgram.stages[3].steps[0].select = pooledFields;
+    pooledVectorPublicationProgram.stages[3].results.r.fields = pooledFields;
+    pooledVectorPublicationProgram.stages[4].steps[0].select =
+      ['member_count', 'embedding', 'group'];
+    pooledVectorPublicationProgram.stages[4].results.r.fields =
+      ['member_count', 'embedding', 'group'];
+    const pooledVectorPublicationFixture = fixture.strategyFixtureVecaCreate(
+      ...args,
+      JSON.stringify(pooledVectorPublicationProgram),
+      orderedContract,
     );
-    const runtime = runtimeCore(hostRuntime);
-    const resultCount = runtime.resultInventory(setup).length;
-    assert.equal(resultCount, 1);
-    scoredVectorPublicationStore = await openLocalPublicationStore({
-      directory: scoredVectorPublicationDirectory,
-      storeAuthorityCid: hash('scored-vector-publication-store'),
-      capacityBytes: 4 * 1024 * 1024,
-      maxObjectBytes: publicationResultExportLimits.maxWireBytes,
-      maxObjects: 100,
-      maxContractNodes: 10000,
-      maxContractDepth: 64,
-    }, runtime.publicationControl);
-    const plan = standardPublicationPlan(
-      runtime,
-      runtime.programDefinitionCid(setup),
-      resultCount,
-      'scored-vector-publication-attempt',
+    const pooledVectorCapture = await runNativeHostQuery(
+      grant,
+      fixture.strategyFixtureAcquisition(pooledVectorPublicationFixture),
+      suppliedLimits,
     );
-    scoredVectorPublicationOwner = await runPublishedCapturedStrategy(
-      setup,
-      {store: scoredVectorPublicationStore, plan},
-      {},
-      new AbortController().signal,
-    );
-    assert.equal(scoredVectorPublicationOwner.status, 'published');
-    assert.equal(
-      scoredVectorPublicationOwner.publication.publication.state,
-      'succeeded',
-    );
-    assert.deepEqual(
-      scoredVectorPublicationOwner.execution.completed.map(
-        value => value.realization,
-      ),
-      Array(4).fill('local-managed'),
-    );
-    const occurrence = scoredVectorPublicationOwner.execution
-      .publicationInventory.occurrences[0];
-    const received: Buffer[] = [];
-    await scoredVectorPublicationStore.consumeCommittedResult({
-      namespaceId: plan.request.namespaceId,
-      authorityScopeCid: plan.request.authorityScopeCid,
-      runDefinitionCid: plan.runDefinition.identity,
-    }, (occurrence!.definitionContract as DefinitionIdentity).identity, () => true,
-    chunk => received.push(Buffer.from(chunk)));
-    assert.deepEqual(
-      JSON.parse(Buffer.concat(received).toString('utf8')),
-      [
-        {id: 2, embedding: [0, 5], score: 5},
-        {id: 1, embedding: [3, 4], score: 4},
-      ],
-    );
-  } finally {
-    if (scoredVectorPublicationOwner !== undefined) {
-      await scoredVectorPublicationOwner.close();
-      assert.equal(scoredVectorPublicationOwner.cleanupPending(), false);
-      assert.equal(await scoredVectorPublicationOwner.cleanup(), true);
+    const pooledVectorPublicationDirectory = await mkdtemp(join(
+      root,
+      '_build/duckdb-fixtures/pooled-vector-publication-entry-',
+    ));
+    let pooledVectorPublicationOwner;
+    let pooledVectorPublicationStore: RetainedPublication | undefined;
+    try {
       assert.equal(
-        (scoredVectorPublicationOwner.execution.usage() as LedgerUsage).heldBytes,
-        0n,
+        fixture.strategyFixtureOpen(
+          pooledVectorPublicationFixture,
+          pooledVectorCapture.source(),
+        ),
+        true,
       );
-      assert.equal(
-        (scoredVectorPublicationOwner.execution.usage() as LedgerUsage)
-          .reservedExecutionBytes,
-        0n,
-      );
-    }
-    scoredVectorCapture.close();
-    await scoredVectorPublicationStore?.close();
-    await rm(scoredVectorPublicationDirectory, {
-      recursive: true,
-      force: true,
-    });
-  }
-  const pooledVectorPublicationProgram = structuredClone(
-    carrierVectorPublicationProgram,
-  );
-  pooledVectorPublicationProgram.results = {
-    published: {from: {stage: 'vectors', result: 'r'}},
-  };
-  pooledVectorPublicationProgram.stages[1].steps[0].values!.schema.group =
-    {type: 'number', nullable: false};
-  pooledVectorPublicationProgram.stages[1].steps[0].values!.rows = [
-    {id: 1, group: 1, embedding: [3, 4]},
-    {id: 2, group: 1, embedding: [0, 5]},
-  ];
-  pooledVectorPublicationProgram.stages[1].results.r.fields =
-    ['id', 'group', 'embedding'];
-  pooledVectorPublicationProgram.stages[2].steps = [{
-    from: 'rows',
-    to_vectors: {id: 'id', vector: 'embedding'},
-    as: 'source',
-  }, {
-    from: 'source',
-    pool_vectors: {by: ['group'], method: 'sum'},
-    as: 'pooled',
-  }, {
-    from: 'pooled', normalize_vectors: true, as: 'same_carrier',
-  }, {
-    from: 'pooled', vectors: true, as: 'out',
-  }];
-  const pooledFields = ['group', 'embedding', 'member_count'];
-  pooledVectorPublicationProgram.stages[2].results.r.fields = pooledFields;
-  pooledVectorPublicationProgram.stages[3].steps[0].select = pooledFields;
-  pooledVectorPublicationProgram.stages[3].results.r.fields = pooledFields;
-  pooledVectorPublicationProgram.stages[4].steps[0].select =
-    ['member_count', 'embedding', 'group'];
-  pooledVectorPublicationProgram.stages[4].results.r.fields =
-    ['member_count', 'embedding', 'group'];
-  const pooledVectorPublicationFixture = fixture.strategyFixtureVecaCreate(
-    ...args,
-    JSON.stringify(pooledVectorPublicationProgram),
-    orderedContract,
-  );
-  const pooledVectorCapture = await runNativeHostQuery(
-    grant,
-    fixture.strategyFixtureAcquisition(pooledVectorPublicationFixture),
-    suppliedLimits,
-  );
-  const pooledVectorPublicationDirectory = await mkdtemp(join(
-    root,
-    '_build/duckdb-fixtures/pooled-vector-publication-entry-',
-  ));
-  let pooledVectorPublicationOwner;
-  let pooledVectorPublicationStore: RetainedPublication | undefined;
-  try {
-    assert.equal(
-      fixture.strategyFixtureOpen(
+      const setup = fixture.strategyFixtureVecaSubset(
         pooledVectorPublicationFixture,
-        pooledVectorCapture.source(),
-      ),
-      true,
-    );
-    const setup = fixture.strategyFixtureVecaSubset(
-      pooledVectorPublicationFixture,
-    );
-    const runtime = runtimeCore(hostRuntime);
-    const resultCount = runtime.resultInventory(setup).length;
-    assert.equal(resultCount, 1);
-    pooledVectorPublicationStore = await openLocalPublicationStore({
-      directory: pooledVectorPublicationDirectory,
-      storeAuthorityCid: hash('pooled-vector-publication-store'),
-      capacityBytes: 4 * 1024 * 1024,
-      maxObjectBytes: publicationResultExportLimits.maxWireBytes,
-      maxObjects: 100,
-      maxContractNodes: 10000,
-      maxContractDepth: 64,
-    }, runtime.publicationControl);
-    const plan = standardPublicationPlan(
-      runtime,
-      runtime.programDefinitionCid(setup),
-      resultCount,
-      'pooled-vector-publication-attempt',
-    );
-    pooledVectorPublicationOwner = await runPublishedCapturedStrategy(
-      setup,
-      {store: pooledVectorPublicationStore, plan},
-      {},
-      new AbortController().signal,
-    );
-    assert.equal(pooledVectorPublicationOwner.status, 'published');
-    assert.equal(
-      pooledVectorPublicationOwner.publication.publication.state,
-      'succeeded',
-    );
-    assert.deepEqual(
-      pooledVectorPublicationOwner.execution.completed.map(
-        value => value.realization,
-      ),
-      Array(4).fill('local-managed'),
-    );
-    const occurrence = pooledVectorPublicationOwner.execution
-      .publicationInventory.occurrences[0];
-    const received: Buffer[] = [];
-    await pooledVectorPublicationStore.consumeCommittedResult({
-      namespaceId: plan.request.namespaceId,
-      authorityScopeCid: plan.request.authorityScopeCid,
-      runDefinitionCid: plan.runDefinition.identity,
-    }, (occurrence!.definitionContract as DefinitionIdentity).identity, () => true,
-    chunk => received.push(Buffer.from(chunk)));
-    assert.deepEqual(
-      JSON.parse(Buffer.concat(received).toString('utf8')),
-      [{group: 1, embedding: [3, 9], member_count: 2}],
-    );
-  } finally {
-    if (pooledVectorPublicationOwner !== undefined) {
-      await pooledVectorPublicationOwner.close();
-      assert.equal(pooledVectorPublicationOwner.cleanupPending(), false);
-      assert.equal(await pooledVectorPublicationOwner.cleanup(), true);
-      assert.equal(
-        (pooledVectorPublicationOwner.execution.usage() as LedgerUsage).heldBytes,
-        0n,
       );
-      assert.equal(
-        (pooledVectorPublicationOwner.execution.usage() as LedgerUsage)
-          .reservedExecutionBytes,
-        0n,
+      const runtime = runtimeCore(hostRuntime);
+      const resultCount = runtime.resultInventory(setup).length;
+      assert.equal(resultCount, 1);
+      pooledVectorPublicationStore = await openLocalPublicationStore({
+        directory: pooledVectorPublicationDirectory,
+        storeAuthorityCid: hash('pooled-vector-publication-store'),
+        capacityBytes: 4 * 1024 * 1024,
+        maxObjectBytes: publicationResultExportLimits.maxWireBytes,
+        maxObjects: 100,
+        maxContractNodes: 10000,
+        maxContractDepth: 64,
+      }, runtime.publicationControl);
+      const plan = standardPublicationPlan(
+        runtime,
+        runtime.programDefinitionCid(setup),
+        resultCount,
+        'pooled-vector-publication-attempt',
       );
+      pooledVectorPublicationOwner = await runPublishedCapturedStrategy(
+        setup,
+        {store: pooledVectorPublicationStore, plan},
+        {},
+        new AbortController().signal,
+      );
+      assert.equal(pooledVectorPublicationOwner.status, 'published');
+      assert.equal(
+        pooledVectorPublicationOwner.publication.publication.state,
+        'succeeded',
+      );
+      assert.deepEqual(
+        pooledVectorPublicationOwner.execution.completed.map(
+          value => value.realization,
+        ),
+        Array(4).fill('local-managed'),
+      );
+      const occurrence = pooledVectorPublicationOwner.execution
+        .publicationInventory.occurrences[0];
+      const received: Buffer[] = [];
+      await pooledVectorPublicationStore.consumeCommittedResult({
+        namespaceId: plan.request.namespaceId,
+        authorityScopeCid: plan.request.authorityScopeCid,
+        runDefinitionCid: plan.runDefinition.identity,
+      }, (occurrence!.definitionContract as DefinitionIdentity).identity, () => true,
+      chunk => received.push(Buffer.from(chunk)));
+      assert.deepEqual(
+        JSON.parse(Buffer.concat(received).toString('utf8')),
+        [{group: 1, embedding: [3, 9], member_count: 2}],
+      );
+    } finally {
+      if (pooledVectorPublicationOwner !== undefined) {
+        await pooledVectorPublicationOwner.close();
+        assert.equal(pooledVectorPublicationOwner.cleanupPending(), false);
+        assert.equal(await pooledVectorPublicationOwner.cleanup(), true);
+        assert.equal(
+          (pooledVectorPublicationOwner.execution.usage() as LedgerUsage).heldBytes,
+          0n,
+        );
+        assert.equal(
+          (pooledVectorPublicationOwner.execution.usage() as LedgerUsage)
+            .reservedExecutionBytes,
+          0n,
+        );
+      }
+      pooledVectorCapture.close();
+      await pooledVectorPublicationStore?.close();
+      await rm(pooledVectorPublicationDirectory, {
+        recursive: true,
+        force: true,
+      });
     }
-    pooledVectorCapture.close();
-    await pooledVectorPublicationStore?.close();
-    await rm(pooledVectorPublicationDirectory, {
-      recursive: true,
-      force: true,
-    });
   }
-  } // End the unrelated publication and fault corpus for a focused probe.
+  await exerciseRetainedCarrierPublications();
+  return false;
+  }
+  if (focusedCancelCase === undefined && await exercisePublicationCases()) return; // End the unrelated publication and fault corpus for a focused probe.
   const stressSortKeys = Array.from(
     {length: 5}, (_, index) => `sort_key_${index + 1}`,
   );
