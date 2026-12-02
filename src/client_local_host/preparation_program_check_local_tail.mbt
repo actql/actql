@@ -146,31 +146,23 @@ fn[I, P] quote_program_check_local_tail_body(
 /// successors; this does not consume the completed registry or issue a Plan.
 pub fn[I, P] prepare_program_check_source_local_tail(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
-  inspect_program_check_local_tail_metadata(owner) catch {
-    issue => return Err(issue)
-  }
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
+  inspect_program_check_local_tail_metadata(owner)
   guard !owner.busy &&
     owner.phase == SourceLocalTailRetained &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    prepare_program_check_source_local_tail_owned(
-      owner,
-      input,
-      @checked.parsed_source_registration_read(original),
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  prepare_program_check_source_local_tail_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|

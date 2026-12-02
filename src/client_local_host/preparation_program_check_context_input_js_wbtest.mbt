@@ -17,7 +17,7 @@ fn context_entry_parent(
     params~,
   )
   prepare_program_check_source_local_snapshots(owner) |> ignore
-  prepare_program_check_source_local_tail(owner).unwrap() |> ignore
+  prepare_program_check_source_local_tail(owner) |> ignore
   reconcile_program_check_source_local_tail(owner)
   (parent, owner, input)
 }
