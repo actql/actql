@@ -220,39 +220,29 @@ pub fn[I] check_native_client_submitted_request_input(
     // Retain the same funded subject inventory through every Host callback.
     // An explicit decline still consumes its own original index. Core's
     // binder observes reentry/currentness before admitting that exact answer.
-    let count = match
-      @local.prepare_request_computation_policy_subjects(
-        owner,
-        input,
-        environment,
-        program_limits.checking.compilation,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Request(issue))
+    let count = @local.prepare_request_computation_policy_subjects(
+      owner,
+      input,
+      environment,
+      program_limits.checking.compilation,
+    ) catch {
+      issue => return Err(Request(issue))
     }
     for index in 0..<count {
-      let subject = match
-        @local.request_computation_policy_subject(
-          owner, input, environment, index,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Request(issue))
+      let subject = @local.request_computation_policy_subject(
+        owner, input, environment, index,
+      ) catch {
+        issue => return Err(Request(issue))
       }
       let policy = verify(subject)
-      match
-        @local.bind_request_computation_policy_subject(
-          owner, input, environment, index, policy,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(Request(issue))
+      @local.bind_request_computation_policy_subject(
+        owner, input, environment, index, policy,
+      ) catch {
+        issue => return Err(Request(issue))
       }
     }
-    match
-      @local.finish_request_computation_policy_subjects(
-        owner, input, environment,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(Request(issue))
+    @local.finish_request_computation_policy_subjects(owner, input, environment) catch {
+      issue => return Err(Request(issue))
     }
   }
   Ok(())
