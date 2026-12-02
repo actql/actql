@@ -1104,7 +1104,9 @@ pub fn client_program_reconcile_program_check_registry(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_registry(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_registry(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

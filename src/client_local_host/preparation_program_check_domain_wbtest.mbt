@@ -84,7 +84,7 @@ test "later Catalog domain preserves Source-only packet and funds every original
   )
   prepare_program_check_prelude(owner).unwrap() |> ignore
   let original = prepare_program_check_registry(owner).unwrap()
-  reconcile_program_check_registry(owner).unwrap()
+  reconcile_program_check_registry(owner)
   let limits = @resources.ledger_limits(ledger)
   let usage = @resources.ledger_usage(ledger)
   let blocker = @resources.reserve_capacity(

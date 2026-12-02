@@ -12,9 +12,8 @@ pub fn[I, P] prepare_program_check_contents(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> ClientProgramCheckReply[@checked.ParsedCheckRegistry] {
   if owner.phase == RegistryPrepared {
-    match reconcile_program_check_registry(owner) {
-      Err(issue) => return ClientProgramCheckReply(Err(issue))
-      Ok(_) => ()
+    reconcile_program_check_registry(owner) catch {
+      issue => return ClientProgramCheckReply(Err(issue))
     }
   }
   guard !owner.busy &&

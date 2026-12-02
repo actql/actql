@@ -204,12 +204,12 @@ fn program_catalog_extent_cost(
 /// actual registry, input, budget, metadata, outside debit and parent survive.
 pub fn[I, P] reconcile_program_check_registry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     RegistryPrepared,
     RegistryRetained,
-  )
+  ).unwrap_or_error()
 }
 
 ///|
