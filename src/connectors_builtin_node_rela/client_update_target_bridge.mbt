@@ -418,7 +418,7 @@ pub fn client_program_issue_request_effect_prepared_original(
   prepared : @publication_host.PreparedClientEffectComputation,
   compilation : @publication_host.ClientEffectCompilation,
 ) -> ClientNodeReply[String, ClientRequestProgramModuleBridgeIssue] {
-  let result = @client_local_host.construct_request_effect_materials(
+  let wire = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -431,8 +431,13 @@ pub fn client_program_issue_request_effect_prepared_original(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(wire))
 }
 
 ///|
@@ -447,7 +452,7 @@ pub fn client_program_issue_request_effect_run_materials(
   definition : @publication.PublicationContract,
   request : @publication_host.ClientRequestIdentity?,
 ) -> ClientNodeReply[String, ClientRequestProgramModuleBridgeIssue] {
-  let result = @client_local_host.construct_request_effect_materials(
+  let wire = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -460,8 +465,13 @@ pub fn client_program_issue_request_effect_run_materials(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(wire))
 }
 
 ///|
@@ -499,7 +509,7 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
     None =>
       return ClientNodeReply(Err(Manifests(@publication_host.InvalidBudget)))
   }
-  let result = @client_local_host.construct_request_effect_materials(
+  let materials = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -521,6 +531,11 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(materials))
 }
