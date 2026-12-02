@@ -75937,7 +75937,7 @@
             "extension": [
               {
                 "path": "adapters/host-node/embedded-local.mts",
-                "anchor": "const currentAccount = () => observeInstalledAccount(moon, local.authorization, accountConstruction);"
+                "anchor": "const currentAccount = () => observeInstalledAccount(moon, localAuthorization);"
               }
             ],
             "verification": [
