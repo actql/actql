@@ -573,7 +573,7 @@ pub fn async_strategy_issue_result_delivery_receipt(@run_publication.Publication
 
 pub fn async_strategy_issue_result_manifest(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
-pub fn async_strategy_issue_result_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[String], Array[String], String, String, String, Int32, Int32, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
+pub fn async_strategy_issue_result_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[String], FixedArray[String], String, String, String, Int32, Int32, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
 pub fn async_strategy_issue_result_retention_extension(@run_publication.PublicationContract, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
@@ -595,7 +595,7 @@ pub fn async_strategy_prepare_durable_result_row_frames(Int32, Int32, Int32, Int
 
 pub fn async_strategy_prepare_growing_durable_result_row_frames(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise AsyncHostFailure
 
-pub fn async_strategy_prepare_result_delivery_serializer(String, String, Array[String], Int32, Int32, Int32) -> @run_publication.ResultDeliverySerializer raise AsyncHostFailure
+pub fn async_strategy_prepare_result_delivery_serializer(String, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.ResultDeliverySerializer raise AsyncHostFailure
 
 pub fn async_strategy_prepare_result_delivery_success(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, String, String, Int32, Int32, Int32) -> FixedArray[@run_publication.PublicationContract] raise AsyncHostFailure
 
@@ -2139,7 +2139,7 @@ pub fn strategy_issue_result_delivery_receipt(@run_publication.PublicationContra
 
 pub fn strategy_issue_result_manifest(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
-pub fn strategy_issue_result_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[String], Array[String], String, String, String, Int32, Int32, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+pub fn strategy_issue_result_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[String], FixedArray[String], String, String, String, Int32, Int32, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_result_retention_extension(@run_publication.PublicationContract, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
@@ -2161,7 +2161,7 @@ pub fn strategy_prepare_durable_result_row_frames(Int32, Int32, Int32, Int32, In
 
 pub fn strategy_prepare_growing_durable_result_row_frames(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise NodeHostFailure
 
-pub fn strategy_prepare_result_delivery_serializer(String, String, Array[String], Int32, Int32, Int32) -> @run_publication.ResultDeliverySerializer raise NodeHostFailure
+pub fn strategy_prepare_result_delivery_serializer(String, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.ResultDeliverySerializer raise NodeHostFailure
 
 pub fn strategy_prepare_result_delivery_success(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, String, String, Int32, Int32, Int32) -> FixedArray[@run_publication.PublicationContract] raise NodeHostFailure
 

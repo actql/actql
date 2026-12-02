@@ -157,7 +157,7 @@ pub fn client_values_host_effect_retained_input_edge(@run_publication_host.Clien
 
 pub fn client_values_host_effect_review_projection_binding_facts(@run_publication.RunEvidenceValue) -> Array[String]
 
-pub fn client_values_host_effect_shape(@run_publication_host.ClientEffectCompilation) -> Array[Int32]
+pub fn client_values_host_effect_shape(@run_publication_host.ClientEffectCompilation) -> FixedArray[Int32]
 
 pub fn client_values_host_effect_source_evidence_facts(@run_publication_host.ClientEffectCompilation, Int32, Int32) -> Array[String]?
 
@@ -559,13 +559,13 @@ pub fn client_values_host_submitted_intent_wire(@run_publication_host.ClientSubm
 
 pub fn client_values_host_task_compiled_plan_wire(@run_publication_host.ClientTaskCompilation) -> String
 
-pub fn client_values_host_task_execution_shape(@run_publication_host.PreparedClientProgram) -> Array[Int32]
+pub fn client_values_host_task_execution_shape(@run_publication_host.PreparedClientProgram) -> FixedArray[Int32]
 
 pub fn client_values_host_task_fact_manifest_wire(@run_publication_host.ClientTaskCompilation) -> String
 
 pub fn client_values_host_task_input_binding(@run_publication_host.PreparedClientProgram, Int32) -> Result[String, @run_publication_host.ClientTaskDispatchIssue]
 
-pub fn client_values_host_task_keys(@run_publication_host.PreparedClientProgram) -> Result[Array[String], @run_publication_host.ClientTaskFragmentIssue]
+pub fn client_values_host_task_keys(@run_publication_host.PreparedClientProgram) -> Result[JsTaskKeys, @run_publication_host.ClientTaskFragmentIssue]
 
 pub fn client_values_host_task_plan_wire(@run_publication_host.ClientTaskCompilation) -> String
 
@@ -753,6 +753,8 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
   Root(@run_publication_host.ClientDirectResultRootIssue)
   Schema(@run_publication_host.ClientTaskOutputSchemaIssue)
 }
+
+type JsTaskKeys
 
 // Type aliases
 
