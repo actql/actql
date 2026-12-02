@@ -11,7 +11,7 @@ import {
 // Values
 pub fn all_fields_required(Knowledge) -> Bool
 
-pub fn compare_property_name_fragment(String, String, Int, Int) -> (Int?, Int, Int)
+pub fn compare_property_name_fragment(String, String, Int32, Int32) -> (Int32?, Int32, Int32)
 
 pub fn complete_schema(Knowledge) -> @relation_schema.Schema?
 
@@ -25,15 +25,15 @@ pub fn event_time(Events) -> Field
 
 pub fn events(Knowledge, id~ : @relation_schema.FieldName, time~ : @relation_schema.FieldName) -> Result[Carrier, Issue]
 
-pub fn field_at(Knowledge, Int) -> Field?
+pub fn field_at(Knowledge, Int32) -> Field?
 
-pub fn field_count(Knowledge) -> Int
+pub fn field_count(Knowledge) -> Int32
 
 pub fn field_set(Knowledge) -> FieldSet
 
 pub fn fields(Knowledge) -> Array[Field]
 
-pub fn graph(String, Array[GraphNodeDefinition], Array[GraphEdgeDefinition], max_definitions~ : Int, max_contract_work~ : Int) -> Result[Carrier, GraphIssue]
+pub fn graph(String, Array[GraphNodeDefinition], Array[GraphEdgeDefinition], max_definitions~ : Int32, max_contract_work~ : Int32) -> Result[Carrier, GraphIssue]
 
 pub fn graph_carrier(Graph) -> Carrier
 
@@ -41,9 +41,9 @@ pub fn graph_definition(Graph) -> GraphDefinition
 
 pub fn graph_domain(GraphDefinition) -> String
 
-pub fn graph_edge_at(GraphDefinition, Int) -> GraphEdgeDefinition?
+pub fn graph_edge_at(GraphDefinition, Int32) -> GraphEdgeDefinition?
 
-pub fn graph_edge_count(GraphDefinition) -> Int
+pub fn graph_edge_count(GraphDefinition) -> Int32
 
 pub fn graph_edge_definition(GraphNodeDefinition, String, String) -> Result[GraphEdgeDefinition, GraphIssue]
 
@@ -57,17 +57,17 @@ pub fn graph_edge_named(GraphDefinition, String) -> GraphEdgeDefinition?
 
 pub fn graph_element_definition_has_label(GraphNodeDefinition, String) -> Bool
 
-pub fn graph_element_definition_key_at(GraphNodeDefinition, Int) -> @value_contract.Contract?
+pub fn graph_element_definition_key_at(GraphNodeDefinition, Int32) -> @value_contract.Contract?
 
-pub fn graph_element_definition_key_column_at(GraphNodeDefinition, Int) -> String?
+pub fn graph_element_definition_key_column_at(GraphNodeDefinition, Int32) -> String?
 
-pub fn graph_element_definition_key_count(GraphNodeDefinition) -> Int
+pub fn graph_element_definition_key_count(GraphNodeDefinition) -> Int32
 
 pub fn graph_element_definition_keys(GraphNodeDefinition) -> Array[@value_contract.Contract]
 
-pub fn graph_element_definition_label_at(GraphNodeDefinition, Int) -> (String, Knowledge)?
+pub fn graph_element_definition_label_at(GraphNodeDefinition, Int32) -> (String, Knowledge)?
 
-pub fn graph_element_definition_label_count(GraphNodeDefinition) -> Int
+pub fn graph_element_definition_label_count(GraphNodeDefinition) -> Int32
 
 pub fn graph_element_definition_label_properties(GraphNodeDefinition) -> Array[(String, Knowledge)]
 
@@ -83,19 +83,19 @@ pub fn graph_key_descriptor(@value_contract.Contract) -> GraphKeyDescriptor?
 
 pub fn graph_name_identity(String) -> String
 
-pub fn graph_node_at(GraphDefinition, Int) -> GraphNodeDefinition?
+pub fn graph_node_at(GraphDefinition, Int32) -> GraphNodeDefinition?
 
-pub fn graph_node_count(GraphDefinition) -> Int
+pub fn graph_node_count(GraphDefinition) -> Int32
 
-pub fn graph_node_definition(String, Array[@value_contract.Contract], Knowledge, Array[String], max_fields~ : Int, max_name_bytes~ : Int, label_properties? : Array[(String, Knowledge)], key_columns? : Array[String], max_contract_work? : Int) -> Result[GraphNodeDefinition, GraphIssue]
+pub fn graph_node_definition(String, Array[@value_contract.Contract], Knowledge, Array[String], max_fields~ : Int32, max_name_bytes~ : Int32, label_properties? : Array[(String, Knowledge)], key_columns? : Array[String], max_contract_work? : Int32) -> Result[GraphNodeDefinition, GraphIssue]
 
-pub fn graph_node_definition_usage(String, Array[@value_contract.Contract], Knowledge, Array[String], max_fields~ : Int, max_name_bytes~ : Int, label_properties? : Array[(String, Knowledge)], key_columns? : Array[String], max_contract_work? : Int) -> Result[(GraphNodeDefinition, Int), GraphIssue]
+pub fn graph_node_definition_usage(String, Array[@value_contract.Contract], Knowledge, Array[String], max_fields~ : Int32, max_name_bytes~ : Int32, label_properties? : Array[(String, Knowledge)], key_columns? : Array[String], max_contract_work? : Int32) -> Result[(GraphNodeDefinition, Int32), GraphIssue]
 
 pub fn graph_node_definitions(GraphDefinition) -> Array[GraphNodeDefinition]
 
 pub fn graph_node_named(GraphDefinition, String) -> GraphNodeDefinition?
 
-pub fn graph_usage(String, Array[GraphNodeDefinition], Array[GraphEdgeDefinition], max_definitions~ : Int, max_contract_work~ : Int) -> Result[(Carrier, Int), GraphIssue]
+pub fn graph_usage(String, Array[GraphNodeDefinition], Array[GraphEdgeDefinition], max_definitions~ : Int32, max_contract_work~ : Int32) -> Result[(Carrier, Int32), GraphIssue]
 
 pub fn kind(Carrier) -> Kind
 
@@ -107,21 +107,21 @@ pub fn relation(Knowledge) -> Carrier
 
 pub fn relation_rows(Carrier) -> Knowledge?
 
-pub fn rows(Array[(@relation_schema.FieldName, @value_contract.Contract?)], field_set~ : FieldSet, max_fields~ : Int, max_name_bytes~ : Int) -> Result[Knowledge, @relation_schema.Issue]
+pub fn rows(Array[(@relation_schema.FieldName, @value_contract.Contract?)], field_set~ : FieldSet, max_fields~ : Int32, max_name_bytes~ : Int32) -> Result[Knowledge, @relation_schema.Issue]
 
 pub fn typed_rows(@relation_schema.Schema) -> Knowledge
 
-pub fn typed_rows_construction_inventory(Int) -> KnowledgeConstructionInventory?
+pub fn typed_rows_construction_inventory(Int32) -> KnowledgeConstructionInventory?
 
-pub fn typed_rows_retained_extent(Int, Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn typed_rows_retained_extent(Int32, Int32) -> @decode_shape.CollectionConstructionExtent?
 
 pub fn unknown_carrier(Kind) -> Carrier
 
 pub fn unknown_rows() -> Knowledge
 
-pub fn unqualified_rows_construction_inventory(Int, Int) -> KnowledgeConstructionInventory?
+pub fn unqualified_rows_construction_inventory(Int32, Int32) -> KnowledgeConstructionInventory?
 
-pub fn unqualified_rows_retained_extent(Int, Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn unqualified_rows_retained_extent(Int32, Int32) -> @decode_shape.CollectionConstructionExtent?
 
 pub fn vector_components(Vectors) -> Field
 
@@ -129,13 +129,13 @@ pub fn vector_dimensions(Vectors) -> Double
 
 pub fn vector_identities(Vectors) -> Array[Field]
 
-pub fn vector_identity_at(Vectors, Int) -> Field?
+pub fn vector_identity_at(Vectors, Int32) -> Field?
 
-pub fn vector_identity_count(Vectors) -> Int
+pub fn vector_identity_count(Vectors) -> Int32
 
 pub fn vector_records(Vectors) -> Knowledge
 
-pub fn vectors(Knowledge, ids~ : Array[@relation_schema.FieldName], components~ : @relation_schema.FieldName, max_identity_fields~ : Int) -> Result[Carrier, Issue]
+pub fn vectors(Knowledge, ids~ : Array[@relation_schema.FieldName], components~ : @relation_schema.FieldName, max_identity_fields~ : Int32) -> Result[Carrier, Issue]
 
 // Errors
 
@@ -148,10 +148,11 @@ pub enum Carrier {
   Opaque(Kind)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ClockEncoding {
   Milliseconds
   UtcTimestamp
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Events {
   records : Knowledge
@@ -166,10 +167,11 @@ pub struct Field {
   presence : @relation_schema.Presence
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FieldSet {
   Open
   Closed
-} derive(Eq, @debug.Debug)
+}
 
 type Graph
 
@@ -177,6 +179,7 @@ type GraphDefinition
 
 type GraphEdgeDefinition
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphIssue {
   InvalidLimits
   InvalidName
@@ -190,21 +193,23 @@ pub(all) enum GraphIssue {
   PropertyTypeConflict
   LimitExceeded
   InvalidDomain
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphKeyDescriptor {
   NumberKey
   TextKey
   BooleanKey
   DateKey
   TimestampKey
-  DecimalKey(precision~ : Int, scale~ : Int)
+  DecimalKey(precision~ : Int32, scale~ : Int32)
   ResourceKey(resource_kind~ : String)
   ArtifactKey(media_type~ : String?)
-} derive(Eq, @debug.Debug)
+}
 
 type GraphNodeDefinition
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   LimitExceeded
@@ -216,22 +221,24 @@ pub(all) enum Issue {
   InvalidLabel(String)
   DuplicateLabel(String)
   UnsupportedGraphProfile
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Kind {
   RelationKind
   GraphKind
   EventsKind
   VectorsKind
-} derive(Eq, @debug.Debug)
+}
 
 type Knowledge
 
+#derive(Eq, @debug.Debug)
 pub(all) struct KnowledgeConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   scratch : @decode_shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub enum Lookup {
   Unknown

@@ -35,15 +35,15 @@ pub fn destination_material_use_reader_id(NativeRemoteDestinationMaterialUse) ->
 
 pub fn destination_material_use_receipt_cid(NativeRemoteDestinationMaterialUse) -> String
 
-pub fn durable_store_object_next_chunk(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest) -> Result[Int, NativeRemoteTransferClientIssue]
+pub fn durable_store_object_next_chunk(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest) -> Result[Int32, NativeRemoteTransferClientIssue]
 
 pub fn pin_durable_direct_destination_material(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, String, String) -> Result[NativeRemoteDestinationMaterialUse, NativeRemoteTransferClientIssue]
 
 pub fn pin_durable_store_destination_material(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, String, String, String) -> Result[NativeRemoteDestinationMaterialUse, NativeRemoteTransferClientIssue]
 
-pub fn prepare_transfer_chunk_source(String, String, (Int) -> Result[Bytes, String], () -> Result[Unit, String], () -> Result[Unit, String]) -> Result[NativeRemoteTransferChunkSource, NativeRemoteTransferClientIssue]
+pub fn prepare_transfer_chunk_source(String, String, (Int32) -> Result[Bytes, String], () -> Result[Unit, String], () -> Result[Unit, String]) -> Result[NativeRemoteTransferChunkSource, NativeRemoteTransferClientIssue]
 
-pub fn read_durable_store_object_chunk(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, Int, Int) -> Result[Bytes, NativeRemoteTransferClientIssue]
+pub fn read_durable_store_object_chunk(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, Int32, Int32) -> Result[Bytes, NativeRemoteTransferClientIssue]
 
 pub fn receive_durable_store_transfer(@remote_transfer_journal.Journal, @http_client.Client, @filesystem.Root, String, @remote_transfer.RemoteTransferRequest, String, Int64, Int64) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferClientIssue]
 
@@ -73,7 +73,7 @@ pub fn send_durable_store_upload(@remote_transfer_journal.Journal, @http_client.
 
 pub fn send_durable_store_upload_from_source(@remote_transfer_journal.Journal, @http_client.Client, String, @remote_transfer.RemoteTransferRequest, NativeRemoteTransferChunkSource) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteTransferSendFailure]
 
-pub fn stream_destination_material_use(NativeRemoteDestinationMaterialUse, Int, (Int, Bytes) -> Result[Unit, String]) -> Result[Unit, NativeRemoteTransferClientIssue]
+pub fn stream_destination_material_use(NativeRemoteDestinationMaterialUse, Int32, (Int32, Bytes) -> Result[Unit, String]) -> Result[Unit, NativeRemoteTransferClientIssue]
 
 pub fn transfer_send_failure_cleanup_pending(NativeRemoteTransferSendFailure) -> Bool
 
@@ -83,9 +83,9 @@ pub fn validate_destination_material_use(NativeRemoteDestinationMaterialUse) -> 
 
 pub fn wait_for_remote_control_retry() -> Unit
 
-pub fn write_durable_direct_destination_chunk(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, Int, Bytes) -> Result[@filesystem.NativeFileGeneration, NativeRemoteTransferClientIssue]
+pub fn write_durable_direct_destination_chunk(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, Int32, Bytes) -> Result[@filesystem.NativeFileGeneration, NativeRemoteTransferClientIssue]
 
-pub fn write_durable_store_object_chunk(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, Int, Bytes) -> Result[@filesystem.NativeFileGeneration, NativeRemoteTransferClientIssue]
+pub fn write_durable_store_object_chunk(@remote_transfer_journal.Journal, @filesystem.Root, @remote_transfer.RemoteTransferRequest, Int32, Bytes) -> Result[@filesystem.NativeFileGeneration, NativeRemoteTransferClientIssue]
 
 // Errors
 
@@ -97,7 +97,7 @@ type NativeRemoteTransferChunkSource
 pub(all) enum NativeRemoteTransferClientIssue {
   InvalidRequest
   SourceMismatch
-  Rejected(Int)
+  Rejected(Int32)
   Physical(@http_client.NativeHttpIssue)
   Durable(@remote_transfer_journal.NativeRemoteTransferJournalIssue)
   Destination(@filesystem.NativeFilesystemIssue)

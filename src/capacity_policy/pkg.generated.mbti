@@ -28,6 +28,7 @@ pub fn policy_construction_inventory() -> PolicyConstructionInventory?
 // Types and methods
 type Ceiling
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -37,32 +38,33 @@ pub(all) enum Issue {
   UnsupportedVersion
   InvalidCeiling(String)
   NoncanonicalArtifact
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 type Policy
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PolicyConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-  source_wire_bytes_upper : Int
-  source_nodes_upper : Int
-  source_fields_upper : Int
-  source_quoted_tokens_upper : Int
-  source_text_utf16_upper : Int
-  source_longest_quoted_utf16_upper : Int
-  source_longest_atom_utf16_upper : Int
-  source_depth_upper : Int
-  map_entries_upper : Int
-  map_backing_slots_upper : Int
-} derive(Eq, @debug.Debug)
+  source_wire_bytes_upper : Int32
+  source_nodes_upper : Int32
+  source_fields_upper : Int32
+  source_quoted_tokens_upper : Int32
+  source_text_utf16_upper : Int32
+  source_longest_quoted_utf16_upper : Int32
+  source_longest_atom_utf16_upper : Int32
+  source_depth_upper : Int32
+  map_entries_upper : Int32
+  map_backing_slots_upper : Int32
+}
 
 // Type aliases
 

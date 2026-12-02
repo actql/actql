@@ -63,9 +63,9 @@ pub fn declared_score_usage(@relation_evidence.DeclaredScore) -> @vector_checkin
 
 pub fn input(CheckedVector) -> @carrier_contract.Carrier
 
-pub fn merged_ranking_input_at(@relation_evidence.CheckedRanking, Int) -> @relation_evidence.RankingShape?
+pub fn merged_ranking_input_at(@relation_evidence.CheckedRanking, Int32) -> @relation_evidence.RankingShape?
 
-pub fn merged_ranking_input_count(@relation_evidence.CheckedRanking) -> Int
+pub fn merged_ranking_input_count(@relation_evidence.CheckedRanking) -> Int32
 
 pub fn merged_ranking_options(@relation_evidence.CheckedRanking) -> @relation_evidence.RankingOptions
 
@@ -73,9 +73,9 @@ pub fn merged_ranking_output(@relation_evidence.CheckedRanking) -> @carrier_cont
 
 pub fn merged_ranking_pending(@relation_evidence.CheckedRanking) -> Array[@relation_evidence.RankingObligation]
 
-pub fn merged_ranking_pending_at(@relation_evidence.CheckedRanking, Int) -> @relation_evidence.RankingObligation?
+pub fn merged_ranking_pending_at(@relation_evidence.CheckedRanking, Int32) -> @relation_evidence.RankingObligation?
 
-pub fn merged_ranking_pending_count(@relation_evidence.CheckedRanking) -> Int
+pub fn merged_ranking_pending_count(@relation_evidence.CheckedRanking) -> Int32
 
 pub fn merged_ranking_usage(@relation_evidence.CheckedRanking) -> @vector_checking.Usage
 
@@ -109,17 +109,17 @@ pub fn nearest_pair_options(@relation_evidence.NearestPair) -> @relation_evidenc
 
 pub fn nearest_pair_pending(@relation_evidence.NearestPair) -> Array[@relation_evidence.NearestObligation]
 
-pub fn nearest_pair_pending_at(@relation_evidence.NearestPair, Int) -> @relation_evidence.NearestObligation?
+pub fn nearest_pair_pending_at(@relation_evidence.NearestPair, Int32) -> @relation_evidence.NearestObligation?
 
-pub fn nearest_pair_pending_count(@relation_evidence.NearestPair) -> Int
+pub fn nearest_pair_pending_count(@relation_evidence.NearestPair) -> Int32
 
 pub fn nearest_pair_usage(@relation_evidence.NearestPair) -> @vector_checking.Usage
 
 pub fn nearest_pending(@relation_evidence.CheckedNearest) -> Array[@relation_evidence.NearestObligation]
 
-pub fn nearest_pending_at(@relation_evidence.CheckedNearest, Int) -> @relation_evidence.NearestObligation?
+pub fn nearest_pending_at(@relation_evidence.CheckedNearest, Int32) -> @relation_evidence.NearestObligation?
 
-pub fn nearest_pending_count(@relation_evidence.CheckedNearest) -> Int
+pub fn nearest_pending_count(@relation_evidence.CheckedNearest) -> Int32
 
 pub fn nearest_query_name(@relation_evidence.NearestOptions) -> String
 
@@ -133,17 +133,17 @@ pub fn operation(CheckedVector) -> Operation
 
 pub fn output(CheckedVector) -> @carrier_contract.Carrier
 
-pub fn pending_validation_at(CheckedVector, Int) -> Obligation?
+pub fn pending_validation_at(CheckedVector, Int32) -> Obligation?
 
-pub fn pending_validation_count(CheckedVector) -> Int
+pub fn pending_validation_count(CheckedVector) -> Int32
 
 pub fn pending_validations(CheckedVector) -> Array[Obligation]
 
 pub fn pool_encodes_member_key(CheckedPool) -> Bool
 
-pub fn pool_group_at(PoolOptions, Int) -> @relation_schema.FieldName?
+pub fn pool_group_at(PoolOptions, Int32) -> @relation_schema.FieldName?
 
-pub fn pool_group_count(PoolOptions) -> Int
+pub fn pool_group_count(PoolOptions) -> Int32
 
 pub fn pool_group_fields(PoolOptions) -> Array[@relation_schema.FieldName]
 
@@ -159,9 +159,9 @@ pub fn pool_output_id(PoolOptions) -> String?
 
 pub fn pool_pending(CheckedPool) -> Array[PoolObligation]
 
-pub fn pool_pending_at(CheckedPool, Int) -> PoolObligation?
+pub fn pool_pending_at(CheckedPool, Int32) -> PoolObligation?
 
-pub fn pool_pending_count(CheckedPool) -> Int
+pub fn pool_pending_count(CheckedPool) -> Int32
 
 pub fn pool_source(PoolOptions) -> @decode_core.Cursor
 
@@ -179,17 +179,17 @@ pub fn query_dimensions(Query) -> Double?
 
 pub fn query_parameter(Query) -> String?
 
-pub fn query_value_at(Query, Int) -> Double?
+pub fn query_value_at(Query, Int32) -> Double?
 
-pub fn query_value_count(Query) -> Int?
+pub fn query_value_count(Query) -> Int32?
 
 pub fn query_values(Query) -> Array[Double]?
 
 pub fn ranking_by(@relation_evidence.RankingOptions) -> Array[@relation_schema.FieldName]
 
-pub fn ranking_by_at(@relation_evidence.RankingOptions, Int) -> @relation_schema.FieldName?
+pub fn ranking_by_at(@relation_evidence.RankingOptions, Int32) -> @relation_schema.FieldName?
 
-pub fn ranking_by_count(@relation_evidence.RankingOptions) -> Int
+pub fn ranking_by_count(@relation_evidence.RankingOptions) -> Int32
 
 pub fn ranking_candidate(@relation_evidence.RankingOptions) -> @relation_schema.FieldName
 
@@ -199,11 +199,11 @@ pub fn ranking_from_nearest(@relation_evidence.CheckedNearest) -> @relation_evid
 
 pub fn ranking_from_text(@relation_evidence.CheckedTextRank) -> @relation_evidence.RankingInput
 
-pub fn ranking_input_at(@relation_evidence.RankingOptions, Int) -> String?
+pub fn ranking_input_at(@relation_evidence.RankingOptions, Int32) -> String?
 
 pub fn ranking_input_carrier(@relation_evidence.RankingInput) -> @carrier_contract.Carrier
 
-pub fn ranking_input_count(@relation_evidence.RankingOptions) -> Int
+pub fn ranking_input_count(@relation_evidence.RankingOptions) -> Int32
 
 pub fn ranking_input_fusion(@relation_evidence.RankingInput) -> @relation_evidence.CheckedRanking?
 
@@ -249,13 +249,13 @@ pub fn ranking_source(@relation_evidence.RankingOptions) -> @decode_core.Cursor
 
 pub fn ranking_tie_break(@relation_evidence.RankingOptions) -> Array[@relation_schema.FieldName]?
 
-pub fn ranking_tie_break_at(@relation_evidence.RankingOptions, Int) -> @relation_schema.FieldName?
+pub fn ranking_tie_break_at(@relation_evidence.RankingOptions, Int32) -> @relation_schema.FieldName?
 
-pub fn ranking_tie_break_count(@relation_evidence.RankingOptions) -> Int?
+pub fn ranking_tie_break_count(@relation_evidence.RankingOptions) -> Int32?
 
-pub fn ranking_weight_at(@relation_evidence.RankingOptions, Int) -> Double?
+pub fn ranking_weight_at(@relation_evidence.RankingOptions, Int32) -> Double?
 
-pub fn ranking_weight_count(@relation_evidence.RankingOptions) -> Int
+pub fn ranking_weight_count(@relation_evidence.RankingOptions) -> Int32
 
 pub fn ranking_weights(@relation_evidence.RankingOptions) -> Array[Double]
 
@@ -293,9 +293,9 @@ pub fn text_rank_output(@relation_evidence.CheckedTextRank) -> @carrier_contract
 
 pub fn text_rank_pending(@relation_evidence.CheckedTextRank) -> Array[@relation_evidence.TextRankObligation]
 
-pub fn text_rank_pending_at(@relation_evidence.CheckedTextRank, Int) -> @relation_evidence.TextRankObligation?
+pub fn text_rank_pending_at(@relation_evidence.CheckedTextRank, Int32) -> @relation_evidence.TextRankObligation?
 
-pub fn text_rank_pending_count(@relation_evidence.CheckedTextRank) -> Int
+pub fn text_rank_pending_count(@relation_evidence.CheckedTextRank) -> Int32
 
 pub fn text_rank_profile(@relation_evidence.CheckedTextRank) -> @text_rank_profile.Profile?
 
@@ -322,6 +322,7 @@ type CheckedPool
 
 type CheckedVector
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Obligation {
   ValidateVectorValues
   ValidateUniqueIdentities
@@ -332,20 +333,23 @@ pub(all) enum Obligation {
   ScoreOrder
   BindQuery(String)
   MatchDimensions
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Operation {
   ToVectors
   NormalizeVectors
   ScoreVectors
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PoolMethod {
   Mean
   Sum
   Max
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PoolObligation {
   ValidateDeclaredPoolKey(@relation_key_obligation.KeyObligation)
   JournalPoolMemberIdentity
@@ -361,17 +365,18 @@ pub(all) enum PoolObligation {
   ValidatePositiveSafeMemberCounts
   ResolvePoolResources
   ResolvePoolProfile
-} derive(Eq, @debug.Debug)
+}
 
 type PoolOptions
 
 type Query
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RankingPolicyKind {
   MaximumPolicy
   WeightedSumPolicy
   ReciprocalRankPolicy
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 pub using @relation_evidence {type CheckedNearest}

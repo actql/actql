@@ -6,11 +6,11 @@ import {
 }
 
 // Values
-pub fn admit(String, String, String, String, Int, Array[String], Array[Int64], Array[Int], Int, Int, Int64) -> Result[PhysicalManifest, PhysicalManifestIssue]
+pub fn admit(String, String, String, String, Int32, Array[String], Array[Int64], Array[Int32], Int32, Int32, Int64) -> Result[PhysicalManifest, PhysicalManifestIssue]
 
-pub fn admit_contracts(String, Array[Int], Int) -> Result[PhysicalContracts, PhysicalManifestIssue]
+pub fn admit_contracts(String, Array[Int32], Int32) -> Result[PhysicalContracts, PhysicalManifestIssue]
 
-pub fn admit_json(String, String, Int, Int, Int64) -> Result[PhysicalManifest, PhysicalManifestIssue]
+pub fn admit_json(String, String, Int32, Int32, Int64) -> Result[PhysicalManifest, PhysicalManifestIssue]
 
 pub fn contract_projection(PhysicalContracts) -> Array[String]
 
@@ -26,7 +26,7 @@ pub fn projection(PhysicalManifest) -> Array[String]
 pub(all) struct PhysicalChunk {
   cid : String
   byte_length : Int64
-  row_count : Int
+  row_count : Int32
 }
 
 pub(all) struct PhysicalContracts {
@@ -40,19 +40,20 @@ pub(all) struct PhysicalManifest {
   schema_contract_cid : String
   view_contract_cid : String
   codec_contract_cid : String
-  row_count : Int
+  row_count : Int32
   chunks : Array[PhysicalChunk]
   manifest_cid : String
-  metadata_bytes : Int
+  metadata_bytes : Int32
   referenced_bytes : Int64
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PhysicalManifestIssue {
   InvalidManifest
   ManifestLimit
   CountOverflow
   RowCountMismatch
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

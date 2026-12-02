@@ -23,7 +23,7 @@ import {
 // Values
 pub fn admit_native_operational_estimate(@standard_host.StrategyHostDispatch, @physical_strategy_host.PolicyRequest, String, String, String, @trusted_clock.NativeTrustedClock) -> Result[@physical_strategy_host.OperationalEstimateSidecar, NativeStandardPolicyIssue]
 
-pub fn bind_native_parameter(@native.Query, Int, @adapter.PhysicalParameter) -> Result[Unit, NativeParameterBindingIssue]
+pub fn bind_native_parameter(@native.Query, Int32, @adapter.PhysicalParameter) -> Result[Unit, NativeParameterBindingIssue]
 
 pub fn close_native_acquisition_runtime(NativeAcquisitionRuntime) -> Unit
 
@@ -65,27 +65,27 @@ pub fn native_performance_candidate_snapshot(NativeStandardStrategyRun) -> @phys
 
 pub fn native_performance_conditions(NativeStandardStrategyRun) -> Result[@physical_strategy_host.OperationalEstimateConditions?, NativeStandardPolicyIssue]
 
-pub fn native_performance_decision_json(NativePerformanceDecision, max_bytes? : Int) -> Result[String, NativeStandardPolicyIssue]
+pub fn native_performance_decision_json(NativePerformanceDecision, max_bytes? : Int32) -> Result[String, NativeStandardPolicyIssue]
 
 pub fn native_performance_decisions(NativeStandardStrategyRun) -> Array[NativePerformanceDecision]
 
-pub fn native_performance_omitted_decisions(NativeStandardStrategyRun) -> Int
+pub fn native_performance_omitted_decisions(NativeStandardStrategyRun) -> Int32
 
 pub fn native_performance_unavailable_reason(NativeStandardStrategyRun) -> String?
 
-pub fn native_resident_import_scratch_bytes(NativeComputeImportLimits, Int, Int, Int, Bool) -> Int64?
+pub fn native_resident_import_scratch_bytes(NativeComputeImportLimits, Int32, Int32, Int32, Bool) -> Int64?
 
-pub fn native_resident_task_scratch_bytes(NativeComputeImportLimits, Int, Int, Int, Int?) -> Int64?
+pub fn native_resident_task_scratch_bytes(NativeComputeImportLimits, Int32, Int32, Int32, Int32?) -> Int64?
 
-pub fn native_standard_strategy_original_task(NativeStandardStrategyRun, Int) -> Int?
+pub fn native_standard_strategy_original_task(NativeStandardStrategyRun, Int32) -> Int32?
 
 pub fn native_standard_strategy_run_complete(NativeStandardStrategyRun) -> Bool
 
 pub fn native_standard_strategy_run_resident_observation(NativeStandardStrategyRun) -> NativeStandardResidentObservation
 
-pub fn native_standard_strategy_run_task_count(NativeStandardStrategyRun) -> Int
+pub fn native_standard_strategy_run_task_count(NativeStandardStrategyRun) -> Int32
 
-pub fn native_strategy_compute_run_task_count(NativeStrategyComputeRun) -> Int
+pub fn native_strategy_compute_run_task_count(NativeStrategyComputeRun) -> Int32
 
 pub fn native_strategy_compute_runtime_output(NativeStrategyComputeRuntime) -> Result[@execution_relation.CompletedOutput, NativeStrategyComputeIssue]
 
@@ -103,13 +103,13 @@ pub fn prepare_native_performance_input(@standard_host.StrategyHostDispatch, @ex
 
 pub fn prepare_native_read_only_source_binding(@host.NativeHostConfiguration, String, Int64) -> Result[NativeReadOnlySourceBinding, NativeReadOnlySourceIssue]
 
-pub fn prepare_native_standard_policy_consultation(@standard_host.StrategyHostDispatch, @http_client.Client, @trusted_clock.NativeTrustedClock, String, String, String, String, String, Int64, Int, (@physical_strategy_host.PolicyRequest, @physical_strategy_host.PolicyCandidateSet) -> Bool) -> Result[NativeStandardPolicyConsultation?, NativeStandardPolicyIssue]
+pub fn prepare_native_standard_policy_consultation(@standard_host.StrategyHostDispatch, @http_client.Client, @trusted_clock.NativeTrustedClock, String, String, String, String, String, Int64, Int32, (@physical_strategy_host.PolicyRequest, @physical_strategy_host.PolicyCandidateSet) -> Bool) -> Result[NativeStandardPolicyConsultation?, NativeStandardPolicyIssue]
 
 pub fn prepare_native_standard_strategy_performance_choice(NativeStandardStrategyRun) -> Result[Unit, NativeStandardStrategyRunIssue]
 
-pub fn rank_native_operational_estimate(@standard_host.StrategyHostDispatch, @physical_strategy_host.OperationalEstimateSidecar, Int, String, @trusted_clock.NativeTrustedClock, quantity? : String) -> Result[@physical_strategy_host.EmpiricalRanking, NativeStandardPolicyIssue]
+pub fn rank_native_operational_estimate(@standard_host.StrategyHostDispatch, @physical_strategy_host.OperationalEstimateSidecar, Int32, String, @trusted_clock.NativeTrustedClock, quantity? : String) -> Result[@physical_strategy_host.EmpiricalRanking, NativeStandardPolicyIssue]
 
-pub fn read_native_standard_task_output(NativeStandardStrategyRun, Int, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int) -> Result[@execution_relation.CompletedOutput, NativeStandardRunPublicationIssue]
+pub fn read_native_standard_task_output(NativeStandardStrategyRun, Int32, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int32) -> Result[@execution_relation.CompletedOutput, NativeStandardRunPublicationIssue]
 
 pub fn start_native_acquisition_runtime(@host.NativeHostConfiguration, String, @native.Database) -> Result[NativeAcquisitionRuntime, @host.NativeHostIssue]
 
@@ -165,11 +165,11 @@ pub(all) struct NativeComputeFailure {
 }
 
 pub(all) struct NativeComputeImportLimits {
-  max_rows : Int
-  max_cells : Int
-  max_parameters : Int
-  max_sql_bytes : Int
-  max_batch_rows : Int
+  max_rows : Int32
+  max_cells : Int32
+  max_parameters : Int32
+  max_sql_bytes : Int32
+  max_batch_rows : Int32
 }
 
 type NativeComputeRetainedInput
@@ -189,10 +189,11 @@ pub struct NativeLocalPerformanceProfile {
   mut read_microseconds : Double
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeParameterBindingIssue {
   Parameter(@adapter.ValueIssue)
   Runtime(@native.NativeDuckDBIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct NativePerformanceConfiguration {
   mode : NativePerformanceMode
@@ -207,8 +208,8 @@ pub struct NativePerformanceConfiguration {
 }
 
 pub(all) struct NativePerformanceDecision {
-  task : Int
-  positions : Array[Int]
+  task : Int32
+  positions : Array[Int32]
   evaluated_ms : Int64
   max_age_ms : Int64?
   mode : NativePerformanceMode
@@ -216,8 +217,8 @@ pub(all) struct NativePerformanceDecision {
   request : @physical_strategy_host.PolicyRequest
   profile_revision : String?
   reason : String
-  selected_position : Int?
-  offline_position : Int?
+  selected_position : Int32?
+  offline_position : Int32?
   conditions : @physical_strategy_host.OperationalEstimateConditions?
   references : Array[@physical_strategy_host.OperationalTimeReference]
   profile_creation_ms : Double?
@@ -237,10 +238,11 @@ pub struct NativePerformanceInput {
   identity : @execution_query.CapturedSourceRelationIdentity
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativePerformanceMode {
   DiagnosticReference
   SelectReference
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct NativePerformanceRuntime {
   runtime_revision : String
@@ -253,7 +255,7 @@ pub(all) struct NativePerformanceRuntime {
   process_state : String
   authorized_scope : String
   realization : String
-  concurrency : Int
+  concurrency : Int32
 }
 
 type NativeReadOnlySourceBinding
@@ -274,7 +276,7 @@ pub struct NativeStandardPolicyConsultation {
   request : @physical_strategy_host.PolicyRequest
   candidates : @physical_strategy_host.PolicyCandidateSet
   authorize_disclosure : (@physical_strategy_host.PolicyRequest, @physical_strategy_host.PolicyCandidateSet) -> Bool
-  max_envelope_bytes : Int
+  max_envelope_bytes : Int32
   mut committed : Bool
 }
 
@@ -284,28 +286,29 @@ pub(all) enum NativeStandardPolicyIssue {
   EnvelopeTooLarge
   AlreadyCommitted
   InvalidResponse
-  HttpStatus(Int)
+  HttpStatus(Int32)
   Dispatch(@standard_host.DispatchIssue)
   Clock(@trusted_clock.NativeTrustedClockIssue)
   Transport(@http_client.NativeHttpIssue)
   Wire(@physical_strategy_host.SearchIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct NativeStandardResidentObservation {
-  environments : Int
-  imports : Int
-  imported_rows : Int
-  borrowed_inputs : Int
-  unconfirmed_environments : Int
+  environments : Int32
+  imports : Int32
+  imported_rows : Int32
+  borrowed_inputs : Int32
+  unconfirmed_environments : Int32
   import_scratch_bytes : Int64
   task_demand_bytes : Int64
   temporary_views : Int64
   tables : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum NativeStandardRunPublicationIssue {
   Strategy(NativeStandardStrategyRunIssue)
-  RetainedConversion(Int, NativeComputeExecutionIssue)
+  RetainedConversion(Int32, NativeComputeExecutionIssue)
   Preparation(@actql/actql/platform_native/run_publication.NativeCapturedRunPublicationPreparationIssue)
   Publication(@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, @actql/actql/platform_native/run_publication.NativeRunPublicationIssue)
 }
@@ -315,15 +318,16 @@ pub(all) enum NativeStandardStrategyMeasurementScope {
   ProviderWork
 }
 
+#derive(Eq)
 pub(all) enum NativeStandardStrategyPhase {
-  SelectedTaskExecution(Int)
-  ResidentEnvironment(Int)
-  ResidentInputImport(Int, Int)
-  ResidentTask(Int)
-  TaskRelease(Int)
-  ResidentDatabaseClose(Int)
-  ResidentEnvironmentRelease(Int)
-} derive(Eq)
+  SelectedTaskExecution(Int32)
+  ResidentEnvironment(Int32)
+  ResidentInputImport(Int32, Int32)
+  ResidentTask(Int32)
+  TaskRelease(Int32)
+  ResidentDatabaseClose(Int32)
+  ResidentEnvironmentRelease(Int32)
+}
 
 pub(all) enum NativeStandardStrategyPhaseEvent {
   Begin(NativeStandardStrategyPhase)
@@ -344,26 +348,26 @@ pub(all) enum NativeStandardStrategyRunIssue {
 }
 
 pub(all) struct NativeStandardStrategyTaskCompletion {
-  task : Int
+  task : Int32
   output : @execution_relation.CompletedOutput
   usage : NativeStandardStrategyTaskUsage?
   holding : NativeStandardStrategyTaskHolding?
 }
 
 pub(all) struct NativeStandardStrategyTaskHolding {
-  rows : Int
+  rows : Int32
   rows_cid : String
   bytes : Int64
 }
 
 pub(all) struct NativeStandardStrategyTaskUsage {
   measurement_scope : NativeStandardStrategyMeasurementScope
-  measurement_work : Int
-  measurement_bytes : Int
-  measurement_nodes : Int
-  comparison_work : Int
-  comparison_bytes : Int
-  comparison_nodes : Int
+  measurement_work : Int32
+  measurement_bytes : Int32
+  measurement_nodes : Int32
+  comparison_work : Int32
+  comparison_bytes : Int32
+  comparison_nodes : Int32
 }
 
 pub(all) enum NativeStrategyComputeCleanupIssue {
@@ -408,8 +412,8 @@ pub(all) struct NativeStrategyRetainedOutputProfile {
   run_occurrence : String
   max_file_bytes : Int64
   wire : @execution_relation.RowWireLimits
-  max_batch_bytes : Int
-  max_chunk_rows : Int
+  max_batch_bytes : Int32
+  max_chunk_rows : Int32
 }
 
 // Type aliases

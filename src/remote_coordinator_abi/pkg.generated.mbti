@@ -14,13 +14,13 @@ pub fn coordinator_accepted_source_observation(@remote_site_protocol.DurableCoor
 
 pub fn coordinator_admission_durable_json(@remote_site_protocol.CoordinatorDispatchIntentAdmission) -> Result[String, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_admit_checked_output_plan(@remote_site_protocol.DurableCoordinatorDispatchRecord, String, String, String, Int, Int, Int64) -> Result[CoordinatorCheckedOutputPlan, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_admit_checked_output_plan(@remote_site_protocol.DurableCoordinatorDispatchRecord, String, String, String, Int32, Int32, Int64) -> Result[CoordinatorCheckedOutputPlan, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_admit_dispatch_json(String, String) -> Result[@remote_site_protocol.DispatchRequest, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_admit_durable_json(String) -> Result[@remote_site_protocol.DurableCoordinatorDispatchRecord, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_admit_durable_output_json(String, @remote_site_protocol.DurableCoordinatorDispatchRecord, String, Int, Int, Int64) -> Result[@remote_site_protocol.DurableCoordinatorOutputRecord, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_admit_durable_output_json(String, @remote_site_protocol.DurableCoordinatorDispatchRecord, String, Int32, Int32, Int64) -> Result[@remote_site_protocol.DurableCoordinatorOutputRecord, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_admit_output_transfer_reply_json(@remote_site_protocol.DurableCoordinatorOutputRecord, String) -> Result[String, @remote_site_protocol.DispatchIssue]
 
@@ -88,7 +88,7 @@ pub fn coordinator_bundle_hold_scope_identity(@remote_bundle.RemoteBundleHoldSco
 
 pub fn coordinator_bundle_hold_scope_json(@remote_bundle.RemoteBundleHoldScope) -> Result[String, @remote_bundle.RemoteBundleIssue]
 
-pub fn coordinator_bundle_hold_scope_prepare(@remote_bundle.RemoteBundleDistribution, String, String, String, String, String, String, String, Int, String) -> Result[@remote_bundle.RemoteBundleHoldScope, @remote_bundle.RemoteBundleIssue]
+pub fn coordinator_bundle_hold_scope_prepare(@remote_bundle.RemoteBundleDistribution, String, String, String, String, String, String, String, Int32, String) -> Result[@remote_bundle.RemoteBundleHoldScope, @remote_bundle.RemoteBundleIssue]
 
 pub fn coordinator_bundle_hold_scope_projection(@remote_bundle.RemoteBundleHoldScope) -> Array[String]
 
@@ -128,11 +128,11 @@ pub fn coordinator_durable_output_publication_facts(@remote_site_protocol.Durabl
 
 pub fn coordinator_durable_output_request_json(@remote_site_protocol.DurableCoordinatorOutputRecord) -> Result[String, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_durable_output_revision(@remote_site_protocol.DurableCoordinatorOutputRecord) -> Int
+pub fn coordinator_durable_output_revision(@remote_site_protocol.DurableCoordinatorOutputRecord) -> Int32
 
 pub fn coordinator_durable_request(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> @remote_site_protocol.DispatchRequest
 
-pub fn coordinator_durable_revision(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> Int
+pub fn coordinator_durable_revision(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> Int32
 
 pub fn coordinator_effect_checkpoint_accepted_json(@remote_site_protocol.RemoteEffectCheckpointReport) -> Result[String, @remote_site_protocol.DispatchIssue]
 
@@ -140,23 +140,23 @@ pub fn coordinator_effect_checkpoint_refused_json(@remote_site_protocol.RemoteEf
 
 pub fn coordinator_effect_checkpoint_reply_admit(@remote_site_protocol.RemoteEffectCheckpointReport, String) -> Result[Array[String], @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_effect_checkpoint_report_admit(String, @remote_site_protocol.DispatchRequest, Int, Int, Int) -> Result[@remote_site_protocol.RemoteEffectCheckpointReport, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_effect_checkpoint_report_admit(String, @remote_site_protocol.DispatchRequest, Int32, Int32, Int32) -> Result[@remote_site_protocol.RemoteEffectCheckpointReport, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_effect_checkpoint_report_projection(@remote_site_protocol.RemoteEffectCheckpointReport) -> Array[String]
 
 pub fn coordinator_effect_current_poll_json(@remote_site_protocol.RemoteEffectCurrentQuery) -> Result[String, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_effect_current_query_prepare(@remote_site_protocol.RemoteEffectCheckpointReport, String, String, Int, Int, Int) -> Result[@remote_site_protocol.RemoteEffectCurrentQuery, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_effect_current_query_prepare(@remote_site_protocol.RemoteEffectCheckpointReport, String, String, Int32, Int32, Int32) -> Result[@remote_site_protocol.RemoteEffectCurrentQuery, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_effect_current_query_projection(@remote_site_protocol.RemoteEffectCurrentQuery) -> Array[String]
 
-pub fn coordinator_effect_current_reply_admit(@remote_site_protocol.RemoteEffectCurrentQuery, String, Int, Int, Int) -> Result[@remote_site_protocol.RemoteEffectCurrentReply, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_effect_current_reply_admit(@remote_site_protocol.RemoteEffectCurrentQuery, String, Int32, Int32, Int32) -> Result[@remote_site_protocol.RemoteEffectCurrentReply, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_effect_current_reply_projection(@remote_site_protocol.RemoteEffectCurrentReply) -> Array[String]
 
-pub fn coordinator_effect_resume_delivery_json(@remote_site_protocol.RemoteEffectCheckpointReport, String, Array[String], Array[String], Array[String], String, Int64, Int, Int, Int) -> Result[String, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_effect_resume_delivery_json(@remote_site_protocol.RemoteEffectCheckpointReport, String, Array[String], Array[String], Array[String], String, Int64, Int32, Int32, Int32) -> Result[String, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_effect_resume_poll_json(@remote_site_protocol.RemoteEffectCheckpointReport, String, Array[String], Array[String], Array[String], String, Int64, Int, Int, Int) -> Result[String, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_effect_resume_poll_json(@remote_site_protocol.RemoteEffectCheckpointReport, String, Array[String], Array[String], Array[String], String, Int64, Int32, Int32, Int32) -> Result[String, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_exact_retransmission_eligible(@remote_site_protocol.CoordinatorDispatchIntentRecord, @remote_site_protocol.DispatchRequest) -> Bool
 
@@ -164,17 +164,17 @@ pub fn coordinator_holder_terminal_accepted_json(@remote_site_protocol.RemoteHol
 
 pub fn coordinator_holder_terminal_reply_admit(@remote_site_protocol.RemoteHolderTerminalReport, String) -> Result[Unit, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_holder_terminal_report_admit(String, Int) -> Result[@remote_site_protocol.RemoteHolderTerminalReport, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_holder_terminal_report_admit(String, Int32) -> Result[@remote_site_protocol.RemoteHolderTerminalReport, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_holder_terminal_report_dispatches(@remote_site_protocol.RemoteHolderTerminalReport) -> Array[@remote_site_protocol.DispatchRequest]
 
 pub fn coordinator_holder_terminal_report_projection(@remote_site_protocol.RemoteHolderTerminalReport) -> Array[String]
 
-pub fn coordinator_initial_delivery_eligible(@remote_site_protocol.CoordinatorDispatchIntentRecord, @remote_site_protocol.DispatchRequest, String, String, Int, Bool, Bool, Bool) -> Result[Bool, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_initial_delivery_eligible(@remote_site_protocol.CoordinatorDispatchIntentRecord, @remote_site_protocol.DispatchRequest, String, String, Int32, Bool, Bool, Bool) -> Result[Bool, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_intent_is_new(@remote_site_protocol.CoordinatorDispatchIntentAdmission) -> Bool
 
-pub fn coordinator_issue_output_plan_poll_json(@remote_site_protocol.DurableCoordinatorDispatchRecord, String, String, String, String, String, String, String, String, Int, Int64, Int64, String, String, String, String) -> Result[String, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_issue_output_plan_poll_json(@remote_site_protocol.DurableCoordinatorDispatchRecord, String, String, String, String, String, String, String, String, Int32, Int64, Int64, String, String, String, String) -> Result[String, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_output_admission_durable_json(CoordinatorCheckedOutputPlan) -> Result[String, @remote_site_protocol.DispatchIssue]
 
@@ -194,7 +194,7 @@ pub fn coordinator_output_transfer_request_cid(@remote_site_protocol.DurableCoor
 
 pub fn coordinator_output_transition_durable_json(@remote_site_protocol.DurableCoordinatorOutputRecord, @remote_site_protocol.CoordinatorOutputTransition) -> Result[String, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_output_transition_expected_revision(@remote_site_protocol.CoordinatorOutputTransition) -> Int
+pub fn coordinator_output_transition_expected_revision(@remote_site_protocol.CoordinatorOutputTransition) -> Int32
 
 pub fn coordinator_payload_admit_durable_json(String) -> Result[@publication_payload.DurablePublicationPayloadRecord, @publication_payload.PublicationPayloadIssue]
 
@@ -204,7 +204,7 @@ pub fn coordinator_payload_commit_transition(@publication_payload.PublicationPay
 
 pub fn coordinator_payload_durable_request_cid(@publication_payload.DurablePublicationPayloadRecord) -> String
 
-pub fn coordinator_payload_durable_revision(@publication_payload.DurablePublicationPayloadRecord) -> Int
+pub fn coordinator_payload_durable_revision(@publication_payload.DurablePublicationPayloadRecord) -> Int32
 
 pub fn coordinator_payload_durable_state(@publication_payload.DurablePublicationPayloadRecord) -> String
 
@@ -246,21 +246,21 @@ pub fn coordinator_payload_restore_durable(@publication_payload.DurablePublicati
 
 pub fn coordinator_payload_transition_durable_json(@publication_payload.PublicationPayloadTransition) -> Result[String, @publication_payload.PublicationPayloadIssue]
 
-pub fn coordinator_payload_transition_expected_revision(@publication_payload.PublicationPayloadTransition) -> Int
+pub fn coordinator_payload_transition_expected_revision(@publication_payload.PublicationPayloadTransition) -> Int32
 
-pub fn coordinator_plan_site_candidate(Int64?, Int64?, Bool, Bool, Bool, Int64?, Array[Bool], Array[Bool], Array[Bool], Array[Bool], Array[Int64], Array[Int64], Array[Int64]) -> (Int, Int64)
+pub fn coordinator_plan_site_candidate(Int64?, Int64?, Bool, Bool, Bool, Int64?, Array[Bool], Array[Bool], Array[Bool], Array[Bool], Array[Int64], Array[Int64], Array[Int64]) -> (Int32, Int64)
 
 pub fn coordinator_poll_cancel_json(@remote_site_protocol.DispatchRequest) -> Result[String, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_poll_dispatch_json(@remote_site_protocol.DispatchRequest, String, Int) -> Result[String, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_poll_dispatch_json(@remote_site_protocol.DispatchRequest, String, Int32) -> Result[String, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_poll_dispatch_materials_json(@remote_site_protocol.DispatchRequest, String, Int, String) -> Result[String, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_poll_dispatch_materials_json(@remote_site_protocol.DispatchRequest, String, Int32, String) -> Result[String, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_poll_query_json(@remote_site_protocol.DispatchRequest) -> Result[String, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_poll_release_json(@remote_site_protocol.DispatchRequest) -> Result[String, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_prepare_dispatch(String, String, String, Int, String, String, Int, String, String, String, String, String, String, String, String, String) -> Result[@remote_site_protocol.DispatchRequest, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_prepare_dispatch(String, String, String, Int32, String, String, Int32, String, String, String, String, String, String, String, String, String) -> Result[@remote_site_protocol.DispatchRequest, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_prepare_intent(@remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DispatchRequest) -> Result[@remote_site_protocol.CoordinatorDispatchIntentAdmission, @remote_site_protocol.DispatchIssue]
 
@@ -278,7 +278,7 @@ pub fn coordinator_prepare_unknown(@remote_site_protocol.CoordinatorDispatchInte
 
 pub fn coordinator_record_state_codes(@remote_site_protocol.CoordinatorDispatchIntentRecord) -> Array[String]
 
-pub fn coordinator_redelivery_eligible(@remote_site_protocol.CoordinatorDispatchIntentRecord, @remote_site_protocol.DispatchRequest, String, String, String, Int, Bool, Bool) -> Result[Bool, @remote_site_protocol.DispatchIssue]
+pub fn coordinator_redelivery_eligible(@remote_site_protocol.CoordinatorDispatchIntentRecord, @remote_site_protocol.DispatchRequest, String, String, String, Int32, Bool, Bool) -> Result[Bool, @remote_site_protocol.DispatchIssue]
 
 pub fn coordinator_response_durable_json(@remote_site_protocol.DurableCoordinatorDispatchRecord, @remote_site_protocol.CoordinatorDispatchTransition, @remote_site_protocol.RemoteDispatchResponse) -> Result[String, @remote_site_protocol.DispatchIssue]
 
@@ -286,11 +286,11 @@ pub fn coordinator_restore_durable(@remote_site_protocol.CoordinatorDispatchJour
 
 pub fn coordinator_restore_durable_output(@remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DurableCoordinatorOutputRecord) -> Result[@remote_site_protocol.CoordinatorOutputRecord, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_select_site_candidate(Array[Int64], Array[String]) -> Int
+pub fn coordinator_select_site_candidate(Array[Int64], Array[String]) -> Int32
 
 pub fn coordinator_transition_durable_json(@remote_site_protocol.DurableCoordinatorDispatchRecord, @remote_site_protocol.CoordinatorDispatchTransition) -> Result[String, @remote_site_protocol.DispatchIssue]
 
-pub fn coordinator_transition_expected_revision(@remote_site_protocol.CoordinatorDispatchTransition) -> Int
+pub fn coordinator_transition_expected_revision(@remote_site_protocol.CoordinatorDispatchTransition) -> Int32
 
 pub fn coordinator_transition_is_replay(@remote_site_protocol.CoordinatorDispatchTransition) -> Bool
 

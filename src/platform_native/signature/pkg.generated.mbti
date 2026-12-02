@@ -7,22 +7,22 @@ import {
 }
 
 // Values
-pub fn load_current_crypto_component(String, Int64, Int, command_member? : @filesystem.NativeObservedComponentMember?) -> Result[NativeCryptoComponentAcquisition, NativeSignatureIssue]
+pub fn load_current_crypto_component(String, Int64, Int32, command_member? : @filesystem.NativeObservedComponentMember?) -> Result[NativeCryptoComponentAcquisition, NativeSignatureIssue]
 
-pub fn load_library(String, diagnostic_ceiling? : Int?) -> Result[Library, NativeSignatureIssue]
+pub fn load_library(String, diagnostic_ceiling? : Int32?) -> Result[Library, NativeSignatureIssue]
 
 // Errors
 
 // Types and methods
 type Library
 pub fn Library::close_checked(Self) -> Result[Unit, NativeSignatureIssue]
-pub fn Library::diagnostic_ceiling(Self) -> Int?
+pub fn Library::diagnostic_ceiling(Self) -> Int32?
 pub fn Library::ed25519_public_key_raw32(Self, String) -> Result[Bytes, NativeSignatureIssue]
 pub fn Library::generate_ed25519_key_pair(Self) -> Result[(Bytes, String), NativeSignatureIssue]
 pub fn Library::hmac_sha256(Self, Bytes, Bytes) -> Result[Bytes, NativeSignatureIssue]
 pub fn Library::open_private_evidence(Self, Bytes, String, String, Bytes) -> Result[Bytes, NativePrivateEvidenceIssue]
 pub fn Library::prepare_original_key_signing_attempt(Self, @filesystem.PrivateFileProjection, Bytes, Bytes) -> Result[OriginalKeySigningAttempt, NativeSignatureIssue]
-pub fn Library::random_bytes(Self, Int) -> Result[Bytes, NativeSignatureIssue]
+pub fn Library::random_bytes(Self, Int32) -> Result[Bytes, NativeSignatureIssue]
 pub fn Library::require_current(Self) -> Result[Unit, NativeSignatureIssue]
 pub fn Library::seal_private_evidence(Self, Bytes, String, String, Bytes) -> Result[Bytes, NativePrivateEvidenceIssue]
 pub fn Library::sha256_hasher(Self) -> Result[Sha256Hasher, NativeSignatureIssue]
@@ -40,12 +40,14 @@ pub(all) enum NativeCryptoLibraryAcquisition {
   PendingCryptoLibrary(Library, NativeSignatureIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativePrivateEvidenceIssue {
   UnsupportedTarget
   InvalidInput
   CipherRejected
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeSignatureIssue {
   UnsupportedTarget
   InvalidInput
@@ -57,7 +59,7 @@ pub(all) enum NativeSignatureIssue {
   Signing(String)
   CleanupPending
   CloseUnconfirmed(String)
-} derive(Eq, @debug.Debug)
+}
 
 type OriginalCryptoComponent
 pub fn OriginalCryptoComponent::close_checked(Self) -> Result[Unit, NativeSignatureIssue]

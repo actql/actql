@@ -24,7 +24,7 @@ pub fn NativeRetainedTaskFile::open_reader(Self) -> Result[NativeRetainedTaskRea
 pub fn NativeRetainedTaskFile::reclaim_readers(Self) -> Result[Unit, NativeRetainedTaskFileIssue]
 pub fn NativeRetainedTaskFile::release(Self) -> Result[Unit, NativeRetainedTaskFileIssue]
 pub fn NativeRetainedTaskFile::release_confirmed(Self) -> Bool
-pub fn NativeRetainedTaskFile::seal(Self, String, Int) -> Result[Unit, NativeRetainedTaskFileIssue]
+pub fn NativeRetainedTaskFile::seal(Self, String, Int32) -> Result[Unit, NativeRetainedTaskFileIssue]
 pub fn NativeRetainedTaskFile::sealed_content(Self) -> (String, Int64)?
 pub fn NativeRetainedTaskFile::sealed_custody(Self) -> (String, @filesystem.NativeFileGeneration, String)?
 pub fn NativeRetainedTaskFile::sealed_generation(Self) -> @filesystem.NativeFileGeneration?
@@ -42,7 +42,7 @@ pub(all) enum NativeRetainedTaskFileIssue {
 type NativeRetainedTaskReader
 pub fn NativeRetainedTaskReader::close(Self) -> Result[Unit, NativeRetainedTaskFileIssue]
 pub fn NativeRetainedTaskReader::finish(Self) -> Result[Unit, NativeRetainedTaskFileIssue]
-pub fn NativeRetainedTaskReader::next(Self, Int) -> Result[@filesystem.NativeFileChunk, NativeRetainedTaskFileIssue]
+pub fn NativeRetainedTaskReader::next(Self, Int32) -> Result[@filesystem.NativeFileChunk, NativeRetainedTaskFileIssue]
 
 // Type aliases
 

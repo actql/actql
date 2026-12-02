@@ -9,39 +9,41 @@ import {
 }
 
 // Values
-pub fn advance(Execution, Int) -> Result[Poll, Issue]
+pub fn advance(Execution, Int32) -> Result[Poll, Issue]
 
 pub fn cleanup(Execution) -> Result[Bool, Issue]
 
 pub fn cleanup_pending(Execution) -> Bool
 
-pub fn max_noninterruptible_value_bytes(Execution) -> Int
+pub fn max_noninterruptible_value_bytes(Execution) -> Int32
 
-pub fn max_noninterruptible_value_nodes(Execution) -> Int
+pub fn max_noninterruptible_value_nodes(Execution) -> Int32
 
-pub fn start(@bounded_execution.Control, Operation, @value_admission.CheckedValue, @value_admission.CheckedValue, @value_contract.Contract, @value_admission.Limits, Int) -> Result[Execution, Issue]
+pub fn start(@bounded_execution.Control, Operation, @value_admission.CheckedValue, @value_admission.CheckedValue, @value_contract.Contract, @value_admission.Limits, Int32) -> Result[Execution, Issue]
 
 pub fn stopped(Execution) -> Bool
 
-pub fn workspace_slots(Execution) -> Int
+pub fn workspace_slots(Execution) -> Int32
 
 // Errors
 
 // Types and methods
 type Execution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidSet
   WorkspaceLimit
   ValueLimit
   CompleteOrder(@value_admission.CompleteOrderIssue)
   Execution(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Operation {
   Union
   Difference
-} derive(Eq, @debug.Debug)
+}
 
 pub enum Poll {
   Continue(progress~ : Int64, work~ : Int64)

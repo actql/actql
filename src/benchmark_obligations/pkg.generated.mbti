@@ -8,17 +8,17 @@ import {
 }
 
 // Values
-pub fn obligation_append(ObligationStream, Int, String) -> String raise ObligationFailure
+pub fn obligation_append(ObligationStream, Int32, String) -> String raise ObligationFailure
 
-pub fn obligation_begin(Array[String], Array[Int], Array[Bool], @adapter.PhysicalResultLimits, @execution_relation.RowWireLimits, @adapter.TransportColumnLimits, GuardBudget, Bool, Bool, Bool, Int) -> ObligationStream raise ObligationFailure
+pub fn obligation_begin(Array[String], Array[Int32], Array[Bool], @adapter.PhysicalResultLimits, @execution_relation.RowWireLimits, @adapter.TransportColumnLimits, GuardBudget, Bool, Bool, Bool, Int32) -> ObligationStream raise ObligationFailure
 
-pub fn obligation_budget(Int, Int, Int, Int, Int) -> GuardBudget raise ObligationFailure
+pub fn obligation_budget(Int32, Int32, Int32, Int32, Int32) -> GuardBudget raise ObligationFailure
 
-pub fn obligation_comparison(ObligationStream, String, String, Int, @execution_relation.FixedInputGuardMeasureLimits, Bool) -> ObligationComparison raise ObligationFailure
+pub fn obligation_comparison(ObligationStream, String, String, Int32, @execution_relation.FixedInputGuardMeasureLimits, Bool) -> ObligationComparison raise ObligationFailure
 
-pub fn obligation_comparison_finish(ObligationComparison, Int) -> @adapter.NativeDemandUsage raise ObligationFailure
+pub fn obligation_comparison_finish(ObligationComparison, Int32) -> @adapter.NativeDemandUsage raise ObligationFailure
 
-pub fn obligation_execution(Int64, Int64, Int64, Int) -> ObligationExecution raise ExecutionCapacityFailure
+pub fn obligation_execution(Int64, Int64, Int64, Int32) -> ObligationExecution raise ExecutionCapacityFailure
 
 pub fn obligation_execution_released(ObligationExecution) -> Unit raise ExecutionCapacityFailure
 
@@ -28,11 +28,11 @@ pub fn obligation_execution_task_finish(ObligationExecution) -> Unit raise Execu
 
 pub fn obligation_execution_usage(ObligationExecution) -> @physical_resources.LedgerUsage
 
-pub fn obligation_finish(ObligationStream) -> (String, String?, Int, Int, Int, GuardSummary) raise ObligationFailure
+pub fn obligation_finish(ObligationStream) -> (String, String?, Int32, Int32, Int32, GuardSummary) raise ObligationFailure
 
-pub fn obligation_hold_output(ObligationOutputReservation, Int, Int) -> Unit raise RetentionFailure
+pub fn obligation_hold_output(ObligationOutputReservation, Int32, Int32) -> Unit raise RetentionFailure
 
-pub fn obligation_reserve_output(ObligationRetention, Int, Int) -> ObligationOutputReservation raise RetentionFailure
+pub fn obligation_reserve_output(ObligationRetention, Int32, Int32) -> ObligationOutputReservation raise RetentionFailure
 
 pub fn obligation_retention(Int64) -> ObligationRetention raise RetentionFailure
 

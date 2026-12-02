@@ -12,9 +12,9 @@ import {
 }
 
 // Values
-pub fn assemble_native_effect_free_publication(NativeEffectFreeRunContext, Array[NativePublishedOutput], Int, Int, Int, publication? : @client_local_host.ClientProgramPublication?) -> Result[NativeEffectFreePublicationEvidence, NativeRunPublicationAssemblyIssue]
+pub fn assemble_native_effect_free_publication(NativeEffectFreeRunContext, Array[NativePublishedOutput], Int32, Int32, Int32, publication? : @client_local_host.ClientProgramPublication?) -> Result[NativeEffectFreePublicationEvidence, NativeRunPublicationAssemblyIssue]
 
-pub fn bind_sealed_effectful_result_snapshot_native(@actql/actql/run_publication.CapturedResultSnapshot, NativeEffectfulSnapshotOutputContext, @actql/actql/run_publication.PublicationContract, String, String, @publication_store.NativePublicationPayloadInfo, Int, Int, Int, schema_original? : @actql/actql/run_publication.CapturedEffectDependencyBody?) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.DurableResultBindingIssue]
+pub fn bind_sealed_effectful_result_snapshot_native(@actql/actql/run_publication.CapturedResultSnapshot, NativeEffectfulSnapshotOutputContext, @actql/actql/run_publication.PublicationContract, String, String, @publication_store.NativePublicationPayloadInfo, Int32, Int32, Int32, schema_original? : @actql/actql/run_publication.CapturedEffectDependencyBody?) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.DurableResultBindingIssue]
 
 pub fn commit_prepared_effect_free_run_publication_native(NativeRunPublicationService, NativeEffectFreePublicationEvidence, NativeRunPublicationIntent, NativeRunPublicationOccurrence, NativeRunPublicationPreparation, capture? : @client_local_host.ClientProgramCapture?) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]
 
@@ -26,11 +26,11 @@ pub fn install_native_run_publication_authority((NativeRunPublicationAuthorizati
 
 pub fn install_native_run_publication_context_authority((NativeRunPublicationAuthorization) -> Bool, (@actql/actql/run_publication.PublicationRequestContext, NativeRunPublicationAuthorization) -> Bool) -> NativeRunPublicationAuthority
 
-pub fn install_native_run_publication_service(@publication_store.Store, NativeRunPublicationAuthority, Int, Int, Int, client_request? : @run_publication_host.ClientRequestIdentity?, commit_guard? : (() -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationService, NativeRunPublicationIssue]
+pub fn install_native_run_publication_service(@publication_store.Store, NativeRunPublicationAuthority, Int32, Int32, Int32, client_request? : @run_publication_host.ClientRequestIdentity?, commit_guard? : (() -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationService, NativeRunPublicationIssue]
 
-pub fn persist_effectful_result_snapshot_native(@publication_store.Store, @actql/actql/run_publication.CapturedResultSnapshot, NativeEffectfulSnapshotOutputContext, @actql/actql/run_publication.PublicationContract, String, String, Int, Int, Int, schema_original? : @actql/actql/run_publication.CapturedEffectDependencyBody?) -> Result[NativePublishedEffectfulResult, NativePublicationOutputIssue]
+pub fn persist_effectful_result_snapshot_native(@publication_store.Store, @actql/actql/run_publication.CapturedResultSnapshot, NativeEffectfulSnapshotOutputContext, @actql/actql/run_publication.PublicationContract, String, String, Int32, Int32, Int32, schema_original? : @actql/actql/run_publication.CapturedEffectDependencyBody?) -> Result[NativePublishedEffectfulResult, NativePublicationOutputIssue]
 
-pub fn persist_publication_output_native(@publication_store.Store, @run_publication_host.PublicationOutputExport, NativePublicationOutputContext, Int, Int, Int, publication? : @client_local_host.ClientProgramPublication?, work_remaining? : @ref.Ref[Int]?) -> Result[NativePublishedOutput, NativePublicationOutputIssue]
+pub fn persist_publication_output_native(@publication_store.Store, @run_publication_host.PublicationOutputExport, NativePublicationOutputContext, Int32, Int32, Int32, publication? : @client_local_host.ClientProgramPublication?, work_remaining? : @ref.Ref[Int32]?) -> Result[NativePublishedOutput, NativePublicationOutputIssue]
 
 pub fn prepare_captured_effect_free_run_publication_native(NativeRunPublicationService, @physical_strategy_host.CapturedDAG, NativeEffectFreeRunContext, Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits, converted_outputs? : Array[@execution_relation.CompletedOutput?]) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
@@ -40,9 +40,9 @@ pub fn prepare_effectful_run_publication_native(NativeRunPublicationService, Nat
 
 pub fn prepare_exported_effect_free_run_publication_native(NativeRunPublicationService, @physical_strategy_host.CapturedDAG, NativeEffectFreeRunContext, Array[@run_publication_host.PublicationOutputExport], Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, publication? : @client_local_host.ClientProgramPublication?) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
-pub fn prepare_native_terminal_serialization_publication(NativeRunPublicationService, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationGeneration, NativeTerminalSerializationRunContext, Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, @client_local_host.ClientSerializationOutputDemand, Int) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
+pub fn prepare_native_terminal_serialization_publication(NativeRunPublicationService, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationGeneration, NativeTerminalSerializationRunContext, Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, @client_local_host.ClientSerializationOutputDemand, Int32) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
-pub fn prepare_recovered_effectful_run_state_candidate(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, @actql/actql/run_publication.PublicationContract, String, Int, Int, Int) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue]
+pub fn prepare_recovered_effectful_run_state_candidate(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, @actql/actql/run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue]
 
 pub fn prepare_retained_effectful_run_publication_native(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, NativeRunPublicationOccurrence, NativeEffectfulRunPublicationPreparation) -> Result[NativePreparedEffectfulRunPublication, NativeRunPublicationIssue]
 
@@ -65,7 +65,7 @@ pub(all) struct NativeCapturedResultPublicationContext {
 }
 
 pub(all) struct NativeCapturedRunCleanupFailure {
-  result : Int
+  result : Int32
   issue : @publication_store.NativePublicationStoreIssue
 }
 
@@ -86,7 +86,7 @@ pub(all) enum NativeCapturedRunPublicationPrimaryIssue {
   TerminalWorkLimit
   Export(@run_publication_host.PublicationOutputExportIssue)
   Publication(NativeRunPublicationIssue)
-  Output(Int, NativePublicationOutputIssue)
+  Output(Int32, NativePublicationOutputIssue)
   Assembly(NativeRunPublicationAssemblyIssue)
 }
 
@@ -158,14 +158,14 @@ pub(all) struct NativeEffectfulSnapshotOutputContext {
 type NativePreparedCapturedRunPublication
 pub fn NativePreparedCapturedRunPublication::cancel(Self) -> Result[Bool, NativeCapturedRunPublicationCancellationIssue]
 pub fn NativePreparedCapturedRunPublication::commit(Self) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]
-pub fn NativePreparedCapturedRunPublication::prepare_run_state_candidate(Self, String, Int, Int, Int) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue]
-pub fn NativePreparedCapturedRunPublication::run_state_construction_limits(Self) -> (Int, Int, Int)
-pub fn[T, E] NativePreparedCapturedRunPublication::with_run_state_candidate_in_read(Self, String, Int, Int, Int, (@client_local_host.ClientProgramValidationReadDemand) -> Result[Unit, @client_local_host.ClientProgramValidationIssue], (NativeRunStateCandidate) -> Result[T, E]) -> Result[Result[T, E], NativeRunStateCandidateIssue]
+pub fn NativePreparedCapturedRunPublication::prepare_run_state_candidate(Self, String, Int32, Int32, Int32) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue]
+pub fn NativePreparedCapturedRunPublication::run_state_construction_limits(Self) -> (Int32, Int32, Int32)
+pub fn[T, E] NativePreparedCapturedRunPublication::with_run_state_candidate_in_read(Self, String, Int32, Int32, Int32, (@client_local_host.ClientProgramValidationReadDemand) -> Result[Unit, @client_local_host.ClientProgramValidationIssue], (NativeRunStateCandidate) -> Result[T, E]) -> Result[Result[T, E], NativeRunStateCandidateIssue]
 
 type NativePreparedEffectfulRunPublication
 pub fn NativePreparedEffectfulRunPublication::cancel(Self) -> Result[Bool, NativeEffectfulPublicationCancellationIssue]
 pub fn NativePreparedEffectfulRunPublication::commit(Self) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]
-pub fn NativePreparedEffectfulRunPublication::prepare_run_state_candidate(Self, String, Int, Int, Int) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue]
+pub fn NativePreparedEffectfulRunPublication::prepare_run_state_candidate(Self, String, Int32, Int32, Int32) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue]
 
 pub(all) struct NativePublicationOutputContext {
   run_definition : @actql/actql/run_publication.PublicationContract
@@ -281,7 +281,7 @@ pub fn NativeRunStateCandidate::matches_original_publisher(Self, @publication_st
 pub fn NativeRunStateCandidate::original_client_request(Self) -> @run_publication_host.ClientRequestIdentity?
 pub fn NativeRunStateCandidate::original_effectful_outcomes(Self) -> @actql/actql/run_publication.EffectSetApplyReceiptEvidence?
 pub fn NativeRunStateCandidate::original_metadata(Self) -> (@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract)
-pub fn NativeRunStateCandidate::projection_materials(Self) -> Result[(@actql/actql/run_publication.PublicationCommitPreparation, @actql/actql/run_publication.PublicationCommitReadView, String, Int, Int, Int), NativeRunStateCandidateIssue]
+pub fn NativeRunStateCandidate::projection_materials(Self) -> Result[(@actql/actql/run_publication.PublicationCommitPreparation, @actql/actql/run_publication.PublicationCommitReadView, String, Int32, Int32, Int32), NativeRunStateCandidateIssue]
 pub fn NativeRunStateCandidate::release(Self) -> Result[Unit, NativeRunStateCandidateIssue]
 pub fn NativeRunStateCandidate::require_original_store_current(Self) -> Result[Unit, NativeRunStateCandidateIssue]
 

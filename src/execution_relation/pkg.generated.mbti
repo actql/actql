@@ -38,11 +38,11 @@ pub fn admit_relation_registry(@canonical_json.CanonicalValue, @canonical_json.C
 
 pub fn admit_relation_row(@relation_schema.Schema, Array[@value_admission.CheckedValue?], ValueLimits) -> Result[AdmittedRelationRow, RelationPresenceIssue]
 
-pub fn admitted_input_work(AdmittedInput) -> Int
+pub fn admitted_input_work(AdmittedInput) -> Int32
 
-pub fn admitted_output_cell(AdmittedOutputRows, Int, Int) -> @value_admission.Value?
+pub fn admitted_output_cell(AdmittedOutputRows, Int32, Int32) -> @value_admission.Value?
 
-pub fn admitted_output_charge_control_work(AdmittedOutput, Int) -> Bool
+pub fn admitted_output_charge_control_work(AdmittedOutput, Int32) -> Bool
 
 pub fn admitted_output_measurement_workspace(FixedInputGuardMeasureLimits) -> Int64?
 
@@ -50,15 +50,15 @@ pub fn admitted_output_owner(AdmittedOutputRows) -> @lowering_relation.BoundPrep
 
 pub fn admitted_output_preparation_rows(AdmittedOutputPreparation) -> AdmittedOutputRows?
 
-pub fn admitted_output_row_count(AdmittedOutputRows) -> Int
+pub fn admitted_output_row_count(AdmittedOutputRows) -> Int32
 
 pub fn admitted_output_row_next_construction(AdmittedOutputRowCursor) -> PreparationRepresentationUnits?
 
-pub fn admitted_output_row_workspace_usage(AdmittedOutputRowCursor) -> (Int, Int)
+pub fn admitted_output_row_workspace_usage(AdmittedOutputRowCursor) -> (Int32, Int32)
 
 pub fn admitted_output_schema(AdmittedOutputRows) -> @relation_schema.Schema
 
-pub fn admitted_output_stream_progress(AdmittedOutputStream) -> (Int, Int, Int)?
+pub fn admitted_output_stream_progress(AdmittedOutputStream) -> (Int32, Int32, Int32)?
 
 pub fn admitted_output_target(AdmittedOutputRows) -> @pipeline_typing.Target
 
@@ -66,97 +66,97 @@ pub fn admitted_output_usage(AdmittedOutputRows) -> ValueUsage
 
 pub fn advance_admitted_input_row(AdmittedOutputRowCursor) -> Result[Bool, AdmittedOutputRowIssue]
 
-pub fn advance_admitted_output_preparation(AdmittedOutputPreparation, Int) -> Result[AdmittedOutputPoll, @bounded_execution.Issue]
+pub fn advance_admitted_output_preparation(AdmittedOutputPreparation, Int32) -> Result[AdmittedOutputPoll, @bounded_execution.Issue]
 
 pub fn advance_admitted_output_row(AdmittedOutputRowCursor) -> Result[Bool, AdmittedOutputRowIssue]
 
-pub fn advance_bounded_append(BoundedAppendExecution, Int) -> Result[BoundedAppendPoll, BoundedAppendIssue]
+pub fn advance_bounded_append(BoundedAppendExecution, Int32) -> Result[BoundedAppendPoll, BoundedAppendIssue]
 
-pub fn advance_bounded_asof_join(BoundedAsOfJoinExecution, Int) -> Result[BoundedAsOfJoinPoll, BoundedAsOfJoinIssue]
+pub fn advance_bounded_asof_join(BoundedAsOfJoinExecution, Int32) -> Result[BoundedAsOfJoinPoll, BoundedAsOfJoinIssue]
 
-pub fn advance_bounded_binding_rows(BoundedBindingRowsExecution, Int) -> Result[BoundedBindingRowsPoll, BoundedBindingRowsIssue]
+pub fn advance_bounded_binding_rows(BoundedBindingRowsExecution, Int32) -> Result[BoundedBindingRowsPoll, BoundedBindingRowsIssue]
 
-pub fn advance_bounded_cross_join(BoundedCrossJoinExecution, Int) -> Result[BoundedCrossJoinPoll, BoundedCrossJoinIssue]
+pub fn advance_bounded_cross_join(BoundedCrossJoinExecution, Int32) -> Result[BoundedCrossJoinPoll, BoundedCrossJoinIssue]
 
-pub fn advance_bounded_global_count(BoundedGlobalCountExecution, Int) -> Result[BoundedGlobalCountPoll, BoundedGlobalCountIssue]
+pub fn advance_bounded_global_count(BoundedGlobalCountExecution, Int32) -> Result[BoundedGlobalCountPoll, BoundedGlobalCountIssue]
 
-pub fn advance_bounded_group_execution(BoundedGroupExecution, Int) -> Result[BoundedGroupPoll, BoundedGroupIssue]
+pub fn advance_bounded_group_execution(BoundedGroupExecution, Int32) -> Result[BoundedGroupPoll, BoundedGroupIssue]
 
-pub fn advance_bounded_independent_row_copy(BoundedIndependentRowCopy, Int) -> Result[IndependentRowCopyPoll, ManagedIndependentOutputIssue]
+pub fn advance_bounded_independent_row_copy(BoundedIndependentRowCopy, Int32) -> Result[IndependentRowCopyPoll, ManagedIndependentOutputIssue]
 
-pub fn advance_bounded_interval_join(BoundedIntervalJoinExecution, Int) -> Result[BoundedIntervalJoinPoll, BoundedIntervalJoinIssue]
+pub fn advance_bounded_interval_join(BoundedIntervalJoinExecution, Int32) -> Result[BoundedIntervalJoinPoll, BoundedIntervalJoinIssue]
 
-pub fn advance_bounded_join(BoundedJoinExecution, Int) -> Result[BoundedJoinPoll, BoundedJoinIssue]
+pub fn advance_bounded_join(BoundedJoinExecution, Int32) -> Result[BoundedJoinPoll, BoundedJoinIssue]
 
-pub fn advance_bounded_nest(BoundedNestExecution, Int) -> Result[BoundedNestPoll, BoundedNestIssue]
+pub fn advance_bounded_nest(BoundedNestExecution, Int32) -> Result[BoundedNestPoll, BoundedNestIssue]
 
-pub fn advance_bounded_row_window(BoundedRowWindowExecution, Int) -> Result[BoundedRowWindowPoll, BoundedRowWindowIssue]
+pub fn advance_bounded_row_window(BoundedRowWindowExecution, Int32) -> Result[BoundedRowWindowPoll, BoundedRowWindowIssue]
 
-pub fn advance_bounded_sequence_match(BoundedSequenceMatchExecution, Int) -> Result[BoundedSequenceMatchPoll, BoundedSequenceMatchIssue]
+pub fn advance_bounded_sequence_match(BoundedSequenceMatchExecution, Int32) -> Result[BoundedSequenceMatchPoll, BoundedSequenceMatchIssue]
 
-pub fn advance_bounded_set(BoundedSetExecution, Int) -> Result[BoundedSetPoll, BoundedSetIssue]
+pub fn advance_bounded_set(BoundedSetExecution, Int32) -> Result[BoundedSetPoll, BoundedSetIssue]
 
-pub fn advance_bounded_unnest(BoundedUnnestExecution, Int) -> Result[BoundedUnnestPoll, BoundedUnnestIssue]
+pub fn advance_bounded_unnest(BoundedUnnestExecution, Int32) -> Result[BoundedUnnestPoll, BoundedUnnestIssue]
 
-pub fn advance_bounded_unpivot(BoundedUnpivotExecution, Int) -> Result[BoundedUnpivotPoll, BoundedUnpivotIssue]
+pub fn advance_bounded_unpivot(BoundedUnpivotExecution, Int32) -> Result[BoundedUnpivotPoll, BoundedUnpivotIssue]
 
-pub fn advance_bounded_values(BoundedValuesExecution, Int) -> Result[BoundedValuesPoll, BoundedValuesIssue]
+pub fn advance_bounded_values(BoundedValuesExecution, Int32) -> Result[BoundedValuesPoll, BoundedValuesIssue]
 
-pub fn advance_cancel_completed_export_receipt(CompletedOutputExportReceipt, Int) -> Bool
+pub fn advance_cancel_completed_export_receipt(CompletedOutputExportReceipt, Int32) -> Bool
 
-pub fn advance_cancel_completed_output_export(CompletedOutputExport, Int) -> Bool
+pub fn advance_cancel_completed_output_export(CompletedOutputExport, Int32) -> Bool
 
-pub fn advance_cancel_completed_output_import(CompletedOutputImport, Int) -> Bool
+pub fn advance_cancel_completed_output_import(CompletedOutputImport, Int32) -> Bool
 
-pub fn[T] advance_close_managed_producer_bridge(ManagedProducerBridge[T], Int) -> Bool
+pub fn[T] advance_close_managed_producer_bridge(ManagedProducerBridge[T], Int32) -> Bool
 
-pub fn advance_completed_output_export(CompletedOutputExport, Int, Int, batch? : Bool, before_batch_growth? : ((Int) -> Result[Bool, CompletedExportIssue])?) -> Result[CompletedOutputExportAdvance, CompletedExportIssue]
+pub fn advance_completed_output_export(CompletedOutputExport, Int32, Int32, batch? : Bool, before_batch_growth? : ((Int32) -> Result[Bool, CompletedExportIssue])?) -> Result[CompletedOutputExportAdvance, CompletedExportIssue]
 
-pub fn advance_completed_output_export_measured(CompletedOutputExport, Int, Int, (ExecutionCapacity) -> Bool) -> Result[CompletedOutputExportAdvance, CompletedExportIssue]
+pub fn advance_completed_output_export_measured(CompletedOutputExport, Int32, Int32, (ExecutionCapacity) -> Bool) -> Result[CompletedOutputExportAdvance, CompletedExportIssue]
 
-pub fn advance_completed_output_export_original_row_measured(CompletedOutputExport, Int, Int, (ExecutionCapacity) -> Bool) -> Result[(Bool, CompletedOutputExportOriginalRow?), CompletedExportIssue]
+pub fn advance_completed_output_export_original_row_measured(CompletedOutputExport, Int32, Int32, (ExecutionCapacity) -> Bool) -> Result[(Bool, CompletedOutputExportOriginalRow?), CompletedExportIssue]
 
-pub fn advance_completed_output_export_preparation(CompletedOutputExportPreparation, Int) -> Result[(Bool, Int), CompletedExportIssue]
+pub fn advance_completed_output_export_preparation(CompletedOutputExportPreparation, Int32) -> Result[(Bool, Int32), CompletedExportIssue]
 
-pub fn advance_completed_relation_identity_scan(CompletedRelationIdentityScan, Int, construction_capacity? : ExecutionCapacity?) -> Result[(Bool, Int), CompletedExportIssue]
+pub fn advance_completed_relation_identity_scan(CompletedRelationIdentityScan, Int32, construction_capacity? : ExecutionCapacity?) -> Result[(Bool, Int32), CompletedExportIssue]
 
-pub fn advance_completed_result_key_validation(CompletedResultKeyValidation, Int) -> Result[@bounded_execution.Observation[Int, CompletedResultKeyIssue], @bounded_execution.Issue]
+pub fn advance_completed_result_key_validation(CompletedResultKeyValidation, Int32) -> Result[@bounded_execution.Observation[Int32, CompletedResultKeyIssue], @bounded_execution.Issue]
 
-pub fn advance_completed_result_relation_export(CompletedResultRelationExportPreparation, Int, before_metadata? : ((ExecutionCapacity) -> Bool)?) -> Result[(Bool, Int), CompletedExportIssue]
+pub fn advance_completed_result_relation_export(CompletedResultRelationExportPreparation, Int32, before_metadata? : ((ExecutionCapacity) -> Bool)?) -> Result[(Bool, Int32), CompletedExportIssue]
 
-pub fn advance_completed_result_relation_export_progress(CompletedResultRelationExportPreparation, Int) -> (Bool, Int, CompletedExportIssue?)
+pub fn advance_completed_result_relation_export_progress(CompletedResultRelationExportPreparation, Int32) -> (Bool, Int32, CompletedExportIssue?)
 
-pub fn advance_completed_table_input_relation_export(CompletedTableInputRelationExportPreparation, Int) -> Result[(Bool, Int), CompletedExportIssue]
+pub fn advance_completed_table_input_relation_export(CompletedTableInputRelationExportPreparation, Int32) -> Result[(Bool, Int32), CompletedExportIssue]
 
 pub fn advance_expression_execution(ExpressionExecution) -> Result[ExpressionExecutionPoll, EvalIssue]
 
-pub fn advance_fixed_record_guard(FixedRecordGuardScan, Int) -> Result[@bounded_execution.Observation[FixedInputGuardMeasureLimits, FixedInputGuardIssue], @bounded_execution.Issue]
+pub fn advance_fixed_record_guard(FixedRecordGuardScan, Int32) -> Result[@bounded_execution.Observation[FixedInputGuardMeasureLimits, FixedInputGuardIssue], @bounded_execution.Issue]
 
-pub fn advance_infer_rows_preparation(InferRowsPreparation, Int) -> Result[InferRowsPreparationPoll, InferPreparationIssue]
+pub fn advance_infer_rows_preparation(InferRowsPreparation, Int32) -> Result[InferRowsPreparationPoll, InferPreparationIssue]
 
-pub fn advance_managed_output_values_finish(ManagedOutputValues, Int) -> Result[ManagedOutputFinishAdvance, ManagedOutputValueIssue]
+pub fn advance_managed_output_values_finish(ManagedOutputValues, Int32) -> Result[ManagedOutputFinishAdvance, ManagedOutputValueIssue]
 
-pub fn advance_managed_output_values_reclamation(ManagedOutputValues, Int) -> Bool
+pub fn advance_managed_output_values_reclamation(ManagedOutputValues, Int32) -> Bool
 
-pub fn[P, T] advance_managed_view_output_finish(ManagedViewOutputPort[P, T], P, Int) -> Result[ManagedOutputFinishAdvance, ManagedViewOutputIssue]
+pub fn[P, T] advance_managed_view_output_finish(ManagedViewOutputPort[P, T], P, Int32) -> Result[ManagedOutputFinishAdvance, ManagedViewOutputIssue]
 
-pub fn[T] advance_managed_view_selection(ManagedViewSelectionPreparation[T], Int) -> Result[(Bool, Int), ManagedSelectionMeasureIssue]
+pub fn[T] advance_managed_view_selection(ManagedViewSelectionPreparation[T], Int32) -> Result[(Bool, Int32), ManagedSelectionMeasureIssue]
 
 pub fn advance_predicate_expression(PredicateExpressionExecution) -> Result[PredicateExpressionPoll, EvalIssue]
 
 pub fn advance_prepare_producer_read(ProducerReadPreparation) -> Result[ProducerRead?, ProducerReadIssue]
 
-pub fn advance_relation_schema_identity(RelationSchemaIdentityPreparation, Int) -> Result[(Bool, Int), RelationSchemaIdentityIssue]
+pub fn advance_relation_schema_identity(RelationSchemaIdentityPreparation, Int32) -> Result[(Bool, Int32), RelationSchemaIdentityIssue]
 
-pub fn advance_release_completed_content_references(CompletedContentReferences, Int) -> Bool
+pub fn advance_release_completed_content_references(CompletedContentReferences, Int32) -> Bool
 
-pub fn advance_retained_output_reference_reclamation(RetainedOutputMaterial, Int) -> Bool
+pub fn advance_retained_output_reference_reclamation(RetainedOutputMaterial, Int32) -> Bool
 
-pub fn advance_row_wire_order(RowWireOrderPreparation, Int) -> Result[(Bool, Int), RowWireIssue]
+pub fn advance_row_wire_order(RowWireOrderPreparation, Int32) -> Result[(Bool, Int32), RowWireIssue]
 
-pub fn advance_supplied_key_validation(SuppliedKeyValidation, Int) -> Result[@bounded_execution.Observation[Int, InputKeyIssue], @bounded_execution.Issue]
+pub fn advance_supplied_key_validation(SuppliedKeyValidation, Int32) -> Result[@bounded_execution.Observation[Int32, InputKeyIssue], @bounded_execution.Issue]
 
-pub fn advance_supplied_score_validation(SuppliedScoreValidation, Int) -> Result[@bounded_execution.Observation[Int, InputScoreIssue], @bounded_execution.Issue]
+pub fn advance_supplied_score_validation(SuppliedScoreValidation, Int32) -> Result[@bounded_execution.Observation[Int32, InputScoreIssue], @bounded_execution.Issue]
 
 pub fn analytic_execution_supported(@lowering_relation.PreparedAnalytic) -> Bool
 
@@ -164,11 +164,11 @@ pub fn analytic_execution_supported_with_numeric(@lowering_relation.PreparedAnal
 
 pub fn anchor_completed_acquisition_input(CompletedOutput, GeneratedSequence, SuppliedRelationRead) -> CompletedOutput?
 
-pub fn anchor_completed_output_fixed_inputs(CompletedOutput, Int?, Array[FixedRelationRead]) -> CompletedOutput?
+pub fn anchor_completed_output_fixed_inputs(CompletedOutput, Int32?, Array[FixedRelationRead]) -> CompletedOutput?
 
 pub fn anchor_completed_output_inputs(CompletedOutput, Array[ProducerRead]) -> CompletedOutput?
 
-pub fn anchor_completed_output_operation_inputs(CompletedOutput, Int, Array[ProducerRead]) -> CompletedOutput?
+pub fn anchor_completed_output_operation_inputs(CompletedOutput, Int32, Array[ProducerRead]) -> CompletedOutput?
 
 pub fn anchor_completed_output_supplied_inputs(CompletedOutput, Array[SuppliedRelationRead]) -> CompletedOutput?
 
@@ -178,13 +178,13 @@ pub fn append_admitted_input_presence(AdmittedInput, AdmittedRelationRow) -> Res
 
 pub fn append_admitted_output(AdmittedOutput, Array[@value_admission.CheckedValue]) -> Result[Unit, CaptureIssue]
 
-pub fn append_admitted_output_cells(AdmittedOutput, Int, (Int) -> @value_admission.CheckedValue?) -> Result[Unit, CaptureIssue]
+pub fn append_admitted_output_cells(AdmittedOutput, Int32, (Int32) -> @value_admission.CheckedValue?) -> Result[Unit, CaptureIssue]
 
 pub fn append_admitted_output_presence(AdmittedOutput, AdmittedRelationRow) -> Result[Unit, CaptureIssue]
 
-pub fn append_admitted_output_stream(AdmittedOutputStream, Int, (Int) -> @value_admission.CheckedValue?) -> Result[String, OutputStreamIssue]
+pub fn append_admitted_output_stream(AdmittedOutputStream, Int32, (Int32) -> @value_admission.CheckedValue?) -> Result[String, OutputStreamIssue]
 
-pub fn append_admitted_output_stream_batch(AdmittedOutputStream, Int, Int, (Int, Int) -> @value_admission.CheckedValue?) -> Result[String, OutputStreamIssue]
+pub fn append_admitted_output_stream_batch(AdmittedOutputStream, Int32, Int32, (Int32, Int32) -> @value_admission.CheckedValue?) -> Result[String, OutputStreamIssue]
 
 pub fn append_admitted_output_stream_presence(AdmittedOutputStream, AdmittedRelationRow) -> Result[String, OutputStreamIssue]
 
@@ -194,13 +194,13 @@ pub fn append_completed_output_import(CompletedOutputImport, Array[@value_admiss
 
 pub fn append_completed_output_import_wire(CompletedOutputImport, String, RetainedRowDecodeLimits, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[Unit, CompletedImportIssue]
 
-pub fn append_completed_projection_managed_values(ManagedOutputValues, CompletedOutput, Int) -> Result[Unit, ManagedOutputValueIssue]
+pub fn append_completed_projection_managed_values(ManagedOutputValues, CompletedOutput, Int32) -> Result[Unit, ManagedOutputValueIssue]
 
-pub fn append_completed_projection_managed_wire(ManagedOutputValues, CompletedOutput, Int, RowWireLimits, RetainedRowDecodeLimits) -> Result[Unit, ManagedOutputValueIssue]
+pub fn append_completed_projection_managed_wire(ManagedOutputValues, CompletedOutput, Int32, RowWireLimits, RetainedRowDecodeLimits) -> Result[Unit, ManagedOutputValueIssue]
 
-pub fn[T] append_managed_computed_view(ManagedComputedView[T], (Int) -> @value_admission.CheckedValue?) -> Result[Unit, ManagedComputedViewIssue]
+pub fn[T] append_managed_computed_view(ManagedComputedView[T], (Int32) -> @value_admission.CheckedValue?) -> Result[Unit, ManagedComputedViewIssue]
 
-pub fn append_managed_output_values(ManagedOutputValues, Int, (Int) -> @value_admission.CheckedValue?) -> Result[Unit, ManagedOutputValueIssue]
+pub fn append_managed_output_values(ManagedOutputValues, Int32, (Int32) -> @value_admission.CheckedValue?) -> Result[Unit, ManagedOutputValueIssue]
 
 pub fn[T] append_managed_producer_bridge_wire(ManagedProducerBridge[T], String, RetainedRowDecodeLimits) -> Result[Unit, ManagedProducerBridgeIssue]
 
@@ -228,35 +228,35 @@ pub fn authorize_managed_identity_attempt(ManagedIdentityIssuanceCapability, Com
 
 pub fn authorize_managed_identity_execution_attempt(ManagedIdentityIssuanceCapability, ManagedExecutionAttempt, CompletionPreparation, ManagedIdentityRequirement) -> Result[ManagedIdentityAttemptPermit, ManagedIdentityIssuanceIssue]
 
-pub fn[T] begin_managed_view_selection(ManagedViewPlan[T], Array[Int], Int, Int, validate_occurrence? : (Int, Int) -> Bool) -> Result[ManagedViewSelectionPreparation[T], ManagedSelectionMeasureIssue]
+pub fn[T] begin_managed_view_selection(ManagedViewPlan[T], Array[Int32], Int32, Int32, validate_occurrence? : (Int32, Int32) -> Bool) -> Result[ManagedViewSelectionPreparation[T], ManagedSelectionMeasureIssue]
 
-pub fn[T] begin_managed_view_slice(ManagedViewPlan[T], Int, Int, Int, Int, validate_occurrence? : (Int, Int) -> Bool) -> Result[ManagedViewSelectionPreparation[T], ManagedSelectionMeasureIssue]
+pub fn[T] begin_managed_view_slice(ManagedViewPlan[T], Int32, Int32, Int32, Int32, validate_occurrence? : (Int32, Int32) -> Bool) -> Result[ManagedViewSelectionPreparation[T], ManagedSelectionMeasureIssue]
 
 pub fn binary(@lowering_relation.BinaryOperator, Value, Value) -> Result[Value, ScalarIssue]
 
 pub fn[P] bind_carrier_managed_completion_attempt(CarrierManagedCompletionPort[P], ManagedExecutionAttempt) -> Bool
 
-pub fn bind_completed_input(@lowering_relation.BoundPrepared, Int, @lowering_relation.BoundPrepared, CompletedOutput) -> Result[BoundProducerInput, ProducerBindingIssue]
+pub fn bind_completed_input(@lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared, CompletedOutput) -> Result[BoundProducerInput, ProducerBindingIssue]
 
-pub fn bind_completed_operation_input(@lowering_relation.BoundPrepared, Int, Int, @lowering_relation.BoundPrepared, CompletedOutput) -> Result[BoundProducerInput, ProducerBindingIssue]
+pub fn bind_completed_operation_input(@lowering_relation.BoundPrepared, Int32, Int32, @lowering_relation.BoundPrepared, CompletedOutput) -> Result[BoundProducerInput, ProducerBindingIssue]
 
 pub fn bind_completed_output_export(CompletedOutputExportReceipt, RetainedOutputMaterial) -> Result[CompletedOutput, CompletedExportIssue]
 
 pub fn bind_completed_relation_export(CompletedRelationExportReceipt, RetainedOutputMaterial) -> Result[CompletedOutput, CompletedExportIssue]
 
-pub fn bind_completed_source_input_operation(@lowering_relation.BoundPrepared, Int, Int, CompletedOutput, SuppliedRelationRead) -> Result[BoundProducerInput, ProducerBindingIssue]
+pub fn bind_completed_source_input_operation(@lowering_relation.BoundPrepared, Int32, Int32, CompletedOutput, SuppliedRelationRead) -> Result[BoundProducerInput, ProducerBindingIssue]
 
 pub fn bind_generated_numeric_execution(GeneratedSequence, NumericAggregateExecution) -> GeneratedSequence
 
-pub fn bind_generated_sequence_query_time(GeneratedSequence, @run_publication.QueryEvaluationTime, Int, Int) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn bind_generated_sequence_query_time(GeneratedSequence, @run_publication.QueryEvaluationTime, Int32, Int32) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn bind_generated_workspace_growth(GeneratedSequence, SequenceExecutionLimits, Int64, (Int64) -> Result[Unit, WorkspaceGrowthIssue], meter_retained_outputs? : Bool, reserve_retained? : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])?, prepaid_operation_slots? : Int?, track_output_origin? : Bool) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn bind_generated_workspace_growth(GeneratedSequence, SequenceExecutionLimits, Int64, (Int64) -> Result[Unit, WorkspaceGrowthIssue], meter_retained_outputs? : Bool, reserve_retained? : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])?, prepaid_operation_slots? : Int32?, track_output_origin? : Bool) -> Result[GeneratedSequence, SequenceRunIssue]
 
 pub fn bind_infer_captured_input(@lowering_relation.PreparedInferInputs, @lowering_relation.BoundPrepared, @pipeline_typing.Target, CapturedRows) -> Result[InferRowInput, InferPreparationIssue]
 
 pub fn bind_infer_completed_input(@lowering_relation.PreparedInferInputs, @lowering_relation.BoundPrepared, @pipeline_typing.Target, CompletedOutput) -> Result[InferRowInput, InferPreparationIssue]
 
-pub fn bind_live_completed_input(@lowering_relation.BoundPrepared, Int, @lowering_relation.BoundPrepared, CompletedOutput, () -> Bool) -> Result[BoundProducerInput, ProducerBindingIssue]
+pub fn bind_live_completed_input(@lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared, CompletedOutput, () -> Bool) -> Result[BoundProducerInput, ProducerBindingIssue]
 
 pub fn[P, T] bind_managed_completion_attempt(ManagedCompletionPort[P, T], ManagedExecutionAttempt) -> Bool
 
@@ -280,7 +280,7 @@ pub fn bounded_append_cleanup_pending(BoundedAppendExecution) -> Bool
 
 pub fn bounded_asof_join_cleanup_pending(BoundedAsOfJoinExecution) -> Bool
 
-pub fn bounded_binding_alias_node_count(@lowering_relation.PreparedKernel) -> Int?
+pub fn bounded_binding_alias_node_count(@lowering_relation.PreparedKernel) -> Int32?
 
 pub fn bounded_binding_rows_cleanup_continuation(BoundedBindingRowsExecution) -> Int64
 
@@ -398,23 +398,23 @@ pub fn canonical_preparation_retained_bytes(@canonical_json.CanonicalRepresentat
 
 pub fn capture(@value_admission.Value) -> Value
 
-pub fn capture_generated_supplied_source_input(GeneratedSequence, SuppliedRelationRead, Int, Int) -> Result[CompletedOutput, TrustedOutputIssue]
+pub fn capture_generated_supplied_source_input(GeneratedSequence, SuppliedRelationRead, Int32, Int32) -> Result[CompletedOutput, TrustedOutputIssue]
 
-pub fn capture_input(@lowering_relation.BoundPrepared, Int, Array[@decode_core.Cursor], max_rows~ : Int, ValueLimits) -> Result[CapturedRows, CaptureIssue]
+pub fn capture_input(@lowering_relation.BoundPrepared, Int32, Array[@decode_core.Cursor], max_rows~ : Int32, ValueLimits) -> Result[CapturedRows, CaptureIssue]
 
-pub fn capture_supplied_source_input(RegisteredRelationContracts, @lowering_relation.PreparedSequence, SuppliedRelationRead, Int, Int) -> Result[CompletedOutput, TrustedOutputIssue]
+pub fn capture_supplied_source_input(RegisteredRelationContracts, @lowering_relation.PreparedSequence, SuppliedRelationRead, Int32, Int32) -> Result[CompletedOutput, TrustedOutputIssue]
 
-pub fn capture_values(@lowering_relation.BoundPrepared, Int, max_rows~ : Int, ValueLimits) -> Result[CapturedRows, CaptureIssue]
+pub fn capture_values(@lowering_relation.BoundPrepared, Int32, max_rows~ : Int32, ValueLimits) -> Result[CapturedRows, CaptureIssue]
 
-pub fn captured_cell(CapturedRows, Int, Int) -> @value_admission.Value?
+pub fn captured_cell(CapturedRows, Int32, Int32) -> @value_admission.Value?
 
 pub fn captured_origin(CapturedRows) -> CaptureOrigin
 
 pub fn captured_owner(CapturedRows) -> @lowering_relation.BoundPrepared
 
-pub fn captured_presence_cell(CapturedRows, Int, Int) -> Result[RelationCell, RelationPresenceIssue]
+pub fn captured_presence_cell(CapturedRows, Int32, Int32) -> Result[RelationCell, RelationPresenceIssue]
 
-pub fn captured_row_count(CapturedRows) -> Int
+pub fn captured_row_count(CapturedRows) -> Int32
 
 pub fn captured_schema(CapturedRows) -> @relation_schema.Schema
 
@@ -448,15 +448,15 @@ pub fn carrier_managed_producer_read_available(CarrierManagedProducerRead) -> Bo
 
 pub fn carrier_managed_producer_read_carrier_reference(CarrierManagedProducerRead) -> @managed_carrier_runtime.ProducerReadReference
 
-pub fn carrier_managed_producer_read_matches_input(CarrierManagedProducerRead, @lowering_relation.BoundPrepared, Int) -> Bool
+pub fn carrier_managed_producer_read_matches_input(CarrierManagedProducerRead, @lowering_relation.BoundPrepared, Int32) -> Bool
 
-pub fn carrier_managed_producer_read_matches_operation_input(CarrierManagedProducerRead, @lowering_relation.BoundPrepared, Int, Int) -> Bool
+pub fn carrier_managed_producer_read_matches_operation_input(CarrierManagedProducerRead, @lowering_relation.BoundPrepared, Int32, Int32) -> Bool
 
 pub fn carrier_managed_producer_read_matches_reference(CarrierManagedProducerRead, CarrierManagedCompletionReference) -> Bool
 
 pub fn carrier_managed_producer_read_same(CarrierManagedProducerRead, CarrierManagedProducerRead) -> Bool
 
-pub fn charge_admitted_input_external_work(AdmittedInput, Int) -> Bool
+pub fn charge_admitted_input_external_work(AdmittedInput, Int32) -> Bool
 
 pub fn checked_preparation_add_product(Int64, Int64, Int64) -> Int64?
 
@@ -530,21 +530,21 @@ pub fn completed_acquisition_matches_captured_input(CompletedOutput, GeneratedSe
 
 pub fn completed_acquisition_matches_supplied_input(CompletedOutput, GeneratedSequence, SuppliedRelationRead) -> Bool
 
-pub fn completed_cell(CompletedOutput, Int, Int) -> Value?
+pub fn completed_cell(CompletedOutput, Int32, Int32) -> Value?
 
-pub fn completed_column_count(CompletedOutput) -> Int
+pub fn completed_column_count(CompletedOutput) -> Int32
 
-pub fn completed_column_name(CompletedOutput, Int) -> String?
+pub fn completed_column_name(CompletedOutput, Int32) -> String?
 
-pub fn completed_content_reference_field(CompletedContentReferences, Int, @relation_schema.Field, Int, Int) -> Result[@value_admission.ReferenceValue, CompletedExportIssue]
+pub fn completed_content_reference_field(CompletedContentReferences, Int32, @relation_schema.Field, Int32, Int32) -> Result[@value_admission.ReferenceValue, CompletedExportIssue]
 
 pub fn completed_export_content(CompletedOutputExportReceipt) -> AdmittedOutputStreamReceipt
 
-pub fn completed_export_preparation_workspace_slots(Int) -> Int?
+pub fn completed_export_preparation_workspace_slots(Int32) -> Int32?
 
-pub fn completed_export_reference_capacity(@relation_schema.Schema, Int, Int, ValueLimits, (Int) -> Bool) -> ExecutionCapacity?
+pub fn completed_export_reference_capacity(@relation_schema.Schema, Int32, Int32, ValueLimits, (Int32) -> Bool) -> ExecutionCapacity?
 
-pub fn completed_fixed_segment_inputs_output(CompletedSegmentInputs, GeneratedSequence, Array[(Int, Int, FixedRelationRead)]) -> CompletedOutput?
+pub fn completed_fixed_segment_inputs_output(CompletedSegmentInputs, GeneratedSequence, Array[(Int32, Int32, FixedRelationRead)]) -> CompletedOutput?
 
 pub fn completed_has_cell_access(CompletedOutput) -> Bool
 
@@ -556,19 +556,19 @@ pub fn completed_output_export_original_row_available(CompletedOutputExportOrigi
 
 pub fn completed_output_export_original_row_canonical(CompletedOutputExportOriginalRow) -> @canonical_json.CanonicalValue?
 
-pub fn completed_output_export_original_row_checked_field(CompletedOutputExportOriginalRow, String, Int, Int, @value_admission.Limits) -> Result[@value_admission.CheckedValue, CompletedExportOriginalRowIssue]
+pub fn completed_output_export_original_row_checked_field(CompletedOutputExportOriginalRow, String, Int32, Int32, @value_admission.Limits) -> Result[@value_admission.CheckedValue, CompletedExportOriginalRowIssue]
 
-pub fn completed_output_export_original_row_checked_field_usage(CompletedOutputExportOriginalRow, String, Int, Int, @value_admission.Limits) -> Result[(@value_admission.CheckedValue, Int, Int, Int), CompletedExportOriginalRowIssue]
+pub fn completed_output_export_original_row_checked_field_usage(CompletedOutputExportOriginalRow, String, Int32, Int32, @value_admission.Limits) -> Result[(@value_admission.CheckedValue, Int32, Int32, Int32), CompletedExportOriginalRowIssue]
 
-pub fn completed_output_export_original_row_index(CompletedOutputExportOriginalRow) -> Int
+pub fn completed_output_export_original_row_index(CompletedOutputExportOriginalRow) -> Int32
 
-pub fn completed_output_export_poll_steps(CompletedOutputExport) -> Int
+pub fn completed_output_export_poll_steps(CompletedOutputExport) -> Int32
 
 pub fn completed_output_export_rows_complete(CompletedOutputExport) -> Result[Bool, CompletedExportIssue]
 
-pub fn completed_output_export_workspace_slots(ValueLimits, RowWireLimits) -> Int?
+pub fn completed_output_export_workspace_slots(ValueLimits, RowWireLimits) -> Int32?
 
-pub fn completed_output_has_original_operation_input(CompletedOutput, CompletedOutput, Int) -> Bool
+pub fn completed_output_has_original_operation_input(CompletedOutput, CompletedOutput, Int32) -> Bool
 
 pub fn completed_output_has_row_table(CompletedOutput) -> Bool
 
@@ -578,11 +578,11 @@ pub fn completed_output_import_shared_scalar_text_bytes(CompletedOutputImport, C
 
 pub fn completed_output_matches_captured_inputs(CompletedOutput, Array[CapturedRows]) -> Bool
 
-pub fn completed_output_matches_fixed_inputs(CompletedOutput, Int?, Array[FixedRelationRead]) -> Bool
+pub fn completed_output_matches_fixed_inputs(CompletedOutput, Int32?, Array[FixedRelationRead]) -> Bool
 
 pub fn completed_output_matches_inputs(CompletedOutput, Array[ProducerRead]) -> Bool
 
-pub fn completed_output_matches_operation_inputs(CompletedOutput, Int, Array[ProducerRead]) -> Bool
+pub fn completed_output_matches_operation_inputs(CompletedOutput, Int32, Array[ProducerRead]) -> Bool
 
 pub fn completed_output_matches_port(CompletedOutput, @lowering_relation.BoundPrepared, @pipeline_typing.Target) -> Bool
 
@@ -598,19 +598,19 @@ pub fn completed_output_original_occurrence(CompletedOutput) -> CompletedOutputO
 
 pub fn completed_output_retained_material(CompletedOutput) -> RetainedOutputMaterial?
 
-pub fn completed_output_row_wire(CompletedOutput, Int, Int, Int, Int) -> Result[String, CompletedExportIssue]
+pub fn completed_output_row_wire(CompletedOutput, Int32, Int32, Int32, Int32) -> Result[String, CompletedExportIssue]
 
 pub fn completed_output_same_occurrence(CompletedOutput, CompletedOutput) -> Bool
 
-pub fn completed_presence_cell(CompletedOutput, Int, Int) -> Result[RelationCell, RelationPresenceIssue]
+pub fn completed_presence_cell(CompletedOutput, Int32, Int32) -> Result[RelationCell, RelationPresenceIssue]
 
 pub fn completed_relation_export_content(CompletedRelationExportReceipt) -> AdmittedOutputStreamReceipt
 
-pub fn completed_relation_export_content_field(CompletedRelationExportReceipt, Int, @relation_schema.Field, Int, Int) -> Result[@value_admission.ReferenceValue, CompletedExportIssue]
+pub fn completed_relation_export_content_field(CompletedRelationExportReceipt, Int32, @relation_schema.Field, Int32, Int32) -> Result[@value_admission.ReferenceValue, CompletedExportIssue]
 
-pub fn completed_relation_export_content_reference(CompletedRelationExportReceipt, Int, Int) -> @value_admission.ReferenceValue?
+pub fn completed_relation_export_content_reference(CompletedRelationExportReceipt, Int32, Int32) -> @value_admission.ReferenceValue?
 
-pub fn completed_relation_export_content_reference_cids(CompletedRelationExportReceipt, Int, Int) -> Result[Array[String], CompletedExportIssue]
+pub fn completed_relation_export_content_reference_cids(CompletedRelationExportReceipt, Int32, Int32) -> Result[Array[String], CompletedExportIssue]
 
 pub fn completed_relation_export_field_names(CompletedRelationExportReceipt) -> Array[String]
 
@@ -630,19 +630,19 @@ pub fn completed_relation_export_receipt_live(CompletedRelationExportReceipt) ->
 
 pub fn completed_relation_export_retained_capacity(CompletedRelationExportReceipt) -> ExecutionCapacity?
 
-pub fn completed_relation_export_scalar_geometry(CompletedRelationExportReceipt) -> (Int, Int, Int, Int, Int)
+pub fn completed_relation_export_scalar_geometry(CompletedRelationExportReceipt) -> (Int32, Int32, Int32, Int32, Int32)
 
 pub fn completed_relation_export_schema_identity(CompletedRelationExportReceipt) -> RelationSchemaIdentity
 
-pub fn completed_relation_export_snapshot(CompletedOutputExport, CompletedRelationExportReceipt, Int, Int, Int) -> Result[(String, Array[String]), CompletedExportIssue]
+pub fn completed_relation_export_snapshot(CompletedOutputExport, CompletedRelationExportReceipt, Int32, Int32, Int32) -> Result[(String, Array[String]), CompletedExportIssue]
 
-pub fn completed_relation_export_snapshot_extent(CompletedOutputExport, CompletedRelationExportReceipt) -> Result[(Int, Int, Int, Int), CompletedExportIssue]
+pub fn completed_relation_export_snapshot_extent(CompletedOutputExport, CompletedRelationExportReceipt) -> Result[(Int32, Int32, Int32, Int32), CompletedExportIssue]
 
 pub fn completed_relation_identity_body_start_construction_capacity() -> ExecutionCapacity?
 
 pub fn completed_relation_identity_scan_body(CompletedRelationIdentityScan, CompletedRelationExportReceipt) -> String?
 
-pub fn completed_relation_identity_scan_body_finish_work(CompletedRelationIdentityScan) -> Int?
+pub fn completed_relation_identity_scan_body_finish_work(CompletedRelationIdentityScan) -> Int32?
 
 pub fn completed_relation_identity_scan_body_next_construction_capacity(CompletedRelationIdentityScan) -> ExecutionCapacity?
 
@@ -654,11 +654,11 @@ pub fn completed_relation_identity_scan_start_construction_capacity(CompletedOut
 
 pub fn completed_relation_identity_scan_work(CompletedRelationIdentityScan) -> Int64
 
-pub fn completed_relation_identity_scan_workspace_slots(CompletedOutput, ValueLimits, RowWireLimits, RowWireLimits) -> Int?
+pub fn completed_relation_identity_scan_workspace_slots(CompletedOutput, ValueLimits, RowWireLimits, RowWireLimits) -> Int32?
 
-pub fn completed_relation_sample_prefix_construction_bytes(RelationSchemaIdentityLimits, Int, Int, Int) -> Int64?
+pub fn completed_relation_sample_prefix_construction_bytes(RelationSchemaIdentityLimits, Int32, Int32, Int32) -> Int64?
 
-pub fn completed_relation_sample_schema_measurement_bytes(Int) -> Int64?
+pub fn completed_relation_sample_schema_measurement_bytes(Int32) -> Int64?
 
 pub fn completed_result_export_open_metadata_capacity(CompletedResultRelationExportPreparation, CompletedOutputExport) -> ExecutionCapacity?
 
@@ -676,17 +676,17 @@ pub fn completed_result_export_retained_metadata_capacity(CompletedResultRelatio
 
 pub fn completed_result_key_validation_matches(CompletedResultKeyValidation, CompletedResultRelationExportPreparation, @relation_schema.Field) -> Bool
 
-pub fn completed_row_count(CompletedOutput) -> Int
+pub fn completed_row_count(CompletedOutput) -> Int32
 
-pub fn completed_segment_inputs_construction_inventory(Int) -> PreparationRepresentationUnits?
+pub fn completed_segment_inputs_construction_inventory(Int32) -> PreparationRepresentationUnits?
 
-pub fn completed_segment_inputs_has_exact_pipeline_input(CompletedSegmentInputs, @lowering_relation.BoundPrepared, Int, CompletedOutput) -> Bool
+pub fn completed_segment_inputs_has_exact_pipeline_input(CompletedSegmentInputs, @lowering_relation.BoundPrepared, Int32, CompletedOutput) -> Bool
 
-pub fn completed_segment_inputs_has_exact_pipeline_reader(CompletedSegmentInputs, @lowering_relation.BoundPrepared, Int, ProducerRead) -> Bool
+pub fn completed_segment_inputs_has_exact_pipeline_reader(CompletedSegmentInputs, @lowering_relation.BoundPrepared, Int32, ProducerRead) -> Bool
 
-pub fn completed_segment_inputs_has_original_pipeline_input(CompletedSegmentInputs, @lowering_relation.BoundPrepared, Int, CompletedOutput) -> Bool
+pub fn completed_segment_inputs_has_original_pipeline_input(CompletedSegmentInputs, @lowering_relation.BoundPrepared, Int32, CompletedOutput) -> Bool
 
-pub fn completed_segment_inputs_output(CompletedSegmentInputs, GeneratedSequence, Array[(Int, Int, ProducerRead)]) -> CompletedOutput?
+pub fn completed_segment_inputs_output(CompletedSegmentInputs, GeneratedSequence, Array[(Int32, Int32, ProducerRead)]) -> CompletedOutput?
 
 pub fn completed_source_input_matches_read(CompletedOutput, SuppliedRelationRead) -> Bool
 
@@ -694,43 +694,43 @@ pub fn completed_table_input_export_preparation_matches_owner(CompletedTableInpu
 
 pub fn completed_table_input_export_preparation_matches_receipt(CompletedTableInputRelationExportPreparation, CompletedRelationExportReceipt) -> Bool
 
-pub fn completed_table_input_export_preparation_work(CompletedTableInputRelationExportPreparation) -> Int
+pub fn completed_table_input_export_preparation_work(CompletedTableInputRelationExportPreparation) -> Int32
 
 pub fn completion_preparation_owner(CompletionPreparation) -> @lowering_relation.BoundPrepared
 
-pub fn completion_preparation_selected_step(CompletionPreparation) -> Int?
+pub fn completion_preparation_selected_step(CompletionPreparation) -> Int32?
 
 pub fn completion_preparation_sequence(CompletionPreparation) -> @lowering_relation.PreparedSequence
 
-pub fn completion_preparation_terminal_step(CompletionPreparation) -> Int
+pub fn completion_preparation_terminal_step(CompletionPreparation) -> Int32
 
 pub fn compose_preparation_representation(Array[PreparationRepresentationUnits]) -> PreparationRepresentationUnits?
 
 pub fn confirm_bounded_join_stop(BoundedJoinExecution) -> Bool
 
-pub fn constrain_generated_aggregate_output(GeneratedSequence, Int, String, AggregateOutputUnit, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_aggregate_output(GeneratedSequence, Int32, String, AggregateOutputUnit, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_analytic_envelope(GeneratedSequence, Int, Int64, Int64, Int64, Int64, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_analytic_envelope(GeneratedSequence, Int32, Int64, Int64, Int64, Int64, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_asof_search(GeneratedSequence, Int, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_asof_search(GeneratedSequence, Int32, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_calendar_output(GeneratedSequence, Int, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_calendar_output(GeneratedSequence, Int32, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_expansion_output(GeneratedSequence, Int, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_expansion_output(GeneratedSequence, Int32, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_interval_search(GeneratedSequence, Int, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_interval_search(GeneratedSequence, Int32, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_join_output(GeneratedSequence, Int, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_join_output(GeneratedSequence, Int32, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_nest_items(GeneratedSequence, Int, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_nest_items(GeneratedSequence, Int32, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_sequence_match_limits(GeneratedSequence, Int, Int64, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_sequence_match_limits(GeneratedSequence, Int32, Int64, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_session_output(GeneratedSequence, Int, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_session_output(GeneratedSequence, Int32, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_traversal(GeneratedSequence, Int, Int64, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_traversal(GeneratedSequence, Int32, Int64, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn copy_completed_output_independent(CompletedOutput, Int, Int) -> Result[CompletedOutput, ManagedIndependentOutputIssue]
+pub fn copy_completed_output_independent(CompletedOutput, Int32, Int32) -> Result[CompletedOutput, ManagedIndependentOutputIssue]
 
 pub fn copy_relation_row(AdmittedRelationRow, ValueLimits) -> Result[AdmittedRelationRow, RelationPresenceIssue]
 
@@ -744,25 +744,25 @@ pub fn emit_ordered_params(OrderedParams, @encode_core.Writer) -> Unit raise @en
 
 pub fn emit_relation_row(AdmittedRelationRow, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
-pub fn enable_managed_row_measurements(ManagedOutputValues, Int) -> Result[Unit, ManagedOutputValueIssue]
+pub fn enable_managed_row_measurements(ManagedOutputValues, Int32) -> Result[Unit, ManagedOutputValueIssue]
 
-pub fn encode_completed_relation_sample_prefix(CompletedOutput, Int, RelationSchemaIdentityLimits, Int, Int, Int, (Int) -> Bool, original_current? : () -> Bool) -> Result[(@encode_core.EncodedDocument, Int, Int), RelationSamplePrefixIssue]
+pub fn encode_completed_relation_sample_prefix(CompletedOutput, Int32, RelationSchemaIdentityLimits, Int32, Int32, Int32, (Int32) -> Bool, original_current? : () -> Bool) -> Result[(@encode_core.EncodedDocument, Int32, Int32), RelationSamplePrefixIssue]
 
 pub fn[T] establish_managed_completed_identity(ManagedCompletedOutput[T], ManagedIdentityDomain, ManagedIdentitySubject) -> Result[Unit, ManagedIdentityEstablishmentIssue]
 
 pub fn[T] establish_managed_completed_identity_requirement(ManagedCompletedOutput[T], ManagedIdentityRequirement) -> Result[Unit, ManagedIdentityEstablishmentIssue]
 
-pub fn execute_fixed_input_guarded(GeneratedSequence, CapturedRows, @pipeline_typing.Target, SequenceExecutionLimits, max_output_rows~ : Int, max_value_bytes~ : Int, record_values? : Bool, FixedInputGuardMeasureLimits) -> Result[(CompletedSequence, (Int, Int, Int)), FixedInputGuardIssue]
+pub fn execute_fixed_input_guarded(GeneratedSequence, CapturedRows, @pipeline_typing.Target, SequenceExecutionLimits, max_output_rows~ : Int32, max_value_bytes~ : Int32, record_values? : Bool, FixedInputGuardMeasureLimits) -> Result[(CompletedSequence, (Int32, Int32, Int32)), FixedInputGuardIssue]
 
-pub fn execute_fixed_producer_guarded(GeneratedSequence, ProducerRead, @pipeline_typing.Target, SequenceExecutionLimits, max_rows~ : Int, max_value_bytes~ : Int, FixedInputGuardMeasureLimits) -> Result[CompletedSequence, FixedInputGuardIssue]
+pub fn execute_fixed_producer_guarded(GeneratedSequence, ProducerRead, @pipeline_typing.Target, SequenceExecutionLimits, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[CompletedSequence, FixedInputGuardIssue]
 
 pub fn execute_fixed_producer_input(GeneratedSequence, ProducerRead, SequenceExecutionLimits) -> Result[CompletedSequence, SequenceRunIssue]
 
 pub fn execute_fixed_producer_inputs(GeneratedSequence, Array[ProducerRead], SequenceExecutionLimits) -> Result[CompletedSequence, SequenceRunIssue]
 
-pub fn execute_fixed_producers_guarded(GeneratedSequence, Array[ProducerRead], @pipeline_typing.Target, SequenceExecutionLimits, max_rows~ : Int, max_value_bytes~ : Int, FixedInputGuardMeasureLimits) -> Result[CompletedSequence, FixedInputGuardIssue]
+pub fn execute_fixed_producers_guarded(GeneratedSequence, Array[ProducerRead], @pipeline_typing.Target, SequenceExecutionLimits, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[CompletedSequence, FixedInputGuardIssue]
 
-pub fn execute_fixed_producers_guarded_with_usage(GeneratedSequence, Array[ProducerRead], @pipeline_typing.Target, SequenceExecutionLimits, max_rows~ : Int, max_value_bytes~ : Int, FixedInputGuardMeasureLimits) -> Result[(CompletedSequence, (Int, Int, Int)), FixedInputGuardIssue]
+pub fn execute_fixed_producers_guarded_with_usage(GeneratedSequence, Array[ProducerRead], @pipeline_typing.Target, SequenceExecutionLimits, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[(CompletedSequence, (Int32, Int32, Int32)), FixedInputGuardIssue]
 
 pub fn execute_generated_sequence(GeneratedSequence, Array[CapturedRows], SequenceExecutionLimits, produced? : Array[BoundProducerInput]) -> Result[CompletedSequence, SequenceRunIssue]
 
@@ -776,7 +776,7 @@ pub fn execution_capacity_execution_bytes(ExecutionCapacity) -> Int64
 
 pub fn execution_capacity_inventory(Array[ExecutionCapacityItem], Array[ExecutionCapacityItem], ExecutionCapacityOverlap) -> ExecutionCapacity?
 
-pub fn execution_capacity_inventory_add(Int64, ExecutionCapacityUnit, Int64, Int) -> Int64?
+pub fn execution_capacity_inventory_add(Int64, ExecutionCapacityUnit, Int64, Int32) -> Int64?
 
 pub fn execution_capacity_inventory_bytes(Array[ExecutionCapacityItem]) -> Int64?
 
@@ -784,7 +784,7 @@ pub fn execution_capacity_node_bytes() -> Int64
 
 pub fn execution_capacity_retained_bytes(ExecutionCapacity) -> Int64
 
-pub fn expression_execution_remaining(ExpressionExecution) -> Int
+pub fn expression_execution_remaining(ExpressionExecution) -> Int32
 
 pub fn finish_admitted_input(AdmittedInput) -> Result[CapturedRows, CaptureIssue]
 
@@ -816,7 +816,7 @@ pub fn[T] finish_managed_computed_view(ManagedComputedView[T]) -> Result[Managed
 
 pub fn finish_managed_output_values(ManagedOutputValues) -> Result[ManagedOutputValueReceipt, ManagedOutputValueIssue]
 
-pub fn[T] finish_managed_producer_bridge(ManagedProducerBridge[T], Int, Int) -> Result[ProducerRead, ManagedProducerBridgeIssue]
+pub fn[T] finish_managed_producer_bridge(ManagedProducerBridge[T], Int32, Int32) -> Result[ProducerRead, ManagedProducerBridgeIssue]
 
 pub fn[T] finish_managed_publication_bridge(ManagedPublicationBridge[T]) -> Result[CompletedOutput, ManagedProducerBridgeIssue]
 
@@ -824,7 +824,7 @@ pub fn[P] finish_managed_verified_output(ManagedVerifiedOutputPort[P], P) -> Res
 
 pub fn[P, T] finish_managed_view_output(ManagedViewOutputPort[P, T], P) -> Result[ManagedOutputValueReceipt, ManagedViewOutputIssue]
 
-pub fn finish_ordered_admitted_input(AdmittedInput, Array[Int]) -> Result[CapturedRows, CaptureIssue]
+pub fn finish_ordered_admitted_input(AdmittedInput, Array[Int32]) -> Result[CapturedRows, CaptureIssue]
 
 pub fn finish_relation_schema_identity(RelationSchemaIdentityPreparation) -> Result[RelationSchemaIdentity, RelationSchemaIdentityIssue]
 
@@ -840,29 +840,29 @@ pub fn fixed_completed_relation_read(ProducerRead) -> FixedRelationRead
 
 pub fn fixed_join_validation_matches(FixedJoinValidation, @lowering_relation.BoundPrepared, @lowering_relation.PreparedInnerJoin, Array[ProducerRead]) -> Bool
 
-pub fn fixed_join_validation_usage(FixedJoinValidation) -> (Int, Int)
+pub fn fixed_join_validation_usage(FixedJoinValidation) -> (Int32, Int32)
 
 pub fn fixed_producer_inputs_measured(FixedProducerMeasurement) -> Bool
 
-pub fn fixed_producer_measurement_matches(FixedProducerMeasuredOutput, Array[ProducerRead], AdmittedOutputRows, Int, Int) -> Bool
+pub fn fixed_producer_measurement_matches(FixedProducerMeasuredOutput, Array[ProducerRead], AdmittedOutputRows, Int32, Int32) -> Bool
 
-pub fn fixed_producer_measurement_usage(FixedProducerMeasuredOutput) -> (Int, Int, Int)
+pub fn fixed_producer_measurement_usage(FixedProducerMeasuredOutput) -> (Int32, Int32, Int32)
 
-pub fn fixed_producer_stream_measurement_matches(FixedProducerStreamMeasuredOutput, Array[ProducerRead], AdmittedOutputStreamReceipt, Int, Int) -> Bool
+pub fn fixed_producer_stream_measurement_matches(FixedProducerStreamMeasuredOutput, Array[ProducerRead], AdmittedOutputStreamReceipt, Int32, Int32) -> Bool
 
-pub fn fixed_producer_stream_measurement_usage(FixedProducerStreamMeasuredOutput) -> (Int, Int, Int)
+pub fn fixed_producer_stream_measurement_usage(FixedProducerStreamMeasuredOutput) -> (Int32, Int32, Int32)
 
 pub fn fixed_relation_read_available(FixedRelationRead) -> Bool
 
 pub fn fixed_relation_read_completed(FixedRelationRead) -> ProducerRead?
 
-pub fn fixed_relation_read_matches_input(FixedRelationRead, @lowering_relation.BoundPrepared, Int) -> Bool
+pub fn fixed_relation_read_matches_input(FixedRelationRead, @lowering_relation.BoundPrepared, Int32) -> Bool
 
-pub fn fixed_relation_read_matches_operation_input(FixedRelationRead, @lowering_relation.BoundPrepared, Int, Int) -> Bool
+pub fn fixed_relation_read_matches_operation_input(FixedRelationRead, @lowering_relation.BoundPrepared, Int32, Int32) -> Bool
 
 pub fn fixed_relation_read_receiver(FixedRelationRead) -> @lowering_relation.BoundPrepared
 
-pub fn fixed_relation_read_row_count(FixedRelationRead) -> Int
+pub fn fixed_relation_read_row_count(FixedRelationRead) -> Int32
 
 pub fn fixed_relation_read_same(FixedRelationRead, FixedRelationRead) -> Bool
 
@@ -870,25 +870,25 @@ pub fn fixed_relation_read_supplied(FixedRelationRead) -> SuppliedRelationRead?
 
 pub fn fixed_supplied_relation_read(SuppliedRelationRead) -> FixedRelationRead
 
-pub fn generated_asof_search_ceiling(GeneratedSequence, Int) -> Int64?
+pub fn generated_asof_search_ceiling(GeneratedSequence, Int32) -> Int64?
 
 pub fn generated_bounded_events_projection_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits) -> ExecutionCapacity?
 
-pub fn generated_bounded_interval_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits, Int) -> ExecutionCapacity?
+pub fn generated_bounded_interval_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits, Int32) -> ExecutionCapacity?
 
-pub fn generated_bounded_ranking_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits, Int) -> ExecutionCapacity?
+pub fn generated_bounded_ranking_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits, Int32) -> ExecutionCapacity?
 
 pub fn generated_bounded_sequence_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits) -> ExecutionCapacity?
 
-pub fn generated_bounded_sequence_match_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits, Int) -> ExecutionCapacity?
+pub fn generated_bounded_sequence_match_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits, Int32) -> ExecutionCapacity?
 
-pub fn generated_calendar_output_ceiling(GeneratedSequence, Int) -> Int64?
+pub fn generated_calendar_output_ceiling(GeneratedSequence, Int32) -> Int64?
 
 pub fn generated_completion_preparation(GeneratedSequence) -> CompletionPreparation
 
-pub fn generated_interval_search_ceiling(GeneratedSequence, Int) -> Int64?
+pub fn generated_interval_search_ceiling(GeneratedSequence, Int32) -> Int64?
 
-pub fn generated_join_output_ceiling(GeneratedSequence, Int) -> Int64?
+pub fn generated_join_output_ceiling(GeneratedSequence, Int32) -> Int64?
 
 pub fn generated_output_workspace_matches(GeneratedSequence, @lowering_relation.BoundPrepared, @pipeline_typing.Target, metered? : Bool) -> Bool
 
@@ -896,9 +896,9 @@ pub fn generated_output_workspace_original(GeneratedSequence) -> OutputWorkspace
 
 pub fn generated_prepared_sequence(GeneratedSequence) -> @lowering_relation.PreparedSequence
 
-pub fn generated_retained_at(GeneratedSequence, Int) -> String?
+pub fn generated_retained_at(GeneratedSequence, Int32) -> String?
 
-pub fn generated_retained_count(GeneratedSequence) -> Int
+pub fn generated_retained_count(GeneratedSequence) -> Int32
 
 pub fn generated_satisfies_requirements(GeneratedSequence, @lowering_relation.SequenceRequirements) -> Bool
 
@@ -910,25 +910,25 @@ pub fn generated_sequence_capacity(GeneratedSequence, SequenceExecutionLimits, F
 
 pub fn generated_sequence_is_projection_only(GeneratedSequence) -> Bool
 
-pub fn generated_sequence_logical_work_limit(GeneratedSequence, Int) -> Int64?
+pub fn generated_sequence_logical_work_limit(GeneratedSequence, Int32) -> Int64?
 
-pub fn generated_sequence_match_limits(GeneratedSequence, Int) -> (Int64, Int64)?
+pub fn generated_sequence_match_limits(GeneratedSequence, Int32) -> (Int64, Int64)?
 
 pub fn generated_sequence_owner(GeneratedSequence) -> @lowering_relation.BoundPrepared
 
 pub fn generated_sequence_query_time(GeneratedSequence) -> @run_publication.QueryEvaluationTime?
 
-pub fn generated_sequence_requirements(GeneratedSequence, Int) -> Result[@lowering_relation.SequenceRequirements, @lowering_relation.SequenceRequirementsIssue]
+pub fn generated_sequence_requirements(GeneratedSequence, Int32) -> Result[@lowering_relation.SequenceRequirements, @lowering_relation.SequenceRequirementsIssue]
 
-pub fn generated_sequence_step_at(GeneratedSequence, Int) -> @lowering_relation.PreparedStep?
+pub fn generated_sequence_step_at(GeneratedSequence, Int32) -> @lowering_relation.PreparedStep?
 
-pub fn generated_sequence_step_count(GeneratedSequence) -> Int
+pub fn generated_sequence_step_count(GeneratedSequence) -> Int32
 
-pub fn generated_sequence_step_index_at(GeneratedSequence, Int) -> Int?
+pub fn generated_sequence_step_index_at(GeneratedSequence, Int32) -> Int32?
 
-pub fn generated_session_output_ceiling(GeneratedSequence, Int) -> Int64?
+pub fn generated_session_output_ceiling(GeneratedSequence, Int32) -> Int64?
 
-pub fn generated_traversal_ceilings(GeneratedSequence, Int) -> (Int64, Int64)?
+pub fn generated_traversal_ceilings(GeneratedSequence, Int32) -> (Int64, Int64)?
 
 pub fn group_execution_supported(@lowering_relation.PreparedGroup) -> Bool
 
@@ -940,9 +940,9 @@ pub fn identify_captured_rows(CapturedRows, RowWireLimits) -> Result[RowWireIden
 
 pub fn identify_completed_rows(CompletedOutput, RowWireLimits) -> Result[RowWireIdentity, RowWireIssue]
 
-pub fn identify_relation_schema(@relation_schema.Schema, RelationSchemaIdentityLimits, work? : ((Int) -> Bool)?) -> Result[RelationSchemaIdentity, RelationSchemaIdentityIssue]
+pub fn identify_relation_schema(@relation_schema.Schema, RelationSchemaIdentityLimits, work? : ((Int32) -> Bool)?) -> Result[RelationSchemaIdentity, RelationSchemaIdentityIssue]
 
-pub fn infer_completed_producer_input(@lowering_relation.BoundPrepared, Int, ProducerRead) -> CompletedOutput?
+pub fn infer_completed_producer_input(@lowering_relation.BoundPrepared, Int32, ProducerRead) -> CompletedOutput?
 
 pub fn infer_completion_matches_rows(CompletionPreparation, PreparedInferRows) -> Bool
 
@@ -952,13 +952,13 @@ pub fn infer_rows_preparation_logical_usage(InferRowsPreparation) -> (Int64, Int
 
 pub fn infer_rows_preparation_stopped(InferRowsPreparation) -> Bool
 
-pub fn infer_rows_preparation_usage(InferRowsPreparation) -> (Int, Int, Int)
+pub fn infer_rows_preparation_usage(InferRowsPreparation) -> (Int32, Int32, Int32)
 
 pub fn issue_managed_execution_attempt() -> ManagedExecutionAttempt
 
 pub fn json_leaf_representation_contract(@value_contract.Contract) -> Bool
 
-pub fn json_source_preflight_capacity(Int) -> ExecutionCapacity?
+pub fn json_source_preflight_capacity(Int32) -> ExecutionCapacity?
 
 pub fn local_compute_result(LocalComputeAttempt) -> Result[CompletedSequence, LocalComputeIssue]
 
@@ -966,7 +966,7 @@ pub fn logical_relation_canonical_contract_cid() -> String
 
 pub fn logical_relation_cid(LogicalRelationIdentity) -> String
 
-pub fn logical_relation_usage(LogicalRelationIdentity) -> (Int, Int, Int)
+pub fn logical_relation_usage(LogicalRelationIdentity) -> (Int32, Int32, Int32)
 
 pub fn managed_carrier_input_binding(CarrierManagedProducerRead) -> ManagedInputBinding
 
@@ -992,7 +992,7 @@ pub fn[T] managed_completed_output_matches_port(ManagedCompletedOutput[T], @lowe
 
 pub fn[T] managed_completed_output_original_occurrence(ManagedCompletedOutput[T]) -> CompletedOutputOccurrence?
 
-pub fn[T] managed_completed_output_row_count(ManagedCompletedOutput[T]) -> Int
+pub fn[T] managed_completed_output_row_count(ManagedCompletedOutput[T]) -> Int32
 
 pub fn[T] managed_completed_output_storage_bytes(ManagedCompletedOutput[T]) -> Int64?
 
@@ -1004,7 +1004,7 @@ pub fn managed_completed_reference_available(ManagedCompletionReference) -> Bool
 
 pub fn[T] managed_completed_reference_matches(ManagedCompletionReference, ManagedCompletedOutput[T]) -> Bool
 
-pub fn managed_completed_reference_row_count(ManagedCompletionReference) -> Int?
+pub fn managed_completed_reference_row_count(ManagedCompletionReference) -> Int32?
 
 pub fn managed_completed_reference_same(ManagedCompletionReference, ManagedCompletionReference) -> Bool
 
@@ -1012,7 +1012,7 @@ pub fn[T] managed_completed_same_occurrence(ManagedCompletedOutput[T], ManagedCo
 
 pub fn[T] managed_computed_view_schema(ManagedComputedView[T]) -> @relation_schema.Schema
 
-pub fn[T] managed_computed_view_source_column(ManagedComputedView[T], Int) -> Int?
+pub fn[T] managed_computed_view_source_column(ManagedComputedView[T], Int32) -> Int32?
 
 pub fn managed_execution_attempt_same(ManagedExecutionAttempt, ManagedExecutionAttempt) -> Bool
 
@@ -1022,15 +1022,15 @@ pub fn managed_identity_issuance_capability_same(ManagedIdentityIssuanceCapabili
 
 pub fn managed_input_binding_available(ManagedInputBinding) -> Bool
 
-pub fn managed_input_binding_for_operation(ManagedInputBinding, @lowering_relation.BoundPrepared, Int, Int) -> ManagedInputBinding?
+pub fn managed_input_binding_for_operation(ManagedInputBinding, @lowering_relation.BoundPrepared, Int32, Int32) -> ManagedInputBinding?
 
 pub fn managed_input_binding_has_original_completion(ManagedInputBinding, CompletedOutput) -> Bool
 
 pub fn managed_input_binding_matches_carrier_reference(ManagedInputBinding, CarrierManagedCompletionReference) -> Bool
 
-pub fn managed_input_binding_matches_input(ManagedInputBinding, @lowering_relation.BoundPrepared, Int) -> Bool
+pub fn managed_input_binding_matches_input(ManagedInputBinding, @lowering_relation.BoundPrepared, Int32) -> Bool
 
-pub fn managed_input_binding_matches_operation_input(ManagedInputBinding, @lowering_relation.BoundPrepared, Int, Int) -> Bool
+pub fn managed_input_binding_matches_operation_input(ManagedInputBinding, @lowering_relation.BoundPrepared, Int32, Int32) -> Bool
 
 pub fn managed_input_binding_matches_ordinary_read(ManagedInputBinding, ProducerRead) -> Bool
 
@@ -1050,23 +1050,23 @@ pub fn managed_obligations_require_logical_identity(ManagedObligations) -> Bool
 
 pub fn managed_obligations_retain_source(ManagedObligations) -> Bool
 
-pub fn managed_output_measurement_index_cells(ManagedOutputValueReceipt) -> Int?
+pub fn managed_output_measurement_index_cells(ManagedOutputValueReceipt) -> Int32?
 
 pub fn managed_output_value_fixed_measurement_matches(ManagedOutputValueReceipt, FixedProducerMeasurement) -> Bool
 
-pub fn managed_output_value_fixed_measurement_usage(ManagedOutputValueReceipt) -> (Int, Int, Int)?
+pub fn managed_output_value_fixed_measurement_usage(ManagedOutputValueReceipt) -> (Int32, Int32, Int32)?
 
 pub fn managed_output_value_managed_measurement_matches(ManagedOutputValueReceipt, ManagedProducerMeasurement) -> Bool
 
-pub fn managed_output_value_managed_measurement_usage(ManagedOutputValueReceipt) -> (Int, Int, Int)?
+pub fn managed_output_value_managed_measurement_usage(ManagedOutputValueReceipt) -> (Int32, Int32, Int32)?
 
-pub fn managed_output_value_measurement(ManagedOutputValueReceipt) -> (Int, Int, Int)
+pub fn managed_output_value_measurement(ManagedOutputValueReceipt) -> (Int32, Int32, Int32)
 
 pub fn managed_output_value_receipt_matches(ManagedOutputValueReceipt, @lowering_relation.BoundPrepared, @pipeline_typing.Target) -> Bool
 
-pub fn managed_output_value_row_count(ManagedOutputValueReceipt) -> Int
+pub fn managed_output_value_row_count(ManagedOutputValueReceipt) -> Int32
 
-pub fn managed_output_value_row_wire_bound(ManagedOutputValueReceipt, ManagedResultOccurrence?, Int, Int) -> Int?
+pub fn managed_output_value_row_wire_bound(ManagedOutputValueReceipt, ManagedResultOccurrence?, Int32, Int32) -> Int32?
 
 pub fn managed_output_value_schema(ManagedOutputValueReceipt) -> @relation_schema.Schema
 
@@ -1084,15 +1084,15 @@ pub fn[T] managed_producer_bridge_import_usage(ManagedProducerBridge[T]) -> Valu
 
 pub fn[T] managed_producer_measurement_matches_inputs(ManagedProducerMeasurement, Array[ManagedProducerRead[T]]) -> Bool
 
-pub fn managed_producer_measurement_usage(ManagedProducerMeasurement) -> (Int, Int, Int)
+pub fn managed_producer_measurement_usage(ManagedProducerMeasurement) -> (Int32, Int32, Int32)
 
 pub fn[T] managed_producer_read_available(ManagedProducerRead[T]) -> Bool
 
-pub fn[T] managed_producer_read_column(ManagedProducerRead[T], Int) -> Int?
+pub fn[T] managed_producer_read_column(ManagedProducerRead[T], Int32) -> Int32?
 
-pub fn[T] managed_producer_read_column_measurement(ManagedProducerRead[T], Int) -> ManagedColumnMeasurement?
+pub fn[T] managed_producer_read_column_measurement(ManagedProducerRead[T], Int32) -> ManagedColumnMeasurement?
 
-pub fn[T] managed_producer_read_input_index(ManagedProducerRead[T]) -> Int
+pub fn[T] managed_producer_read_input_index(ManagedProducerRead[T]) -> Int32
 
 pub fn[T] managed_producer_read_matches_material(ManagedProducerRead[T], ManagedRetainedOutput[T]) -> Bool
 
@@ -1102,17 +1102,17 @@ pub fn[T] managed_producer_read_material(ManagedProducerRead[T]) -> ManagedRetai
 
 pub fn[T] managed_producer_read_receiver(ManagedProducerRead[T]) -> @lowering_relation.BoundPrepared
 
-pub fn[T] managed_producer_read_row_count(ManagedProducerRead[T]) -> Int
+pub fn[T] managed_producer_read_row_count(ManagedProducerRead[T]) -> Int32
 
 pub fn[T] managed_producer_read_same_binding(ManagedProducerRead[T], ManagedProducerRead[T]) -> Bool
 
 pub fn[T] managed_producer_read_schema(ManagedProducerRead[T]) -> @relation_schema.Schema
 
-pub fn[T] managed_producer_read_wire_transfer_bound(ManagedProducerRead[T], Int, Int) -> Int64?
+pub fn[T] managed_producer_read_wire_transfer_bound(ManagedProducerRead[T], Int32, Int32) -> Int64?
 
-pub fn[T] managed_publication_bridge_fixed_entries(ManagedCompletedOutput[T]) -> Int
+pub fn[T] managed_publication_bridge_fixed_entries(ManagedCompletedOutput[T]) -> Int32
 
-pub fn[T] managed_publication_bridge_import_geometry(ManagedCompletedOutput[T], ManagedRetainedOutput[T], Int, Int) -> ManagedPublicationBridgeLimits?
+pub fn[T] managed_publication_bridge_import_geometry(ManagedCompletedOutput[T], ManagedRetainedOutput[T], Int32, Int32) -> ManagedPublicationBridgeLimits?
 
 pub fn[T] managed_publication_bridge_import_schema(ManagedPublicationBridge[T]) -> @relation_schema.Schema
 
@@ -1140,7 +1140,7 @@ pub fn[T] managed_retained_output_payload(ManagedRetainedOutput[T]) -> T?
 
 pub fn[T] managed_retained_output_storage_bytes(ManagedRetainedOutput[T]) -> Int64?
 
-pub fn managed_row_measurement_capacity_bytes(Int) -> Int64?
+pub fn managed_row_measurement_capacity_bytes(Int32) -> Int64?
 
 pub fn managed_table_input_occurrence_declarations(ManagedTableInputOccurrence) -> @relation_results.CheckedTableInputs
 
@@ -1150,23 +1150,23 @@ pub fn managed_table_input_occurrence_owner(ManagedTableInputOccurrence) -> @low
 
 pub fn managed_table_input_occurrence_same(ManagedTableInputOccurrence, ManagedTableInputOccurrence) -> Bool
 
-pub fn[T] managed_view_plan_column(ManagedViewPlan[T], Int) -> Int?
+pub fn[T] managed_view_plan_column(ManagedViewPlan[T], Int32) -> Int32?
 
-pub fn[T] managed_view_plan_column_facts(ManagedViewPlan[T], Int) -> ManagedViewColumnFacts?
+pub fn[T] managed_view_plan_column_facts(ManagedViewPlan[T], Int32) -> ManagedViewColumnFacts?
 
 pub fn[T] managed_view_plan_matches(ManagedViewPlan[T], ManagedProducerRead[T], @pipeline_typing.Target) -> Bool
 
 pub fn[T] managed_view_plan_rows(ManagedViewPlan[T]) -> ManagedViewRows
 
-pub fn[T] managed_view_selection_cells(ManagedViewSelection[T]) -> Int
+pub fn[T] managed_view_selection_cells(ManagedViewSelection[T]) -> Int32
 
-pub fn[T] managed_view_selection_measurements(ManagedViewPlan[T], Array[Int], Int) -> Result[Array[ManagedColumnMeasurement?], ManagedSelectionMeasureIssue]
+pub fn[T] managed_view_selection_measurements(ManagedViewPlan[T], Array[Int32], Int32) -> Result[Array[ManagedColumnMeasurement?], ManagedSelectionMeasureIssue]
 
-pub fn[T] managed_view_selection_row(ManagedViewSelection[T], Int) -> Int?
+pub fn[T] managed_view_selection_row(ManagedViewSelection[T], Int32) -> Int32?
 
-pub fn measure_completed_relation_sample_schema(CompletedOutput, RelationSchemaIdentityLimits, (Int) -> Bool) -> Result[RelationSchemaIdentityLimits, RelationSamplePrefixIssue]
+pub fn measure_completed_relation_sample_schema(CompletedOutput, RelationSchemaIdentityLimits, (Int32) -> Bool) -> Result[RelationSchemaIdentityLimits, RelationSamplePrefixIssue]
 
-pub fn measure_relation_schema_identity(@relation_schema.Schema, RelationSchemaIdentityLimits) -> Result[(Int, Int, Int), RelationSchemaIdentityIssue]
+pub fn measure_relation_schema_identity(@relation_schema.Schema, RelationSchemaIdentityLimits) -> Result[(Int32, Int32, Int32), RelationSchemaIdentityIssue]
 
 pub fn nest_attached_bytes_output_unit() -> AggregateOutputUnit
 
@@ -1174,15 +1174,15 @@ pub fn nest_grouped_bytes_output_unit() -> AggregateOutputUnit
 
 pub fn next_completed_output_export(CompletedOutputExport, batch? : Bool) -> Result[String?, CompletedExportIssue]
 
-pub fn next_completed_output_export_canonical_row(CompletedOutputExport, Int, Int, Int, before_decode? : ((Int, Int, Int) -> Bool)?, before_emit? : ((ExecutionCapacity) -> Bool)?, before_measure? : ((ExecutionCapacity) -> Bool)?) -> Result[(Int, String, @canonical_json.CanonicalValue)?, CompletedExportIssue]
+pub fn next_completed_output_export_canonical_row(CompletedOutputExport, Int32, Int32, Int32, before_decode? : ((Int32, Int32, Int32) -> Bool)?, before_emit? : ((ExecutionCapacity) -> Bool)?, before_measure? : ((ExecutionCapacity) -> Bool)?) -> Result[(Int32, String, @canonical_json.CanonicalValue)?, CompletedExportIssue]
 
-pub fn next_completed_output_export_original_row(CompletedOutputExport, Int, Int, Int) -> Result[(String, CompletedOutputExportOriginalRow)?, CompletedExportIssue]
+pub fn next_completed_output_export_original_row(CompletedOutputExport, Int32, Int32, Int32) -> Result[(String, CompletedOutputExportOriginalRow)?, CompletedExportIssue]
 
-pub fn numeric_aggregate_execution((Int, String, Int, Array[Double], Int, Int) -> Result[@numeric_reduction.Outcome, @numeric_reduction.ReductionIssue]?) -> NumericAggregateExecution
+pub fn numeric_aggregate_execution((Int32, String, Int32, Array[Double], Int32, Int32) -> Result[@numeric_reduction.Outcome, @numeric_reduction.ReductionIssue]?) -> NumericAggregateExecution
 
-pub fn numeric_aggregate_execution_with_seal((Int, String, Int, Array[Double], Int, Int) -> Result[@numeric_reduction.Outcome, @numeric_reduction.ReductionIssue]?, (Int, String, Int) -> Bool) -> NumericAggregateExecution
+pub fn numeric_aggregate_execution_with_seal((Int32, String, Int32, Array[Double], Int32, Int32) -> Result[@numeric_reduction.Outcome, @numeric_reduction.ReductionIssue]?, (Int32, String, Int32) -> Bool) -> NumericAggregateExecution
 
-pub fn numeric_aggregate_execution_with_steps((Int, String, Int, Array[Double], Int, Int) -> Result[@numeric_reduction.Outcome, @numeric_reduction.ReductionIssue]?, (Int, String, Int) -> Bool, (Int, String, Int, Array[Double], Int, Int) -> Result[NumericAggregateStep, @numeric_reduction.ReductionIssue]?) -> NumericAggregateExecution
+pub fn numeric_aggregate_execution_with_steps((Int32, String, Int32, Array[Double], Int32, Int32) -> Result[@numeric_reduction.Outcome, @numeric_reduction.ReductionIssue]?, (Int32, String, Int32) -> Bool, (Int32, String, Int32, Array[Double], Int32, Int32) -> Result[NumericAggregateStep, @numeric_reduction.ReductionIssue]?) -> NumericAggregateExecution
 
 pub fn numeric_aggregate_step(() -> Result[@numeric_reduction.Outcome?, @numeric_reduction.ReductionIssue]?, () -> Bool) -> NumericAggregateStep
 
@@ -1194,7 +1194,7 @@ pub fn ordered_rows_canonical_contract_cid() -> String
 
 pub fn ordinary_relation_input_binding(ProducerRead) -> ManagedInputBinding
 
-pub fn output_stream_identity(AdmittedOutputStreamReceipt) -> (String, Int, Int, Int)
+pub fn output_stream_identity(AdmittedOutputStreamReceipt) -> (String, Int32, Int32, Int32)
 
 pub fn output_stream_owner(AdmittedOutputStreamReceipt) -> @lowering_relation.BoundPrepared
 
@@ -1208,7 +1208,7 @@ pub fn pivot_execution_supported(@lowering_relation.PreparedPivot) -> Bool
 
 pub fn pivot_execution_supported_with_numeric(@lowering_relation.PreparedPivot) -> Bool
 
-pub fn predicate_expression_remaining(PredicateExpressionExecution) -> Int
+pub fn predicate_expression_remaining(PredicateExpressionExecution) -> Int32
 
 pub fn preparation_array_representation(Int64, Int64, Bool) -> PreparationRepresentationUnits?
 
@@ -1216,77 +1216,77 @@ pub fn preparation_execution_capacity(PreparationExecutionInventory) -> Executio
 
 pub fn preparation_representation_cost(PreparationRepresentationUnits) -> Int64?
 
-pub fn prepare_admitted_input(@lowering_relation.BoundPrepared, Int, Int, ValueLimits) -> Result[AdmittedInput, CaptureIssue]
+pub fn prepare_admitted_input(@lowering_relation.BoundPrepared, Int32, Int32, ValueLimits) -> Result[AdmittedInput, CaptureIssue]
 
-pub fn prepare_admitted_output(@lowering_relation.BoundPrepared, @pipeline_typing.Target, Int, ValueLimits) -> Result[AdmittedOutput, CaptureIssue]
+pub fn prepare_admitted_output(@lowering_relation.BoundPrepared, @pipeline_typing.Target, Int32, ValueLimits) -> Result[AdmittedOutput, CaptureIssue]
 
-pub fn prepare_admitted_output_stream(@lowering_relation.BoundPrepared, @pipeline_typing.Target, Int, ValueLimits, RowWireLimits, Int, capture_value_measurement? : Bool) -> Result[AdmittedOutputStream, OutputStreamIssue]
+pub fn prepare_admitted_output_stream(@lowering_relation.BoundPrepared, @pipeline_typing.Target, Int32, ValueLimits, RowWireLimits, Int32, capture_value_measurement? : Bool) -> Result[AdmittedOutputStream, OutputStreamIssue]
 
 pub fn prepare_bound_infer_outcome_port(InferOutcomeIssuer, CompletionPreparation, PreparedInferRows, AdmittedOutputPreparation, () -> Bool) -> Result[InferOutcomePort, TrustedOutputIssue]
 
-pub fn prepare_bounded_admitted_input(@lowering_relation.BoundPrepared, Int, Int, ValueLimits) -> Result[AdmittedInput, CaptureIssue]
+pub fn prepare_bounded_admitted_input(@lowering_relation.BoundPrepared, Int32, Int32, ValueLimits) -> Result[AdmittedInput, CaptureIssue]
 
-pub fn prepare_bounded_admitted_output(@lowering_relation.BoundPrepared, @pipeline_typing.Target, Int, ValueLimits) -> Result[AdmittedOutput, CaptureIssue]
+pub fn prepare_bounded_admitted_output(@lowering_relation.BoundPrepared, @pipeline_typing.Target, Int32, ValueLimits) -> Result[AdmittedOutput, CaptureIssue]
 
-pub fn[P] prepare_carrier_managed_completion_port(ManagedExecutionProfile, CompletionPreparation, @pipeline_typing.Target, Int, Int, (P) -> @managed_carrier_runtime.CompletionReference?, inputs? : Array[CarrierManagedProducerRead], obligations? : ManagedObligations, attempt? : ManagedExecutionAttempt) -> Result[CarrierManagedCompletionPort[P], TrustedOutputIssue]
+pub fn[P] prepare_carrier_managed_completion_port(ManagedExecutionProfile, CompletionPreparation, @pipeline_typing.Target, Int32, Int32, (P) -> @managed_carrier_runtime.CompletionReference?, inputs? : Array[CarrierManagedProducerRead], obligations? : ManagedObligations, attempt? : ManagedExecutionAttempt) -> Result[CarrierManagedCompletionPort[P], TrustedOutputIssue]
 
-pub fn[P] prepare_carrier_managed_completion_port_with_inputs(ManagedExecutionProfile, CompletionPreparation, @pipeline_typing.Target, Int, Int, (P) -> @managed_carrier_runtime.CompletionReference?, inputs? : Array[ManagedInputBinding], obligations? : ManagedObligations, attempt? : ManagedExecutionAttempt) -> Result[CarrierManagedCompletionPort[P], TrustedOutputIssue]
+pub fn[P] prepare_carrier_managed_completion_port_with_inputs(ManagedExecutionProfile, CompletionPreparation, @pipeline_typing.Target, Int32, Int32, (P) -> @managed_carrier_runtime.CompletionReference?, inputs? : Array[ManagedInputBinding], obligations? : ManagedObligations, attempt? : ManagedExecutionAttempt) -> Result[CarrierManagedCompletionPort[P], TrustedOutputIssue]
 
-pub fn prepare_carrier_managed_operation_read(@lowering_relation.BoundPrepared, Int, Int, @lowering_relation.BoundPrepared, CarrierManagedCompletedOutput, @managed_carrier_runtime.ProducerReadReference) -> Result[CarrierManagedProducerRead, TrustedOutputIssue]
+pub fn prepare_carrier_managed_operation_read(@lowering_relation.BoundPrepared, Int32, Int32, @lowering_relation.BoundPrepared, CarrierManagedCompletedOutput, @managed_carrier_runtime.ProducerReadReference) -> Result[CarrierManagedProducerRead, TrustedOutputIssue]
 
-pub fn prepare_carrier_managed_producer_read(@lowering_relation.BoundPrepared, Int, @lowering_relation.BoundPrepared, CarrierManagedCompletedOutput, @managed_carrier_runtime.ProducerReadReference) -> Result[CarrierManagedProducerRead, TrustedOutputIssue]
+pub fn prepare_carrier_managed_producer_read(@lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared, CarrierManagedCompletedOutput, @managed_carrier_runtime.ProducerReadReference) -> Result[CarrierManagedProducerRead, TrustedOutputIssue]
 
-pub fn prepare_completed_infer_completion(PreparedInferRows, Int) -> CompletionPreparation?
+pub fn prepare_completed_infer_completion(PreparedInferRows, Int32) -> CompletionPreparation?
 
-pub fn prepare_completed_output_export(CompletedOutput, Int, ValueLimits, RowWireLimits, Int) -> Result[CompletedOutputExport, CompletedExportIssue]
+pub fn prepare_completed_output_export(CompletedOutput, Int32, ValueLimits, RowWireLimits, Int32) -> Result[CompletedOutputExport, CompletedExportIssue]
 
-pub fn prepare_completed_output_import(CompletedOutput, Int, ValueLimits, RowWireLimits, Int, deferred_reclamation? : Bool) -> Result[CompletedOutputImport, CompletedImportIssue]
+pub fn prepare_completed_output_import(CompletedOutput, Int32, ValueLimits, RowWireLimits, Int32, deferred_reclamation? : Bool) -> Result[CompletedOutputImport, CompletedImportIssue]
 
-pub fn prepare_completed_output_row_wire_reader(CompletedOutput, Int, Int) -> Result[(Int, Int) -> Result[String, CompletedExportIssue], CompletedExportIssue]
+pub fn prepare_completed_output_row_wire_reader(CompletedOutput, Int32, Int32) -> Result[(Int32, Int32) -> Result[String, CompletedExportIssue], CompletedExportIssue]
 
-pub fn prepare_completed_relation_export(CompletedOutput, Int, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int) -> Result[CompletedOutputExport, CompletedExportIssue]
+pub fn prepare_completed_relation_export(CompletedOutput, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32) -> Result[CompletedOutputExport, CompletedExportIssue]
 
-pub fn prepare_completed_result_relation_export(CompletedOutput, ManagedResultOccurrence, CompletedResultViewLimits, Int, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int) -> Result[CompletedOutputExport, CompletedExportIssue]
+pub fn prepare_completed_result_relation_export(CompletedOutput, ManagedResultOccurrence, CompletedResultViewLimits, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32) -> Result[CompletedOutputExport, CompletedExportIssue]
 
-pub fn prepare_completed_source_input_relation_export(CompletedOutput, SuppliedRelationRead, Int, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int) -> Result[CompletedOutputExport, CompletedExportIssue]
+pub fn prepare_completed_source_input_relation_export(CompletedOutput, SuppliedRelationRead, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32) -> Result[CompletedOutputExport, CompletedExportIssue]
 
-pub fn prepare_completion(RegisteredRelationContracts, @lowering_relation.PreparedSequence, Array[String], Int, Int) -> Result[CompletionPreparation, SequenceRunIssue]
+pub fn prepare_completion(RegisteredRelationContracts, @lowering_relation.PreparedSequence, Array[String], Int32, Int32) -> Result[CompletionPreparation, SequenceRunIssue]
 
-pub fn prepare_fixed_input_guard_roots(GeneratedSequence, Int, Bool, FixedInputGuardMeasureLimits) -> Result[(GeneratedSequence, FixedInputGuardMeasureLimits), FixedInputGuardIssue]
+pub fn prepare_fixed_input_guard_roots(GeneratedSequence, Int32, Bool, FixedInputGuardMeasureLimits) -> Result[(GeneratedSequence, FixedInputGuardMeasureLimits), FixedInputGuardIssue]
 
 pub fn prepare_fixed_join_stream(@lowering_relation.BoundPrepared, @lowering_relation.PreparedInnerJoin, Array[ProducerRead], FixedJoinValidationLimits) -> Result[FixedJoinStream, RowIssue]
 
 pub fn prepare_fixed_managed_output_values(FixedProducerMeasurement, ValueLimits) -> Result[ManagedOutputValues, ManagedOutputValueIssue]
 
-pub fn prepare_fixed_producer_measurement(Array[ProducerRead], @pipeline_typing.Target, max_rows~ : Int, max_value_bytes~ : Int, FixedInputGuardMeasureLimits) -> Result[FixedProducerMeasurement, FixedInputGuardIssue]
+pub fn prepare_fixed_producer_measurement(Array[ProducerRead], @pipeline_typing.Target, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[FixedProducerMeasurement, FixedInputGuardIssue]
 
-pub fn prepare_generated_sequence(RegisteredRelationContracts, @lowering_relation.PreparedSequence, Array[FragmentRuntimeContext], Array[String], Int, Int) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn prepare_generated_sequence(RegisteredRelationContracts, @lowering_relation.PreparedSequence, Array[FragmentRuntimeContext], Array[String], Int32, Int32) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn prepare_infer_completion(GeneratedSequence, PreparedInferRows, Int) -> CompletionPreparation?
+pub fn prepare_infer_completion(GeneratedSequence, PreparedInferRows, Int32) -> CompletionPreparation?
 
 pub fn prepare_infer_outcome_handoff(PreparedInferRows) -> (InferOutcomeBinding, InferOutcomeIssuer)
 
 pub fn prepare_infer_outcome_port(CompletionPreparation, PreparedInferRows, AdmittedOutputPreparation, () -> Bool) -> Result[InferOutcomePort, TrustedOutputIssue]
 
-pub fn prepare_local_compute_attempt(GeneratedSequence, Array[BoundProducerInput], Int) -> Result[LocalComputeAttempt, LocalComputeIssue]
+pub fn prepare_local_compute_attempt(GeneratedSequence, Array[BoundProducerInput], Int32) -> Result[LocalComputeAttempt, LocalComputeIssue]
 
-pub fn[P, T] prepare_managed_completion_port(ManagedExecutionProfile, CompletionPreparation, @pipeline_typing.Target, Int, Int, (P) -> ManagedRetainedOutput[T]?, inputs? : Array[ProducerRead], managed_inputs? : Array[ManagedProducerRead[T]], common_inputs? : Array[ManagedInputBinding], obligations? : ManagedObligations, identity_issuer? : ManagedIdentityIssuer[T], identity_issuers? : Array[ManagedIdentityIssuer[T]], attempt? : ManagedExecutionAttempt) -> Result[ManagedCompletionPort[P, T], TrustedOutputIssue]
+pub fn[P, T] prepare_managed_completion_port(ManagedExecutionProfile, CompletionPreparation, @pipeline_typing.Target, Int32, Int32, (P) -> ManagedRetainedOutput[T]?, inputs? : Array[ProducerRead], managed_inputs? : Array[ManagedProducerRead[T]], common_inputs? : Array[ManagedInputBinding], obligations? : ManagedObligations, identity_issuer? : ManagedIdentityIssuer[T], identity_issuers? : Array[ManagedIdentityIssuer[T]], attempt? : ManagedExecutionAttempt) -> Result[ManagedCompletionPort[P, T], TrustedOutputIssue]
 
-pub fn[T] prepare_managed_computed_view(ManagedViewPlan[T], Array[Int], Int, Int, ValueLimits, Int, FixedInputGuardMeasureLimits) -> Result[ManagedComputedView[T], ManagedComputedViewIssue]
+pub fn[T] prepare_managed_computed_view(ManagedViewPlan[T], Array[Int32], Int32, Int32, ValueLimits, Int32, FixedInputGuardMeasureLimits) -> Result[ManagedComputedView[T], ManagedComputedViewIssue]
 
-pub fn prepare_managed_obligations(@lowering_relation.BoundPrepared, Array[ManagedIdentityRequirement], ManagedPublicationRequirement, ManagedConsumerRequirement, Int) -> Result[ManagedObligations, ManagedObligationIssue]
+pub fn prepare_managed_obligations(@lowering_relation.BoundPrepared, Array[ManagedIdentityRequirement], ManagedPublicationRequirement, ManagedConsumerRequirement, Int32) -> Result[ManagedObligations, ManagedObligationIssue]
 
-pub fn[T] prepare_managed_operation_read(@lowering_relation.BoundPrepared, Int, Int, @lowering_relation.BoundPrepared, ManagedCompletedOutput[T], Int) -> Result[ManagedProducerRead[T], ManagedProducerReadIssue]
+pub fn[T] prepare_managed_operation_read(@lowering_relation.BoundPrepared, Int32, Int32, @lowering_relation.BoundPrepared, ManagedCompletedOutput[T], Int32) -> Result[ManagedProducerRead[T], ManagedProducerReadIssue]
 
 pub fn[P, T] prepare_managed_output_retention_port(ManagedOutputValues, (P) -> (ManagedOutputValueReceipt, T, Int64, () -> Bool)?) -> Result[ManagedOutputRetentionPort[P, T], ManagedOutputRetentionIssue]
 
-pub fn prepare_managed_output_values(@lowering_relation.BoundPrepared, @pipeline_typing.Target, Int, ValueLimits, Int, FixedInputGuardMeasureLimits, working? : GeneratedSequence?, completed_projection? : CompletedOutput?) -> Result[ManagedOutputValues, ManagedOutputValueIssue]
+pub fn prepare_managed_output_values(@lowering_relation.BoundPrepared, @pipeline_typing.Target, Int32, ValueLimits, Int32, FixedInputGuardMeasureLimits, working? : GeneratedSequence?, completed_projection? : CompletedOutput?) -> Result[ManagedOutputValues, ManagedOutputValueIssue]
 
-pub fn[T] prepare_managed_producer_bridge(ManagedProducerRead[T], Int, ValueLimits, Int, Int, deferred_reclamation? : Bool) -> Result[ManagedProducerBridge[T], ManagedProducerBridgeIssue]
+pub fn[T] prepare_managed_producer_bridge(ManagedProducerRead[T], Int32, ValueLimits, Int32, Int32, deferred_reclamation? : Bool) -> Result[ManagedProducerBridge[T], ManagedProducerBridgeIssue]
 
-pub fn[T] prepare_managed_producer_read(@lowering_relation.BoundPrepared, Int, @lowering_relation.BoundPrepared, ManagedCompletedOutput[T], Int, Int) -> Result[ManagedProducerRead[T], ManagedProducerReadIssue]
+pub fn[T] prepare_managed_producer_read(@lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared, ManagedCompletedOutput[T], Int32, Int32) -> Result[ManagedProducerRead[T], ManagedProducerReadIssue]
 
-pub fn[T] prepare_managed_publication_bridge(ManagedCompletedOutput[T], ManagedRetainedOutput[T], Int, ValueLimits, Int, Int) -> Result[ManagedPublicationBridge[T], ManagedProducerBridgeIssue]
+pub fn[T] prepare_managed_publication_bridge(ManagedCompletedOutput[T], ManagedRetainedOutput[T], Int32, ValueLimits, Int32, Int32) -> Result[ManagedPublicationBridge[T], ManagedProducerBridgeIssue]
 
 pub fn[P, T] prepare_managed_selected_view_output_port(ManagedViewSelection[T], ManagedOutputValues, (P) -> Bool) -> Result[ManagedViewOutputPort[P, T], ManagedViewOutputIssue]
 
@@ -1294,37 +1294,37 @@ pub fn[P] prepare_managed_verified_output_port(ManagedOutputValues, (P) -> Manag
 
 pub fn[P, T] prepare_managed_view_output_port(ManagedViewPlan[T], ManagedOutputValues, (P) -> ManagedViewOutputFacts?) -> Result[ManagedViewOutputPort[P, T], ManagedViewOutputIssue]
 
-pub fn[T] prepare_managed_view_plan(ManagedProducerRead[T], Array[@lowering_relation.PreparedKernel], Int, Int, Int) -> Result[ManagedViewPlan[T], ManagedViewIssue]
+pub fn[T] prepare_managed_view_plan(ManagedProducerRead[T], Array[@lowering_relation.PreparedKernel], Int32, Int32, Int32) -> Result[ManagedViewPlan[T], ManagedViewIssue]
 
-pub fn[T] prepare_managed_view_selection(ManagedViewPlan[T], Array[Int], Int, Int) -> Result[ManagedViewSelection[T], ManagedSelectionMeasureIssue]
+pub fn[T] prepare_managed_view_selection(ManagedViewPlan[T], Array[Int32], Int32, Int32) -> Result[ManagedViewSelection[T], ManagedSelectionMeasureIssue]
 
-pub fn[T] prepare_managed_view_slice(ManagedViewPlan[T], Int, Int, Int, Int) -> Result[ManagedViewSelection[T], ManagedSelectionMeasureIssue]
+pub fn[T] prepare_managed_view_slice(ManagedViewPlan[T], Int32, Int32, Int32, Int32) -> Result[ManagedViewSelection[T], ManagedSelectionMeasureIssue]
 
 pub fn prepare_ordered_params(RegisteredOrderedContract, @lowering_relation.OrderedReferences) -> OrderedParams
 
-pub fn prepare_producer_output_import(ProducerRead, Int, ValueLimits, RowWireLimits, Int, deferred_reclamation? : Bool) -> Result[CompletedOutputImport, CompletedImportIssue]
+pub fn prepare_producer_output_import(ProducerRead, Int32, ValueLimits, RowWireLimits, Int32, deferred_reclamation? : Bool) -> Result[CompletedOutputImport, CompletedImportIssue]
 
-pub fn prepare_producer_read(@lowering_relation.BoundPrepared, BoundProducerInput, Int, Int) -> Result[ProducerRead, ProducerReadIssue]
+pub fn prepare_producer_read(@lowering_relation.BoundPrepared, BoundProducerInput, Int32, Int32) -> Result[ProducerRead, ProducerReadIssue]
 
-pub fn prepare_producer_storage(CompletedOutput, Int, Int) -> Result[ProducerStorage, ProducerReadIssue]
+pub fn prepare_producer_storage(CompletedOutput, Int32, Int32) -> Result[ProducerStorage, ProducerReadIssue]
 
-pub fn prepare_retained_content_read(CompletionPreparation, RetainedCompletionDescriptor, Int, ValueLimits, RowWireLimits, Int) -> Result[RetainedContentRead, RetainedContentReadIssue]
+pub fn prepare_retained_content_read(CompletionPreparation, RetainedCompletionDescriptor, Int32, ValueLimits, RowWireLimits, Int32) -> Result[RetainedContentRead, RetainedContentReadIssue]
 
-pub fn prepare_retained_producer_scan(ProducerRead, Int, ValueLimits, RowWireLimits, Int) -> Result[RetainedProducerScan, CompletedImportIssue]
+pub fn prepare_retained_producer_scan(ProducerRead, Int32, ValueLimits, RowWireLimits, Int32) -> Result[RetainedProducerScan, CompletedImportIssue]
 
-pub fn prepare_retained_readmission_facts(CompletionPreparation, RetainedCompletionDescriptor, Int, RetainedReadmissionMetadataPolicy) -> Result[RetainedReadmissionFacts, TrustedOutputIssue]
+pub fn prepare_retained_readmission_facts(CompletionPreparation, RetainedCompletionDescriptor, Int32, RetainedReadmissionMetadataPolicy) -> Result[RetainedReadmissionFacts, TrustedOutputIssue]
 
-pub fn prepare_retained_relation_identity_scan(ProducerStorage, Int, ValueLimits, RowWireLimits, RowWireLimits, Int) -> Result[RetainedStorageScan, CompletedImportIssue]
+pub fn prepare_retained_relation_identity_scan(ProducerStorage, Int32, ValueLimits, RowWireLimits, RowWireLimits, Int32) -> Result[RetainedStorageScan, CompletedImportIssue]
 
 pub fn prepare_retained_serialization_completion(GeneratedSequence, @lowering_relation.PreparedSerialization) -> CompletionPreparation?
 
-pub fn prepare_retained_storage_scan(ProducerStorage, Int, ValueLimits, RowWireLimits, Int) -> Result[RetainedStorageScan, CompletedImportIssue]
+pub fn prepare_retained_storage_scan(ProducerStorage, Int32, ValueLimits, RowWireLimits, Int32) -> Result[RetainedStorageScan, CompletedImportIssue]
 
 pub fn prepare_reused_managed_output_values(ManagedProducerMeasurement, ValueLimits) -> Result[ManagedOutputValues, ManagedOutputValueIssue]
 
-pub fn[T] prepare_reused_managed_producer_measurement(Array[ManagedProducerRead[T]], @pipeline_typing.Target, max_rows~ : Int, max_value_bytes~ : Int, FixedInputGuardMeasureLimits, Int) -> Result[ManagedProducerMeasurement, FixedInputGuardIssue]
+pub fn[T] prepare_reused_managed_producer_measurement(Array[ManagedProducerRead[T]], @pipeline_typing.Target, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits, Int32) -> Result[ManagedProducerMeasurement, FixedInputGuardIssue]
 
-pub fn prepare_row_wire_order(Array[String], Int, Int, work? : ((Int) -> Bool)?) -> Result[RowWireOrder, RowWireIssue]
+pub fn prepare_row_wire_order(Array[String], Int32, Int32, work? : ((Int32) -> Bool)?) -> Result[RowWireOrder, RowWireIssue]
 
 pub fn prepare_runtime_fragment(@lowering_relation.FragmentRequest, FragmentContract, @lowering_relation.DemandLimits, RegistryLimits, @lowering_relation.FragmentRowLimits, ordered? : RegisteredOrderedContract?, runtime_body_floor? : RegistryLimits?) -> Result[FragmentRuntimeContext, RuntimeFragmentIssue]
 
@@ -1332,35 +1332,35 @@ pub fn prepare_sequence_runtime_fragments(@lowering_relation.PreparedSequence, F
 
 pub fn prepare_serialization_completion(CompletedOutput, @lowering_relation.PreparedSerialization) -> CompletionPreparation?
 
-pub fn prepare_serialization_consumer_segment(CompletedOutput, Int, @lowering_relation.SequenceLimits, Int, Int) -> GeneratedSequence?
+pub fn prepare_serialization_consumer_segment(CompletedOutput, Int32, @lowering_relation.SequenceLimits, Int32, Int32) -> GeneratedSequence?
 
-pub fn prepare_serialization_infer_input_segment(CompletedOutput, Int, @lowering_relation.SequenceLimits, Int, Int) -> GeneratedSequence?
+pub fn prepare_serialization_infer_input_segment(CompletedOutput, Int32, @lowering_relation.SequenceLimits, Int32, Int32) -> GeneratedSequence?
 
-pub fn prepare_streamed_fixed_producer_measurement(Array[ProducerRead], @pipeline_typing.Target, max_rows~ : Int, max_value_bytes~ : Int, FixedInputGuardMeasureLimits) -> Result[FixedProducerMeasurement, FixedInputGuardIssue]
+pub fn prepare_streamed_fixed_producer_measurement(Array[ProducerRead], @pipeline_typing.Target, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[FixedProducerMeasurement, FixedInputGuardIssue]
 
-pub fn prepare_supplied_relation_read(@lowering_relation.BoundPrepared, Int, CapturedRows, () -> Bool) -> Result[SuppliedRelationRead, ProducerReadIssue]
+pub fn prepare_supplied_relation_read(@lowering_relation.BoundPrepared, Int32, CapturedRows, () -> Bool) -> Result[SuppliedRelationRead, ProducerReadIssue]
 
-pub fn[P] prepare_trusted_output_port(CompletionPreparation, @pipeline_typing.Target, Int, Int, (P) -> AdmittedOutputRows?, inputs? : Array[ProducerRead]) -> Result[TrustedOutputPort[P], TrustedOutputIssue]
+pub fn[P] prepare_trusted_output_port(CompletionPreparation, @pipeline_typing.Target, Int32, Int32, (P) -> AdmittedOutputRows?, inputs? : Array[ProducerRead]) -> Result[TrustedOutputPort[P], TrustedOutputIssue]
 
-pub fn[P] prepare_trusted_output_port_with_inputs(CompletionPreparation, @pipeline_typing.Target, Int, Int, (P) -> AdmittedOutputRows?, inputs? : Array[TrustedOutputInput]) -> Result[TrustedOutputPort[P], TrustedOutputIssue]
+pub fn[P] prepare_trusted_output_port_with_inputs(CompletionPreparation, @pipeline_typing.Target, Int32, Int32, (P) -> AdmittedOutputRows?, inputs? : Array[TrustedOutputInput]) -> Result[TrustedOutputPort[P], TrustedOutputIssue]
 
-pub fn[P] prepare_trusted_retained_output_port(CompletionPreparation, @pipeline_typing.Target, Int, Int, (P) -> RetainedOutputMaterial?, inputs? : Array[ProducerRead]) -> Result[TrustedRetainedOutputPort[P], TrustedOutputIssue]
+pub fn[P] prepare_trusted_retained_output_port(CompletionPreparation, @pipeline_typing.Target, Int32, Int32, (P) -> RetainedOutputMaterial?, inputs? : Array[ProducerRead]) -> Result[TrustedRetainedOutputPort[P], TrustedOutputIssue]
 
 pub fn[P] prepare_trusted_retained_readmission(CompletionPreparation, RetainedCompletionDescriptor, RetainedReadmissionFacts, (P) -> RetainedOutputMaterial?) -> Result[TrustedRetainedReadmission[P], TrustedOutputIssue]
 
 pub fn[P] prepare_trusted_retained_scan_reuse(ProducerRead, P, (P, ProducerRead) -> Bool) -> RetainedScanReuse?
 
-pub fn prepared_infer_rows_count(PreparedInferRows) -> Int
+pub fn prepared_infer_rows_count(PreparedInferRows) -> Int32
 
 pub fn prepared_infer_rows_item_guard(PreparedInferRows) -> Int64?
 
-pub fn prepared_infer_rows_key(PreparedInferRows, Int, Int) -> @value_admission.CheckedValue?
+pub fn prepared_infer_rows_key(PreparedInferRows, Int32, Int32) -> @value_admission.CheckedValue?
 
 pub fn prepared_infer_rows_matches_completed_input(PreparedInferRows, CompletedOutput) -> Bool
 
 pub fn prepared_infer_rows_owner(PreparedInferRows) -> @relation_evidence.CheckedInfer
 
-pub fn prepared_infer_rows_value(PreparedInferRows, Int, Int) -> @value_admission.CheckedValue?
+pub fn prepared_infer_rows_value(PreparedInferRows, Int32, Int32) -> @value_admission.CheckedValue?
 
 pub fn process_carrier_managed_obligations(@lowering_relation.BoundPrepared) -> ManagedObligations
 
@@ -1368,25 +1368,25 @@ pub fn process_managed_obligations(@lowering_relation.BoundPrepared) -> ManagedO
 
 pub fn producer_read_available(ProducerRead) -> Bool
 
-pub fn producer_read_cell(ProducerRead, Int, Int) -> Value?
+pub fn producer_read_cell(ProducerRead, Int32, Int32) -> Value?
 
-pub fn producer_read_cell_present(ProducerRead, Int, Int) -> Result[Bool, RelationPresenceIssue]
+pub fn producer_read_cell_present(ProducerRead, Int32, Int32) -> Result[Bool, RelationPresenceIssue]
 
-pub fn producer_read_checked_cell(ProducerRead, Int, Int, @value_admission.Limits) -> @value_admission.CheckedValue?
+pub fn producer_read_checked_cell(ProducerRead, Int32, Int32, @value_admission.Limits) -> @value_admission.CheckedValue?
 
-pub fn producer_read_demand_columns(ProducerReadDemand) -> Int
+pub fn producer_read_demand_columns(ProducerReadDemand) -> Int32
 
-pub fn producer_read_demand_entries(ProducerReadDemand) -> Int
+pub fn producer_read_demand_entries(ProducerReadDemand) -> Int32
 
-pub fn producer_read_demand_name_bytes(ProducerReadDemand) -> Int
+pub fn producer_read_demand_name_bytes(ProducerReadDemand) -> Int32
 
 pub fn producer_read_has_cell_access(ProducerRead) -> Bool
 
-pub fn producer_read_input_index(ProducerRead) -> Int
+pub fn producer_read_input_index(ProducerRead) -> Int32
 
 pub fn producer_read_matches_completed_output(ProducerRead, CompletedOutput) -> Bool
 
-pub fn producer_read_matches_operation_input(ProducerRead, @lowering_relation.BoundPrepared, Int, Int) -> Bool
+pub fn producer_read_matches_operation_input(ProducerRead, @lowering_relation.BoundPrepared, Int32, Int32) -> Bool
 
 pub fn producer_read_original_output(ProducerRead) -> CompletedOutput?
 
@@ -1396,41 +1396,41 @@ pub fn producer_read_receiver(ProducerRead) -> @lowering_relation.BoundPrepared
 
 pub fn producer_read_retained_material(ProducerRead) -> RetainedOutputMaterial?
 
-pub fn producer_read_row_count(ProducerRead) -> Int
+pub fn producer_read_row_count(ProducerRead) -> Int32
 
 pub fn producer_read_same_binding(ProducerRead, ProducerRead) -> Bool
 
 pub fn producer_read_schema(ProducerRead) -> @relation_schema.Schema
 
-pub fn producer_read_schema_demand(@relation_schema.Schema, @relation_schema.Schema, Int) -> ProducerReadDemand?
+pub fn producer_read_schema_demand(@relation_schema.Schema, @relation_schema.Schema, Int32) -> ProducerReadDemand?
 
 pub fn producer_storage_available(ProducerStorage) -> Bool
 
-pub fn producer_storage_cell(ProducerStorage, Int, Int) -> Value?
+pub fn producer_storage_cell(ProducerStorage, Int32, Int32) -> Value?
 
 pub fn producer_storage_matches_output(ProducerStorage, CompletedOutput) -> Bool
 
-pub fn producer_storage_projection(ProducerStorage, ProducerRead, Int) -> Result[Array[Int], ProducerReadIssue]
+pub fn producer_storage_projection(ProducerStorage, ProducerRead, Int32) -> Result[Array[Int32], ProducerReadIssue]
 
 pub fn producer_storage_retained_material(ProducerStorage) -> RetainedOutputMaterial?
 
-pub fn producer_storage_row_count(ProducerStorage) -> Int
+pub fn producer_storage_row_count(ProducerStorage) -> Int32
 
 pub fn producer_storage_schema(ProducerStorage) -> @relation_schema.Schema
 
-pub fn read_completed_relation_export_canonical_row(CompletedOutputExport, CompletedRelationExportReceipt, Int, Int, Int, Int, (Int, Int, Int) -> Bool) -> Result[@canonical_json.CanonicalValue, CompletedExportIssue]
+pub fn read_completed_relation_export_canonical_row(CompletedOutputExport, CompletedRelationExportReceipt, Int32, Int32, Int32, Int32, (Int32, Int32, Int32) -> Bool) -> Result[@canonical_json.CanonicalValue, CompletedExportIssue]
 
-pub fn read_retained_logical_relation(@lowering_relation.BoundPrepared, @pipeline_typing.Target, @decode_core.Cursor, Int, RetainedRowDecodeLimits, ValueLimits, () -> Bool) -> Result[AdmittedOutputRows, AdmittedOutputWireIssue]
+pub fn read_retained_logical_relation(@lowering_relation.BoundPrepared, @pipeline_typing.Target, @decode_core.Cursor, Int32, RetainedRowDecodeLimits, ValueLimits, () -> Bool) -> Result[AdmittedOutputRows, AdmittedOutputWireIssue]
 
 pub fn read_retained_relation_row(@relation_schema.Schema, String, RetainedRowDecodeLimits, ValueLimits) -> Result[AdmittedRelationRow, RetainedRowDecodeIssue]
 
 pub fn[P] readmit_trusted_retained_output(TrustedRetainedReadmission[P], P) -> Result[CompletedOutput, TrustedOutputIssue]
 
-pub fn[P] readmit_trusted_retained_relation(CompletionPreparation, @pipeline_typing.Target, RetainedLogicalRelationIdentity, RowWireLimits, RelationSchemaIdentityLimits, (Int) -> Bool, P, (P) -> AdmittedOutputRows?) -> Result[CompletedOutput, TrustedOutputIssue]
+pub fn[P] readmit_trusted_retained_relation(CompletionPreparation, @pipeline_typing.Target, RetainedLogicalRelationIdentity, RowWireLimits, RelationSchemaIdentityLimits, (Int32) -> Bool, P, (P) -> AdmittedOutputRows?) -> Result[CompletedOutput, TrustedOutputIssue]
 
 pub fn rebind_producer_representation(ProducerRead, CompletedOutput) -> Result[ProducerRead, ProducerReadIssue]
 
-pub fn reclaim_admitted_input(AdmittedInput, Int) -> Bool
+pub fn reclaim_admitted_input(AdmittedInput, Int32) -> Bool
 
 pub fn reclaim_bounded_admitted_output(AdmittedOutput, Bool) -> Bool
 
@@ -1438,9 +1438,9 @@ pub fn register_managed_identity_issuance_capability(ManagedIdentityDomain, Mana
 
 pub fn relation_cell(@value_admission.Value?) -> RelationCell
 
-pub fn relation_row_cell(AdmittedRelationRow, Int) -> Result[RelationCell, RelationPresenceIssue]
+pub fn relation_row_cell(AdmittedRelationRow, Int32) -> Result[RelationCell, RelationPresenceIssue]
 
-pub fn relation_row_required_value(AdmittedRelationRow, Int) -> Result[@value_admission.Value, RelationPresenceIssue]
+pub fn relation_row_required_value(AdmittedRelationRow, Int32) -> Result[@value_admission.Value, RelationPresenceIssue]
 
 pub fn relation_row_schema(AdmittedRelationRow) -> @relation_schema.Schema
 
@@ -1452,7 +1452,7 @@ pub fn relation_schema_field_names(RelationSchemaIdentity) -> Array[String]
 
 pub fn relation_schema_measurement_control_extent() -> RelationSchemaMeasurementControls
 
-pub fn relation_schema_usage(RelationSchemaIdentity) -> (Int, Int, Int)
+pub fn relation_schema_usage(RelationSchemaIdentity) -> (Int32, Int32, Int32)
 
 pub fn relation_schema_wire(RelationSchemaIdentity) -> String
 
@@ -1460,7 +1460,7 @@ pub fn release_completed_result_key_validation(CompletedResultKeyValidation) -> 
 
 pub fn release_prepared_infer_rows_use(InferRowsUse) -> Bool
 
-pub fn replay_completed_relation_export(CompletedOutputExport, CompletedRelationExportReceipt, ValueLimits, RowWireLimits, Int) -> Result[CompletedOutputExport, CompletedExportIssue]
+pub fn replay_completed_relation_export(CompletedOutputExport, CompletedRelationExportReceipt, ValueLimits, RowWireLimits, Int32) -> Result[CompletedOutputExport, CompletedExportIssue]
 
 pub fn request_bounded_independent_row_copy_cancel(BoundedIndependentRowCopy) -> Bool
 
@@ -1474,13 +1474,13 @@ pub fn[T] retain_admitted_output_representation(AdmittedOutputStreamReceipt, T, 
 
 pub fn[T] retain_admitted_output_stream(AdmittedOutputStreamReceipt, T, () -> Bool) -> RetainedOutputHandle[T]
 
-pub fn retain_completed_fixed_segment_inputs(CompletedOutput, GeneratedSequence, Array[(Int, Int, FixedRelationRead)], Int) -> CompletedSegmentInputs?
+pub fn retain_completed_fixed_segment_inputs(CompletedOutput, GeneratedSequence, Array[(Int32, Int32, FixedRelationRead)], Int32) -> CompletedSegmentInputs?
 
 pub fn retain_completed_segment_input(CompletedOutput, ProducerRead) -> CompletedOutput?
 
-pub fn retain_completed_segment_inputs(CompletedOutput, GeneratedSequence, Array[(Int, Int, ProducerRead)], Int) -> CompletedSegmentInputs?
+pub fn retain_completed_segment_inputs(CompletedOutput, GeneratedSequence, Array[(Int32, Int32, ProducerRead)], Int32) -> CompletedSegmentInputs?
 
-pub fn retain_completion_evidence(CompletedOutput, Int, Int) -> Result[RetainedCompletionEvidence, RetainedCompletionEvidenceIssue]
+pub fn retain_completion_evidence(CompletedOutput, Int32, Int32) -> Result[RetainedCompletionEvidence, RetainedCompletionEvidenceIssue]
 
 pub fn retain_completion_evidence_with_facts(CompletedOutput, RetainedReadmissionFacts) -> Result[RetainedCompletionEvidence, RetainedCompletionEvidenceIssue]
 
@@ -1512,27 +1512,27 @@ pub fn[T] retained_output_material(RetainedOutputHandle[T]) -> RetainedOutputMat
 
 pub fn retained_output_storage_bytes(RetainedOutputMaterial) -> Int64?
 
-pub fn[T] retained_producer_columns(RetainedOutputHandle[T], ProducerRead, Int) -> Array[Int]?
+pub fn[T] retained_producer_columns(RetainedOutputHandle[T], ProducerRead, Int32) -> Array[Int32]?
 
 pub fn[T] retained_producer_payload(RetainedOutputHandle[T], ProducerRead) -> T?
 
-pub fn retained_producer_scan_column_measurement(RetainedProducerScan, Int) -> RetainedColumnMeasurement?
+pub fn retained_producer_scan_column_measurement(RetainedProducerScan, Int32) -> RetainedColumnMeasurement?
 
 pub fn retained_producer_scan_reuse_current(RetainedProducerScan) -> Bool
 
 pub fn retained_producer_scan_schema(RetainedProducerScan) -> @relation_schema.Schema
 
-pub fn retained_readmission_binding_entries(RetainedReadmissionFacts) -> Int
+pub fn retained_readmission_binding_entries(RetainedReadmissionFacts) -> Int32
 
 pub fn retained_readmission_facts_control_bytes() -> Int64
 
-pub fn retained_readmission_producer_inputs(RetainedReadmissionFacts) -> Int
+pub fn retained_readmission_producer_inputs(RetainedReadmissionFacts) -> Int32
 
-pub fn retained_readmission_rows(RetainedReadmissionFacts) -> Int
+pub fn retained_readmission_rows(RetainedReadmissionFacts) -> Int32
 
-pub fn retained_readmission_schema_columns(RetainedReadmissionFacts) -> Int
+pub fn retained_readmission_schema_columns(RetainedReadmissionFacts) -> Int32
 
-pub fn retained_storage_canonical_copy_matches(ProducerStorage, String, Int, Int) -> Bool
+pub fn retained_storage_canonical_copy_matches(ProducerStorage, String, Int32, Int32) -> Bool
 
 pub fn retire_completed_output_export_original_row(CompletedOutputExportOriginalRow) -> Unit
 
@@ -1554,21 +1554,21 @@ pub fn row_wire_matches_captured(RowWireIdentity, CapturedRows) -> Bool
 
 pub fn row_wire_matches_output(RowWireIdentity, CompletedOutput) -> Bool
 
-pub fn row_wire_order_column(RowWireOrder, Int) -> (String, Int)?
+pub fn row_wire_order_column(RowWireOrder, Int32) -> (String, Int32)?
 
-pub fn row_wire_order_work(RowWireOrder) -> Int
+pub fn row_wire_order_work(RowWireOrder) -> Int32
 
-pub fn row_wire_usage(RowWireIdentity) -> (Int, Int, Int)
+pub fn row_wire_usage(RowWireIdentity) -> (Int32, Int32, Int32)
 
 pub fn runtime_fragment_failure_stage(RuntimeFragmentIssue) -> RuntimeFragmentFailureStage
 
 pub fn same_output_workspace_original(OutputWorkspaceOriginal, OutputWorkspaceOriginal) -> Bool
 
-pub fn select_generated_sequence_prefix(GeneratedSequence, Int) -> GeneratedSequence?
+pub fn select_generated_sequence_prefix(GeneratedSequence, Int32) -> GeneratedSequence?
 
-pub fn select_generated_sequence_range(GeneratedSequence, Int, Int) -> GeneratedSequence?
+pub fn select_generated_sequence_range(GeneratedSequence, Int32, Int32) -> GeneratedSequence?
 
-pub fn select_generated_sequence_step(GeneratedSequence, Int) -> GeneratedSequence?
+pub fn select_generated_sequence_step(GeneratedSequence, Int32) -> GeneratedSequence?
 
 pub fn selected_managed_execution_profile() -> ManagedExecutionProfile
 
@@ -1576,125 +1576,125 @@ pub fn sequence_failure_kind(SequenceRunIssue) -> SequenceFailureKind
 
 pub fn serialization_completed_producer_input(@lowering_relation.PreparedSerialization, ProducerRead) -> CompletedOutput?
 
-pub fn start_admitted_input_row(AdmittedInput, Int, (Int) -> @value_admission.Value?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
+pub fn start_admitted_input_row(AdmittedInput, Int32, (Int32) -> @value_admission.Value?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
 
-pub fn start_admitted_output_preparation(AdmittedOutput, Int, Int, Int, (Int, Int) -> @value_admission.Value?, working? : GeneratedSequence?) -> Result[AdmittedOutputPreparation, CaptureIssue]
+pub fn start_admitted_output_preparation(AdmittedOutput, Int32, Int32, Int32, (Int32, Int32) -> @value_admission.Value?, working? : GeneratedSequence?) -> Result[AdmittedOutputPreparation, CaptureIssue]
 
-pub fn start_admitted_output_row(AdmittedOutput, Int, (Int) -> @value_admission.Value?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
+pub fn start_admitted_output_row(AdmittedOutput, Int32, (Int32) -> @value_admission.Value?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
 
-pub fn start_admitted_presence_input_row(AdmittedInput, Int, (Int) -> RelationCell?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
+pub fn start_admitted_presence_input_row(AdmittedInput, Int32, (Int32) -> RelationCell?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
 
-pub fn start_admitted_presence_output_row(AdmittedOutput, Int, (Int) -> RelationCell?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
+pub fn start_admitted_presence_output_row(AdmittedOutput, Int32, (Int32) -> RelationCell?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
 
-pub fn start_bounded_append(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedAppendExecution, BoundedAppendIssue]
+pub fn start_bounded_append(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedAppendExecution, BoundedAppendIssue]
 
-pub fn start_bounded_asof_join(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int, ValueLimits, Int, Int, Int, Int) -> Result[BoundedAsOfJoinExecution, BoundedAsOfJoinIssue]
+pub fn start_bounded_asof_join(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedAsOfJoinExecution, BoundedAsOfJoinIssue]
 
-pub fn start_bounded_asof_join_events(@bounded_execution.Control, GeneratedSequence, @managed_carrier_runtime.ProducerView, ProducerRead, Int, ValueLimits, Int, Int, Int, Int) -> Result[BoundedAsOfJoinExecution, BoundedAsOfJoinIssue]
+pub fn start_bounded_asof_join_events(@bounded_execution.Control, GeneratedSequence, @managed_carrier_runtime.ProducerView, ProducerRead, Int32, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedAsOfJoinExecution, BoundedAsOfJoinIssue]
 
-pub fn start_bounded_binding_rows(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue]
+pub fn start_bounded_binding_rows(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue]
 
-pub fn start_bounded_binding_rows_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue]
+pub fn start_bounded_binding_rows_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue]
 
-pub fn start_bounded_cross_join(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedCrossJoinExecution, BoundedCrossJoinIssue]
+pub fn start_bounded_cross_join(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedCrossJoinExecution, BoundedCrossJoinIssue]
 
-pub fn start_bounded_global_count(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue]
+pub fn start_bounded_global_count(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue]
 
-pub fn start_bounded_global_count_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue]
+pub fn start_bounded_global_count_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue]
 
-pub fn start_bounded_group_execution(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int, ValueLimits, ValueLimits, ValueLimits, Int, Int, Int, Int, numeric? : NumericAggregateExecution?) -> Result[BoundedGroupExecution, BoundedGroupIssue]
+pub fn start_bounded_group_execution(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32, numeric? : NumericAggregateExecution?) -> Result[BoundedGroupExecution, BoundedGroupIssue]
 
-pub fn start_bounded_group_execution_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int, ValueLimits, ValueLimits, ValueLimits, Int, Int, Int, Int, numeric? : NumericAggregateExecution?) -> Result[BoundedGroupExecution, BoundedGroupIssue]
+pub fn start_bounded_group_execution_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32, numeric? : NumericAggregateExecution?) -> Result[BoundedGroupExecution, BoundedGroupIssue]
 
-pub fn start_bounded_independent_row_copy(@bounded_execution.Control, CompletedOutput, Int, Int, Int) -> Result[BoundedIndependentRowCopy, ManagedIndependentOutputIssue]
+pub fn start_bounded_independent_row_copy(@bounded_execution.Control, CompletedOutput, Int32, Int32, Int32) -> Result[BoundedIndependentRowCopy, ManagedIndependentOutputIssue]
 
-pub fn start_bounded_interval_join(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int, ValueLimits, Int, Int, Int, Int) -> Result[BoundedIntervalJoinExecution, BoundedIntervalJoinIssue]
+pub fn start_bounded_interval_join(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedIntervalJoinExecution, BoundedIntervalJoinIssue]
 
-pub fn start_bounded_join(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, TrustedOutputInput, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedJoinExecution, BoundedJoinIssue]
+pub fn start_bounded_join(@bounded_execution.Control, GeneratedSequence, TrustedOutputInput, TrustedOutputInput, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedJoinExecution, BoundedJoinIssue]
 
-pub fn start_bounded_nest(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedNestExecution, BoundedNestIssue]
+pub fn start_bounded_nest(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedNestExecution, BoundedNestIssue]
 
-pub fn start_bounded_row_window(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue]
+pub fn start_bounded_row_window(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue]
 
-pub fn start_bounded_row_window_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue]
+pub fn start_bounded_row_window_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue]
 
-pub fn start_bounded_sequence_match(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int, ValueLimits, Int, Int, Int, Int) -> Result[BoundedSequenceMatchExecution, BoundedSequenceMatchIssue]
+pub fn start_bounded_sequence_match(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedSequenceMatchExecution, BoundedSequenceMatchIssue]
 
-pub fn start_bounded_sequence_match_events(@bounded_execution.Control, GeneratedSequence, @managed_carrier_runtime.ProducerView, Int, ValueLimits, Int, Int, Int, Int) -> Result[BoundedSequenceMatchExecution, BoundedSequenceMatchIssue]
+pub fn start_bounded_sequence_match_events(@bounded_execution.Control, GeneratedSequence, @managed_carrier_runtime.ProducerView, Int32, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedSequenceMatchExecution, BoundedSequenceMatchIssue]
 
-pub fn start_bounded_set(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedSetExecution, BoundedSetIssue]
+pub fn start_bounded_set(@bounded_execution.Control, GeneratedSequence, ProducerRead, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedSetExecution, BoundedSetIssue]
 
-pub fn start_bounded_unnest(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedUnnestExecution, BoundedUnnestIssue]
+pub fn start_bounded_unnest(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedUnnestExecution, BoundedUnnestIssue]
 
-pub fn start_bounded_unnest_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedUnnestExecution, BoundedUnnestIssue]
+pub fn start_bounded_unnest_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedUnnestExecution, BoundedUnnestIssue]
 
-pub fn start_bounded_unpivot(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue]
+pub fn start_bounded_unpivot(@bounded_execution.Control, GeneratedSequence, ProducerRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue]
 
-pub fn start_bounded_unpivot_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue]
+pub fn start_bounded_unpivot_supplied(@bounded_execution.Control, GeneratedSequence, SuppliedRelationRead, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue]
 
-pub fn start_bounded_values(@bounded_execution.Control, GeneratedSequence, Int, ValueLimits, ValueLimits, Int, Int, Int, Int) -> Result[BoundedValuesExecution, BoundedValuesIssue]
+pub fn start_bounded_values(@bounded_execution.Control, GeneratedSequence, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedValuesExecution, BoundedValuesIssue]
 
-pub fn start_completed_output_export(CompletedOutput, Int, ValueLimits, RowWireLimits, Int, Int) -> Result[CompletedOutputExportPreparation, CompletedExportIssue]
+pub fn start_completed_output_export(CompletedOutput, Int32, ValueLimits, RowWireLimits, Int32, Int32) -> Result[CompletedOutputExportPreparation, CompletedExportIssue]
 
-pub fn start_completed_record_guard(@bounded_execution.Control, CompletedOutput, Int, FixedInputGuardMeasureLimits, Int) -> Result[FixedRecordGuardScan, FixedInputGuardIssue]
+pub fn start_completed_record_guard(@bounded_execution.Control, CompletedOutput, Int32, FixedInputGuardMeasureLimits, Int32) -> Result[FixedRecordGuardScan, FixedInputGuardIssue]
 
-pub fn start_completed_relation_export_snapshot(CompletedOutputExport, CompletedRelationExportReceipt, Int, Int, Int, Int, logical_body? : Bool) -> Result[CompletedRelationSnapshotPreparation, CompletedExportIssue]
+pub fn start_completed_relation_export_snapshot(CompletedOutputExport, CompletedRelationExportReceipt, Int32, Int32, Int32, Int32, logical_body? : Bool) -> Result[CompletedRelationSnapshotPreparation, CompletedExportIssue]
 
-pub fn start_completed_relation_identity_scan(CompletedOutput, Int, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int, Int, incremental_metadata? : Bool, retain_body? : Bool, source_input? : SuppliedRelationRead?, producer_input? : ProducerRead?) -> Result[CompletedRelationIdentityScan, CompletedExportIssue]
+pub fn start_completed_relation_identity_scan(CompletedOutput, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32, Int32, incremental_metadata? : Bool, retain_body? : Bool, source_input? : SuppliedRelationRead?, producer_input? : ProducerRead?) -> Result[CompletedRelationIdentityScan, CompletedExportIssue]
 
-pub fn start_completed_result_key_validation(@bounded_execution.Control, CompletedResultRelationExportPreparation, @relation_schema.Field, Int, Int, Int) -> Result[CompletedResultKeyValidation, CompletedResultKeyIssue]
+pub fn start_completed_result_key_validation(@bounded_execution.Control, CompletedResultRelationExportPreparation, @relation_schema.Field, Int32, Int32, Int32) -> Result[CompletedResultKeyValidation, CompletedResultKeyIssue]
 
-pub fn start_completed_result_relation_export(CompletedOutput, ManagedResultOccurrence, CompletedResultViewLimits, Int, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int) -> Result[CompletedResultRelationExportPreparation, CompletedExportIssue]
+pub fn start_completed_result_relation_export(CompletedOutput, ManagedResultOccurrence, CompletedResultViewLimits, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32) -> Result[CompletedResultRelationExportPreparation, CompletedExportIssue]
 
-pub fn start_completed_table_input_relation_export(CompletedOutput, ManagedTableInputOccurrence, CompletedResultViewLimits, Int, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int) -> Result[CompletedTableInputRelationExportPreparation, CompletedExportIssue]
+pub fn start_completed_table_input_relation_export(CompletedOutput, ManagedTableInputOccurrence, CompletedResultViewLimits, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32) -> Result[CompletedTableInputRelationExportPreparation, CompletedExportIssue]
 
-pub fn start_expression_execution(@lowering_relation.Expression, Map[String, Value], Array[Value], Int, Int, Int, query_time? : @run_publication.QueryEvaluationTime?) -> Result[ExpressionExecution, EvalIssue]
+pub fn start_expression_execution(@lowering_relation.Expression, Map[String, Value], Array[Value], Int32, Int32, Int32, query_time? : @run_publication.QueryEvaluationTime?) -> Result[ExpressionExecution, EvalIssue]
 
 pub fn start_infer_rows_preparation(@bounded_execution.Control, InferRowInput, InferPreparationLimits) -> Result[InferRowsPreparation, InferPreparationIssue]
 
-pub fn start_predicate_expression(@lowering_relation.Expression, Map[String, Value], Int, Int, Int, query_time? : @run_publication.QueryEvaluationTime?) -> Result[PredicateExpressionExecution, EvalIssue]
+pub fn start_predicate_expression(@lowering_relation.Expression, Map[String, Value], Int32, Int32, Int32, query_time? : @run_publication.QueryEvaluationTime?) -> Result[PredicateExpressionExecution, EvalIssue]
 
-pub fn start_prepare_producer_read(@lowering_relation.BoundPrepared, BoundProducerInput, Int, Int) -> Result[ProducerReadPreparation, ProducerReadIssue]
+pub fn start_prepare_producer_read(@lowering_relation.BoundPrepared, BoundProducerInput, Int32, Int32) -> Result[ProducerReadPreparation, ProducerReadIssue]
 
-pub fn start_producer_read_cell_recheck(ProducerRead, Int, Int, @value_admission.Limits) -> @value_admission.RecheckCursor?
+pub fn start_producer_read_cell_recheck(ProducerRead, Int32, Int32, @value_admission.Limits) -> @value_admission.RecheckCursor?
 
 pub fn start_relation_schema_identity(@relation_schema.Schema, RelationSchemaIdentityLimits) -> Result[RelationSchemaIdentityPreparation, RelationSchemaIdentityIssue]
 
-pub fn start_row_wire_order(Array[String], Int, Int) -> Result[RowWireOrderPreparation, RowWireIssue]
+pub fn start_row_wire_order(Array[String], Int32, Int32) -> Result[RowWireOrderPreparation, RowWireIssue]
 
-pub fn start_supplied_key_validation(@bounded_execution.Control, SuppliedRelationRead, Int, Int, Int) -> Result[SuppliedKeyValidation?, InputKeyIssue]
+pub fn start_supplied_key_validation(@bounded_execution.Control, SuppliedRelationRead, Int32, Int32, Int32) -> Result[SuppliedKeyValidation?, InputKeyIssue]
 
-pub fn start_supplied_record_guard(@bounded_execution.Control, SuppliedRelationRead, Int, FixedInputGuardMeasureLimits, Int) -> Result[FixedRecordGuardScan, FixedInputGuardIssue]
+pub fn start_supplied_record_guard(@bounded_execution.Control, SuppliedRelationRead, Int32, FixedInputGuardMeasureLimits, Int32) -> Result[FixedRecordGuardScan, FixedInputGuardIssue]
 
-pub fn start_supplied_score_validation(@bounded_execution.Control, SuppliedRelationRead, Int, Int, Int) -> Result[SuppliedScoreValidation?, InputScoreIssue]
+pub fn start_supplied_score_validation(@bounded_execution.Control, SuppliedRelationRead, Int32, Int32, Int32) -> Result[SuppliedScoreValidation?, InputScoreIssue]
 
 pub fn string_bytes_output_unit() -> AggregateOutputUnit
 
-pub fn supplied_key_validation_peak_entries(SuppliedKeyValidation) -> Int
+pub fn supplied_key_validation_peak_entries(SuppliedKeyValidation) -> Int32
 
 pub fn supplied_relation_input_binding(SuppliedRelationRead) -> ManagedInputBinding
 
 pub fn supplied_relation_read_available(SuppliedRelationRead) -> Bool
 
-pub fn supplied_relation_read_cell(SuppliedRelationRead, Int, Int) -> @value_admission.Value?
+pub fn supplied_relation_read_cell(SuppliedRelationRead, Int32, Int32) -> @value_admission.Value?
 
-pub fn supplied_relation_read_checked_cell(SuppliedRelationRead, Int, Int, @value_admission.Limits) -> @value_admission.CheckedValue?
+pub fn supplied_relation_read_checked_cell(SuppliedRelationRead, Int32, Int32, @value_admission.Limits) -> @value_admission.CheckedValue?
 
-pub fn supplied_relation_read_input_index(SuppliedRelationRead) -> Int
+pub fn supplied_relation_read_input_index(SuppliedRelationRead) -> Int32
 
-pub fn supplied_relation_read_matches_input(SuppliedRelationRead, @lowering_relation.BoundPrepared, Int) -> Bool
+pub fn supplied_relation_read_matches_input(SuppliedRelationRead, @lowering_relation.BoundPrepared, Int32) -> Bool
 
-pub fn supplied_relation_read_matches_operation_input(SuppliedRelationRead, @lowering_relation.BoundPrepared, Int, Int) -> Bool
+pub fn supplied_relation_read_matches_operation_input(SuppliedRelationRead, @lowering_relation.BoundPrepared, Int32, Int32) -> Bool
 
 pub fn supplied_relation_read_needs_score_validation(SuppliedRelationRead) -> Bool
 
-pub fn supplied_relation_read_presence_cell(SuppliedRelationRead, Int, Int) -> RelationCell?
+pub fn supplied_relation_read_presence_cell(SuppliedRelationRead, Int32, Int32) -> RelationCell?
 
 pub fn supplied_relation_read_receiver(SuppliedRelationRead) -> @lowering_relation.BoundPrepared
 
-pub fn supplied_relation_read_row_count(SuppliedRelationRead) -> Int
+pub fn supplied_relation_read_row_count(SuppliedRelationRead) -> Int32
 
-pub fn supplied_relation_read_row_wire(SuppliedRelationRead, Int, RowWireLimits) -> Result[String, RowWireIssue]
+pub fn supplied_relation_read_row_wire(SuppliedRelationRead, Int32, RowWireLimits) -> Result[String, RowWireIssue]
 
 pub fn supplied_relation_read_rows_identity(SuppliedRelationRead, RowWireLimits) -> Result[RowWireIdentity, RowWireIssue]
 
@@ -1748,10 +1748,11 @@ type AdmittedOutputPreparation
 
 type AdmittedOutputRowCursor
 
+#derive(Eq, @debug.Debug)
 pub enum AdmittedOutputRowIssue {
   OutputRowCapture(CaptureIssue)
   OutputRowWorkspace
-} derive(Eq, @debug.Debug)
+}
 
 type AdmittedOutputRows
 
@@ -1766,13 +1767,15 @@ pub(all) enum AdmittedOutputWireIssue {
 
 type AdmittedRelationRow
 
+#derive(Eq, @debug.Debug)
 pub enum AggregateOutputUnit {
   ArrayItems
   StringBytes
   NestGroupedBytes
   NestAttachedBytes
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AnalyticEnvelopeScope {
   InputWireBytes
   OutputWireBytes
@@ -1780,7 +1783,7 @@ pub(all) enum AnalyticEnvelopeScope {
   FrameMemberships
   OutputRows
   Measurement
-} derive(Eq, @debug.Debug)
+}
 
 pub struct BackendCapabilityIssue {
   kind : BackendCapabilityIssueKind
@@ -2067,6 +2070,7 @@ pub enum BoundedValuesPoll {
   BoundedValuesStopped(@bounded_execution.StopReason, progress~ : Int64, work~ : Int64)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CaptureIssue {
   InvalidCaptureLimits
   CaptureLimit
@@ -2077,17 +2081,18 @@ pub(all) enum CaptureIssue {
   NotRelationOutput
   ScopedInputNotImplemented
   ConditionalInputRequiresPresence
-  InputValue(Int, @value_admission.Issue)
+  InputValue(Int32, @value_admission.Issue)
   ClosedCapture
-  ForeignCheckedValue(Int, Int)
-  CaptureWorkLimit(Int)
-  CaptureWorkRefusal(Int, Int)
-} derive(Eq, @debug.Debug)
+  ForeignCheckedValue(Int32, Int32)
+  CaptureWorkLimit(Int32)
+  CaptureWorkRefusal(Int32, Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CaptureOrigin {
-  ValuesNode(Int)
-  SuppliedInput(Int)
-} derive(Eq, @debug.Debug)
+  ValuesNode(Int32)
+  SuppliedInput(Int32)
+}
 
 type CapturedRows
 
@@ -2115,6 +2120,7 @@ pub(all) enum CompletedExportIssue {
   CanonicalRow
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CompletedExportOriginalRowIssue {
   InvalidLimits
   Unavailable
@@ -2122,7 +2128,7 @@ pub(all) enum CompletedExportOriginalRowIssue {
   WorkLimit
   MissingField
   InvalidValue
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum CompletedImportIssue {
   Unavailable
@@ -2143,7 +2149,7 @@ type CompletedOutputExport
 pub(all) struct CompletedOutputExportAdvance {
   batch : String?
   complete : Bool
-  steps : Int
+  steps : Int32
 }
 
 type CompletedOutputExportOriginalRow
@@ -2157,16 +2163,16 @@ type CompletedOutputImport
 type CompletedOutputOccurrence
 
 pub(all) struct CompletedRelationExportMeasurement {
-  row_count : Int
-  admission_nodes : Int
-  admission_text_bytes : Int
-  admission_work : Int
-  column_rows : Array[Int]
-  column_bytes : Array[Int]
-  column_nodes : Array[Int]
-  column_max_value_bytes : Array[Int]
-  column_null_rows : Array[Int]
-  column_admitted_depths : Array[Int]
+  row_count : Int32
+  admission_nodes : Int32
+  admission_text_bytes : Int32
+  admission_work : Int32
+  column_rows : Array[Int32]
+  column_bytes : Array[Int32]
+  column_nodes : Array[Int32]
+  column_max_value_bytes : Array[Int32]
+  column_null_rows : Array[Int32]
+  column_admitted_depths : Array[Int32]
 }
 
 type CompletedRelationExportReceipt
@@ -2174,7 +2180,7 @@ type CompletedRelationExportReceipt
 type CompletedRelationIdentityScan
 
 type CompletedRelationSnapshotPreparation
-pub fn CompletedRelationSnapshotPreparation::advance(Self, Int) -> Result[(Bool, Int), CompletedExportIssue]
+pub fn CompletedRelationSnapshotPreparation::advance(Self, Int32) -> Result[(Bool, Int32), CompletedExportIssue]
 pub fn CompletedRelationSnapshotPreparation::cancel(Self) -> Unit
 pub fn CompletedRelationSnapshotPreparation::cancel_after_unwind(Self) -> Unit
 pub fn CompletedRelationSnapshotPreparation::finish(Self) -> Result[(String, Array[String]), CompletedExportIssue]
@@ -2199,10 +2205,10 @@ pub(all) enum CompletedResultViewIssue {
 }
 
 pub(all) struct CompletedResultViewLimits {
-  max_fields : Int
-  max_mapping_work : Int
-  max_order_work : Int
-  max_workspace_entries : Int
+  max_fields : Int32
+  max_mapping_work : Int32
+  max_order_work : Int32
+  max_workspace_entries : Int32
 }
 
 type CompletedSegmentInputs
@@ -2218,6 +2224,7 @@ pub struct EvalIssue {
   expression : @lowering_relation.Expression
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EvalIssueKind {
   InvalidControlLimits
   ControlLimit
@@ -2230,7 +2237,7 @@ pub(all) enum EvalIssueKind {
   TextBounds(@text_time_bounds.Issue)
   NumberConversion(@source_value.ParseIssue)
   TimestampCanonicalRequired
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ExecutionCapacity {
   retained_bytes : Int64
@@ -2240,7 +2247,7 @@ pub struct ExecutionCapacity {
 pub(all) struct ExecutionCapacityItem {
   unit : ExecutionCapacityUnit
   count : Int64
-  copies : Int
+  copies : Int32
 }
 
 pub(all) enum ExecutionCapacityOverlap {
@@ -2267,21 +2274,21 @@ pub(all) enum FixedInputGuardIssue {
   InvalidLimits
   ForeignInput
   MeasurementWork
-  Measurement(FixedInputGuardPhase, Int, Int, @encode_core.EncodeFailure)
-  ValueBytes(FixedInputGuardPhase, Int, Int)
+  Measurement(FixedInputGuardPhase, Int32, Int32, @encode_core.EncodeFailure)
+  ValueBytes(FixedInputGuardPhase, Int32, Int32)
   InvalidLayout
   Execution(SequenceRunIssue)
   InputRows
   OutputRows
   MissingOutput
-  InputRepresentationRequired(Int)
+  InputRepresentationRequired(Int32)
 }
 
 pub(all) struct FixedInputGuardMeasureLimits {
-  max_work : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 pub(all) enum FixedInputGuardPhase {
@@ -2294,9 +2301,9 @@ type FixedJoinStream
 type FixedJoinValidation
 
 pub(all) struct FixedJoinValidationLimits {
-  max_rows : Int
-  max_work : Int
-  max_entries : Int
+  max_rows : Int32
+  max_work : Int32
+  max_entries : Int32
 }
 
 type FixedProducerMeasuredOutput
@@ -2376,20 +2383,20 @@ pub(all) enum InferPreparationIssue {
   WorkLimit
   WorkspaceLimit
   ValueLimit
-  InvalidKey(Int, Int)
-  DuplicateKey(Int, Int)
-  InvalidMappedValue(Int, Int)
-  Evaluation(Int, Int, EvalIssue)
+  InvalidKey(Int32, Int32)
+  DuplicateKey(Int32, Int32)
+  InvalidMappedValue(Int32, Int32)
+  Evaluation(Int32, Int32, EvalIssue)
   Comparison(@value_admission.KeyOrderIssue)
   Logical(LogicalBudgetIssue)
   Session(@bounded_execution.Issue)
 }
 
 pub(all) struct InferPreparationLimits {
-  max_items : Int
-  max_work : Int
-  max_frames : Int
-  max_workspace_slots : Int
+  max_items : Int32
+  max_work : Int32
+  max_frames : Int32
+  max_workspace_slots : Int32
   values : @value_admission.Limits
   logical : @lowering_relation.FragmentRowLimits
 }
@@ -2409,10 +2416,10 @@ type InferRowsUse
 pub(all) enum InputKeyIssue {
   WrongOrigin
   MissingField
-  NullKey(Int)
+  NullKey(Int32)
   UnsupportedKeyDomain
   NullableWitnessPending
-  DuplicateKey(Int, Int)
+  DuplicateKey(Int32, Int32)
   InvalidLimits
   Limit
 }
@@ -2420,7 +2427,7 @@ pub(all) enum InputKeyIssue {
 pub(all) enum InputScoreIssue {
   WrongOrigin
   MissingField
-  InvalidScore(Int)
+  InvalidScore(Int32)
   InvalidLimits
   Limit
 }
@@ -2430,16 +2437,17 @@ type LocalComputeAttempt
 pub(all) enum LocalComputeIssue {
   InvalidInputLimit
   InputLimit
-  RequiresCompletedProducer(Int)
-  ForeignInput(Int)
-  DuplicateInput(Int)
-  MissingInput(Int)
+  RequiresCompletedProducer(Int32)
+  ForeignInput(Int32)
+  DuplicateInput(Int32)
+  MissingInput(Int32)
   NotComplete
   AlreadyStarted
   Cancelled
   Execution(SequenceRunIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LogicalBudgetIssue {
   InvalidLogicalLimits
   FailedLogicalBudget
@@ -2448,26 +2456,28 @@ pub(all) enum LogicalBudgetIssue {
   LiveValueLimit
   InvalidRootLifetime
   ValueMeasure(LogicalMeasureIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LogicalMeasureIssue {
   InvalidMeasureLimits
   LogicalWorkLimit
   HostMeasureLimit
   WireMeasureFailure
   ReferenceUnavailable
-} derive(Eq, @debug.Debug)
+}
 
 type LogicalRelationIdentity
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ManagedColumnMeasurement {
-  rows : Int
-  bytes : Int
-  nodes : Int
-  max_value_bytes : Int
-  null_rows : Int
-  admitted_depth : Int
-} derive(Eq, @debug.Debug)
+  rows : Int32
+  bytes : Int32
+  nodes : Int32
+  max_value_bytes : Int32
+  null_rows : Int32
+  admitted_depth : Int32
+}
 
 type ManagedCompletedOutput[T]
 
@@ -2485,10 +2495,11 @@ pub(all) enum ManagedComputedViewIssue {
   Closed
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedConsumerRequirement {
   MaterialBinding
   LogicalContentIdentity
-} derive(Eq, @debug.Debug)
+}
 
 type ManagedExecutionAttempt
 
@@ -2496,18 +2507,21 @@ type ManagedExecutionProfile
 
 type ManagedIdentityAttemptPermit
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedIdentityDeadline {
   BeforeCidOperation
   BeforePublication
   BeforeDiscard
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedIdentityDomain {
   LogicalRow
   OrderedRows
   LogicalRelation
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedIdentityEstablishmentIssue {
   UnknownIdentity
   InvalidIdentity
@@ -2515,23 +2529,25 @@ pub(all) enum ManagedIdentityEstablishmentIssue {
   IssuerUnavailable
   UnverifiedIdentity
   ConflictingIdentity
-} derive(Eq, @debug.Debug)
+}
 
 type ManagedIdentityIssuanceCapability
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedIdentityIssuanceIssue {
   InvalidCapability
   ForeignAttempt
   ForeignRequirement
   ForeignMaterial
-} derive(Eq, @debug.Debug)
+}
 
 type ManagedIdentityIssuer[T]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedIdentityNeed {
   UnestablishedRetained
   EstablishedBy(ManagedIdentityDeadline)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct ManagedIdentityRequirement {
   domain : ManagedIdentityDomain
@@ -2540,51 +2556,56 @@ pub(all) struct ManagedIdentityRequirement {
   need : ManagedIdentityNeed
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedIdentityStatus {
   UnestablishedSourceRetained
   UnestablishedSourceUnavailable
   EstablishedSourceRetained(String, String)
   EstablishedSourceUnavailable(String, String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedIdentitySubject {
   ReceivedValidationRows
   ReceivedNativeRows
   AcquisitionOutput
   TaskOutput
   NamedResult
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedIndependentOutputIssue {
   Unavailable
   UnsupportedRepresentation
   Limit
   Control(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 type ManagedInputBinding
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedObligationIssue {
   InvalidLimits
   DuplicateIdentity(ManagedIdentityDomain, ManagedIdentitySubject)
   InvalidResultOccurrence
   MissingRequiredIdentity
-} derive(Eq, @debug.Debug)
+}
 
 type ManagedObligations
 
 pub(all) struct ManagedOutputFinishAdvance {
   receipt : ManagedOutputValueReceipt?
-  steps : Int
+  steps : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedOutputRetentionIssue {
   Closed
   Unverified
   ForeignReceipt
   InvalidStorageBytes
   Unavailable
-} derive(Eq, @debug.Debug)
+}
 
 type ManagedOutputRetentionPort[P, T]
 
@@ -2593,7 +2614,7 @@ pub(all) enum ManagedOutputValueIssue {
   Guard(FixedInputGuardIssue)
   Closed
   MeasurementIndexLimit
-  ReferenceUnavailable(Int, Int)
+  ReferenceUnavailable(Int32, Int32)
 }
 
 type ManagedOutputValueReceipt
@@ -2621,33 +2642,36 @@ pub(all) enum ManagedProducerReadIssue {
   View(ProducerReadIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedProfileIssue {
   InvalidLimits
   BodyLimit
   UnsupportedProfile
-} derive(Eq, @debug.Debug)
+}
 
 type ManagedPublicationBridge[T]
 
 pub(all) struct ManagedPublicationBridgeLimits {
-  entries : Int
-  name_bytes : Int
-  max_rows : Int
+  entries : Int32
+  name_bytes : Int32
+  max_rows : Int32
   values : ValueLimits
   row : RetainedRowDecodeLimits
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedPublicationRequirement {
   ManagedUse
   LogicalContentAddressed
-} derive(Eq, @debug.Debug)
+}
 
 type ManagedResultOccurrence
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedResultOccurrenceIssue {
   EmptyName
   ForeignOwner
-} derive(Eq, @debug.Debug)
+}
 
 type ManagedRetainedOutput[T]
 
@@ -2663,10 +2687,11 @@ pub(all) enum ManagedSelectionMeasureIssue {
 
 type ManagedTableInputOccurrence
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedTableInputOccurrenceIssue {
   ForeignOwner
   MissingInput
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum ManagedVerifiedOutputIssue {
   Closed
@@ -2678,23 +2703,25 @@ pub(all) enum ManagedVerifiedOutputIssue {
 
 type ManagedVerifiedOutputPort[P]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ManagedViewColumnFacts {
-  source_column : Int
-  max_value_bytes_bound : Int
+  source_column : Int32
+  max_value_bytes_bound : Int32
   null_free : Bool
   exact_measurement : ManagedColumnMeasurement?
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedViewIssue {
   InvalidLimits
   Limit
   ForeignInput
   InvalidPath
   UnsupportedKernel
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct ManagedViewOutputFacts {
-  rows : Int
+  rows : Int32
   columns : Array[ManagedColumnMeasurement]
   admission_usage : ValueUsage
 }
@@ -2712,21 +2739,23 @@ type ManagedViewOutputPort[P, T]
 
 type ManagedViewPlan[T]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedViewRows {
   AllRows
   PermutedRows
   SelectedRows
-} derive(Eq, @debug.Debug)
+}
 
 type ManagedViewSelection[T]
 
 type ManagedViewSelectionPreparation[T]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NestEnvelopeScope {
   GroupedBytes
   AttachedBytes
   Measurement
-} derive(Eq, @debug.Debug)
+}
 
 type NumericAggregateExecution
 
@@ -2738,12 +2767,13 @@ pub(all) enum OrderedContractIssue {
   OrderedContractMismatch
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OrderedLimitsIssue {
   InvalidLimits
   EnclosingLimit
   ForeignKernel
   EncodingLimit
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum OrderedLinkIssue {
   OwnerMismatch
@@ -2785,13 +2815,14 @@ pub(all) struct PreparationExecutionInventory {
   workspace_bytes : Int64
 }
 
+#derive(Eq)
 pub(all) struct PreparationRepresentationUnits {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq)
+}
 
 type PreparedInferRows
 
@@ -2806,9 +2837,9 @@ pub(all) enum ProducerBindingIssue {
 type ProducerRead
 
 pub struct ProducerReadDemand {
-  entry_visits : Int
-  name_visit_bytes : Int
-  retained_columns : Int
+  entry_visits : Int32
+  name_visit_bytes : Int32
+  retained_columns : Int32
 }
 
 pub(all) enum ProducerReadIssue {
@@ -2828,18 +2859,19 @@ type RegisteredOrderedContract
 
 type RegisteredRelationContracts
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RegistryIssue {
   InvalidRegistryLimits
   RegistryBodyLimit
   ValuesContractBodyLimit
   UnsupportedRegistry
   ValuesContractMismatch
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct RegistryLimits {
-  max_body_bytes : Int
-  max_body_nodes : Int
-  max_body_depth : Int
+  max_body_bytes : Int32
+  max_body_nodes : Int32
+  max_body_depth : Int32
 }
 
 pub enum RelationCell {
@@ -2847,15 +2879,16 @@ pub enum RelationCell {
   Present(@value_admission.Value)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RelationPresenceIssue {
   InvalidLayout
   Unavailable
-  RequiredFieldMissing(Int)
-  ForeignContract(Int)
-  PresenceNotGuaranteed(Int)
+  RequiredFieldMissing(Int32)
+  ForeignContract(Int32)
+  PresenceNotGuaranteed(Int32)
   InvalidLimits
   Limit
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum RelationSamplePrefixIssue {
   Unavailable
@@ -2877,52 +2910,56 @@ pub(all) enum RelationSchemaIdentityIssue {
 }
 
 pub(all) struct RelationSchemaIdentityLimits {
-  max_fields : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_fields : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 type RelationSchemaIdentityPreparation
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RelationSchemaMeasurementControls {
   collections : @decode_shape.CollectionConstructionExtent
-  max_record_references : Int
-  max_record_words : Int
+  max_record_references : Int32
+  max_record_words : Int32
   reference_array_slots : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RetainedColumnMeasurement {
-  rows : Int
-  bytes : Int
-  nodes : Int
-  null_rows : Int
-  value_bytes_bound : Int
-  depth : Int
-} derive(Eq, @debug.Debug)
+  rows : Int32
+  bytes : Int32
+  nodes : Int32
+  null_rows : Int32
+  value_bytes_bound : Int32
+  depth : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RetainedCompletionDescriptor {
   registry_cid : String
   values_contract_cid : String
   rows_cid : String
-  output_step : Int
-  input_count : Int
-  columns : Int
-  rows : Int
-  bytes : Int
-  nodes : Int
-  depth : Int
+  output_step : Int32
+  input_count : Int32
+  columns : Int32
+  rows : Int32
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
   values : ValueUsage
-} derive(Eq, @debug.Debug)
+}
 
 type RetainedCompletionEvidence
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RetainedCompletionEvidenceIssue {
   Unavailable
   NotRetained
   MetadataLimit
   InvalidTarget
-} derive(Eq, @debug.Debug)
+}
 
 type RetainedContentRead
 
@@ -2937,10 +2974,10 @@ pub(all) enum RetainedContentReadIssue {
 
 pub(all) struct RetainedLogicalRelationIdentity {
   relation_cid : String
-  relation_bytes : Int
+  relation_bytes : Int32
   schema_cid : String
-  schema_bytes : Int
-  rows : Int
+  schema_bytes : Int32
+  rows : Int32
 }
 
 type RetainedOutputHandle[T]
@@ -2952,9 +2989,9 @@ type RetainedProducerScan
 type RetainedReadmissionFacts
 
 pub(all) struct RetainedReadmissionMetadataPolicy {
-  producer_inputs : Int?
-  schema_columns : Int?
-  name_bytes : Int?
+  producer_inputs : Int32?
+  schema_columns : Int32?
+  name_bytes : Int32?
 }
 
 pub(all) enum RetainedRowDecodeIssue {
@@ -2964,15 +3001,15 @@ pub(all) enum RetainedRowDecodeIssue {
   InvalidJson
   InvalidShape
   Decode(@decode_core.Issue)
-  Value(Int, @value_admission.Issue)
+  Value(Int32, @value_admission.Issue)
   Presence(RelationPresenceIssue)
 }
 
 pub(all) struct RetainedRowDecodeLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 type RetainedScanReuse
@@ -2994,22 +3031,22 @@ pub(all) enum RowIssue {
   InvalidRowLimits
   MissingOrderedResourceContext
   LogicalRows(LogicalBudgetIssue)
-  Evaluation(Int, Int, EvalIssue)
+  Evaluation(Int32, Int32, EvalIssue)
   Comparison(ScalarIssue)
   Aggregation(ScalarIssue)
-  DedupeTopTie(Int, Int)
+  DedupeTopTie(Int32, Int32)
   DedupeIdentityCollision
-  AssertionPredicate(Int)
-  AssertionNullKey(Int, Int)
-  AssertionDuplicate(Int, Int)
-  JoinNullKey(Bool, Int, Int)
-  JoinDuplicateKey(Bool, Int, Int)
-  AsOfTopTie(Int, Int, Int)
-  WindowTime(Int)
-  WindowArithmetic(Int)
+  AssertionPredicate(Int32)
+  AssertionNullKey(Int32, Int32)
+  AssertionDuplicate(Int32, Int32)
+  JoinNullKey(Bool, Int32, Int32)
+  JoinDuplicateKey(Bool, Int32, Int32)
+  AsOfTopTie(Int32, Int32, Int32)
+  WindowTime(Int32)
+  WindowArithmetic(Int32)
   AnalyticEnvelope(AnalyticEnvelopeScope)
   NestItemLimitRequired
-  NestItemLimit(Int)
+  NestItemLimit(Int32)
   NestEnvelope(NestEnvelopeScope)
   TemporalPrecisionUnavailable
 }
@@ -3024,11 +3061,11 @@ pub(all) enum RowWireIssue {
 }
 
 pub(all) struct RowWireLimits {
-  max_columns : Int
-  max_order_work : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_columns : Int32
+  max_order_work : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 type RowWireOrder
@@ -3049,43 +3086,44 @@ pub(all) enum RuntimeFragmentIssue {
   Runtime(FragmentRuntimeIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ScalarIssue {
   InvalidOperand
   ArithmeticFailure
   ComparisonDomainNotImplemented
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct SequenceExecutionLimits {
   rows : SequenceRunLimits
-  max_work : Int
-  max_frames : Int
+  max_work : Int32
+  max_frames : Int32
 }
 
 pub(all) enum SequenceFailureKind {
   InvalidLimits
   InputOwnership
   InputSet
-  InputEvidencePending(Int)
-  InputRepresentationRequired(Int)
+  InputEvidencePending(Int32)
+  InputRepresentationRequired(Int32)
   InputLimit
-  InputKey(Int)
-  InputScore(Int)
+  InputKey(Int32)
+  InputScore(Int32)
   Wiring
-  Capture(Int)
-  Rows(Int)
+  Capture(Int32)
+  Rows(Int32)
   Store
-  OrderedContext(Int)
-  FragmentContext(Int)
-  MissingFragmentContext(Int)
+  OrderedContext(Int32)
+  FragmentContext(Int32)
+  MissingFragmentContext(Int32)
   MixedExecutionConfiguration
-  UnsupportedRowComparison(Int)
+  UnsupportedRowComparison(Int32)
 }
 
 pub(all) enum SequenceFragmentIssue {
-  MissingContract(Int)
-  Roots(Int, @lowering_relation.RootIssue)
-  Request(Int, @lowering_relation.FragmentRequestIssue)
-  Runtime(Int, RuntimeFragmentIssue)
+  MissingContract(Int32)
+  Roots(Int32, @lowering_relation.RootIssue)
+  Request(Int32, @lowering_relation.FragmentRequestIssue)
+  Runtime(Int32, RuntimeFragmentIssue)
 }
 
 pub(all) struct SequenceFragmentLimits {
@@ -3101,27 +3139,27 @@ pub(all) enum SequenceRunIssue {
   InvalidLimits
   InputOwnership
   InputSet
-  InputExecutionEvidencePending(Int)
-  InputRepresentationRequired(Int)
+  InputExecutionEvidencePending(Int32)
+  InputRepresentationRequired(Int32)
   InputLimit
-  InputKey(Int, InputKeyIssue)
-  InputScore(Int, InputScoreIssue)
+  InputKey(Int32, InputKeyIssue)
+  InputScore(Int32, InputScoreIssue)
   Wiring(WiringIssue)
-  Capture(Int, CaptureIssue)
-  Rows(Int, RowIssue)
+  Capture(Int32, CaptureIssue)
+  Rows(Int32, RowIssue)
   Store(StoreIssue)
-  OrderedContext(Int, OrderedLimitsIssue)
-  FragmentContext(Int, FragmentRuntimeIssue)
-  MissingFragmentContext(Int)
+  OrderedContext(Int32, OrderedLimitsIssue)
+  FragmentContext(Int32, FragmentRuntimeIssue)
+  MissingFragmentContext(Int32)
   MixedExecutionConfiguration
-  UnsupportedRowComparison(Int, @relation_schema.FieldName)
+  UnsupportedRowComparison(Int32, @relation_schema.FieldName)
 }
 
 pub(all) struct SequenceRunLimits {
-  max_rows : Int
-  metadata_entries : Int
-  retained_entries : Int
-  operation_entries : Int
+  max_rows : Int32
+  metadata_entries : Int32
+  retained_entries : Int32
+  operation_entries : Int32
   input_values : ValueLimits
   output_values : ValueLimits
 }
@@ -3141,6 +3179,7 @@ type SuppliedScoreValidation
 
 type TrustedOutputInput
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TrustedOutputIssue {
   InvalidLimits
   Limit
@@ -3149,7 +3188,7 @@ pub(all) enum TrustedOutputIssue {
   Unverified
   ForeignOutput
   ForeignInputs
-} derive(Eq, @debug.Debug)
+}
 
 type TrustedOutputPort[P]
 
@@ -3165,18 +3204,20 @@ pub(all) enum Value {
   Captured(@value_admission.Value)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ValueLimits {
-  max_nodes : Int
-  max_text_bytes : Int
-  max_depth : Int
-  max_work : Int
-} derive(Eq, @debug.Debug)
+  max_nodes : Int32
+  max_text_bytes : Int32
+  max_depth : Int32
+  max_work : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ValueUsage {
-  nodes : Int
-  text_bytes : Int
-  work : Int
-} derive(Eq, @debug.Debug)
+  nodes : Int32
+  text_bytes : Int32
+  work : Int32
+}
 
 type VerifiedProducerScan
 
@@ -3189,10 +3230,11 @@ pub(all) enum WiringIssue {
   UnknownRetainedTarget(String)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceGrowthIssue {
   WorkspaceUnavailable
   WorkspaceBudgetUnavailable
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

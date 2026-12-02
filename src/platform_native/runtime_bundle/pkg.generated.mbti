@@ -30,13 +30,13 @@ pub fn native_bundle_component_source_projection(NativeRuntimeBundleComponentSou
 
 pub fn native_bundle_component_source_root(NativeRuntimeBundleComponentSource) -> String
 
-pub fn open_runtime_bundle_store(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleAuthority], String, Int64, Int, Int, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue]
+pub fn open_runtime_bundle_store(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleAuthority], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue]
 
-pub fn open_runtime_bundle_store_with_custody(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleAuthority], String, Int64, Int, Int, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
+pub fn open_runtime_bundle_store_with_custody(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleAuthority], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
 
-pub fn open_runtime_bundle_store_with_trust(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int, Int, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue]
+pub fn open_runtime_bundle_store_with_trust(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue]
 
-pub fn open_runtime_bundle_store_with_trust_and_custody(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int, Int, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
+pub fn open_runtime_bundle_store_with_trust_and_custody(@sqlite.Library, @signature.Library, String, Array[NativeRuntimeBundleTrust], String, Int64, Int32, Int32, Int64) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError]
 
 // Errors
 
@@ -79,22 +79,24 @@ pub(all) struct NativeRuntimeBundleHoldReceipt {
   runtime_bundle_cid : String
   observation : @remote_bundle.RemoteBundleHoldObservation
   catalog_incarnation : String?
-  record_revision : Int?
+  record_revision : Int32?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct NativeRuntimeBundleInstallSnapshot {
   install_id : String
   runtime_bundle_cid : String
   artifact_name : String
   staging_name : String
   reserved_bytes : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type NativeRuntimeBundleInstaller
 pub fn NativeRuntimeBundleInstaller::append(Self, Bytes) -> Result[Unit, NativeRuntimeBundleStoreIssue]
 pub fn NativeRuntimeBundleInstaller::cancel(Self) -> Result[Unit, NativeRuntimeBundleStoreIssue]
 pub fn NativeRuntimeBundleInstaller::seal(Self) -> Result[NativeRuntimeBundleSnapshot, NativeRuntimeBundleStoreIssue]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeRuntimeBundleIssue {
   InvalidConfiguration
   AuthorityCollision
@@ -102,7 +104,7 @@ pub(all) enum NativeRuntimeBundleIssue {
   TargetRejected
   Bundle(@remote_bundle.RemoteBundleIssue)
   Signature(@signature.NativeSignatureIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum NativeRuntimeBundleProcessAcquireError {
   RefusedBeforeHolding(NativeRuntimeBundleStoreIssue)
@@ -112,7 +114,7 @@ pub(all) enum NativeRuntimeBundleProcessAcquireError {
 pub(all) struct NativeRuntimeBundleRetentionContext {
   catalog_incarnation : String
   runtime_bundle_cid : String
-  initial_revision : Int
+  initial_revision : Int32
   manifest : @remote_bundle.RemoteBundleManifest
 }
 
@@ -138,7 +140,7 @@ pub fn NativeRuntimeBundleStore::close(Self) -> Result[Bool, NativeRuntimeBundle
 pub fn NativeRuntimeBundleStore::close_checked(Self) -> Result[Unit, NativeRuntimeBundleStoreIssue]
 pub fn NativeRuntimeBundleStore::current_sqlite_component_matches_heap(Self, Int64) -> Bool
 pub fn NativeRuntimeBundleStore::custody(Self, @remote_bundle.RemoteBundleCustodyRequest) -> Result[@remote_bundle.RemoteBundleCustodyResponse, NativeRuntimeBundleStoreIssue]
-pub fn NativeRuntimeBundleStore::diagnostics_bounded_by(Self, Int) -> Bool
+pub fn NativeRuntimeBundleStore::diagnostics_bounded_by(Self, Int32) -> Bool
 pub fn NativeRuntimeBundleStore::drain(Self, String) -> Result[NativeRuntimeBundleSnapshot, NativeRuntimeBundleStoreIssue]
 pub fn NativeRuntimeBundleStore::initialize_retention(Self) -> Result[String, NativeRuntimeBundleStoreIssue]
 pub fn NativeRuntimeBundleStore::inspect(Self, String) -> Result[NativeRuntimeBundleSnapshot?, NativeRuntimeBundleStoreIssue]

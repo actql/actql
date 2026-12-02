@@ -31,6 +31,7 @@ pub fn prepare(@graph_contract.CheckedContract, Limits) -> Result[Builder, Issue
 // Types and methods
 type Builder
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   InvalidContractIdentity
@@ -40,12 +41,12 @@ pub(all) enum Issue {
   InvalidPropertyOrder
   EncodingLimit
   KeyOrder(@value_admission.KeyOrderIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   value_limits : @value_admission.Limits
 }
 

@@ -27,27 +27,27 @@ pub fn admit_effect_mapping_literals(EffectMappingRules, EffectMappingLiteralLim
 
 pub fn advance_local_program_read(LocalProgramRead) -> LocalProgramReadPhase
 
-pub fn attach_imports(ResultImports, @stage_parameters.CollectedStage, max_work~ : Int) -> Result[AttachedImports, ImportIssue]
+pub fn attach_imports(ResultImports, @stage_parameters.CollectedStage, max_work~ : Int32) -> Result[AttachedImports, ImportIssue]
 
 pub fn attached_imports(AttachedImports) -> ResultImports
 
 pub fn attached_stage(AttachedImports) -> @stage_parameters.CollectedStage
 
-pub fn attached_work(AttachedImports) -> Int
+pub fn attached_work(AttachedImports) -> Int32
 
 pub fn begin_local_program_read(@stage_parameters.Source, LocalProgramLimits, environment? : @stage_local_inputs.ProgramEnvironmentInputs?, sourceview_registrations? : Array[Array[(String, @pipeline_typing.InputContract)]]?, calendar_profile? : @calendar_profile.Profile?, model_tasks? : @check_environment.ModelTasks?) -> Result[LocalProgramRead, LocalProgramIssue]
 
 pub fn bind_effect_command_inputs(EffectCommandTargets, EffectCommandInputLimits) -> Result[EffectCommandInputs, EffectCommandInputIssue]
 
-pub fn bind_effect_command_targets(EffectResultBindings, @check_environment.CatalogReferences, Int, mappings? : @check_environment.MappingContractShapes?, value_limits? : @value_contract.Limits?) -> Result[EffectCommandTargets, EffectCommandTargetIssue]
+pub fn bind_effect_command_targets(EffectResultBindings, @check_environment.CatalogReferences, Int32, mappings? : @check_environment.MappingContractShapes?, value_limits? : @value_contract.Limits?) -> Result[EffectCommandTargets, EffectCommandTargetIssue]
 
-pub fn bind_effect_mapping_rules(EffectMappingShapes, Int) -> Result[EffectMappingRules, EffectMappingRuleIssue]
+pub fn bind_effect_mapping_rules(EffectMappingShapes, Int32) -> Result[EffectMappingRules, EffectMappingRuleIssue]
 
-pub fn bind_effect_mapping_shapes(EffectResultBindings, @check_environment.MappingContractShapes, Int) -> Result[EffectMappingShapes, EffectMappingShapeIssue]
+pub fn bind_effect_mapping_shapes(EffectResultBindings, @check_environment.MappingContractShapes, Int32) -> Result[EffectMappingShapes, EffectMappingShapeIssue]
 
 pub fn bind_effect_published_store_target(EffectCommandInputBinding, @check_environment.StoreCommandBinding, @value_admission.CheckedValue) -> Result[EffectPublishedStoreTarget, EffectPublishedStoreTargetIssue]
 
-pub fn bind_effect_results(@stage_syntax.EffectHeaders, Checked, Int) -> Result[EffectResultBindings, EffectResultBindingIssue]
+pub fn bind_effect_results(@stage_syntax.EffectHeaders, Checked, Int32) -> Result[EffectResultBindings, EffectResultBindingIssue]
 
 pub fn bind_ports(@stage_parameters.CollectedStage, @relation_results.ResultPorts, table_inputs? : @relation_results.CheckedTableInputs?) -> Result[StagePorts, ImportIssue]
 
@@ -57,11 +57,11 @@ pub fn bind_prepared_program_from_binding(LocalProgramBindingInput, @parameter_b
 
 pub fn check(@stage_parameters.CollectedOperations, @relation_results.Limits) -> Result[Checked, Issue]
 
-pub fn check_effect_preview_checked_inventory(EffectResultBindings, Int, @run_publication.EffectPreviewIdentity, Int) -> Result[Unit, EffectPreviewInventoryIssue]
+pub fn check_effect_preview_checked_inventory(EffectResultBindings, Int32, @run_publication.EffectPreviewIdentity, Int32) -> Result[Unit, EffectPreviewInventoryIssue]
 
-pub fn check_effect_preview_plan_inventory(EffectMappingRules, Int, @run_publication.EffectPreviewIdentity, EffectPlanIdentityLimits) -> Result[Unit, EffectPlanInventoryIssue]
+pub fn check_effect_preview_plan_inventory(EffectMappingRules, Int32, @run_publication.EffectPreviewIdentity, EffectPlanIdentityLimits) -> Result[Unit, EffectPlanInventoryIssue]
 
-pub fn check_effect_preview_static_inventory(EffectStaticCandidate, Int, @run_publication.EffectPreviewIdentity, Int) -> Result[Unit, EffectPreviewStaticInventoryIssue]
+pub fn check_effect_preview_static_inventory(EffectStaticCandidate, Int32, @run_publication.EffectPreviewIdentity, Int32) -> Result[Unit, EffectPreviewStaticInventoryIssue]
 
 pub fn check_local_program(@stage_parameters.Source, LocalProgramLimits, environment? : @stage_local_inputs.ProgramEnvironmentInputs?, sourceview_registrations? : Array[Array[(String, @pipeline_typing.InputContract)]]?, calendar_profile? : @calendar_profile.Profile?, model_tasks? : @check_environment.ModelTasks?) -> Result[(CheckedTopology, LocalProgramUsage), LocalProgramIssue]
 
@@ -71,35 +71,35 @@ pub fn collect_checked(@stage_parameters.CollectedOperations, Array[@relation_re
 
 pub fn effect_command_checked_input_binding(EffectCommandCheckedInput) -> EffectCommandInputBinding
 
-pub fn effect_command_checked_input_field_at(EffectCommandCheckedInput, Int) -> (String, @value_admission.CheckedValue)?
+pub fn effect_command_checked_input_field_at(EffectCommandCheckedInput, Int32) -> (String, @value_admission.CheckedValue)?
 
-pub fn effect_command_checked_input_field_count(EffectCommandCheckedInput) -> Int
+pub fn effect_command_checked_input_field_count(EffectCommandCheckedInput) -> Int32
 
-pub fn effect_command_checked_input_row_index(EffectCommandCheckedInput) -> Int
+pub fn effect_command_checked_input_row_index(EffectCommandCheckedInput) -> Int32
 
 pub fn effect_command_checked_input_value(EffectCommandCheckedInput) -> @value_admission.CheckedValue
 
-pub fn effect_command_input_at(EffectCommandInputs, Int) -> EffectCommandInputBinding?
+pub fn effect_command_input_at(EffectCommandInputs, Int32) -> EffectCommandInputBinding?
 
-pub fn effect_command_input_count(EffectCommandInputs) -> Int
+pub fn effect_command_input_count(EffectCommandInputs) -> Int32
 
-pub fn effect_command_input_field_at(EffectCommandInputBinding, Int) -> EffectCommandInputField?
+pub fn effect_command_input_field_at(EffectCommandInputBinding, Int32) -> EffectCommandInputField?
 
 pub fn effect_command_input_field_contract(EffectCommandInputField) -> @value_contract.Contract
 
-pub fn effect_command_input_field_count(EffectCommandInputBinding) -> Int
+pub fn effect_command_input_field_count(EffectCommandInputBinding) -> Int32
 
 pub fn effect_command_input_field_name(EffectCommandInputField) -> String
 
 pub fn effect_command_input_field_value(EffectCommandInputField) -> EffectCommandInputValue
 
-pub fn effect_command_input_for_member(EffectCommandInputs, Int, Int) -> Result[EffectCommandInputBinding?, EffectPlanBindingIssue]
+pub fn effect_command_input_for_member(EffectCommandInputs, Int32, Int32) -> Result[EffectCommandInputBinding?, EffectPlanBindingIssue]
 
 pub fn effect_command_input_issue_effect(EffectCommandInputIssue) -> String
 
 pub fn effect_command_input_issue_kind(EffectCommandInputIssue) -> EffectCommandInputIssueKind
 
-pub fn effect_command_input_issue_stage(EffectCommandInputIssue) -> Int
+pub fn effect_command_input_issue_stage(EffectCommandInputIssue) -> Int32
 
 pub fn effect_command_input_key(EffectCommandInputBinding) -> @relation_schema.Field?
 
@@ -107,13 +107,13 @@ pub fn effect_command_input_target(EffectCommandInputBinding) -> EffectCommandTa
 
 pub fn effect_command_inputs_targets(EffectCommandInputs) -> EffectCommandTargets
 
-pub fn effect_command_inputs_usage(EffectCommandInputs) -> (Int, Int, Int)
+pub fn effect_command_inputs_usage(EffectCommandInputs) -> (Int32, Int32, Int32)
 
-pub fn effect_command_target_at(EffectCommandTargets, Int) -> EffectCommandTargetBinding?
+pub fn effect_command_target_at(EffectCommandTargets, Int32) -> EffectCommandTargetBinding?
 
 pub fn effect_command_target_contract(EffectCommandTargetBinding) -> @check_environment.CommandTarget
 
-pub fn effect_command_target_count(EffectCommandTargets) -> Int
+pub fn effect_command_target_count(EffectCommandTargets) -> Int32
 
 pub fn effect_command_target_effect(EffectCommandTargetBinding) -> EffectResultBinding
 
@@ -121,7 +121,7 @@ pub fn effect_command_target_issue_effect(EffectCommandTargetIssue) -> String
 
 pub fn effect_command_target_issue_kind(EffectCommandTargetIssue) -> EffectCommandTargetIssueKind
 
-pub fn effect_command_target_issue_stage(EffectCommandTargetIssue) -> Int
+pub fn effect_command_target_issue_stage(EffectCommandTargetIssue) -> Int32
 
 pub fn effect_command_target_published_binding(EffectCommandTargetBinding) -> @check_environment.PublishedCommandBinding?
 
@@ -133,25 +133,25 @@ pub fn effect_command_targets_effects(EffectCommandTargets) -> EffectResultBindi
 
 pub fn effect_command_targets_references(EffectCommandTargets) -> @check_environment.CatalogReferences
 
-pub fn effect_command_targets_usage(EffectCommandTargets) -> (Int, Int)
+pub fn effect_command_targets_usage(EffectCommandTargets) -> (Int32, Int32)
 
-pub fn effect_command_targets_work(EffectCommandTargets) -> Int
+pub fn effect_command_targets_work(EffectCommandTargets) -> Int32
 
-pub fn effect_create_row_intended_changes_wire(EffectCreateRowTerminal, EffectMappingLiterals, @canonical_json.CanonicalValue, Int, Int, Int, Int, Int) -> Result[String, EffectCreateRowIssue]
+pub fn effect_create_row_intended_changes_wire(EffectCreateRowTerminal, EffectMappingLiterals, @canonical_json.CanonicalValue, Int32, Int32, Int32, Int32, Int32) -> Result[String, EffectCreateRowIssue]
 
-pub fn effect_create_row_terminal_for_member(EffectMappingRules, Int, Int, Int) -> Result[EffectCreateRowTerminal?, EffectPlanBindingIssue]
+pub fn effect_create_row_terminal_for_member(EffectMappingRules, Int32, Int32, Int32) -> Result[EffectCreateRowTerminal?, EffectPlanBindingIssue]
 
 pub fn effect_create_row_terminal_source_result(EffectCreateRowTerminal) -> String
 
-pub fn effect_mapping_literal_at(EffectMappingLiterals, Int) -> EffectMappingLiteralBinding?
+pub fn effect_mapping_literal_at(EffectMappingLiterals, Int32) -> EffectMappingLiteralBinding?
 
-pub fn effect_mapping_literal_count(EffectMappingLiterals) -> Int
+pub fn effect_mapping_literal_count(EffectMappingLiterals) -> Int32
 
 pub fn effect_mapping_literal_issue_effect(EffectMappingLiteralIssue) -> String
 
 pub fn effect_mapping_literal_issue_kind(EffectMappingLiteralIssue) -> EffectMappingLiteralIssueKind
 
-pub fn effect_mapping_literal_issue_stage(EffectMappingLiteralIssue) -> Int
+pub fn effect_mapping_literal_issue_stage(EffectMappingLiteralIssue) -> Int32
 
 pub fn effect_mapping_literal_origin(EffectMappingLiteralBinding) -> EffectMappingLiteralOrigin
 
@@ -163,13 +163,13 @@ pub fn effect_mapping_literal_value(EffectMappingLiteralBinding) -> EffectMappin
 
 pub fn effect_mapping_literals_rules(EffectMappingLiterals) -> EffectMappingRules
 
-pub fn effect_mapping_literals_usage(EffectMappingLiterals) -> (Int, Int, Int)
+pub fn effect_mapping_literals_usage(EffectMappingLiterals) -> (Int32, Int32, Int32)
 
-pub fn effect_mapping_rule_at(EffectMappingRules, Int) -> EffectMappingRuleBinding?
+pub fn effect_mapping_rule_at(EffectMappingRules, Int32) -> EffectMappingRuleBinding?
 
 pub fn effect_mapping_rule_conversions(EffectMappingRuleBinding) -> @check_environment.MappingConversions
 
-pub fn effect_mapping_rule_count(EffectMappingRules) -> Int
+pub fn effect_mapping_rule_count(EffectMappingRules) -> Int32
 
 pub fn effect_mapping_rule_effect(EffectMappingRuleBinding) -> EffectMappingShapeBinding
 
@@ -177,7 +177,7 @@ pub fn effect_mapping_rule_issue_effect(EffectMappingRuleIssue) -> String
 
 pub fn effect_mapping_rule_issue_kind(EffectMappingRuleIssue) -> EffectMappingRuleIssueKind
 
-pub fn effect_mapping_rule_issue_stage(EffectMappingRuleIssue) -> Int
+pub fn effect_mapping_rule_issue_stage(EffectMappingRuleIssue) -> Int32
 
 pub fn effect_mapping_rule_row_fields(EffectMappingRuleBinding) -> @check_environment.MappingRowFields?
 
@@ -185,13 +185,13 @@ pub fn effect_mapping_rule_selection(EffectMappingRuleBinding) -> @check_environ
 
 pub fn effect_mapping_rules_shapes(EffectMappingRules) -> EffectMappingShapes
 
-pub fn effect_mapping_rules_work(EffectMappingRules) -> Int
+pub fn effect_mapping_rules_work(EffectMappingRules) -> Int32
 
-pub fn effect_mapping_shape_at(EffectMappingShapes, Int) -> EffectMappingShapeBinding?
+pub fn effect_mapping_shape_at(EffectMappingShapes, Int32) -> EffectMappingShapeBinding?
 
 pub fn effect_mapping_shape_contract(EffectMappingShapeBinding) -> @check_environment.MappingContractShape
 
-pub fn effect_mapping_shape_count(EffectMappingShapes) -> Int
+pub fn effect_mapping_shape_count(EffectMappingShapes) -> Int32
 
 pub fn effect_mapping_shape_effect(EffectMappingShapeBinding) -> EffectResultBinding
 
@@ -199,37 +199,37 @@ pub fn effect_mapping_shape_issue_effect(EffectMappingShapeIssue) -> String
 
 pub fn effect_mapping_shape_issue_kind(EffectMappingShapeIssue) -> EffectMappingShapeIssueKind
 
-pub fn effect_mapping_shape_issue_stage(EffectMappingShapeIssue) -> Int
+pub fn effect_mapping_shape_issue_stage(EffectMappingShapeIssue) -> Int32
 
 pub fn effect_mapping_shapes_effects(EffectMappingShapes) -> EffectResultBindings
 
 pub fn effect_mapping_shapes_environment(EffectMappingShapes) -> @check_environment.MappingContractShapes
 
-pub fn effect_mapping_shapes_work(EffectMappingShapes) -> Int
+pub fn effect_mapping_shapes_work(EffectMappingShapes) -> Int32
 
-pub fn effect_plan_checked_row_changes_wire(EffectPlanCheckedRow, Int, Int, Int) -> Result[String, EffectPlanCheckedRowIssue]
+pub fn effect_plan_checked_row_changes_wire(EffectPlanCheckedRow, Int32, Int32, Int32) -> Result[String, EffectPlanCheckedRowIssue]
 
-pub fn effect_plan_checked_row_field_at(EffectPlanCheckedRow, Int) -> (String, @value_admission.CheckedValue)?
+pub fn effect_plan_checked_row_field_at(EffectPlanCheckedRow, Int32) -> (String, @value_admission.CheckedValue)?
 
-pub fn effect_plan_checked_row_field_count(EffectPlanCheckedRow) -> Int
+pub fn effect_plan_checked_row_field_count(EffectPlanCheckedRow) -> Int32
 
 pub fn effect_plan_checked_row_selector(EffectPlanCheckedRow) -> @value_admission.CheckedValue
 
-pub fn effect_plan_pipeline_cid(EffectPlanTerminal, Int, Int, Int) -> String raise @encode_core.EncodeFailure
+pub fn effect_plan_pipeline_cid(EffectPlanTerminal, Int32, Int32, Int32) -> String raise @encode_core.EncodeFailure
 
-pub fn effect_plan_row_field_at(EffectPlanRow, Int) -> (String, @canonical_json.CanonicalValue)?
+pub fn effect_plan_row_field_at(EffectPlanRow, Int32) -> (String, @canonical_json.CanonicalValue)?
 
-pub fn effect_plan_row_field_count(EffectPlanRow) -> Int
+pub fn effect_plan_row_field_count(EffectPlanRow) -> Int32
 
-pub fn effect_plan_row_field_only_construction_count(EffectPlanTerminal, EffectMappingLiterals) -> Int?
+pub fn effect_plan_row_field_only_construction_count(EffectPlanTerminal, EffectMappingLiterals) -> Int32?
 
-pub fn effect_plan_row_intended_changes_wire(EffectPlanRow, EffectMappingLiterals, Int, Int, Int, Int, Int, before_encode? : ((Int, Int, Int) -> Bool)?) -> Result[String, EffectPlanChangeIssue]
+pub fn effect_plan_row_intended_changes_wire(EffectPlanRow, EffectMappingLiterals, Int32, Int32, Int32, Int32, Int32, before_encode? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, EffectPlanChangeIssue]
 
-pub fn effect_plan_row_source_index(EffectPlanRow) -> Int
+pub fn effect_plan_row_source_index(EffectPlanRow) -> Int32
 
 pub fn effect_plan_row_terminal(EffectPlanRow) -> EffectPlanTerminal
 
-pub fn effect_plan_terminal_for_member(EffectMappingRules, Int, Int, Int) -> Result[EffectPlanTerminal?, EffectPlanBindingIssue]
+pub fn effect_plan_terminal_for_member(EffectMappingRules, Int32, Int32, Int32) -> Result[EffectPlanTerminal?, EffectPlanBindingIssue]
 
 pub fn effect_plan_terminal_rule(EffectPlanTerminal) -> EffectMappingRuleBinding
 
@@ -237,9 +237,9 @@ pub fn effect_plan_terminal_source_result(EffectPlanTerminal) -> String
 
 pub fn effect_published_store_target_current(EffectPublishedStoreTarget, EffectCommandInputBinding) -> Bool
 
-pub fn effect_result_binding_at(EffectResultBindings, Int) -> EffectResultBinding?
+pub fn effect_result_binding_at(EffectResultBindings, Int32) -> EffectResultBinding?
 
-pub fn effect_result_binding_count(EffectResultBindings) -> Int
+pub fn effect_result_binding_count(EffectResultBindings) -> Int32
 
 pub fn effect_result_binding_header(EffectResultBinding) -> @stage_syntax.EffectHeader
 
@@ -249,7 +249,7 @@ pub fn effect_result_binding_issue_field(EffectResultBindingIssue) -> String?
 
 pub fn effect_result_binding_issue_kind(EffectResultBindingIssue) -> EffectResultBindingIssueKind
 
-pub fn effect_result_binding_issue_stage(EffectResultBindingIssue) -> Int
+pub fn effect_result_binding_issue_stage(EffectResultBindingIssue) -> Int32
 
 pub fn effect_result_binding_result(EffectResultBinding) -> @relation_results.ResultDefinition?
 
@@ -259,11 +259,11 @@ pub fn effect_result_bindings_headers(EffectResultBindings) -> @stage_syntax.Eff
 
 pub fn effect_result_bindings_owner(EffectResultBindings) -> Checked
 
-pub fn effect_result_bindings_work(EffectResultBindings) -> Int
+pub fn effect_result_bindings_work(EffectResultBindings) -> Int32
 
-pub fn effect_result_field_binding_at(EffectResultBinding, Int) -> EffectResultFieldBinding?
+pub fn effect_result_field_binding_at(EffectResultBinding, Int32) -> EffectResultFieldBinding?
 
-pub fn effect_result_field_binding_count(EffectResultBinding) -> Int
+pub fn effect_result_field_binding_count(EffectResultBinding) -> Int32
 
 pub fn effect_result_field_binding_field(EffectResultFieldBinding) -> @relation_schema.Field
 
@@ -279,15 +279,15 @@ pub fn effect_static_candidate_mapping_rules(EffectStaticCandidate) -> EffectMap
 
 pub fn effect_static_candidate_results(EffectStaticCandidate) -> EffectResultBindings
 
-pub fn effect_static_candidate_work(EffectStaticCandidate) -> Int
+pub fn effect_static_candidate_work(EffectStaticCandidate) -> Int32
 
 pub fn emit_effect_plan_pipeline(EffectPlanTerminal, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_effect_plan_row_selector(EffectPlanRow, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
-pub fn export_at(ResultWiring, Int) -> ResultExport?
+pub fn export_at(ResultWiring, Int32) -> ResultExport?
 
-pub fn export_count(ResultWiring) -> Int
+pub fn export_count(ResultWiring) -> Int32
 
 pub fn export_name(ResultExport) -> String
 
@@ -295,15 +295,15 @@ pub fn export_port(ResultExport) -> @relation_results.ResultPort
 
 pub fn export_stage(ResultExport) -> StagePorts
 
-pub fn import_at(ResultImports, Int) -> ResultImport?
+pub fn import_at(ResultImports, Int32) -> ResultImport?
 
-pub fn import_count(ResultImports) -> Int
+pub fn import_count(ResultImports) -> Int32
 
 pub fn import_source(ResultImports) -> @stage_parameters.Source
 
-pub fn import_stage(ResultImports) -> Int
+pub fn import_stage(ResultImports) -> Int32
 
-pub fn import_usage(ResultImports) -> (Int, Int)
+pub fn import_usage(ResultImports) -> (Int32, Int32)
 
 pub fn input_name(ResultImport) -> String
 
@@ -317,7 +317,7 @@ pub fn local_program_binding_input_construction_extent() -> @decode_shape.Collec
 
 pub fn local_program_binding_input_facts(LocalProgramBindingInput) -> (@stage_parameters.Source, @decode_core.Cursor?, @value_admission.Limits)?
 
-pub fn local_program_read_constructor_position(LocalProgramRead) -> (Int, Int64)?
+pub fn local_program_read_constructor_position(LocalProgramRead) -> (Int32, Int64)?
 
 pub fn local_program_read_control_construction_extent() -> @decode_shape.CollectionConstructionExtent
 
@@ -329,7 +329,7 @@ pub fn local_program_read_reconciled_input_construction_extent() -> @decode_shap
 
 pub fn local_program_read_reconciled_input_retained_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn local_program_read_remaining_work(LocalProgramRead) -> Int?
+pub fn local_program_read_remaining_work(LocalProgramRead) -> Int32?
 
 pub fn local_program_read_step_construction(LocalProgramRead) -> LocalProgramReadStepConstruction?
 
@@ -337,7 +337,7 @@ pub fn local_program_read_step_retained_extent(LocalProgramRead, LocalProgramRea
 
 pub fn local_program_read_work_bound(LocalProgramRead) -> Int64?
 
-pub fn local_source_context_prefix(PreparedLocalSource) -> (Int, Int)
+pub fn local_source_context_prefix(PreparedLocalSource) -> (Int32, Int32)
 
 pub fn local_source_operations(PreparedLocalSource) -> @stage_parameters.BoundOperations
 
@@ -353,7 +353,7 @@ pub fn local_source_wiring(PreparedLocalSource) -> ResultWiring
 
 pub fn operations(Checked) -> @stage_parameters.CollectedOperations
 
-pub fn prepare_effect_plan_terminal(EffectMappingRuleBinding, Int) -> Result[EffectPlanTerminal?, EffectPlanTerminalIssue]
+pub fn prepare_effect_plan_terminal(EffectMappingRuleBinding, Int32) -> Result[EffectPlanTerminal?, EffectPlanTerminalIssue]
 
 pub fn prepare_effect_static_candidate(@stage_syntax.EffectHeaders, Checked, @check_environment.WireEnvironment, @check_environment.MappingContractShapes, @check_environment.CatalogReferences, EffectStaticCandidateLimits, parameter_values? : Array[@parameter_references.BoundIndex]) -> Result[EffectStaticCandidate, EffectStaticCandidateIssue]
 
@@ -361,21 +361,21 @@ pub fn prepare_local_program(@stage_parameters.Source, LocalProgramLimits, envir
 
 pub fn prepare_local_program_binding_input(ResultWiring, @decode_core.Cursor?, LocalProgramLimits) -> Result[LocalProgramBindingInput, LocalSourceIssue]
 
-pub fn prepare_local_source(@stage_syntax.Program, @decode_core.Cursor?, max_parameters~ : Int, LocalProgramLimits, environment? : @check_environment.WireEnvironment?, calendar_profile? : @calendar_profile.Profile?, model_tasks? : @check_environment.ModelTasks?) -> Result[PreparedLocalSource, LocalSourceIssue]
+pub fn prepare_local_source(@stage_syntax.Program, @decode_core.Cursor?, max_parameters~ : Int32, LocalProgramLimits, environment? : @check_environment.WireEnvironment?, calendar_profile? : @calendar_profile.Profile?, model_tasks? : @check_environment.ModelTasks?) -> Result[PreparedLocalSource, LocalSourceIssue]
 
-pub fn project_effect_command_checked_input(EffectCommandInputBinding, Int, (String, Int, @value_admission.Limits) -> (@value_admission.CheckedValue, Int, Int, Int)?, Int, Int, @value_admission.Limits) -> Result[EffectCommandCheckedInput, EffectCommandCheckedInputIssue]
+pub fn project_effect_command_checked_input(EffectCommandInputBinding, Int32, (String, Int32, @value_admission.Limits) -> (@value_admission.CheckedValue, Int32, Int32, Int32)?, Int32, Int32, @value_admission.Limits) -> Result[EffectCommandCheckedInput, EffectCommandCheckedInputIssue]
 
-pub fn project_effect_command_row(EffectCommandInputBinding, @canonical_json.CanonicalValue, Int, Int, Int, Int, Int, published_target? : EffectPublishedStoreTarget?) -> Result[(String, String), EffectCommandRowIssue]
+pub fn project_effect_command_row(EffectCommandInputBinding, @canonical_json.CanonicalValue, Int32, Int32, Int32, Int32, Int32, published_target? : EffectPublishedStoreTarget?) -> Result[(String, String), EffectCommandRowIssue]
 
-pub fn project_effect_plan_checked_row(EffectPlanTerminal, EffectMappingLiterals, Int, (String, Int, @value_admission.Limits) -> (@value_admission.CheckedValue, Int, Int, Int)?, Int, Int, @value_admission.Limits) -> Result[EffectPlanCheckedRow, EffectPlanCheckedRowIssue]
+pub fn project_effect_plan_checked_row(EffectPlanTerminal, EffectMappingLiterals, Int32, (String, Int32, @value_admission.Limits) -> (@value_admission.CheckedValue, Int32, Int32, Int32)?, Int32, Int32, @value_admission.Limits) -> Result[EffectPlanCheckedRow, EffectPlanCheckedRowIssue]
 
-pub fn project_effect_plan_row(EffectPlanTerminal, @canonical_json.CanonicalValue, Int, Int, Int) -> Result[EffectPlanRow, EffectPlanRowIssue]
+pub fn project_effect_plan_row(EffectPlanTerminal, @canonical_json.CanonicalValue, Int32, Int32, Int32) -> Result[EffectPlanRow, EffectPlanRowIssue]
 
-pub fn resolve_imports(@stage_parameters.Source, Int, Array[StagePorts], ImportLimits) -> Result[ResultImports, ImportIssue]
+pub fn resolve_imports(@stage_parameters.Source, Int32, Array[StagePorts], ImportLimits) -> Result[ResultImports, ImportIssue]
 
 pub fn retire_local_program_binding_input(LocalProgramBindingInput) -> Unit
 
-pub fn stage_at(Checked, Int) -> @relation_results.CheckedResults?
+pub fn stage_at(Checked, Int32) -> @relation_results.CheckedResults?
 
 pub fn stage_port_publications(StagePorts) -> @relation_results.ResultPorts
 
@@ -383,15 +383,15 @@ pub fn stage_port_source(StagePorts) -> @stage_parameters.CollectedStage
 
 pub fn stage_port_table_inputs(StagePorts) -> @relation_results.CheckedTableInputs?
 
-pub fn stage_table_inputs_at(Checked, Int) -> @relation_results.CheckedTableInputs?
+pub fn stage_table_inputs_at(Checked, Int32) -> @relation_results.CheckedTableInputs?
 
 pub fn take_local_program_read(LocalProgramRead) -> Result[(LocalProgramPreparation, LocalProgramUsage), LocalProgramIssue]?
 
 pub fn topology_calendar_profile(CheckedTopology) -> @calendar_profile.Profile?
 
-pub fn topology_export_at(CheckedTopology, Int) -> CheckedTopologyExport?
+pub fn topology_export_at(CheckedTopology, Int32) -> CheckedTopologyExport?
 
-pub fn topology_export_count(CheckedTopology) -> Int
+pub fn topology_export_count(CheckedTopology) -> Int32
 
 pub fn topology_export_input(CheckedTopologyExport) -> @pipeline_typing.ProducedInput
 
@@ -399,13 +399,13 @@ pub fn topology_export_name(CheckedTopologyExport) -> String
 
 pub fn topology_export_stage(CheckedTopologyExport) -> CheckedStageTopology
 
-pub fn topology_import_at(CheckedTopologyImports, Int) -> CheckedTopologyImport?
+pub fn topology_import_at(CheckedTopologyImports, Int32) -> CheckedTopologyImport?
 
-pub fn topology_import_count(CheckedTopologyImports) -> Int
+pub fn topology_import_count(CheckedTopologyImports) -> Int32
 
 pub fn topology_import_stage(CheckedTopologyImports) -> @stage_parameters.CollectedStage
 
-pub fn topology_imports_at(CheckedTopology, Int) -> CheckedTopologyImports?
+pub fn topology_imports_at(CheckedTopology, Int32) -> CheckedTopologyImports?
 
 pub fn topology_input_name(CheckedTopologyImport) -> String
 
@@ -415,15 +415,15 @@ pub fn topology_input_stage(CheckedTopologyImport) -> CheckedStageTopology
 
 pub fn topology_local_environment(CheckedTopology) -> @stage_local_inputs.ProgramEnvironmentInputs?
 
-pub fn topology_local_input_at(CheckedTopology, Int) -> @stage_local_inputs.Attached?
+pub fn topology_local_input_at(CheckedTopology, Int32) -> @stage_local_inputs.Attached?
 
 pub fn topology_model_tasks(CheckedTopology) -> @check_environment.ModelTasks?
 
-pub fn topology_reconciled_input_at(CheckedTopology, Int) -> @stage_local_inputs.ReconciledAttachment?
+pub fn topology_reconciled_input_at(CheckedTopology, Int32) -> @stage_local_inputs.ReconciledAttachment?
 
 pub fn topology_source(CheckedTopology) -> @stage_parameters.Source
 
-pub fn topology_stage_at(CheckedTopology, Int) -> CheckedStageTopology?
+pub fn topology_stage_at(CheckedTopology, Int32) -> CheckedStageTopology?
 
 pub fn topology_stage_orders(CheckedStageTopology) -> @pipeline_typing.ContextualClosure
 
@@ -439,19 +439,19 @@ pub fn usage(Checked) -> Usage
 
 pub fn wire_results(@stage_parameters.Source, Array[StagePorts], Array[AttachedImports], WiringLimits) -> Result[ResultWiring, WiringIssue]
 
-pub fn wiring_imports_at(ResultWiring, Int) -> AttachedImports?
+pub fn wiring_imports_at(ResultWiring, Int32) -> AttachedImports?
 
 pub fn wiring_local_environment(ResultWiring) -> @stage_local_inputs.ProgramEnvironmentInputs?
 
-pub fn wiring_local_input_at(ResultWiring, Int) -> @stage_local_inputs.Attached?
+pub fn wiring_local_input_at(ResultWiring, Int32) -> @stage_local_inputs.Attached?
 
-pub fn wiring_reconciled_input_at(ResultWiring, Int) -> @stage_local_inputs.ReconciledAttachment?
+pub fn wiring_reconciled_input_at(ResultWiring, Int32) -> @stage_local_inputs.ReconciledAttachment?
 
 pub fn wiring_source(ResultWiring) -> @stage_parameters.Source
 
-pub fn wiring_stage_at(ResultWiring, Int) -> StagePorts?
+pub fn wiring_stage_at(ResultWiring, Int32) -> StagePorts?
 
-pub fn wiring_usage(ResultWiring) -> (Int, Int)
+pub fn wiring_usage(ResultWiring) -> (Int32, Int32)
 
 // Errors
 
@@ -470,24 +470,27 @@ type CheckedTopologyImport
 
 type CheckedTopologyImports
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CollectionIssue {
   InvalidLimits
   StageCountMismatch
-  ForeignPipeline(Int)
-  ForeignResults(Int)
-  ForeignTableInputs(Int)
-  BudgetExceeded(Int)
-} derive(Eq, @debug.Debug)
+  ForeignPipeline(Int32)
+  ForeignResults(Int32)
+  ForeignTableInputs(Int32)
+  BudgetExceeded(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CollectionLimits {
-  max_results : Int
-  max_work : Int
-  max_nodes : Int
-  max_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_results : Int32
+  max_work : Int32
+  max_nodes : Int32
+  max_text_bytes : Int32
+}
 
 type EffectCommandCheckedInput
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectCommandCheckedInputIssue {
   InvalidLimits
   FieldLimit
@@ -497,7 +500,7 @@ pub(all) enum EffectCommandCheckedInputIssue {
   InvalidReadUsage
   InvalidInputContract
   ValueLimit
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectCommandInputBinding {
   target : EffectCommandTargetBinding
@@ -513,10 +516,11 @@ pub struct EffectCommandInputField {
 
 pub struct EffectCommandInputIssue {
   kind : EffectCommandInputIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectCommandInputIssueKind {
   InvalidLimits
   WorkLimit
@@ -525,14 +529,15 @@ pub(all) enum EffectCommandInputIssueKind {
   UnknownField(String)
   IncompatibleField(String)
   IncompatibleLiteral(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct EffectCommandInputLimits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+}
 
 pub(all) enum EffectCommandInputValue {
   ResultField(@relation_schema.Field)
@@ -542,11 +547,12 @@ pub(all) enum EffectCommandInputValue {
 pub struct EffectCommandInputs {
   targets : EffectCommandTargets
   entries : Array[EffectCommandInputBinding]
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectCommandRowIssue {
   InvalidLimits
   InvalidRow
@@ -555,7 +561,7 @@ pub(all) enum EffectCommandRowIssue {
   InvalidTargetOriginal
   MissingSourceField(String)
   OutputLimit
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectCommandTargetBinding {
   effect : EffectResultBinding
@@ -566,10 +572,11 @@ pub struct EffectCommandTargetBinding {
 
 pub struct EffectCommandTargetIssue {
   kind : EffectCommandTargetIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectCommandTargetIssueKind {
   InvalidLimits
   WorkLimit
@@ -584,17 +591,18 @@ pub(all) enum EffectCommandTargetIssueKind {
   PublishedCommand(@check_environment.PublishedCommandBindingIssue)
   PublishedCommandModeMismatch
   PublishedCommandIdentifierMismatch
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectCommandTargets {
   effects : EffectResultBindings
   references : @check_environment.CatalogReferences
   entries : Array[EffectCommandTargetBinding]
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectCreateRowIssue {
   InvalidLimits
   InvalidRow
@@ -604,7 +612,7 @@ pub(all) enum EffectCreateRowIssue {
   RejectedNull(String)
   MissingLiteral(String)
   OutputLimit
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectCreateRowTerminal {
   rule : EffectMappingRuleBinding
@@ -622,30 +630,33 @@ pub struct EffectMappingLiteralBinding {
 
 pub struct EffectMappingLiteralIssue {
   kind : EffectMappingLiteralIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectMappingLiteralIssueKind {
   InvalidLimits
   WorkLimit
   IncompatibleLiteral(String)
   RejectedNull(String)
   RequiredOmission(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct EffectMappingLiteralLimits {
-  max_work : Int
-  max_value_nodes : Int
-  max_value_depth : Int
-  max_value_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_value_nodes : Int32
+  max_value_depth : Int32
+  max_value_text_bytes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectMappingLiteralOrigin {
   InlineCreate
   InlineSet
   ContractRow
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum EffectMappingLiteralValue {
   Written(@value_admission.CheckedValue)
@@ -655,9 +666,9 @@ pub(all) enum EffectMappingLiteralValue {
 pub struct EffectMappingLiterals {
   rules : EffectMappingRules
   entries : Array[EffectMappingLiteralBinding]
-  used_work : Int
-  used_value_nodes : Int
-  used_value_text_bytes : Int
+  used_work : Int32
+  used_value_nodes : Int32
+  used_value_text_bytes : Int32
 }
 
 pub struct EffectMappingRuleBinding {
@@ -669,10 +680,11 @@ pub struct EffectMappingRuleBinding {
 
 pub struct EffectMappingRuleIssue {
   kind : EffectMappingRuleIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectMappingRuleIssueKind {
   InvalidLimits
   WorkLimit
@@ -684,12 +696,12 @@ pub(all) enum EffectMappingRuleIssueKind {
   RowFields(@check_environment.MappingRowFieldsIssue)
   Conversion(@check_environment.MappingConversionIssue)
   Permission(@check_environment.MappingPermissionIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectMappingRules {
   shapes : EffectMappingShapes
   entries : Array[EffectMappingRuleBinding]
-  work : Int
+  work : Int32
 }
 
 pub struct EffectMappingShapeBinding {
@@ -699,47 +711,51 @@ pub struct EffectMappingShapeBinding {
 
 pub struct EffectMappingShapeIssue {
   kind : EffectMappingShapeIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectMappingShapeIssueKind {
   InvalidLimits
   WorkLimit
   MissingMapping
   TargetMismatch
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectMappingShapes {
   effects : EffectResultBindings
   mappings : @check_environment.MappingContractShapes
   entries : Array[EffectMappingShapeBinding]
-  work : Int
+  work : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectPlanBindingIssue {
   InvalidLimits
   WorkLimit
   InvalidMember
   MissingRule
   Terminal(EffectPlanTerminalIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectPlanChangeIssue {
   InvalidLimits
   ForeignLiterals
   IncompleteChanges
   WorkLimit
   OutputLimit
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectPlanCheckedRow {
   terminal : EffectPlanTerminal
-  source_row_index : Int
+  source_row_index : Int32
   selector : @value_admission.CheckedValue
   fields : Array[(String, @value_admission.CheckedValue)]
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectPlanCheckedRowIssue {
   InvalidLimits
   WorkLimit
@@ -752,16 +768,18 @@ pub(all) enum EffectPlanCheckedRowIssue {
   InvalidReadUsage
   ValueLimit
   Encoding
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct EffectPlanIdentityLimits {
-  max_work : Int
-  max_fields : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_fields : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectPlanInventoryIssue {
   InvalidLimits
   InvalidStage
@@ -771,15 +789,16 @@ pub(all) enum EffectPlanInventoryIssue {
   ForeignPlan(String)
   OutputLimit
   InvalidEncoding
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectPlanRow {
   terminal : EffectPlanTerminal
-  source_row_index : Int
+  source_row_index : Int32
   fields : Array[(String, @canonical_json.CanonicalValue)]
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectPlanRowIssue {
   InvalidLimits
   InvalidRow
@@ -787,7 +806,7 @@ pub(all) enum EffectPlanRowIssue {
   MissingSelector
   InvalidTupleComponent(String)
   MissingSourceField(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectPlanTerminal {
   rule : EffectMappingRuleBinding
@@ -795,15 +814,17 @@ pub struct EffectPlanTerminal {
   entity : String
   operation : String
   field_map : Array[(String, String)]
-  checked_changes : Int
+  checked_changes : Int32
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectPlanTerminalIssue {
   InvalidLimits
   FieldLimit
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectPreviewInventoryIssue {
   InvalidStage
   WorkLimit
@@ -812,15 +833,16 @@ pub(all) enum EffectPreviewInventoryIssue {
   KindMismatch(String)
   FailurePolicyMismatch(String)
   SourceMismatch(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectPreviewStaticInventoryIssue {
   Inventory(EffectPreviewInventoryIssue)
   WorkLimit
   MissingResolvedContract(String)
   ForeignResolvedContract(String)
   ContractCoverageMismatch
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectPublishedStoreTarget {
   binding : EffectCommandInputBinding
@@ -828,11 +850,12 @@ pub struct EffectPublishedStoreTarget {
   checked : @value_admission.CheckedValue
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectPublishedStoreTargetIssue {
   ForeignBinding
   IncompatibleReference
   Unavailable
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectResultBinding {
   header : @stage_syntax.EffectHeader
@@ -843,11 +866,12 @@ pub struct EffectResultBinding {
 
 pub struct EffectResultBindingIssue {
   kind : EffectResultBindingIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
   field : String?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectResultBindingIssueKind {
   InvalidLimits
   WorkLimit
@@ -859,13 +883,13 @@ pub(all) enum EffectResultBindingIssueKind {
   InvalidCommandIdentifier
   UnsupportedTableInput
   InvalidCommandInputKey
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectResultBindings {
   owner : Checked
   headers : @stage_syntax.EffectHeaders
   members : Array[EffectResultBinding]
-  work : Int
+  work : Int32
 }
 
 pub struct EffectResultFieldBinding {
@@ -873,6 +897,7 @@ pub struct EffectResultFieldBinding {
   field : @relation_schema.Field
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectResultFieldRole {
   EffectSelector
   EffectUpsertKey
@@ -881,7 +906,7 @@ pub(all) enum EffectResultFieldRole {
   EffectCommandIdentifier
   EffectValue(String)
   EffectCommandInputKey
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectStaticCandidate {
   results : EffectResultBindings
@@ -890,7 +915,7 @@ pub struct EffectStaticCandidate {
   mapping_literals : EffectMappingLiterals
   command_targets : EffectCommandTargets
   command_inputs : EffectCommandInputs
-  work : Int
+  work : Int32
 }
 
 pub(all) enum EffectStaticCandidateIssue {
@@ -907,14 +932,16 @@ pub(all) enum EffectStaticCandidateIssue {
   IncompleteInventory
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct EffectStaticCandidateLimits {
-  max_members : Int
-  max_work : Int
-  max_admission_nodes : Int
-  max_admission_depth : Int
-  max_admission_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_members : Int32
+  max_work : Int32
+  max_admission_nodes : Int32
+  max_admission_depth : Int32
+  max_admission_text_bytes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ImportIssue {
   InvalidLimits
   InvalidStage
@@ -922,25 +949,26 @@ pub(all) enum ImportIssue {
   ForeignResults
   ForeignTableInputs
   ForeignSource
-  NotEarlierStage(Int)
+  NotEarlierStage(Int32)
   DuplicateProducer(String)
   MissingProducer(String)
   MissingResult(String, String)
   ForeignInput(String)
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ImportLimits {
-  max_work : Int
-  max_imports : Int
-  max_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_imports : Int32
+  max_text_bytes : Int32
+}
 
 pub enum Issue {
   InvalidLimits
   WorkLimit
-  Stage(Int, @relation_results.Issue)
-  TableInputs(Int, @relation_results.Issue)
+  Stage(Int32, @relation_results.Issue)
+  TableInputs(Int32, @relation_results.Issue)
 }
 
 type LocalProgramBindingInput
@@ -952,30 +980,31 @@ pub enum LocalProgramIssue {
   ForeignEnvironmentSource
   ForeignModelEnvironment
   SourceViewStageCount
-  MissingSourceViewRegistrations(Int)
-  InvalidSourceViewRegistration(Int, String)
-  UnsupportedReceipt(Int, String)
-  LocalInput(Int, @stage_local_inputs.Issue)
-  Import(Int, ImportIssue)
-  Pipeline(Int, @pipeline_typing.Issue)
-  Collection(Int, @stage_parameters.Issue)
-  Results(Int, @relation_results.Issue)
-  Order(Int, @relation_results.OrderCheckIssue)
-  Ports(Int, @relation_results.PortIssue)
-  TableInputs(Int, @relation_results.Issue)
+  MissingSourceViewRegistrations(Int32)
+  InvalidSourceViewRegistration(Int32, String)
+  UnsupportedReceipt(Int32, String)
+  LocalInput(Int32, @stage_local_inputs.Issue)
+  Import(Int32, ImportIssue)
+  Pipeline(Int32, @pipeline_typing.Issue)
+  Collection(Int32, @stage_parameters.Issue)
+  Results(Int32, @relation_results.Issue)
+  Order(Int32, @relation_results.OrderCheckIssue)
+  Ports(Int32, @relation_results.PortIssue)
+  TableInputs(Int32, @relation_results.Issue)
   Wiring(WiringIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LocalProgramLimits {
-  max_stages : Int
-  max_steps : Int
-  max_results : Int
-  max_work : Int
-  max_nodes : Int
-  max_tokens : Int
-  max_text_bytes : Int
-  max_depth : Int
-} derive(Eq, @debug.Debug)
+  max_stages : Int32
+  max_steps : Int32
+  max_results : Int32
+  max_work : Int32
+  max_nodes : Int32
+  max_tokens : Int32
+  max_text_bytes : Int32
+  max_depth : Int32
+}
 
 pub enum LocalProgramPreparation {
   Publication(ResultWiring)
@@ -984,6 +1013,7 @@ pub enum LocalProgramPreparation {
 
 type LocalProgramRead
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalProgramReadPhase {
   LocalInputs
   Imports
@@ -1011,28 +1041,30 @@ pub(all) enum LocalProgramReadPhase {
   Failed
   Taken
   Cleared
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LocalProgramReadStepConstruction {
   peak : @decode_shape.CollectionConstructionExtent
   peak_utf16_units : Int64
   replaced : @decode_shape.CollectionConstructionExtent
   replaced_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct LocalProgramReadStepHoldings {
   extent : @decode_shape.CollectionConstructionExtent
   owned_utf16_units : Int64
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LocalProgramUsage {
-  work : Int
-  nodes : Int
-  tokens : Int
-  text_bytes : Int
-  steps : Int
-  results : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  nodes : Int32
+  tokens : Int32
+  text_bytes : Int32
+  steps : Int32
+  results : Int32
+}
 
 pub enum LocalSourceIssue {
   InvalidLimits
@@ -1060,29 +1092,32 @@ type ResultWiring
 
 type StagePorts
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  work : Int
-  results : Int
-  nodes : Int
-  text_bytes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  results : Int32
+  nodes : Int32
+  text_bytes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WiringIssue {
   InvalidLimits
   StageCountMismatch
   CheckOnlyPrefix
-  ForeignStage(Int)
-  ForeignProducer(Int, String)
+  ForeignStage(Int32)
+  ForeignProducer(Int32, String)
   UnknownExport(String, String)
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WiringLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_imports : Int
-  max_exports : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_imports : Int32
+  max_exports : Int32
+}
 
 // Type aliases
 

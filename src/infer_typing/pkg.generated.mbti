@@ -14,9 +14,9 @@ import {
 // Values
 pub fn check(@decode_core.Cursor, @carrier_contract.Carrier, @relation_evidence.KeySet?, @check_environment.ModelTasks, @parameter_binding.Declarations?, @relation_evidence.InferLimits) -> Result[@relation_evidence.CheckedInfer, @relation_evidence.InferIssue]
 
-pub fn input_binding_at(@relation_evidence.CheckedInfer, Int) -> @relation_evidence.InferInputBinding?
+pub fn input_binding_at(@relation_evidence.CheckedInfer, Int32) -> @relation_evidence.InferInputBinding?
 
-pub fn input_binding_count(@relation_evidence.CheckedInfer) -> Int
+pub fn input_binding_count(@relation_evidence.CheckedInfer) -> Int32
 
 pub fn input_binding_role(@relation_evidence.InferInputBinding) -> String
 
@@ -24,9 +24,9 @@ pub fn input_records(@relation_evidence.CheckedInfer) -> @carrier_contract.Knowl
 
 pub fn input_schema(@relation_evidence.CheckedInfer) -> @relation_schema.Schema
 
-pub fn key_at(@relation_evidence.CheckedInfer, Int) -> @relation_evidence.InferKeyBinding?
+pub fn key_at(@relation_evidence.CheckedInfer, Int32) -> @relation_evidence.InferKeyBinding?
 
-pub fn key_count(@relation_evidence.CheckedInfer) -> Int
+pub fn key_count(@relation_evidence.CheckedInfer) -> Int32
 
 pub fn key_witness(@relation_evidence.CheckedInfer) -> @relation_evidence.KeyedRelation
 

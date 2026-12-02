@@ -11,51 +11,51 @@ import {
 }
 
 // Values
-pub fn[E] adaptive_offline_policy_position(AdaptiveDispatch[E]) -> Result[Int?, AdaptiveEstimateIssue[E]]
+pub fn[E] adaptive_offline_policy_position(AdaptiveDispatch[E]) -> Result[Int32?, AdaptiveEstimateIssue[E]]
 
 pub fn[E] adaptive_policy_candidates(AdaptiveDispatch[E]) -> @physical_strategy_host.PolicyCandidateSet?
 
 pub fn[E] adaptive_policy_search_diagnostics(AdaptiveDispatch[E]) -> @physical_strategy_host.StrategySearchDiagnostics?
 
-pub fn charge_compute_author_planning(ComputeAuthorContext, Int) -> Result[Unit, @physical_resources.LedgerIssue]
+pub fn charge_compute_author_planning(ComputeAuthorContext, Int32) -> Result[Unit, @physical_resources.LedgerIssue]
 
 pub fn check_dispatch_idle(DispatchDriver) -> Result[Unit, DispatchIssue]
 
-pub fn[C, E] collect_installed_task_offers(DispatchDriver, @connector_sdk.CapabilityImplementations[(C, Int, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], E]], C, Int, @physical_host.TaskEstimateQuantities, Int, Int) -> Result[Array[@physical_strategy_host.TaskOffer], InstalledOfferIssue[E]]
+pub fn[C, E] collect_installed_task_offers(DispatchDriver, @connector_sdk.CapabilityImplementations[(C, Int32, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], E]], C, Int32, @physical_host.TaskEstimateQuantities, Int32, Int32) -> Result[Array[@physical_strategy_host.TaskOffer], InstalledOfferIssue[E]]
 
-pub fn[E] commit_adaptive_policy_choice(AdaptiveDispatch[E], Int?) -> Result[Unit, AdaptiveEstimateIssue[E]]
+pub fn[E] commit_adaptive_policy_choice(AdaptiveDispatch[E], Int32?) -> Result[Unit, AdaptiveEstimateIssue[E]]
 
 pub fn[E] commit_adaptive_policy_decision(AdaptiveDispatch[E], @physical_strategy_host.PolicyRequest, @physical_strategy_host.PolicyResponse, Int64) -> Result[Unit, AdaptiveEstimateIssue[E]]
 
 pub fn[E] commit_adaptive_policy_response_json(AdaptiveDispatch[E], @physical_strategy_host.PolicyRequest, String, String, Int64) -> Result[Unit, AdaptiveEstimateIssue[E]]
 
-pub fn[C, E] commit_compute_host_policy_choice(ComputeHost[C, E], Int?) -> Result[Unit, AdaptiveEstimateIssue[E]]
+pub fn[C, E] commit_compute_host_policy_choice(ComputeHost[C, E], Int32?) -> Result[Unit, AdaptiveEstimateIssue[E]]
 
 pub fn[C, E] commit_compute_host_policy_decision(ComputeHost[C, E], @physical_strategy_host.PolicyRequest, @physical_strategy_host.PolicyResponse, Int64) -> Result[Unit, AdaptiveEstimateIssue[E]]
 
 pub fn[C, E] commit_compute_host_policy_response_json(ComputeHost[C, E], @physical_strategy_host.PolicyRequest, String, String, Int64) -> Result[Unit, AdaptiveEstimateIssue[E]]
 
-pub fn compute_author_sequence(ComputeAuthorContext, Int) -> @execution_relation.CompletionPreparation?
+pub fn compute_author_sequence(ComputeAuthorContext, Int32) -> @execution_relation.CompletionPreparation?
 
 pub fn[C, E] compute_host_dispatch(ComputeHost[C, E]) -> DispatchHost[C, E]
 
-pub fn[C, E] compute_host_exclusions(ComputeHost[C, E], Int) -> Result[Array[(Int, String, String)], ComputeDiagnosticsIssue]
+pub fn[C, E] compute_host_exclusions(ComputeHost[C, E], Int32) -> Result[Array[(Int32, String, String)], ComputeDiagnosticsIssue]
 
 pub fn[C, E] compute_host_has_estimates(ComputeHost[C, E]) -> Bool
 
-pub fn[C, E] compute_host_max_entries(ComputeHost[C, E]) -> Int
+pub fn[C, E] compute_host_max_entries(ComputeHost[C, E]) -> Int32
 
-pub fn[C, E] compute_host_offline_policy_position(ComputeHost[C, E]) -> Result[Int?, AdaptiveEstimateIssue[E]]
+pub fn[C, E] compute_host_offline_policy_position(ComputeHost[C, E]) -> Result[Int32?, AdaptiveEstimateIssue[E]]
 
-pub fn[C, E] compute_host_original_estimate_failure(ComputeHost[C, E]) -> (Int, AdaptiveEstimateIssue[E])?
+pub fn[C, E] compute_host_original_estimate_failure(ComputeHost[C, E]) -> (Int32, AdaptiveEstimateIssue[E])?
 
 pub fn[C, E] compute_host_policy_candidates(ComputeHost[C, E]) -> @physical_strategy_host.PolicyCandidateSet?
 
 pub fn[C, E] compute_host_policy_search_diagnostics(ComputeHost[C, E]) -> @physical_strategy_host.StrategySearchDiagnostics?
 
-pub fn[C, E] compute_host_resident_inputs(ComputeHost[C, E], Int) -> Array[(Int, Int64, Int, Int)]?
+pub fn[C, E] compute_host_resident_inputs(ComputeHost[C, E], Int32) -> Array[(Int32, Int64, Int32, Int32)]?
 
-pub fn[C, E] configure_compute_host_estimates(ComputeHost[C, E], Array[Int?], @physical_strategy_host.SearchLimits, Int) -> Result[Unit, AdaptiveEstimateIssue[E]]
+pub fn[C, E] configure_compute_host_estimates(ComputeHost[C, E], Array[Int32?], @physical_strategy_host.SearchLimits, Int32) -> Result[Unit, AdaptiveEstimateIssue[E]]
 
 pub fn consume_dispatch_ticket(DispatchDriver, DispatchTicket) -> Result[Unit, DispatchIssue]
 
@@ -65,7 +65,7 @@ pub fn dispatch_driver_run(DispatchDriver) -> @physical_strategy_host.CapturedDA
 
 pub fn dispatch_ticket_revision(DispatchTicket) -> @physical_strategy_host.StrategyRevision
 
-pub fn dispatch_ticket_task(DispatchTicket) -> Int
+pub fn dispatch_ticket_task(DispatchTicket) -> Int32
 
 pub fn dispatch_work_registration(DispatchWork) -> @connector_sdk.CapabilityRegistration
 
@@ -73,15 +73,15 @@ pub fn[C, E, T] execute_materializing_compute_author_work_with_completion_admiss
 
 pub fn[T] managed_task_estimate_quantities(Array[@execution_relation.ManagedProducerRead[T]]) -> @physical_host.TaskEstimateQuantities
 
-pub fn[E] open_adaptive_dispatch(DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityImplementations[(Unit, Int, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], E]], Array[Int?], @physical_strategy_host.SearchLimits, Int) -> Result[AdaptiveDispatch[E], AdaptiveEstimateIssue[E]]
+pub fn[E] open_adaptive_dispatch(DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityImplementations[(Unit, Int32, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], E]], Array[Int32?], @physical_strategy_host.SearchLimits, Int32) -> Result[AdaptiveDispatch[E], AdaptiveEstimateIssue[E]]
 
-pub fn[C, E] open_compute_host(DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityImplementations[ComputeContribution[C, E]], @connector_sdk.FixedComputeCapacity, Int, Int, Int) -> Result[ComputeHost[C, E], ComputeHostIssue[E]]
+pub fn[C, E] open_compute_host(DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityImplementations[ComputeContribution[C, E]], @connector_sdk.FixedComputeCapacity, Int32, Int32, Int32) -> Result[ComputeHost[C, E], ComputeHostIssue[E]]
 
 pub fn[T] open_dispatch_channel(DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration) -> Result[DispatchChannel[T], DispatchIssue]
 
 pub fn open_dispatch_driver(@physical_strategy_host.CapturedDAG) -> DispatchDriver
 
-pub fn[C, E] open_dispatch_host(DispatchDriver, @connector_sdk.CapabilityImplementations[(C, Int, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest) -> Result[DispatchWork, E]], @connector_sdk.FixedComputeCapacity, Int, Int) -> Result[DispatchHost[C, E], DispatchIssue]
+pub fn[C, E] open_dispatch_host(DispatchDriver, @connector_sdk.CapabilityImplementations[(C, Int32, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest) -> Result[DispatchWork, E]], @connector_sdk.FixedComputeCapacity, Int32, Int32) -> Result[DispatchHost[C, E], DispatchIssue]
 
 pub fn[E] prepare_adaptive_policy_choice(AdaptiveDispatch[E]) -> Result[@physical_strategy_host.StrategyChoiceSet?, AdaptiveEstimateIssue[E]]
 
@@ -93,29 +93,29 @@ pub fn[C, E] prepare_compute_host_policy_choice(ComputeHost[C, E]) -> Result[@ph
 
 pub fn[C, E] prepare_compute_host_policy_request(ComputeHost[C, E], String, String, String, Int64, Int64) -> Result[@physical_strategy_host.PolicyRequest, AdaptiveEstimateIssue[E]]
 
-pub fn prepare_dispatch_inputs(DispatchDriver, Int, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeCapacity, Int, Int) -> Result[@connector_sdk.FixedComputeRequest, DispatchIssue]
+pub fn prepare_dispatch_inputs(DispatchDriver, Int32, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeCapacity, Int32, Int32) -> Result[@connector_sdk.FixedComputeRequest, DispatchIssue]
 
-pub fn prepare_dispatch_ticket(DispatchDriver, Int, @physical_strategy_host.StrategyRevision) -> Result[DispatchTicket, DispatchIssue]
+pub fn prepare_dispatch_ticket(DispatchDriver, Int32, @physical_strategy_host.StrategyRevision) -> Result[DispatchTicket, DispatchIssue]
 
-pub fn[C, W, E] prepare_installed_dispatch(DispatchDriver, @connector_sdk.CapabilityImplementations[(C, Int, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest) -> Result[W, E]], C, Int, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeCapacity, Int, Int) -> Result[(DispatchTicket, W), InstalledDispatchIssue[E]]
+pub fn[C, W, E] prepare_installed_dispatch(DispatchDriver, @connector_sdk.CapabilityImplementations[(C, Int32, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest) -> Result[W, E]], C, Int32, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeCapacity, Int32, Int32) -> Result[(DispatchTicket, W), InstalledDispatchIssue[E]]
 
 pub fn[C, E] prepare_next_compute_task(ComputeHost[C, E], C) -> Result[PreparedTaskDispatch?, ComputeHostIssue[E]]
 
 pub fn[C, E] prepare_next_installed_task(DispatchHost[C, E], C) -> Result[PreparedTaskDispatch?, InstalledDispatchIssue[E]]
 
-pub fn prepared_task_index(PreparedTaskDispatch) -> Int
+pub fn prepared_task_index(PreparedTaskDispatch) -> Int32
 
 pub fn prepared_task_registration(PreparedTaskDispatch) -> @connector_sdk.CapabilityRegistration
 
 pub fn prepared_task_revision(PreparedTaskDispatch) -> @physical_strategy_host.StrategyRevision
 
-pub fn propose_compute_author_work(ComputeAuthorContext, Int, @connector_sdk.CapabilityRegistration, Int, Array[@physical_cost.SerialEstimateLine], @physical_strategy_host.PhysicalEnvelope, Int) -> Result[@physical_strategy_host.TaskOffer, @physical_strategy_host.SearchIssue]
+pub fn propose_compute_author_work(ComputeAuthorContext, Int32, @connector_sdk.CapabilityRegistration, Int32, Array[@physical_cost.SerialEstimateLine], @physical_strategy_host.PhysicalEnvelope, Int32) -> Result[@physical_strategy_host.TaskOffer, @physical_strategy_host.SearchIssue]
 
 pub fn[E] refresh_adaptive_dispatch(AdaptiveDispatch[E]) -> Result[Unit, AdaptiveEstimateIssue[E]]
 
 pub fn[C, E] refresh_compute_host(ComputeHost[C, E]) -> Result[Unit, AdaptiveEstimateIssue[E]]
 
-pub fn[T] stage_dispatch_work(DispatchChannel[T], Int, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest, T) -> Result[DispatchWork, DispatchIssue]
+pub fn[T] stage_dispatch_work(DispatchChannel[T], Int32, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest, T) -> Result[DispatchWork, DispatchIssue]
 
 pub fn stop_dispatch_driver(DispatchDriver) -> Unit
 
@@ -147,9 +147,9 @@ pub(all) enum AdaptiveEstimateIssue[E] {
 type ComputeAuthorContext
 
 pub(all) struct ComputeContribution[C, E] {
-  exclusions : (Int) -> Array[(Int, String, String)]?
-  prepare : (C, Int, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest) -> Result[DispatchWork, E]
-  propose : (Unit, Int, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], E]
+  exclusions : (Int32) -> Array[(Int32, String, String)]?
+  prepare : (C, Int32, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest) -> Result[DispatchWork, E]
+  propose : (Unit, Int32, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], E]
 }
 
 pub(all) enum ComputeDiagnosticsIssue {

@@ -23,9 +23,9 @@ pub fn options(CheckedCalendar) -> @calendar_options.Options
 
 pub fn output(CheckedCalendar) -> @carrier_contract.Carrier
 
-pub fn pending_validation_at(CheckedCalendar, Int) -> Obligation?
+pub fn pending_validation_at(CheckedCalendar, Int32) -> Obligation?
 
-pub fn pending_validation_count(CheckedCalendar) -> Int
+pub fn pending_validation_count(CheckedCalendar) -> Int32
 
 pub fn pending_validations(CheckedCalendar) -> Array[Obligation]
 
@@ -38,10 +38,11 @@ pub fn usage(CheckedCalendar) -> @calendar_options.Usage
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Cardinality {
   PreserveInput
-  AtMost(Int)
-} derive(Eq, @debug.Debug)
+  AtMost(Int32)
+}
 
 type CheckedCalendar
 
@@ -51,6 +52,7 @@ pub struct Issue {
   span : @source_span.Span
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   Options(@calendar_options.IssueKind)
   MissingProfile
@@ -62,15 +64,16 @@ pub(all) enum IssueKind {
   UnknownOutputFields
   OutputCollision(String)
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Obligation {
   ValidateCalendarValues
   ValidateBoundaryDomain
   ResolveResources
   BindTimestamp(String)
   ValidateBoundRange
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

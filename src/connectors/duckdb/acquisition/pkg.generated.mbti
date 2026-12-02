@@ -19,19 +19,19 @@ pub fn abort_duckdb_broad_attempt(DuckDBBroadAttempt) -> Unit
 
 pub fn abort_duckdb_native_attempt(DuckDBNativeAttempt) -> Unit
 
-pub fn accept_duckdb_broad_chunk(DuckDBBroadAttempt, Int, Array[@decode_core.Cursor]) -> Result[Unit, DuckDBBroadAttemptIssue]
+pub fn accept_duckdb_broad_chunk(DuckDBBroadAttempt, Int32, Array[@decode_core.Cursor]) -> Result[Unit, DuckDBBroadAttemptIssue]
 
-pub fn accept_duckdb_native_chunk(DuckDBNativeAttempt, @adapter.NativeReceiptPort, Int, Array[@decode_core.Cursor]) -> Result[Unit, DuckDBNativeAttemptIssue]
+pub fn accept_duckdb_native_chunk(DuckDBNativeAttempt, @adapter.NativeReceiptPort, Int32, Array[@decode_core.Cursor]) -> Result[Unit, DuckDBNativeAttemptIssue]
 
-pub fn admit_duckdb_broad_metadata(DuckDBBroadAttempt, Int, Array[(String, @adapter.PhysicalType)], Array[@decode_core.Cursor]) -> Result[Unit, DuckDBBroadAttemptIssue]
+pub fn admit_duckdb_broad_metadata(DuckDBBroadAttempt, Int32, Array[(String, @adapter.PhysicalType)], Array[@decode_core.Cursor]) -> Result[Unit, DuckDBBroadAttemptIssue]
 
-pub fn admit_duckdb_native_metadata(DuckDBNativeAttempt, Int, Array[(String, @adapter.PhysicalType)], Array[@decode_core.Cursor]) -> Result[Unit, DuckDBNativeAttemptIssue]
+pub fn admit_duckdb_native_metadata(DuckDBNativeAttempt, Int32, Array[(String, @adapter.PhysicalType)], Array[@decode_core.Cursor]) -> Result[Unit, DuckDBNativeAttemptIssue]
 
-pub fn begin_duckdb_broad_receipt(DuckDBBroadAttempt, Array[(String, @adapter.PhysicalType)], @adapter.PhysicalResultLimits, Int, @execution_relation.ValueLimits) -> Result[Unit, DuckDBBroadAttemptIssue]
+pub fn begin_duckdb_broad_receipt(DuckDBBroadAttempt, Array[(String, @adapter.PhysicalType)], @adapter.PhysicalResultLimits, Int32, @execution_relation.ValueLimits) -> Result[Unit, DuckDBBroadAttemptIssue]
 
 pub fn begin_duckdb_native_receipt(DuckDBNativeAttempt, @adapter.NativeReceiptRole, Array[(String, @adapter.PhysicalType)]) -> Result[@adapter.NativeReceiptPort, DuckDBNativeAttemptIssue]
 
-pub fn bind_captured_duckdb_broad_input(DuckDBQueryIssuer, DuckDBBroadAttempt, DuckDBBroadObservation, @lowering_relation.BoundPrepared, Int, @lowering_relation.BoundPrepared) -> Result[@execution_relation.BoundProducerInput, DuckDBEvidenceIssue]
+pub fn bind_captured_duckdb_broad_input(DuckDBQueryIssuer, DuckDBBroadAttempt, DuckDBBroadObservation, @lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared) -> Result[@execution_relation.BoundProducerInput, DuckDBEvidenceIssue]
 
 pub fn broad_captured_source(DuckDBQueryIssuer, DuckDBBroadAttempt, DuckDBBroadObservation) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
 
@@ -51,17 +51,17 @@ pub fn complete_duckdb_broad_capture(DuckDBQueryIssuer, DuckDBBroadAttempt, Duck
 
 pub fn complete_duckdb_native_capture(DuckDBNativeIssuer, DuckDBNativeAttempt, DuckDBNativeCompletionLimits) -> Result[DuckDBNativeObservation, DuckDBEvidenceIssue]
 
-pub fn complete_duckdb_native_output(DuckDBNativeOutput, Int, Int) -> Result[@execution_relation.CompletedOutput, @execution_relation.TrustedOutputIssue]
+pub fn complete_duckdb_native_output(DuckDBNativeOutput, Int32, Int32) -> Result[@execution_relation.CompletedOutput, @execution_relation.TrustedOutputIssue]
 
-pub fn complete_duckdb_native_retained_output(DuckDBNativeIssuer, DuckDBNativeAttempt, DuckDBNativeObservation, Int, Int) -> Result[@execution_relation.CompletedOutput, @execution_relation.TrustedOutputIssue]
+pub fn complete_duckdb_native_retained_output(DuckDBNativeIssuer, DuckDBNativeAttempt, DuckDBNativeObservation, Int32, Int32) -> Result[@execution_relation.CompletedOutput, @execution_relation.TrustedOutputIssue]
 
 pub fn drain_duckdb_native_output(DuckDBNativeAttempt) -> Result[String?, DuckDBNativeAttemptIssue]
 
 pub fn duckdb_broad_attempt_identity(DuckDBBroadAttempt) -> (String, String)?
 
-pub fn duckdb_broad_attempt_row_count(DuckDBBroadAttempt) -> Int?
+pub fn duckdb_broad_attempt_row_count(DuckDBBroadAttempt) -> Int32?
 
-pub fn duckdb_broad_candidate(@connector_sdk.CapabilityRegistration, DuckDBQueryPreparation, Array[@physical_cost.SerialEstimateLine], @connector_sdk.QueryQuantities, Int) -> Result[@query_planning.PreparedAcquisition[@query_planning.QueryRequirement, DuckDBQueryPreparation], @query_planning.QueryPlanningIssue]
+pub fn duckdb_broad_candidate(@connector_sdk.CapabilityRegistration, DuckDBQueryPreparation, Array[@physical_cost.SerialEstimateLine], @connector_sdk.QueryQuantities, Int32) -> Result[@query_planning.PreparedAcquisition[@query_planning.QueryRequirement, DuckDBQueryPreparation], @query_planning.QueryPlanningIssue]
 
 pub fn duckdb_broad_capture_input_live(DuckDBQueryIssuer, DuckDBBroadAttempt, @execution_query.QueryReceipt) -> Bool
 
@@ -69,27 +69,27 @@ pub fn duckdb_broad_observation_cid(DuckDBBroadObservation) -> String
 
 pub fn duckdb_broad_observation_document(DuckDBBroadObservation) -> @encode_core.EncodedDocument
 
-pub fn duckdb_broad_observation_usage(DuckDBBroadObservation) -> (Int, Int)
+pub fn duckdb_broad_observation_usage(DuckDBBroadObservation) -> (Int32, Int32)
 
-pub fn duckdb_broad_record_at(DuckDBBroadRecords, Int) -> (@encode_core.EncodedDocument, String)?
+pub fn duckdb_broad_record_at(DuckDBBroadRecords, Int32) -> (@encode_core.EncodedDocument, String)?
 
 pub fn duckdb_broad_retention_cids(DuckDBBroadRetention) -> (String, String)
 
 pub fn duckdb_broad_retention_matches(DuckDBBroadRetention, DuckDBBroadAttempt) -> Bool
 
-pub fn duckdb_broad_retention_usage(DuckDBBroadRetention) -> (Int, Int, Int)
+pub fn duckdb_broad_retention_usage(DuckDBBroadRetention) -> (Int32, Int32, Int32)
 
-pub fn duckdb_broad_work_at(Int) -> DuckDBBroadWork?
+pub fn duckdb_broad_work_at(Int32) -> DuckDBBroadWork?
 
 pub fn duckdb_native_attempt_identity(DuckDBNativeAttempt) -> (String, String, String)?
 
 pub fn duckdb_native_attempt_preparation(DuckDBNativeAttempt) -> DuckDBNativePreparation
 
-pub fn duckdb_native_candidate(@connector_sdk.CapabilityRegistration, DuckDBQueryPreparation, Array[@physical_cost.SerialEstimateLine], @connector_sdk.QueryQuantities, Int) -> Result[@query_planning.PreparedAcquisition[@query_planning.QueryRequirement, DuckDBNativePreparation], DuckDBNativeCandidateIssue]
+pub fn duckdb_native_candidate(@connector_sdk.CapabilityRegistration, DuckDBQueryPreparation, Array[@physical_cost.SerialEstimateLine], @connector_sdk.QueryQuantities, Int32) -> Result[@query_planning.PreparedAcquisition[@query_planning.QueryRequirement, DuckDBNativePreparation], DuckDBNativeCandidateIssue]
 
 pub fn duckdb_native_measured_demand(DuckDBNativeMeasurement) -> @adapter.NativeDemandUsage
 
-pub fn duckdb_native_measured_receipt(DuckDBNativeMeasurement, @adapter.NativeReceiptRole) -> (String, Int, Int, Int)
+pub fn duckdb_native_measured_receipt(DuckDBNativeMeasurement, @adapter.NativeReceiptRole) -> (String, Int32, Int32, Int32)
 
 pub fn duckdb_native_measurement_matches(DuckDBNativeMeasurement, DuckDBNativeAttempt) -> Bool
 
@@ -99,23 +99,23 @@ pub fn duckdb_native_observation_demand_usage(DuckDBNativeObservation) -> @adapt
 
 pub fn duckdb_native_observation_document(DuckDBNativeObservation) -> @encode_core.EncodedDocument
 
-pub fn duckdb_native_observation_measurement_usage(DuckDBNativeObservation) -> (Int, Int, Int)
+pub fn duckdb_native_observation_measurement_usage(DuckDBNativeObservation) -> (Int32, Int32, Int32)
 
-pub fn duckdb_native_observation_receipt_at(DuckDBNativeObservation, Int) -> (@encode_core.EncodedDocument, String)?
+pub fn duckdb_native_observation_receipt_at(DuckDBNativeObservation, Int32) -> (@encode_core.EncodedDocument, String)?
 
-pub fn duckdb_native_observation_record_at(DuckDBNativeObservation, Int) -> (@encode_core.EncodedDocument, String)?
+pub fn duckdb_native_observation_record_at(DuckDBNativeObservation, Int32) -> (@encode_core.EncodedDocument, String)?
 
-pub fn duckdb_native_observation_usage(DuckDBNativeObservation) -> (Int, Int)
+pub fn duckdb_native_observation_usage(DuckDBNativeObservation) -> (Int32, Int32)
 
 pub fn duckdb_native_output_rows(DuckDBNativeOutput) -> Result[@execution_relation.AdmittedOutputRows, DuckDBEvidenceIssue]
 
 pub fn duckdb_native_preparation_scan(DuckDBNativePreparation) -> @adapter.NativeScan
 
-pub fn duckdb_native_receipt_at(DuckDBNativeRecords, Int) -> (@encode_core.EncodedDocument, String)?
+pub fn duckdb_native_receipt_at(DuckDBNativeRecords, Int32) -> (@encode_core.EncodedDocument, String)?
 
-pub fn duckdb_native_record_at(DuckDBNativeRecords, Int) -> (@encode_core.EncodedDocument, String)?
+pub fn duckdb_native_record_at(DuckDBNativeRecords, Int32) -> (@encode_core.EncodedDocument, String)?
 
-pub fn duckdb_native_work_at(Int) -> DuckDBNativeWork?
+pub fn duckdb_native_work_at(Int32) -> DuckDBNativeWork?
 
 pub fn duckdb_query_broad_scan(DuckDBQueryPreparation) -> @adapter.BroadScan
 
@@ -125,7 +125,7 @@ pub fn duckdb_query_requirement(DuckDBQueryPreparation) -> @query_planning.Query
 
 pub fn execute_duckdb_broad_attempt(DuckDBBroadAttempt, @execution_relation.SequenceExecutionLimits, @execution_query.QueryGuardMeasureLimits) -> Result[Unit, DuckDBBroadAttemptIssue]
 
-pub fn execute_duckdb_broad_residual(DuckDBQueryPreparation, @execution_relation.CapturedRows, @execution_relation.SequenceExecutionLimits, @execution_query.QueryGuardMeasureLimits) -> Result[(@execution_relation.CompletedSequence, (Int, Int, Int)), @execution_query.QueryGuardIssue]
+pub fn execute_duckdb_broad_residual(DuckDBQueryPreparation, @execution_relation.CapturedRows, @execution_relation.SequenceExecutionLimits, @execution_query.QueryGuardMeasureLimits) -> Result[(@execution_relation.CompletedSequence, (Int32, Int32, Int32)), @execution_query.QueryGuardIssue]
 
 pub fn finish_duckdb_broad_receipt(DuckDBBroadAttempt) -> Result[Unit, DuckDBBroadAttemptIssue]
 
@@ -135,31 +135,31 @@ pub fn finish_duckdb_native_receipt(DuckDBNativeAttempt, @adapter.NativeReceiptP
 
 pub fn issue_duckdb_broad_records(DuckDBBroadAttempt, @query_planning.QueryMaterialLimits) -> Result[DuckDBBroadRecords, DuckDBEvidenceIssue]
 
-pub fn issue_duckdb_native_records(DuckDBNativeAttempt, Int, @query_planning.QueryMaterialLimits) -> Result[DuckDBNativeRecords, DuckDBEvidenceIssue]
+pub fn issue_duckdb_native_records(DuckDBNativeAttempt, Int32, @query_planning.QueryMaterialLimits) -> Result[DuckDBNativeRecords, DuckDBEvidenceIssue]
 
-pub fn materialize_duckdb_native_output(DuckDBNativeIssuer, DuckDBNativeAttempt, DuckDBNativeObservation, Int, @execution_relation.ValueLimits) -> Result[DuckDBNativeOutput, DuckDBEvidenceIssue]
+pub fn materialize_duckdb_native_output(DuckDBNativeIssuer, DuckDBNativeAttempt, DuckDBNativeObservation, Int32, @execution_relation.ValueLimits) -> Result[DuckDBNativeOutput, DuckDBEvidenceIssue]
 
-pub fn measure_duckdb_native_attempt(DuckDBNativeAttempt, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.RowWireLimits, Int, Int) -> Result[DuckDBNativeMeasurement, DuckDBNativeAttemptIssue]
+pub fn measure_duckdb_native_attempt(DuckDBNativeAttempt, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.RowWireLimits, Int32, Int32) -> Result[DuckDBNativeMeasurement, DuckDBNativeAttemptIssue]
 
-pub fn native_captured_source(DuckDBNativeOutput, Int, Int) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
+pub fn native_captured_source(DuckDBNativeOutput, Int32, Int32) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
 
-pub fn native_retained_captured_source(DuckDBNativeIssuer, DuckDBNativeAttempt, DuckDBNativeObservation, Int, Int) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
+pub fn native_retained_captured_source(DuckDBNativeIssuer, DuckDBNativeAttempt, DuckDBNativeObservation, Int32, Int32) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
 
 pub fn prepare_duckdb_broad_attempt(DuckDBQueryPreparation) -> DuckDBBroadAttempt
 
 pub fn prepare_duckdb_broad_capture_input(DuckDBQueryIssuer, DuckDBBroadAttempt) -> Result[@execution_query.QueryReceipt, DuckDBEvidenceIssue]
 
-pub fn prepare_duckdb_native_attempt(@query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, DuckDBNativePreparation], @adapter.PhysicalResultLimits, Int, @execution_relation.FixedInputGuardMeasureLimits) -> Result[DuckDBNativeAttempt, DuckDBNativeAttemptIssue]
+pub fn prepare_duckdb_native_attempt(@query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, DuckDBNativePreparation], @adapter.PhysicalResultLimits, Int32, @execution_relation.FixedInputGuardMeasureLimits) -> Result[DuckDBNativeAttempt, DuckDBNativeAttemptIssue]
 
-pub fn prepare_duckdb_native_issuer(@query_planning.QueryTwoReceiptContract, @query_planning.QueryRequirement, String, Int, (DuckDBNativeAttempt) -> Bool) -> Result[DuckDBNativeIssuer, DuckDBEvidenceIssue]
+pub fn prepare_duckdb_native_issuer(@query_planning.QueryTwoReceiptContract, @query_planning.QueryRequirement, String, Int32, (DuckDBNativeAttempt) -> Bool) -> Result[DuckDBNativeIssuer, DuckDBEvidenceIssue]
 
-pub fn prepare_duckdb_query(@query_planning.QueryRequirement, String, String, Int, @adapter.NativeQueryLimits) -> Result[DuckDBQueryPreparation, @adapter.NativeQueryIssue]
+pub fn prepare_duckdb_query(@query_planning.QueryRequirement, String, String, Int32, @adapter.NativeQueryLimits) -> Result[DuckDBQueryPreparation, @adapter.NativeQueryIssue]
 
-pub fn prepare_duckdb_query_issuer(@query_planning.QueryEvidenceContracts, @query_planning.QueryRequirement, String, Int, (DuckDBBroadAttempt) -> Bool) -> Result[DuckDBQueryIssuer, DuckDBEvidenceIssue]
+pub fn prepare_duckdb_query_issuer(@query_planning.QueryEvidenceContracts, @query_planning.QueryRequirement, String, Int32, (DuckDBBroadAttempt) -> Bool) -> Result[DuckDBQueryIssuer, DuckDBEvidenceIssue]
 
 pub fn prepare_issued_duckdb_broad_attempt(DuckDBQueryIssuer, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, DuckDBQueryPreparation]) -> Result[DuckDBBroadAttempt, DuckDBEvidenceIssue]
 
-pub fn prepare_issued_duckdb_native_attempt(DuckDBNativeIssuer, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, DuckDBNativePreparation], @adapter.PhysicalResultLimits, Int, @execution_relation.FixedInputGuardMeasureLimits) -> Result[DuckDBNativeAttempt, DuckDBEvidenceIssue]
+pub fn prepare_issued_duckdb_native_attempt(DuckDBNativeIssuer, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, DuckDBNativePreparation], @adapter.PhysicalResultLimits, Int32, @execution_relation.FixedInputGuardMeasureLimits) -> Result[DuckDBNativeAttempt, DuckDBEvidenceIssue]
 
 pub fn retain_duckdb_broad_attempt(DuckDBBroadAttempt, @query_planning.QueryRetentionLimits) -> Result[DuckDBBroadRetention, DuckDBBroadAttemptIssue]
 
@@ -169,9 +169,9 @@ pub fn settle_duckdb_native_transport(DuckDBNativeAttempt) -> Result[Unit, DuckD
 
 pub fn stage_duckdb_native_output_material(DuckDBNativeAttempt, @execution_relation.RetainedOutputMaterial) -> Result[Unit, DuckDBEvidenceIssue]
 
-pub fn stream_duckdb_native_output(DuckDBNativeAttempt, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int, Int) -> Result[Unit, DuckDBNativeAttemptIssue]
+pub fn stream_duckdb_native_output(DuckDBNativeAttempt, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int32, Int32) -> Result[Unit, DuckDBNativeAttemptIssue]
 
-pub fn stream_duckdb_native_validation(DuckDBNativeAttempt, @execution_relation.RowWireLimits, @execution_relation.FixedInputGuardMeasureLimits, Int) -> Result[Unit, DuckDBNativeAttemptIssue]
+pub fn stream_duckdb_native_validation(DuckDBNativeAttempt, @execution_relation.RowWireLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32) -> Result[Unit, DuckDBNativeAttemptIssue]
 
 pub fn verify_duckdb_broad_records(DuckDBQueryIssuer, DuckDBBroadAttempt, DuckDBBroadRecords) -> Result[Unit, DuckDBEvidenceIssue]
 
@@ -206,6 +206,7 @@ type DuckDBBroadRecords
 
 type DuckDBBroadRetention
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DuckDBBroadWork {
   SessionAndCatalog
   SourceScan
@@ -215,7 +216,7 @@ pub(all) enum DuckDBBroadWork {
   ObservationCapture
   Retention
   Cleanup
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum DuckDBEvidenceIssue {
   InvalidLimits
@@ -257,9 +258,9 @@ pub(all) enum DuckDBNativeCandidateIssue {
 pub(all) struct DuckDBNativeCompletionLimits {
   demand : @execution_relation.FixedInputGuardMeasureLimits
   receipts : @execution_relation.RowWireLimits
-  max_received_rows : Int
-  max_received_bytes : Int
-  max_retained_wire_bytes : Int
+  max_received_rows : Int32
+  max_received_bytes : Int32
+  max_retained_wire_bytes : Int32
   records : @query_planning.QueryMaterialLimits
   capture : @query_planning.QueryEvidenceLimits
 }
@@ -281,6 +282,7 @@ type DuckDBNativePreparation
 
 type DuckDBNativeRecords
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DuckDBNativeWork {
   SessionAndCatalog
   ValidationScan
@@ -293,7 +295,7 @@ pub(all) enum DuckDBNativeWork {
   ObservationCapture
   Retention
   Cleanup
-} derive(Eq, @debug.Debug)
+}
 
 type DuckDBQueryIssuer
 

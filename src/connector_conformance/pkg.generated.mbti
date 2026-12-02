@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn configure_subset(@physical_strategy_host.CapturedDAG, Array[@execution_relation.GeneratedSequence], Int, managed_providers? : Array[@local.ManagedProvider], retained_output? : Bool, execution_work? : Int, operation_entries? : Int) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
+pub fn configure_subset(@physical_strategy_host.CapturedDAG, Array[@execution_relation.GeneratedSequence], Int32, managed_providers? : Array[@local.ManagedProvider], retained_output? : Bool, execution_work? : Int32, operation_entries? : Int32) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
 // Errors
 

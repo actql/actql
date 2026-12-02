@@ -18,15 +18,15 @@ pub fn admit_generated_prefix(@program_source_builder.Source, Limits) -> Result[
 
 pub fn admit_generated_source(@program_source_builder.Source, Limits) -> Result[Program, SyntaxError]
 
-pub fn admitted_source_emission_construction_extent(Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn admitted_source_emission_construction_extent(Int32) -> @decode_shape.CollectionConstructionExtent?
 
-pub fn advance_program_json_input_preflight(ProgramJsonInput, Int) -> Result[@source_value.JsonSourcePreflightPoll, @source_value.JsonSourcePreflightIssue]
+pub fn advance_program_json_input_preflight(ProgramJsonInput, Int32) -> Result[@source_value.JsonSourcePreflightPoll, @source_value.JsonSourcePreflightIssue]
 
 pub fn cancel_program_json_input(ProgramJsonInput) -> Unit
 
-pub fn collect_effect_headers(Program, Int, Int) -> Result[EffectHeaders, EffectHeaderIssue]
+pub fn collect_effect_headers(Program, Int32, Int32) -> Result[EffectHeaders, EffectHeaderIssue]
 
-pub fn effect_header_at(EffectHeaders, Int) -> EffectHeader?
+pub fn effect_header_at(EffectHeaders, Int32) -> EffectHeader?
 
 pub fn effect_header_body(EffectHeader) -> @decode_core.Cursor
 
@@ -34,7 +34,7 @@ pub fn effect_header_command_input_key(EffectHeader) -> String?
 
 pub fn effect_header_contract_ref(EffectHeader) -> String
 
-pub fn effect_header_count(EffectHeaders) -> Int
+pub fn effect_header_count(EffectHeaders) -> Int32
 
 pub fn effect_header_create_values(EffectHeader) -> @decode_core.Cursor?
 
@@ -56,13 +56,13 @@ pub fn effect_header_source_result(EffectHeader) -> String?
 
 pub fn effect_header_source_table_input(EffectHeader) -> String?
 
-pub fn effect_header_stage(EffectHeader) -> Int
+pub fn effect_header_stage(EffectHeader) -> Int32
 
 pub fn effect_header_table_write(EffectHeader) -> @decode_core.Cursor?
 
 pub fn effect_headers_owner(EffectHeaders) -> Program
 
-pub fn effect_headers_work(EffectHeaders) -> Int
+pub fn effect_headers_work(EffectHeaders) -> Int32
 
 pub fn effect_names(Stage) -> Array[String]
 
@@ -76,9 +76,9 @@ pub fn emit_program_source(Program, @encode_core.Writer) -> Unit raise @encode_c
 
 pub fn emit_source_free_unit_program(Program, @encode_core.Writer) -> Bool raise @encode_core.EncodeFailure
 
-pub fn export_at(Program, Int) -> (String, String, String)?
+pub fn export_at(Program, Int32) -> (String, String, String)?
 
-pub fn export_count(Program) -> Int
+pub fn export_count(Program) -> Int32
 
 pub fn exports(Program) -> Array[(String, String, String)]
 
@@ -86,9 +86,9 @@ pub fn finish_program_input(ParsedProgramInput) -> Result[Program, SyntaxError]
 
 pub fn finish_program_json_input(ProgramJsonInput) -> Result[ParsedProgramInput, ProgramJsonInputIssue]
 
-pub fn import_at(Stage, Int) -> (String, ImportPort)?
+pub fn import_at(Stage, Int32) -> (String, ImportPort)?
 
-pub fn import_count(Stage) -> Int
+pub fn import_count(Stage) -> Int32
 
 pub fn imports(Stage) -> Array[(String, ImportPort)]
 
@@ -110,7 +110,7 @@ pub fn program_binding_names(Program) -> Array[String]
 
 pub fn program_body(Program) -> @decode_core.Cursor
 
-pub fn program_construction_extent(@decode_core.Cursor, Int) -> ProgramConstructionExtent?
+pub fn program_construction_extent(@decode_core.Cursor, Int32) -> ProgramConstructionExtent?
 
 pub fn program_construction_extent64(@decode_core.Cursor, Int64) -> ProgramConstructionExtent64?
 
@@ -118,7 +118,7 @@ pub fn program_constructor_container_extent(ProgramConstructorInventory) -> Prog
 
 pub fn program_constructor_control_extent(ProgramConstructorContainerExtent) -> ProgramConstructorControlExtent?
 
-pub fn program_constructor_failure_extent(Int) -> ProgramConstructorControlExtent?
+pub fn program_constructor_failure_extent(Int32) -> ProgramConstructorControlExtent?
 
 pub fn program_constructor_inspection_extent() -> ProgramConstructorControlExtent
 
@@ -142,7 +142,7 @@ pub fn program_parameter_names(Program) -> Array[String]
 
 pub fn program_preparation_data(Program) -> ProgramPreparationData
 
-pub fn program_representation_extent(Program, Int) -> ProgramRepresentationExtent?
+pub fn program_representation_extent(Program, Int32) -> ProgramRepresentationExtent?
 
 pub fn program_usage(Program) -> ProgramUsage
 
@@ -152,21 +152,21 @@ pub fn same_program_representation_owner(Program, Program) -> Bool
 
 pub fn stage_body(Stage) -> @decode_core.Cursor
 
-pub fn stage_closed_field_count() -> Int
+pub fn stage_closed_field_count() -> Int32
 
-pub fn stage_count(Program) -> Int
+pub fn stage_count(Program) -> Int32
 
 pub fn stage_input_declaration(Stage, String) -> @decode_core.Cursor?
 
-pub fn stage_input_declaration_count(Stage) -> Int
+pub fn stage_input_declaration_count(Stage) -> Int32
 
-pub fn stage_input_declaration_name_at(Stage, Int) -> String?
+pub fn stage_input_declaration_name_at(Stage, Int32) -> String?
 
 pub fn stage_steps_source(Stage) -> @decode_core.Cursor
 
-pub fn stage_table_input_at(Stage, Int) -> String?
+pub fn stage_table_input_at(Stage, Int32) -> String?
 
-pub fn stage_table_input_count(Stage) -> Int
+pub fn stage_table_input_count(Stage) -> Int32
 
 pub fn stages(Program) -> Array[Stage]
 
@@ -180,7 +180,7 @@ pub fn validate_reuse(Program, Limits) -> Result[Unit, SyntaxError]
 
 // Types and methods
 pub struct EffectHeader {
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
   kind : String
   source_result : String?
@@ -198,6 +198,7 @@ pub struct EffectHeaderIssue {
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectHeaderIssueKind {
   InvalidLimits
   BudgetExceeded
@@ -207,38 +208,42 @@ pub(all) enum EffectHeaderIssueKind {
   InvalidSourceResult
   InvalidFailurePolicy
   InvalidMaxItems
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectHeaders {
   owner : Program
   members : Array[EffectHeader]
-  work : Int
+  work : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Format {
   Auto
   Json
   Yaml
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ImportPort {
   Result(producer~ : String, result~ : String)
   Receipt(producer~ : String, effect~ : String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
   source : @source_value.ParseLimits
   tree : @decode_core.Limits
-  max_stages : Int
-} derive(Eq, @debug.Debug)
+  max_stages : Int32
+}
 
 type ParsedProgramInput
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Predecessor {
   Initial
   Accepted(String)
   Completed(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Prefix {
   id : String
@@ -250,40 +255,45 @@ pub struct Program {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProgramConstructionExtent {
-  stage_records : Int
+  stage_records : Int32
   import_tuple_bound : Int64
-  export_tuples : Int
+  export_tuples : Int32
   name_index_entries : Int64
   retained_array_capacity_bound : Int64
   retained_map_capacity_bound : Int64
-  inspection_work : Int
-} derive(Eq, @debug.Debug)
+  inspection_work : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProgramConstructionExtent64 {
-  stage_records : Int
+  stage_records : Int32
   import_tuple_bound : Int64
-  export_tuples : Int
+  export_tuples : Int32
   name_index_entries : Int64
   retained_array_capacity_bound : Int64
   retained_map_capacity_bound : Int64
   inspection_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct ProgramConstructorContainerExtent {
   retained : ProgramContainerConstructionExtent
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   // private fields
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProgramConstructorControlExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProgramConstructorInventory {
   retained : ProgramConstructionExtent64
   array_owners : Int64
@@ -294,7 +304,7 @@ pub(all) struct ProgramConstructorInventory {
   key_pairs : Int64
   normalization_calls : Int64
   retained_name_input_utf16 : Int64
-  max_name_input_utf16 : Int
+  max_name_input_utf16 : Int32
   input_bindings : Int64
   element_cursor_slots : Int64
   field_name_reads : Int64
@@ -302,11 +312,12 @@ pub(all) struct ProgramConstructorInventory {
   indexed_key_arrays : Int64
   name_reads : Int64
   retained_name_calls : Int64
-  max_retained_name_input_utf16 : Int
-  max_temporary_name_input_utf16 : Int
+  max_retained_name_input_utf16 : Int32
+  max_temporary_name_input_utf16 : Int32
   inspection_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProgramContainerConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
@@ -314,28 +325,31 @@ pub(all) struct ProgramContainerConstructionExtent {
   shallow_record_headers : Int64
   shallow_reference_slots : Int64
   shallow_scalar_words : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type ProgramJsonInput
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ProgramJsonInputIssue {
   Preflight(@source_value.JsonSourcePreflightIssue)
   Parser(@source_value.JsonParseControlIssue)
   Syntax(SyntaxError)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProgramPreparationData {
-  operations : Int
-  effect_members : Int
-  results : Int
-  external_inputs : Int
-  initial_fields : Int
-  possible_growth : Int
-  projected_fields : Int
-  max_label_utf16 : Int
+  operations : Int32
+  effect_members : Int32
+  results : Int32
+  external_inputs : Int32
+  initial_fields : Int32
+  possible_growth : Int32
+  projected_fields : Int32
+  max_label_utf16 : Int32
   may_contain_expression_syntax : Bool
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProgramRepresentationExtent {
   program_records : Int64
   stage_records : Int64
@@ -349,15 +363,17 @@ pub(all) struct ProgramRepresentationExtent {
   import_tuples : Int64
   export_tuples : Int64
   cursor_references : Int64
-  inspection_work : Int
-} derive(Eq, @debug.Debug)
+  inspection_work : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProgramUsage {
   source : @source_value.ParseUsage
   tree : @decode_core.AdmissionUsage
-  stages : Int
-} derive(Eq, @debug.Debug)
+  stages : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RetentionLimit {
   InputBytes
   SourceNodes
@@ -367,7 +383,7 @@ pub(all) enum RetentionLimit {
   StringBytes
   TotalStringBytes
   Stages
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Stage {
   id : String
@@ -375,6 +391,7 @@ pub struct Stage {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum StructuralIssue {
   WrongVersion
   EmptyName
@@ -390,8 +407,9 @@ pub(all) enum StructuralIssue {
   UnknownResult(String)
   UnknownEffect(String)
   UnknownInput(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SyntaxError {
   InvalidLimits
   Parse(@source_value.ParseError)
@@ -399,7 +417,7 @@ pub(all) enum SyntaxError {
   Decode(@decode_core.Issue)
   RetentionLimit(RetentionLimit, source_path~ : String)
   Structure(StructuralIssue, path~ : Array[@source_value.PathSegment], span~ : @source_span.Span)
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

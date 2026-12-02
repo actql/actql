@@ -20,11 +20,11 @@ pub fn from_contract(@value_contract.Contract, @text_time_policy.Policy) -> Resu
 
 pub fn from_output(Output) -> Result[Input, Issue]
 
-pub fn from_value(@value_admission.CheckedValue, @text_time_policy.Policy, max_text_bytes~ : Int) -> Result[Input, Issue]
+pub fn from_value(@value_admission.CheckedValue, @text_time_policy.Policy, max_text_bytes~ : Int32) -> Result[Input, Issue]
 
 pub fn input_contract(Input) -> @value_contract.Contract
 
-pub fn input_evidence_cid(Input, Int, Int, Int) -> String raise @encode_core.EncodeFailure
+pub fn input_evidence_cid(Input, Int32, Int32, Int32) -> String raise @encode_core.EncodeFailure
 
 pub fn input_evidence_source(Input) -> String
 
@@ -53,6 +53,7 @@ pub fn output_replacements(Output) -> Int64?
 // Types and methods
 type Input
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -61,7 +62,7 @@ pub(all) enum Issue {
   OutputCeiling
   ReplacementCeiling
   InvalidPatternMode
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum Operation {
   SplitPart
@@ -78,12 +79,13 @@ pub(all) enum Operation {
   RegexReplace(@regex_replacement.Replacement)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Origin {
   ValueContract
   KnownValue
   RuntimePreflight
   DerivedOutput
-} derive(Eq, @debug.Debug)
+}
 
 type Output
 

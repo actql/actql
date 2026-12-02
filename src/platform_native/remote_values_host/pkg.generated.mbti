@@ -20,7 +20,7 @@ import {
 // Values
 pub fn install_native_remote_values_task_executor(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientValuesCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @remote_site_protocol.RemoteInputBinding, @client_local_host.ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, NativeRemoteValuesTaskLimits) -> Result[NativeRemoteValuesTaskExecutor, NativeRemoteValuesHostIssue]
 
-pub fn open_native_remote_values_site_endpoint(@remote_runtime.NativeRemoteRuntime, @remote_journal.Journal, NativeRemoteValuesTaskExecutor, String, String, Int) -> Result[NativeRemoteValuesSiteEndpoint, NativeRemoteValuesSiteEndpointIssue]
+pub fn open_native_remote_values_site_endpoint(@remote_runtime.NativeRemoteRuntime, @remote_journal.Journal, NativeRemoteValuesTaskExecutor, String, String, Int32) -> Result[NativeRemoteValuesSiteEndpoint, NativeRemoteValuesSiteEndpointIssue]
 
 pub fn open_native_remote_values_site_runtime(@execution_site.ExecutionSite, @runtime_bundle.NativeActiveRuntimeBinding, String, String, NativeRemoteValuesTaskExecutor, @remote_journal.Journal, @runtime_bundle.NativeRuntimeBundleStore, Array[@remote_site_protocol.RemoteDispatchBudget]) -> Result[@remote_runtime.NativeRemoteRuntime, NativeRemoteValuesHostIssue]
 
@@ -39,13 +39,13 @@ pub(all) enum NativeRemoteValuesHostIssue {
 type NativeRemoteValuesSiteEndpoint
 pub fn NativeRemoteValuesSiteEndpoint::cancel_json(Self, String, String) -> Result[String, NativeRemoteValuesSiteEndpointIssue]
 pub fn NativeRemoteValuesSiteEndpoint::dispatch_json(Self, String, String) -> Result[String, NativeRemoteValuesSiteEndpointIssue]
-pub fn NativeRemoteValuesSiteEndpoint::open_output_manifest_reader(Self, String, String, Int) -> Result[@remote_runtime.NativeRemoteOutputManifestReader, NativeRemoteValuesSiteEndpointIssue]
+pub fn NativeRemoteValuesSiteEndpoint::open_output_manifest_reader(Self, String, String, Int32) -> Result[@remote_runtime.NativeRemoteOutputManifestReader, NativeRemoteValuesSiteEndpointIssue]
 pub fn NativeRemoteValuesSiteEndpoint::output_plan_json(Self, String, String) -> Result[String, NativeRemoteValuesSiteEndpointIssue]
 pub fn NativeRemoteValuesSiteEndpoint::query_json(Self, String, String) -> Result[String, NativeRemoteValuesSiteEndpointIssue]
 pub fn NativeRemoteValuesSiteEndpoint::release_json(Self, String, String) -> Result[String, NativeRemoteValuesSiteEndpointIssue]
-pub fn NativeRemoteValuesSiteEndpoint::route(Self) -> (String, Int)
-pub fn NativeRemoteValuesSiteEndpoint::send_output_direct(Self, @http_client.Client, @remote_transfer_journal.Journal, String, String, String, Int, Int, Int, Int64) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteValuesSiteEndpointIssue]
-pub fn NativeRemoteValuesSiteEndpoint::send_output_direct_json(Self, @http_client.Client, @remote_transfer_journal.Journal, String, String, String, Int, Int, Int, Int64) -> Result[String, NativeRemoteValuesSiteEndpointIssue]
+pub fn NativeRemoteValuesSiteEndpoint::route(Self) -> (String, Int32)
+pub fn NativeRemoteValuesSiteEndpoint::send_output_direct(Self, @http_client.Client, @remote_transfer_journal.Journal, String, String, String, Int32, Int32, Int32, Int64) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteValuesSiteEndpointIssue]
+pub fn NativeRemoteValuesSiteEndpoint::send_output_direct_json(Self, @http_client.Client, @remote_transfer_journal.Journal, String, String, String, Int32, Int32, Int32, Int64) -> Result[String, NativeRemoteValuesSiteEndpointIssue]
 
 pub(all) enum NativeRemoteValuesSiteEndpointIssue {
   InvalidConfiguration
@@ -64,11 +64,11 @@ type NativeRemoteValuesTaskExecutor
 pub fn NativeRemoteValuesTaskExecutor::result_definition_cid(Self) -> String
 
 pub(all) struct NativeRemoteValuesTaskLimits {
-  finalization_quantum : Int
-  max_finalization_rounds : Int
+  finalization_quantum : Int32
+  max_finalization_rounds : Int32
   row_decode : @execution_relation.RetainedRowDecodeLimits
-  bridge_max_entries : Int
-  bridge_max_name_bytes : Int
+  bridge_max_entries : Int32
+  bridge_max_name_bytes : Int32
   output : @remote_standard_host.NativeRemoteStandardTaskLimits
 }
 

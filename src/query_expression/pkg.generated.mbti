@@ -10,11 +10,11 @@ import {
 }
 
 // Values
-pub fn append(@query_syntax.Expression, (Array[@query_syntax.NamePart]) -> String?, @program_source_builder.Builder, Int, resolve_parameter? : ((String) -> Result[String, Issue])?) -> Result[@program_source_builder.Node, Diagnostic]
+pub fn append(@query_syntax.Expression, (Array[@query_syntax.NamePart]) -> String?, @program_source_builder.Builder, Int32, resolve_parameter? : ((String) -> Result[String, Issue])?) -> Result[@program_source_builder.Node, Diagnostic]
 
-pub fn append_with_macros(@query_syntax.Expression, (Array[@query_syntax.NamePart]) -> String?, (Array[@query_syntax.NamePart], Array[@query_syntax.NamePart]) -> MacroValue?, @program_source_builder.Builder, Int, resolve_properties? : Bool, resolve_parameter? : ((String) -> Result[String, Issue])?, resolve_row? : ((Array[@query_syntax.NamePart]) -> Array[(String, String)]?)?) -> Result[@program_source_builder.Node, Diagnostic]
+pub fn append_with_macros(@query_syntax.Expression, (Array[@query_syntax.NamePart]) -> String?, (Array[@query_syntax.NamePart], Array[@query_syntax.NamePart]) -> MacroValue?, @program_source_builder.Builder, Int32, resolve_properties? : Bool, resolve_parameter? : ((String) -> Result[String, Issue])?, resolve_row? : ((Array[@query_syntax.NamePart]) -> Array[(String, String)]?)?) -> Result[@program_source_builder.Node, Diagnostic]
 
-pub fn append_with_properties(@query_syntax.Expression, (Array[@query_syntax.NamePart]) -> String?, @program_source_builder.Builder, Int, resolve_parameter? : ((String) -> Result[String, Issue])?, resolve_row? : ((Array[@query_syntax.NamePart]) -> Array[(String, String)]?)?, resolve_row_with_work? : ((Array[@query_syntax.NamePart], Int) -> Result[(Array[(String, String)], Int)?, Issue])?) -> Result[@program_source_builder.Node, Diagnostic]
+pub fn append_with_properties(@query_syntax.Expression, (Array[@query_syntax.NamePart]) -> String?, @program_source_builder.Builder, Int32, resolve_parameter? : ((String) -> Result[String, Issue])?, resolve_row? : ((Array[@query_syntax.NamePart]) -> Array[(String, String)]?)?, resolve_row_with_work? : ((Array[@query_syntax.NamePart], Int32) -> Result[(Array[(String, String)], Int32)?, Issue])?) -> Result[@program_source_builder.Node, Diagnostic]
 
 pub fn expression(Lowered) -> @expression_syntax.Expression
 
@@ -24,7 +24,7 @@ pub fn numeric_literal(String) -> Result[Double, Issue]
 
 pub fn same_binary_operator(String, String) -> Bool
 
-pub fn same_scalar_function(Array[@query_syntax.NamePart], Array[@query_syntax.NamePart], arity? : Int?) -> Bool
+pub fn same_scalar_function(Array[@query_syntax.NamePart], Array[@query_syntax.NamePart], arity? : Int32?) -> Bool
 
 pub fn source(Lowered) -> @program_source_builder.Source
 
@@ -36,6 +36,7 @@ pub(all) struct Diagnostic {
   origin : @frontend_source_map.Origin?
 }
 
+#derive(@debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   WorkLimit
@@ -46,19 +47,19 @@ pub(all) enum Issue {
   Construction(@program_source_builder.Issue)
   Admission(@expression_syntax.Issue)
   UnsupportedCast
-} derive(@debug.Debug)
+}
 
 pub(all) struct Limits {
   construction : @program_source_builder.Limits
   expression : @expression_syntax.Limits
-  max_work : Int
+  max_work : Int32
 }
 
 type Lowered
 
 pub(all) enum MacroValue {
   Field(String)
-  Integer(Int)
+  Integer(Int32)
 }
 
 // Type aliases

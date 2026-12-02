@@ -58,11 +58,11 @@ pub fn analytic_order_input(AnalyticPositionOrder) -> Target
 
 pub fn analytic_order_retained(AnalyticPositionOrder) -> LogicalOrder?
 
-pub fn analytic_position_order(CheckedPipeline, Int) -> AnalyticPositionOrder?
+pub fn analytic_position_order(CheckedPipeline, Int32) -> AnalyticPositionOrder?
 
-pub fn author_guard_at(AuthorGuards, Int) -> AuthorGuard?
+pub fn author_guard_at(AuthorGuards, Int32) -> AuthorGuard?
 
-pub fn author_guard_count(AuthorGuards) -> Int
+pub fn author_guard_count(AuthorGuards) -> Int32
 
 pub fn author_guard_field(AuthorGuard) -> String
 
@@ -74,9 +74,9 @@ pub fn author_guard_scope(AuthorGuard) -> GuardScope
 
 pub fn author_guard_source(AuthorGuard) -> @decode_core.Cursor
 
-pub fn author_guard_step(AuthorGuard) -> Int
+pub fn author_guard_step(AuthorGuard) -> Int32
 
-pub fn author_guard_step_range(AuthorGuards, Int) -> (Int, Int)?
+pub fn author_guard_step_range(AuthorGuards, Int32) -> (Int32, Int32)?
 
 pub fn author_guard_unit(AuthorGuard) -> @capacity_derivation.BoundUnit
 
@@ -84,27 +84,27 @@ pub fn author_guard_value(AuthorGuard) -> @relation_typing.CountValue
 
 pub fn author_guards_pipeline(AuthorGuards) -> CheckedPipeline
 
-pub fn author_guards_usage(AuthorGuards) -> (Int, Int)
+pub fn author_guards_usage(AuthorGuards) -> (Int32, Int32)
 
 pub fn begin_pipeline_evidence_read(@decode_core.Cursor, Array[(String, InputContract)], @parameter_binding.Declarations?, @decode_core.Cursor?, Limits, calendar_profile? : @calendar_profile.Profile?, text_rank_profile? : @text_rank_profile.Profile?, delta_contracts? : Array[(String, @relation_schema.FieldName, @graph_contract.CheckedContract)], model_tasks? : @check_environment.ModelTasks?) -> Result[PipelineEvidenceRead, Issue]
 
-pub fn bind_author_guards(AuthorGuards, @parameter_binding.BoundValues?, max_work~ : Int, max_text_bytes~ : Int) -> Result[BoundAuthorGuards, Issue]
+pub fn bind_author_guards(AuthorGuards, @parameter_binding.BoundValues?, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[BoundAuthorGuards, Issue]
 
-pub fn bind_contextual_guards(ContextualClosure, Array[@parameter_binding.BoundValues?], max_work~ : Int, max_text_bytes~ : Int) -> Result[BoundGuardClosure, ProducerOrderIssue]
+pub fn bind_contextual_guards(ContextualClosure, Array[@parameter_binding.BoundValues?], max_work~ : Int32, max_text_bytes~ : Int32) -> Result[BoundGuardClosure, ProducerOrderIssue]
 
 pub fn bound_guard_bindings(BoundAuthorGuards) -> @parameter_binding.BoundValues?
 
-pub fn bound_guard_closure_at(BoundGuardClosure, Int) -> BoundAuthorGuards?
+pub fn bound_guard_closure_at(BoundGuardClosure, Int32) -> BoundAuthorGuards?
 
 pub fn bound_guard_closure_source(BoundGuardClosure) -> ContextualClosure
 
-pub fn bound_guard_closure_usage(BoundGuardClosure) -> (Int, Int)
+pub fn bound_guard_closure_usage(BoundGuardClosure) -> (Int32, Int32)
 
 pub fn bound_guard_occurrences(BoundAuthorGuards) -> AuthorGuards
 
-pub fn bound_guard_usage(BoundAuthorGuards) -> (Int, Int)
+pub fn bound_guard_usage(BoundAuthorGuards) -> (Int32, Int32)
 
-pub fn bound_guard_value_at(BoundAuthorGuards, Int) -> Int64?
+pub fn bound_guard_value_at(BoundAuthorGuards, Int32) -> Int64?
 
 pub fn candidate_key(CheckedPipeline, Target) -> @relation_evidence.KeyedRelation?
 
@@ -120,19 +120,19 @@ pub fn check_with_evidence(@decode_core.Cursor, Array[(String, InputContract)], 
 
 pub fn clear_pipeline_evidence_read(PipelineEvidenceRead) -> Unit
 
-pub fn collect_author_guards(CheckedPipeline, max_work~ : Int, max_text_bytes~ : Int) -> Result[AuthorGuards, Issue]
+pub fn collect_author_guards(CheckedPipeline, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[AuthorGuards, Issue]
 
-pub fn collect_expression_slots(CheckedPipeline, max_work~ : Int, max_slots~ : Int) -> Result[ExpressionSlots, ExpressionSlotIssue]
+pub fn collect_expression_slots(CheckedPipeline, max_work~ : Int32, max_slots~ : Int32) -> Result[ExpressionSlots, ExpressionSlotIssue]
 
-pub fn collect_parameter_slots(CheckedPipeline, max_work~ : Int, max_slots~ : Int) -> Result[ParameterSlots, ExpressionSlotIssue]
+pub fn collect_parameter_slots(CheckedPipeline, max_work~ : Int32, max_slots~ : Int32) -> Result[ParameterSlots, ExpressionSlotIssue]
 
 pub fn combine_relation_evidence(@decode_core.Cursor, @relation_evidence.KeySet, @relation_evidence.RankingInput) -> Result[RelationEvidence, Issue]
 
 pub fn completeness_belongs_to(CompletenessRequirement, CheckedPipeline, Target) -> Bool
 
-pub fn completeness_dependency_at(CompletenessRequirement, Int) -> CompletenessDependency?
+pub fn completeness_dependency_at(CompletenessRequirement, Int32) -> CompletenessDependency?
 
-pub fn completeness_dependency_count(CompletenessRequirement) -> Int
+pub fn completeness_dependency_count(CompletenessRequirement) -> Int32
 
 pub fn completeness_pipeline(CompletenessRequirement) -> CheckedPipeline
 
@@ -142,67 +142,67 @@ pub fn completeness_scope(CompletenessRequirement) -> CompletenessScope
 
 pub fn completeness_target(CompletenessRequirement) -> Target
 
-pub fn contextual_closure_at(ContextualClosure, Int) -> ContextualOrders?
+pub fn contextual_closure_at(ContextualClosure, Int32) -> ContextualOrders?
 
-pub fn contextual_closure_count(ContextualClosure) -> Int
+pub fn contextual_closure_count(ContextualClosure) -> Int32
 
-pub fn contextual_closure_guards_at(ContextualClosure, Int) -> AuthorGuards?
+pub fn contextual_closure_guards_at(ContextualClosure, Int32) -> AuthorGuards?
 
 pub fn contextual_closure_root(ContextualClosure) -> ContextualOrders
 
-pub fn contextual_closure_steps(ContextualClosure) -> Int
+pub fn contextual_closure_steps(ContextualClosure) -> Int32
 
-pub fn contextual_closure_usage(ContextualClosure) -> (Int, Int)
+pub fn contextual_closure_usage(ContextualClosure) -> (Int32, Int32)
 
-pub fn contextual_order_at(ContextualOrders, Int, Int) -> ContextualOrder?
+pub fn contextual_order_at(ContextualOrders, Int32, Int32) -> ContextualOrder?
 
-pub fn contextual_order_count(ContextualOrders, Int) -> Int?
+pub fn contextual_order_count(ContextualOrders, Int32) -> Int32?
 
-pub fn contextual_orders_at(ContextualOrders, Int) -> Array[ContextualOrder]?
+pub fn contextual_orders_at(ContextualOrders, Int32) -> Array[ContextualOrder]?
 
-pub fn contextual_orders_count(ContextualOrders) -> Int
+pub fn contextual_orders_count(ContextualOrders) -> Int32
 
 pub fn contextual_orders_pipeline(ContextualOrders) -> CheckedPipeline
 
-pub fn contextual_orders_usage(ContextualOrders) -> (Int, Int)
+pub fn contextual_orders_usage(ContextualOrders) -> (Int32, Int32)
 
 pub fn current(CheckedPipeline) -> Target?
 
 pub fn expected_delta_contract(CheckedPipeline, Target, @relation_schema.FieldName) -> @graph_contract.CheckedContract?
 
-pub fn expression_slot_at(ExpressionSlots, Int) -> ExpressionSlot?
+pub fn expression_slot_at(ExpressionSlots, Int32) -> ExpressionSlot?
 
-pub fn expression_slot_count(ExpressionSlots) -> Int
+pub fn expression_slot_count(ExpressionSlots) -> Int32
 
 pub fn expression_slots_pipeline(ExpressionSlots) -> CheckedPipeline
 
-pub fn expression_slots_work(ExpressionSlots) -> Int
+pub fn expression_slots_work(ExpressionSlots) -> Int32
 
 pub fn graph_count(CheckedPipeline, Target) -> GraphCount?
 
-pub fn group_order_at(GroupOrders, Int) -> AggregateOrder?
+pub fn group_order_at(GroupOrders, Int32) -> AggregateOrder?
 
 pub fn group_orders_consumer(GroupOrders) -> CheckedStep
 
-pub fn group_orders_count(GroupOrders) -> Int
+pub fn group_orders_count(GroupOrders) -> Int32
 
 pub fn group_orders_input(GroupOrders) -> Target
 
-pub fn group_orders_usage(GroupOrders) -> (Int, Int)
+pub fn group_orders_usage(GroupOrders) -> (Int32, Int32)
 
 pub fn initial_from(CheckedPipeline) -> @decode_core.Cursor?
 
-pub fn input_at(CheckedPipeline, Int) -> (String, @carrier_contract.Carrier)?
+pub fn input_at(CheckedPipeline, Int32) -> (String, @carrier_contract.Carrier)?
 
-pub fn input_contract_at(CheckedPipeline, Int) -> InputContract?
+pub fn input_contract_at(CheckedPipeline, Int32) -> InputContract?
 
-pub fn input_count(CheckedPipeline) -> Int
+pub fn input_count(CheckedPipeline) -> Int32
 
-pub fn input_key(CheckedPipeline, Int) -> @relation_evidence.KeyedRelation?
+pub fn input_key(CheckedPipeline, Int32) -> @relation_evidence.KeyedRelation?
 
-pub fn input_occurrence_at(CheckedStep, Int) -> InputOccurrence?
+pub fn input_occurrence_at(CheckedStep, Int32) -> InputOccurrence?
 
-pub fn input_occurrence_count(CheckedStep) -> Int
+pub fn input_occurrence_count(CheckedStep) -> Int32
 
 pub fn input_occurrences(CheckedStep) -> Array[InputOccurrence]
 
@@ -214,17 +214,17 @@ pub fn input_order_requirement(InputOrderResolution) -> @relation_typing.Validat
 
 pub fn input_order_target(InputOrderResolution) -> Target
 
-pub fn input_producer(CheckedPipeline, Int) -> ProducedInput?
+pub fn input_producer(CheckedPipeline, Int32) -> ProducedInput?
 
 pub fn input_publication(PublishedInput) -> ResultPublication
 
 pub fn inputs(CheckedPipeline) -> Array[(String, @carrier_contract.Carrier)]
 
-pub fn interval_join_evidence(CheckedPipeline, Int) -> JoinEvidence?
+pub fn interval_join_evidence(CheckedPipeline, Int32) -> JoinEvidence?
 
-pub fn join_evidence(CheckedPipeline, Int) -> JoinEvidence?
+pub fn join_evidence(CheckedPipeline, Int32) -> JoinEvidence?
 
-pub fn lag_order_completion(CheckedPipeline, Int) -> SortCompletion?
+pub fn lag_order_completion(CheckedPipeline, Int32) -> SortCompletion?
 
 pub fn literal_domains(CheckedPipeline, Target) -> @relation_evidence.LiteralDomains?
 
@@ -242,21 +242,21 @@ pub fn nest_order_key(NestOrder) -> @relation_evidence.KeyedRelation?
 
 pub fn nest_order_strategy(NestOrder) -> NestOrderStrategy
 
-pub fn nest_order_term_at(NestOrder, Int) -> NestOrderTerm?
+pub fn nest_order_term_at(NestOrder, Int32) -> NestOrderTerm?
 
-pub fn nest_order_term_count(NestOrder) -> Int
+pub fn nest_order_term_count(NestOrder) -> Int32
 
-pub fn nest_order_usage(NestOrder) -> (Int, Int)
+pub fn nest_order_usage(NestOrder) -> (Int32, Int32)
 
-pub fn operation_obligation_group_at(CheckedOperation, Int) -> OperationObligations?
+pub fn operation_obligation_group_at(CheckedOperation, Int32) -> OperationObligations?
 
-pub fn operation_obligation_group_count(CheckedOperation) -> Int
+pub fn operation_obligation_group_count(CheckedOperation) -> Int32
 
-pub fn operation_obligation_source_at(OperationObligations, Int) -> @decode_core.Cursor?
+pub fn operation_obligation_source_at(OperationObligations, Int32) -> @decode_core.Cursor?
 
-pub fn operation_obligations_at(OperationObligations, Int) -> OperationObligation?
+pub fn operation_obligations_at(OperationObligations, Int32) -> OperationObligation?
 
-pub fn operation_obligations_count(OperationObligations) -> Int
+pub fn operation_obligations_count(OperationObligations) -> Int32
 
 pub fn operation_obligations_graph_bounds(OperationObligations) -> @graph_typing.CheckedGraphBounds?
 
@@ -290,13 +290,13 @@ pub fn operation_obligations_subgraph(OperationObligations) -> @graph_typing.Che
 
 pub fn operation_order_demand(OperationObligation) -> OperationOrderDemand?
 
-pub fn operation_profile_adopted_law_at(OperationProfile, Int) -> AdoptedOperationLaw?
+pub fn operation_profile_adopted_law_at(OperationProfile, Int32) -> AdoptedOperationLaw?
 
-pub fn operation_profile_adopted_law_count(OperationProfile) -> Int
+pub fn operation_profile_adopted_law_count(OperationProfile) -> Int32
 
-pub fn operation_profile_at(CheckedOperation, Int) -> OperationProfile?
+pub fn operation_profile_at(CheckedOperation, Int32) -> OperationProfile?
 
-pub fn operation_profile_count(CheckedOperation) -> Int
+pub fn operation_profile_count(CheckedOperation) -> Int32
 
 pub fn operation_profile_id(OperationProfile) -> String
 
@@ -306,9 +306,9 @@ pub fn operation_scalar_demand(OperationObligation) -> OperationScalarDemand?
 
 pub fn operation_scalar_name(OperationScalarDemand) -> String
 
-pub fn order_dependency_at(LogicalOrder, Int) -> Target?
+pub fn order_dependency_at(LogicalOrder, Int32) -> Target?
 
-pub fn order_dependency_count(LogicalOrder) -> Int
+pub fn order_dependency_count(LogicalOrder) -> Int32
 
 pub fn order_input_producer(LogicalOrder) -> ProducedInput?
 
@@ -330,13 +330,13 @@ pub fn output_carrier(CheckedPipeline) -> @carrier_contract.Carrier?
 
 pub fn output_schema(CheckedPipeline) -> @relation_schema.Schema?
 
-pub fn parameter_slot_at(ParameterSlots, Int) -> ParameterSlot?
+pub fn parameter_slot_at(ParameterSlots, Int32) -> ParameterSlot?
 
-pub fn parameter_slot_count(ParameterSlots) -> Int
+pub fn parameter_slot_count(ParameterSlots) -> Int32
 
 pub fn parameter_slots_pipeline(ParameterSlots) -> CheckedPipeline
 
-pub fn parameter_slots_work(ParameterSlots) -> Int
+pub fn parameter_slots_work(ParameterSlots) -> Int32
 
 pub fn parameters(CheckedPipeline) -> @parameter_binding.Declarations?
 
@@ -348,7 +348,7 @@ pub fn pipeline_evidence_read_control_retained_extent() -> @decode_shape.Collect
 
 pub fn pipeline_evidence_read_issue(PipelineEvidenceRead) -> Issue?
 
-pub fn pipeline_evidence_read_owned_work(PipelineEvidenceRead) -> Int?
+pub fn pipeline_evidence_read_owned_work(PipelineEvidenceRead) -> Int32?
 
 pub fn pipeline_evidence_read_phase(PipelineEvidenceRead) -> PipelineEvidenceReadPhase
 
@@ -396,9 +396,9 @@ pub fn publication_strategy(ResultPublication) -> @publication_order_policy.Stra
 
 pub fn publication_target(ResultPublication) -> Target
 
-pub fn publication_term_at(ResultPublication, Int) -> @publication_order_policy.Term?
+pub fn publication_term_at(ResultPublication, Int32) -> @publication_order_policy.Term?
 
-pub fn publication_term_count(ResultPublication) -> Int
+pub fn publication_term_count(ResultPublication) -> Int32
 
 pub fn publish_produced_input(CheckedPipeline, Target, @relation_typing.CheckedOperation, @decode_core.Cursor?, Limits) -> Result[PublishedInput, Issue]
 
@@ -408,15 +408,15 @@ pub fn published_input_usage(PublishedInput) -> Usage
 
 pub fn ranking_evidence(CheckedPipeline, Target) -> @relation_evidence.RankingInput?
 
-pub fn resolve_contextual_closure(CheckedPipeline, max_steps~ : Int, max_work~ : Int, max_text_bytes~ : Int) -> Result[ContextualClosure, ProducerOrderIssue]
+pub fn resolve_contextual_closure(CheckedPipeline, max_steps~ : Int32, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[ContextualClosure, ProducerOrderIssue]
 
-pub fn resolve_contextual_orders(CheckedPipeline, max_steps~ : Int, max_work~ : Int, max_text_bytes~ : Int) -> Result[ContextualOrders, Issue]
+pub fn resolve_contextual_orders(CheckedPipeline, max_steps~ : Int32, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[ContextualOrders, Issue]
 
-pub fn resolve_existing_input_order(CheckedPipeline, Int) -> InputOrderResolution?
+pub fn resolve_existing_input_order(CheckedPipeline, Int32) -> InputOrderResolution?
 
-pub fn resolve_group_orders(CheckedPipeline, Int, max_work~ : Int, max_text_bytes~ : Int) -> Result[GroupOrders, Issue]
+pub fn resolve_group_orders(CheckedPipeline, Int32, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[GroupOrders, Issue]
 
-pub fn resolve_nest_order(CheckedPipeline, Int, max_work~ : Int, max_text_bytes~ : Int) -> Result[NestOrder, Issue]
+pub fn resolve_nest_order(CheckedPipeline, Int32, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[NestOrder, Issue]
 
 pub fn row_count(CheckedPipeline, Target) -> RowCount?
 
@@ -428,7 +428,7 @@ pub fn serialization_max_bytes(CheckedSerialization) -> @relation_typing.Checked
 
 pub fn serialization_max_rows(CheckedSerialization) -> @relation_typing.CheckedCountValue?
 
-pub fn serialization_order(CheckedPipeline, Int) -> SerializationOrder?
+pub fn serialization_order(CheckedPipeline, Int32) -> SerializationOrder?
 
 pub fn serialization_order_completion(SerializationOrder) -> SortCompletion?
 
@@ -438,7 +438,7 @@ pub fn serialization_order_input(SerializationOrder) -> Target
 
 pub fn serialization_order_pipeline(SerializationOrder) -> CheckedPipeline
 
-pub fn serialization_order_step(SerializationOrder) -> Int
+pub fn serialization_order_step(SerializationOrder) -> Int32
 
 pub fn serialization_profile(CheckedSerialization) -> @run_publication.ContentSerializationProfile
 
@@ -448,15 +448,15 @@ pub fn serialization_sort_strategy(SerializationOrder) -> SortStrategy?
 
 pub fn serialization_source(CheckedSerialization) -> @decode_core.Cursor
 
-pub fn sort_completion_count(SortCompletion) -> Int
+pub fn sort_completion_count(SortCompletion) -> Int32
 
-pub fn sort_completion_field(SortCompletion, Int) -> @relation_schema.FieldName?
+pub fn sort_completion_field(SortCompletion, Int32) -> @relation_schema.FieldName?
 
 pub fn sort_completion_key(SortCompletion) -> @relation_evidence.KeyedRelation
 
-pub fn sort_completion_positional_count(SortCompletion, Int) -> Int
+pub fn sort_completion_positional_count(SortCompletion, Int32) -> Int32
 
-pub fn sort_order(CheckedPipeline, Int) -> SortOrder?
+pub fn sort_order(CheckedPipeline, Int32) -> SortOrder?
 
 pub fn sort_order_consumer(SortOrder) -> CheckedStep
 
@@ -466,7 +466,7 @@ pub fn sort_order_input(SortOrder) -> Target
 
 pub fn sort_order_pipeline(SortOrder) -> CheckedPipeline
 
-pub fn sort_order_step(SortOrder) -> Int
+pub fn sort_order_step(SortOrder) -> Int32
 
 pub fn sort_order_strategy(SortOrder) -> SortStrategy
 
@@ -476,13 +476,13 @@ pub fn starts_with_selected_local_generator(CheckedPipeline) -> Bool
 
 pub fn starts_with_values(CheckedPipeline) -> Bool
 
-pub fn step_at(CheckedPipeline, Int) -> CheckedStep?
+pub fn step_at(CheckedPipeline, Int32) -> CheckedStep?
 
-pub fn step_count(CheckedPipeline) -> Int
+pub fn step_count(CheckedPipeline) -> Int32
 
 pub fn step_schema(CheckedStep) -> @relation_schema.Schema?
 
-pub fn take_order(CheckedPipeline, Int) -> LogicalOrder?
+pub fn take_order(CheckedPipeline, Int32) -> LogicalOrder?
 
 pub fn take_pipeline_evidence_read(PipelineEvidenceRead) -> Result[CheckedPipeline, Issue]?
 
@@ -499,6 +499,7 @@ pub fn window_fields(WindowEvidence) -> (@relation_schema.FieldName, @relation_s
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum AdoptedOperationLaw {
   RelaScalar
   RelaPrimitive
@@ -506,7 +507,7 @@ pub(all) enum AdoptedOperationLaw {
   SgaIdentity
   GraphLaw
   VecaNumeric
-} derive(Eq, @debug.Debug)
+}
 
 type AggregateOrder
 
@@ -581,19 +582,21 @@ pub struct CompletenessDependency {
   projection : @relation_typing.CheckedOperation?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CompletenessDependencyRole {
   Operand(InputRole)
   ImportedProducer
-} derive(Eq, @debug.Debug)
+}
 
 type CompletenessRequirement
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CompletenessScope {
   InputExtent
   OperationResult
   BoundedQuery
   WindowResult
-} derive(Eq, @debug.Debug)
+}
 
 type Connections
 
@@ -612,8 +615,9 @@ pub enum ContextualOrder {
 
 type ContextualOrders
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExpressionConsumer {
-  DerivedField(String, Int?)
+  DerivedField(String, Int32?)
   RowFilter
   RowAssertion
   AggregateFilter(String)
@@ -621,57 +625,60 @@ pub(all) enum ExpressionConsumer {
   AnalyticFilter(String)
   AnalyticArgument(String)
   AnalyticDefault(String)
-  SequencePredicate(Int)
+  SequencePredicate(Int32)
   GraphMatchPredicate
   GraphSubgraphEdgePredicate
-  GraphTraverseEdgePredicate(Int)
-  GraphTraverseNodePredicate(Int)
+  GraphTraverseEdgePredicate(Int32)
+  GraphTraverseNodePredicate(Int32)
   GraphNodeSelectorPredicate
   GraphTargetSelectorPredicate
-  InferInput(Int)
-} derive(Eq, @debug.Debug)
+  InferInput(Int32)
+}
 
 pub struct ExpressionFilter {
-  slot : Int
+  slot : Int32
   expression : @expression_typing.TypedExpression
 }
 
 pub struct ExpressionSlot {
-  step : Int
+  step : Int32
   expression : @expression_typing.TypedExpression
   consumer : ExpressionConsumer
   filter : ExpressionFilter?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExpressionSlotIssue {
   InvalidLimits
   WorkLimit
   SlotLimit
-  InvalidBindings(Int)
-} derive(Eq, @debug.Debug)
+  InvalidBindings(Int32)
+}
 
 type ExpressionSlots
 
+#derive(Eq, @debug.Debug)
 pub struct GraphCount {
   nodes : RowCount?
   edges : RowCount?
-} derive(Eq, @debug.Debug)
+}
 
 type GroupOrders
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GuardScope {
   JoinOutputRows
   CrossJoinOutputRows
   IntervalJoinOutputRows
   NestedArrayItems
-  AggregateArrayItems(Int)
-  AggregateStringBytes(Int)
+  AggregateArrayItems(Int32)
+  AggregateStringBytes(Int32)
   SequenceMatchesPerKey
   SequenceOutputRows
   ComponentOutputRows
   TraverseOutputRows
   ShortestOutputRows
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum InputContract {
   ProducedInput(ProducedInput)
@@ -690,12 +697,13 @@ pub struct InputOccurrence {
 
 type InputOrderResolution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InputRole {
   Primary
   Left
   Right
-  Sample(Int)
-} derive(Eq, @debug.Debug)
+  Sample(Int32)
+}
 
 pub struct Issue {
   kind : IssueKind
@@ -705,6 +713,7 @@ pub struct Issue {
   range : @expression_text.Range?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -751,7 +760,7 @@ pub(all) enum IssueKind {
   Append(@relation_append.IssueKind)
   Nest(@relation_nest.IssueKind)
   Set(@relation_set.IssueKind)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct JoinEvidence {
   left : @relation_evidence.KeyedRelation?
@@ -760,25 +769,27 @@ pub struct JoinEvidence {
   cardinality : @relation_join_shape.Cardinality?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
-  max_steps : Int
-  max_work : Int
-  max_text_bytes : Int
-  max_nodes : Int
-  max_tokens : Int
-  max_depth : Int
-} derive(Eq, @debug.Debug)
+  max_steps : Int32
+  max_work : Int32
+  max_text_bytes : Int32
+  max_nodes : Int32
+  max_tokens : Int32
+  max_depth : Int32
+}
 
 type LogicalOrder
 
 type NestOrder
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NestOrderStrategy {
   Authored
   Inherited
   CandidateKey
   ProjectedFields
-} derive(Eq, @debug.Debug)
+}
 
 pub struct NestOrderTerm {
   field : @relation_schema.FieldName
@@ -824,16 +835,18 @@ pub(all) enum OperationObligation {
   EventRequirement(@event_typing.Obligation)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationObligationScope {
   Body
   SequenceRows
   SequenceSemantics
-  UnionFold(Int)
+  UnionFold(Int32)
   StartSelector
-} derive(Eq, @debug.Debug)
+}
 
 type OperationObligations
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationOrderDemand {
   CompleteOrder
   StableSequence
@@ -841,8 +854,9 @@ pub(all) enum OperationOrderDemand {
   PrefixSequence
   AnalyticPositions
   NestedRows
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationProfile {
   RelA
   SGA
@@ -851,8 +865,9 @@ pub(all) enum OperationProfile {
   VecA
   CalendarProfile
   TextRankProfile
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationScalarDemand {
   SafeInteger(String, minimum~ : Int64)
   Fraction(String)
@@ -860,10 +875,10 @@ pub(all) enum OperationScalarDemand {
   Duration(String)
   Milliseconds(String, signed~ : Bool)
   Timestamp(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ParameterSlot {
-  step : Int
+  step : Int32
   name : String
   source : @decode_core.Cursor
 }
@@ -872,6 +887,7 @@ type ParameterSlots
 
 type PipelineEvidenceRead
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PipelineEvidenceReadPhase {
   Carriers
   Keys
@@ -887,7 +903,7 @@ pub(all) enum PipelineEvidenceReadPhase {
   Failed
   Taken
   Cleared
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct PipelineEvidenceStepConstruction {
   peak : @decode_shape.CollectionConstructionExtent
@@ -920,10 +936,11 @@ type RelationEvidence
 
 type ResultPublication
 
+#derive(Eq, @debug.Debug)
 pub struct RowCount {
   upper : Int64
   exact : Bool
-} derive(Eq, @debug.Debug)
+}
 
 type SerializationOrder
 
@@ -936,17 +953,19 @@ pub enum SortStrategy {
   ExistingTotal(LogicalOrder)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Target {
-  Input(Int)
-  Step(Int)
-} derive(Eq, @debug.Debug)
+  Input(Int32)
+  Step(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  work : Int
-  text_bytes : Int
-  nodes : Int
-  tokens : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  text_bytes : Int32
+  nodes : Int32
+  tokens : Int32
+}
 
 type WindowEvidence
 

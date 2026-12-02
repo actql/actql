@@ -17,33 +17,33 @@ import {
 }
 
 // Values
-pub fn advance_components(ComponentsExecution, Int) -> Result[ComponentsPoll, ComponentsIssue]
+pub fn advance_components(ComponentsExecution, Int32) -> Result[ComponentsPoll, ComponentsIssue]
 
-pub fn advance_delta_apply(DeltaApplyExecution, Int) -> Result[DeltaApplyPoll, DeltaApplyIssue]
+pub fn advance_delta_apply(DeltaApplyExecution, Int32) -> Result[DeltaApplyPoll, DeltaApplyIssue]
 
-pub fn advance_delta_apply_input(DeltaApplyInputPreparation, Int) -> Result[DeltaApplyInputPoll, DeltaApplyIssue]
+pub fn advance_delta_apply_input(DeltaApplyInputPreparation, Int32) -> Result[DeltaApplyInputPoll, DeltaApplyIssue]
 
-pub fn advance_delta_diff(DeltaDiffExecution, Int) -> Result[DeltaDiffPoll, DeltaDiffIssue]
+pub fn advance_delta_diff(DeltaDiffExecution, Int32) -> Result[DeltaDiffPoll, DeltaDiffIssue]
 
-pub fn advance_graph_bounds(GraphBoundsExecution, Int) -> Result[GraphBoundsPoll, GraphBoundsIssue]
+pub fn advance_graph_bounds(GraphBoundsExecution, Int32) -> Result[GraphBoundsPoll, GraphBoundsIssue]
 
-pub fn advance_graph_degree(GraphDegreeExecution, Int) -> Result[GraphDegreePoll, GraphBoundsIssue]
+pub fn advance_graph_degree(GraphDegreeExecution, Int32) -> Result[GraphDegreePoll, GraphBoundsIssue]
 
-pub fn advance_graph_equality(GraphEqualityExecution, Int) -> Result[GraphEqualityPoll, GraphEqualityIssue]
+pub fn advance_graph_equality(GraphEqualityExecution, Int32) -> Result[GraphEqualityPoll, GraphEqualityIssue]
 
-pub fn advance_match_edges(MatchEdgesExecution, Int) -> Result[MatchEdgesPoll, MatchEdgesIssue]
+pub fn advance_match_edges(MatchEdgesExecution, Int32) -> Result[MatchEdgesPoll, MatchEdgesIssue]
 
-pub fn advance_match_nodes(MatchNodesExecution, Int) -> Result[MatchNodesPoll, MatchNodesIssue]
+pub fn advance_match_nodes(MatchNodesExecution, Int32) -> Result[MatchNodesPoll, MatchNodesIssue]
 
-pub fn advance_mean(MeanExecution, Int) -> Result[MeanPoll, MeanIssue]
+pub fn advance_mean(MeanExecution, Int32) -> Result[MeanPoll, MeanIssue]
 
-pub fn advance_normalize(NormalizeExecution, Int) -> Result[NormalizePoll, NormalizeIssue]
+pub fn advance_normalize(NormalizeExecution, Int32) -> Result[NormalizePoll, NormalizeIssue]
 
-pub fn advance_subgraph(SubgraphExecution, Int) -> Result[SubgraphPoll, SubgraphIssue]
+pub fn advance_subgraph(SubgraphExecution, Int32) -> Result[SubgraphPoll, SubgraphIssue]
 
-pub fn advance_traverse(TraverseExecution, Int) -> Result[TraversePoll, TraverseIssue]
+pub fn advance_traverse(TraverseExecution, Int32) -> Result[TraversePoll, TraverseIssue]
 
-pub fn advance_union(UnionExecution, Int) -> Result[UnionPoll, UnionIssue]
+pub fn advance_union(UnionExecution, Int32) -> Result[UnionPoll, UnionIssue]
 
 pub fn cleanup_components(ComponentsExecution) -> Result[Bool, ComponentsIssue]
 
@@ -75,9 +75,9 @@ pub fn cleanup_union(UnionExecution) -> Result[Bool, UnionIssue]
 
 pub fn components_cleanup_pending(ComponentsExecution) -> Bool
 
-pub fn components_max_noninterruptible_value_bytes(ComponentsExecution) -> Int
+pub fn components_max_noninterruptible_value_bytes(ComponentsExecution) -> Int32
 
-pub fn components_max_noninterruptible_value_nodes(ComponentsExecution) -> Int
+pub fn components_max_noninterruptible_value_nodes(ComponentsExecution) -> Int32
 
 pub fn delta_apply_cleanup_pending(DeltaApplyExecution) -> Bool
 
@@ -85,37 +85,37 @@ pub fn delta_diff_cleanup_pending(DeltaDiffExecution) -> Bool
 
 pub fn graph_bounds_cleanup_pending(GraphBoundsExecution) -> Bool
 
-pub fn graph_bounds_max_noninterruptible_value_bytes(GraphBoundsExecution) -> Int
+pub fn graph_bounds_max_noninterruptible_value_bytes(GraphBoundsExecution) -> Int32
 
-pub fn graph_bounds_max_noninterruptible_value_nodes(GraphBoundsExecution) -> Int
+pub fn graph_bounds_max_noninterruptible_value_nodes(GraphBoundsExecution) -> Int32
 
 pub fn graph_degree_cleanup_pending(GraphDegreeExecution) -> Bool
 
-pub fn graph_degree_max_noninterruptible_value_bytes(GraphDegreeExecution) -> Int
+pub fn graph_degree_max_noninterruptible_value_bytes(GraphDegreeExecution) -> Int32
 
-pub fn graph_degree_max_noninterruptible_value_nodes(GraphDegreeExecution) -> Int
+pub fn graph_degree_max_noninterruptible_value_nodes(GraphDegreeExecution) -> Int32
 
 pub fn graph_equality_cleanup_pending(GraphEqualityExecution) -> Bool
 
 pub fn match_edges_cleanup_pending(MatchEdgesExecution) -> Bool
 
-pub fn match_edges_max_noninterruptible_value_bytes(MatchEdgesExecution) -> Int
+pub fn match_edges_max_noninterruptible_value_bytes(MatchEdgesExecution) -> Int32
 
-pub fn match_edges_max_noninterruptible_value_nodes(MatchEdgesExecution) -> Int
+pub fn match_edges_max_noninterruptible_value_nodes(MatchEdgesExecution) -> Int32
 
-pub fn match_edges_scratch_slots(MatchEdgesExecution) -> Int
+pub fn match_edges_scratch_slots(MatchEdgesExecution) -> Int32
 
 pub fn match_edges_stopped(MatchEdgesExecution) -> Bool
 
-pub fn match_edges_type_probes(MatchEdgesExecution) -> Int
+pub fn match_edges_type_probes(MatchEdgesExecution) -> Int32
 
 pub fn match_nodes_cleanup_pending(MatchNodesExecution) -> Bool
 
-pub fn match_nodes_max_noninterruptible_value_bytes(MatchNodesExecution) -> Int
+pub fn match_nodes_max_noninterruptible_value_bytes(MatchNodesExecution) -> Int32
 
-pub fn match_nodes_max_noninterruptible_value_nodes(MatchNodesExecution) -> Int
+pub fn match_nodes_max_noninterruptible_value_nodes(MatchNodesExecution) -> Int32
 
-pub fn match_nodes_scratch_slots(MatchNodesExecution) -> Int
+pub fn match_nodes_scratch_slots(MatchNodesExecution) -> Int32
 
 pub fn match_nodes_stopped(MatchNodesExecution) -> Bool
 
@@ -125,91 +125,92 @@ pub fn mean_limits_valid(MeanLimits) -> Bool
 
 pub fn mean_reserved_output_limits(MeanReservation) -> @managed_graph_storage.Limits
 
-pub fn mean_reserved_scratch_bytes(MeanReservation) -> Int
+pub fn mean_reserved_scratch_bytes(MeanReservation) -> Int32
 
-pub fn mean_reserved_scratch_slots(MeanReservation) -> Int
+pub fn mean_reserved_scratch_slots(MeanReservation) -> Int32
 
 pub fn normalize_cleanup_pending(NormalizeExecution) -> Bool
 
-pub fn prepare_delta_apply_input(@lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, @execution_relation.ProducerRead, @bounded_graph_diff.Limits, @managed_graph_storage.Limits, Int64, () -> Bool) -> Result[DeltaApplyInputPreparation, DeltaApplyIssue]
+pub fn prepare_delta_apply_input(@lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, @execution_relation.ProducerRead, @bounded_graph_diff.Limits, @managed_graph_storage.Limits, Int64, () -> Bool) -> Result[DeltaApplyInputPreparation, DeltaApplyIssue]
 
 pub fn prepare_mean_reservation(@graph_typing.CheckedMean, @managed_graph_storage.Limits, MeanLimits) -> Result[MeanReservation, MeanResourceIssue]
 
-pub fn start_components(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_graph_runtime.ProducerRead, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[ComponentsExecution, ComponentsIssue]
+pub fn start_components(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_graph_runtime.ProducerRead, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[ComponentsExecution, ComponentsIssue]
 
-pub fn start_components_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[ComponentsExecution, ComponentsIssue]
+pub fn start_components_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[ComponentsExecution, ComponentsIssue]
 
-pub fn start_delta_apply_from_admitted_input(@bounded_execution.Control, DeltaApplyInputPreparation, control_work_limit? : Int?) -> Result[DeltaApplyExecution, DeltaApplyIssue]
+pub fn start_delta_apply_from_admitted_input(@bounded_execution.Control, DeltaApplyInputPreparation, control_work_limit? : Int32?) -> Result[DeltaApplyExecution, DeltaApplyIssue]
 
-pub fn start_delta_apply_inputs(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, @execution_relation.ProducerRead, @bounded_graph_diff.Limits, @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int?) -> Result[DeltaApplyExecution, DeltaApplyIssue]
+pub fn start_delta_apply_inputs(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, @execution_relation.ProducerRead, @bounded_graph_diff.Limits, @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int32?) -> Result[DeltaApplyExecution, DeltaApplyIssue]
 
-pub fn start_delta_diff_views(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, @managed_carrier_runtime.ProducerView, Int, @execution_relation.ValueLimits, @bounded_graph_diff.Limits, Int, Int, Int) -> Result[DeltaDiffExecution, DeltaDiffIssue]
+pub fn start_delta_diff_views(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, @bounded_graph_diff.Limits, Int32, Int32, Int32) -> Result[DeltaDiffExecution, DeltaDiffIssue]
 
-pub fn start_graph_bounds(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_graph_runtime.ProducerRead, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[GraphBoundsExecution, GraphBoundsIssue]
+pub fn start_graph_bounds(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_graph_runtime.ProducerRead, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[GraphBoundsExecution, GraphBoundsIssue]
 
-pub fn start_graph_bounds_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[GraphBoundsExecution, GraphBoundsIssue]
+pub fn start_graph_bounds_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[GraphBoundsExecution, GraphBoundsIssue]
 
-pub fn start_graph_composition_views(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int, Array[@managed_carrier_runtime.ProducerView], @managed_graph_storage.Limits, Int64, () -> Bool, Int?) -> Result[UnionExecution, UnionIssue]
+pub fn start_graph_composition_views(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, Array[@managed_carrier_runtime.ProducerView], @managed_graph_storage.Limits, Int64, () -> Bool, Int32?) -> Result[UnionExecution, UnionIssue]
 
-pub fn start_graph_degree(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_graph_runtime.ProducerRead, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[GraphDegreeExecution, GraphBoundsIssue]
+pub fn start_graph_degree(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_graph_runtime.ProducerRead, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[GraphDegreeExecution, GraphBoundsIssue]
 
-pub fn start_graph_degree_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[GraphDegreeExecution, GraphBoundsIssue]
+pub fn start_graph_degree_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[GraphDegreeExecution, GraphBoundsIssue]
 
-pub fn start_graph_equality_views(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, @managed_carrier_runtime.ProducerView, Int, @execution_relation.ValueLimits, Int, Int, Int, Int) -> Result[GraphEqualityExecution, GraphEqualityIssue]
+pub fn start_graph_equality_views(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Int32) -> Result[GraphEqualityExecution, GraphEqualityIssue]
 
-pub fn start_match_edges(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_graph_runtime.ProducerRead, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[MatchEdgesExecution, MatchEdgesIssue]
+pub fn start_match_edges(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_graph_runtime.ProducerRead, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[MatchEdgesExecution, MatchEdgesIssue]
 
-pub fn start_match_edges_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[MatchEdgesExecution, MatchEdgesIssue]
+pub fn start_match_edges_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[MatchEdgesExecution, MatchEdgesIssue]
 
-pub fn start_match_nodes(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_graph_runtime.ProducerRead, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[MatchNodesExecution, MatchNodesIssue]
+pub fn start_match_nodes(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_graph_runtime.ProducerRead, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[MatchNodesExecution, MatchNodesIssue]
 
-pub fn start_match_nodes_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[MatchNodesExecution, MatchNodesIssue]
+pub fn start_match_nodes_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[MatchNodesExecution, MatchNodesIssue]
 
-pub fn start_mean_views(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int, Array[@managed_carrier_runtime.ProducerView], @managed_graph_storage.Limits, MeanLimits, Int64, () -> Bool, control_work_limit? : Int?) -> Result[MeanExecution, MeanIssue]
+pub fn start_mean_views(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, Array[@managed_carrier_runtime.ProducerView], @managed_graph_storage.Limits, MeanLimits, Int64, () -> Bool, control_work_limit? : Int32?) -> Result[MeanExecution, MeanIssue]
 
-pub fn start_normalize_view(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int?) -> Result[NormalizeExecution, NormalizeIssue]
+pub fn start_normalize_view(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int32?) -> Result[NormalizeExecution, NormalizeIssue]
 
-pub fn start_prepared_delta_apply(@bounded_execution.Control, @bounded_graph_diff.ApplyPreparation, @managed_graph_runtime.OutputBuilder, () -> Bool, control_work_limit? : Int?) -> Result[DeltaApplyExecution, DeltaApplyIssue]
+pub fn start_prepared_delta_apply(@bounded_execution.Control, @bounded_graph_diff.ApplyPreparation, @managed_graph_runtime.OutputBuilder, () -> Bool, control_work_limit? : Int32?) -> Result[DeltaApplyExecution, DeltaApplyIssue]
 
-pub fn start_subgraph(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int, @managed_graph_runtime.ProducerRead, @execution_relation.ProducerRead?, @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int?) -> Result[SubgraphExecution, SubgraphIssue]
+pub fn start_subgraph(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, @managed_graph_runtime.ProducerRead, @execution_relation.ProducerRead?, @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int32?) -> Result[SubgraphExecution, SubgraphIssue]
 
-pub fn start_subgraph_view(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, @execution_relation.ProducerRead?, @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int?) -> Result[SubgraphExecution, SubgraphIssue]
+pub fn start_subgraph_view(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, @execution_relation.ProducerRead?, @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int32?) -> Result[SubgraphExecution, SubgraphIssue]
 
-pub fn start_subtraction_views(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int, Array[@managed_carrier_runtime.ProducerView], @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int?) -> Result[UnionExecution, UnionIssue]
+pub fn start_subtraction_views(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, Array[@managed_carrier_runtime.ProducerView], @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int32?) -> Result[UnionExecution, UnionIssue]
 
-pub fn start_traverse(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_graph_runtime.ProducerRead, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], max_paths? : Int) -> Result[TraverseExecution, TraverseIssue]
+pub fn start_traverse(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_graph_runtime.ProducerRead, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], max_paths? : Int32) -> Result[TraverseExecution, TraverseIssue]
 
-pub fn start_traverse_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, Int, @execution_relation.ValueLimits, Int, Int, Int, Array[@execution_relation.ProducerRead], max_paths? : Int) -> Result[TraverseExecution, TraverseIssue]
+pub fn start_traverse_view(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, Int32, Int32, Int32, Array[@execution_relation.ProducerRead], max_paths? : Int32) -> Result[TraverseExecution, TraverseIssue]
 
-pub fn start_union_views(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int, Array[@managed_carrier_runtime.ProducerView], @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int?) -> Result[UnionExecution, UnionIssue]
+pub fn start_union_views(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, Array[@managed_carrier_runtime.ProducerView], @managed_graph_storage.Limits, Int64, () -> Bool, control_work_limit? : Int32?) -> Result[UnionExecution, UnionIssue]
 
 pub fn subgraph_cleanup_pending(SubgraphExecution) -> Bool
 
 pub fn traverse_cleanup_pending(TraverseExecution) -> Bool
 
-pub fn traverse_predicate_starts(TraverseExecution) -> Int
+pub fn traverse_predicate_starts(TraverseExecution) -> Int32
 
-pub fn traverse_private_entry_count(TraverseExecution) -> Int
+pub fn traverse_private_entry_count(TraverseExecution) -> Int32
 
-pub fn traverse_private_workspace_usage(TraverseExecution) -> (Int, Int)
+pub fn traverse_private_workspace_usage(TraverseExecution) -> (Int32, Int32)
 
-pub fn traverse_shortest_winner_count(TraverseExecution) -> Int
+pub fn traverse_shortest_winner_count(TraverseExecution) -> Int32
 
 pub fn traverse_stopped(TraverseExecution) -> Bool
 
-pub fn traverse_value_item_attempts(TraverseExecution) -> Int
+pub fn traverse_value_item_attempts(TraverseExecution) -> Int32
 
 pub fn union_cleanup_pending(UnionExecution) -> Bool
 
-pub fn union_order_workspace_bytes(@graph_typing.CheckedUnion, @managed_graph_storage.Limits) -> Int?
+pub fn union_order_workspace_bytes(@graph_typing.CheckedUnion, @managed_graph_storage.Limits) -> Int32?
 
-pub fn union_workspace_slots(@carrier_contract.Graph, @managed_graph_storage.Limits, Int) -> Int?
+pub fn union_workspace_slots(@carrier_contract.Graph, @managed_graph_storage.Limits, Int32) -> Int32?
 
 // Errors
 
 // Types and methods
 type ComponentsExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ComponentsIssue {
   InvalidComponentsKernel
   ComponentsInputUnavailable
@@ -220,7 +221,7 @@ pub(all) enum ComponentsIssue {
   ComponentsOutput(@execution_relation.CaptureIssue)
   ComponentsCompletion(@execution_relation.TrustedOutputIssue)
   ComponentsExecutionIssue(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum ComponentsPoll {
   ComponentsContinue(progress~ : Int64, work~ : Int64)
@@ -232,13 +233,14 @@ pub enum ComponentsPoll {
 type DeltaApplyExecution
 
 pub enum DeltaApplyInputPoll {
-  DeltaApplyInputContinue(work~ : Int)
-  DeltaApplyInputReady(work~ : Int)
-  DeltaApplyInputFailed(DeltaApplyIssue, work~ : Int)
+  DeltaApplyInputContinue(work~ : Int32)
+  DeltaApplyInputReady(work~ : Int32)
+  DeltaApplyInputFailed(DeltaApplyIssue, work~ : Int32)
 }
 
 type DeltaApplyInputPreparation
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeltaApplyIssue {
   InvalidDeltaApplyKernel
   DeltaApplyInvalidInput
@@ -248,7 +250,7 @@ pub(all) enum DeltaApplyIssue {
   DeltaApplyKernel(@bounded_graph_diff.Issue)
   DeltaApplyOutput(@managed_graph_runtime.Issue)
   DeltaApplyExecutionIssue(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum DeltaApplyPoll {
   DeltaApplyContinue(progress~ : Int64, work~ : Int64)
@@ -259,6 +261,7 @@ pub enum DeltaApplyPoll {
 
 type DeltaDiffExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeltaDiffIssue {
   InvalidDeltaDiffKernel
   DeltaDiffInputUnavailable
@@ -267,7 +270,7 @@ pub(all) enum DeltaDiffIssue {
   DeltaDiffOutput(@execution_relation.CaptureIssue)
   DeltaDiffCompletion(@execution_relation.TrustedOutputIssue)
   DeltaDiffExecutionIssue(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum DeltaDiffPoll {
   DeltaDiffContinue(progress~ : Int64, work~ : Int64)
@@ -278,6 +281,7 @@ pub enum DeltaDiffPoll {
 
 type GraphBoundsExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphBoundsIssue {
   InvalidGraphBoundsKernel
   GraphBoundsInputUnavailable
@@ -287,7 +291,7 @@ pub(all) enum GraphBoundsIssue {
   GraphBoundsOutput(@execution_relation.CaptureIssue)
   GraphBoundsCompletion(@execution_relation.TrustedOutputIssue)
   GraphBoundsExecutionIssue(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum GraphBoundsPoll {
   GraphBoundsContinue(progress~ : Int64, work~ : Int64)
@@ -307,6 +311,7 @@ pub enum GraphDegreePoll {
 
 type GraphEqualityExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphEqualityIssue {
   InvalidGraphEqualityKernel
   GraphEqualityInputUnavailable
@@ -316,7 +321,7 @@ pub(all) enum GraphEqualityIssue {
   GraphEqualityOutput(@execution_relation.CaptureIssue)
   GraphEqualityCompletion(@execution_relation.TrustedOutputIssue)
   GraphEqualityExecutionIssue(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum GraphEqualityPoll {
   GraphEqualityContinue(progress~ : Int64, work~ : Int64)
@@ -327,6 +332,7 @@ pub enum GraphEqualityPoll {
 
 type MatchEdgesExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MatchEdgesIssue {
   InvalidMatchEdgesKernel
   InvalidMatchEdgesLimits
@@ -338,7 +344,7 @@ pub(all) enum MatchEdgesIssue {
   MatchEdgesOutput(@execution_relation.CaptureIssue)
   MatchEdgesCompletion(@execution_relation.TrustedOutputIssue)
   MatchEdgesExecutionIssue(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum MatchEdgesPoll {
   MatchEdgesContinue(progress~ : Int64, work~ : Int64)
@@ -349,11 +355,12 @@ pub enum MatchEdgesPoll {
 
 type MatchNodesExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MatchNodesIssue {
   InvalidMatchNodesKernel
   InvalidMatchNodesLimits
   MatchNodesInputUnavailable
-  MissingMatchNodeIdentity(Int)
+  MissingMatchNodeIdentity(Int32)
   MatchNodesWorkspaceLimit
   MatchNodesWorkLimit
   MatchNodesPredicate(@execution_relation.EvalIssueKind)
@@ -361,7 +368,7 @@ pub(all) enum MatchNodesIssue {
   MatchNodesOutput(@execution_relation.CaptureIssue)
   MatchNodesCompletion(@execution_relation.TrustedOutputIssue)
   MatchNodesExecutionIssue(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum MatchNodesPoll {
   MatchNodesContinue(progress~ : Int64, work~ : Int64)
@@ -372,6 +379,7 @@ pub enum MatchNodesPoll {
 
 type MeanExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MeanFoldIssue {
   InvalidMeanFold
   MeanInputUnavailable
@@ -381,8 +389,9 @@ pub(all) enum MeanFoldIssue {
   MeanFoldProperty(MeanPropertyIssue)
   MeanFoldArithmetic(@exact_binary64.Issue)
   MeanFoldStorage(@managed_graph_storage.Issue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MeanIssue {
   InvalidMeanExecution
   MeanInputBinding
@@ -390,14 +399,15 @@ pub(all) enum MeanIssue {
   MeanFoldFailure(MeanFoldIssue)
   MeanOutputFailure(@managed_graph_runtime.Issue)
   MeanExecutionFailure(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MeanLimits {
-  max_samples : Int
-  max_exact_operations : Int
-  max_coefficient_bits : Int
-  max_temporary_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_samples : Int32
+  max_exact_operations : Int32
+  max_coefficient_bits : Int32
+  max_temporary_bytes : Int32
+}
 
 pub enum MeanPoll {
   MeanContinue(progress~ : Int64, work~ : Int64)
@@ -406,6 +416,7 @@ pub enum MeanPoll {
   MeanStopped(@bounded_execution.StopReason, progress~ : Int64, work~ : Int64)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MeanPropertyIssue {
   InvalidMeanProperty
   MeanPropertyConflict
@@ -415,19 +426,21 @@ pub(all) enum MeanPropertyIssue {
   MeanPropertyValueLimit
   MeanPropertyArithmetic(@exact_binary64.Issue)
   MeanPropertyEquality(@value_admission.CompleteEqualityIssue)
-} derive(Eq, @debug.Debug)
+}
 
 type MeanReservation
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MeanResourceIssue {
   InvalidMeanLimits
   MeanSampleLimit
   MeanTemporaryLimit
   MeanWorkspaceLimit
-} derive(Eq, @debug.Debug)
+}
 
 type NormalizeExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NormalizeIssue {
   InvalidNormalizeKernel
   NormalizeInputUnavailable
@@ -435,7 +448,7 @@ pub(all) enum NormalizeIssue {
   NormalizeWorkspaceLimit
   NormalizeOutput(@managed_graph_runtime.Issue)
   NormalizeExecutionIssue(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum NormalizePoll {
   NormalizeContinue(progress~ : Int64, work~ : Int64)
@@ -444,28 +457,30 @@ pub enum NormalizePoll {
   NormalizeStopped(@bounded_execution.StopReason, progress~ : Int64, work~ : Int64)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ShortestCandidateIssue {
   InvalidShortestCost
   ShortestCandidateInputUnavailable
   ShortestCandidateWorkLimit
   InvalidShortestCandidateCursor
   SelectedShortestOverrange
-} derive(Eq, @debug.Debug)
+}
 
 type SubgraphExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SubgraphIssue {
   InvalidSubgraphKernel
   InvalidSubgraphLimits
   SubgraphInputUnavailable
-  MissingSubgraphNodeIdentity(Int)
+  MissingSubgraphNodeIdentity(Int32)
   SubgraphWorkspaceLimit
   SubgraphWorkLimit
   SubgraphIdentity
   SubgraphPredicate(@execution_relation.EvalIssueKind)
   SubgraphOutput(@managed_graph_runtime.Issue)
   SubgraphExecutionIssue(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum SubgraphPoll {
   SubgraphContinue(progress~ : Int64, work~ : Int64)
@@ -476,11 +491,13 @@ pub enum SubgraphPoll {
 
 type TraverseExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TraverseIssue {
   UnsupportedTraverseKernel
   TraversePathIssue(TraversePathsIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TraversePathsIssue {
   TraversePathsSearchLimit
   InvalidTraversePathsKernel
@@ -495,7 +512,7 @@ pub(all) enum TraversePathsIssue {
   TraversePathsCompletion(@execution_relation.TrustedOutputIssue)
   TraversePathsExecutionIssue(@bounded_execution.Issue)
   TraversePathsShortest(ShortestCandidateIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum TraversePoll {
   TraverseContinue(progress~ : Int64, work~ : Int64)
@@ -506,6 +523,7 @@ pub enum TraversePoll {
 
 type UnionExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum UnionIssue {
   InvalidUnionFold
   UnionInputUnavailable
@@ -516,7 +534,7 @@ pub(all) enum UnionIssue {
   UnionFoldStorage(@managed_graph_storage.Issue)
   UnionOutput(@managed_graph_runtime.Issue)
   UnionExecutionIssue(@bounded_execution.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum UnionPoll {
   UnionContinue(progress~ : Int64, work~ : Int64)
@@ -525,6 +543,7 @@ pub enum UnionPoll {
   UnionStopped(@bounded_execution.StopReason, progress~ : Int64, work~ : Int64)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum UnionPropertyIssue {
   InvalidUnionProperty
   UnionPropertyConflict
@@ -532,7 +551,7 @@ pub(all) enum UnionPropertyIssue {
   UnionPropertyComparison(@value_admission.CompleteEqualityIssue)
   UnionPropertyOrder(@value_admission.CompleteOrderIssue)
   UnionPropertyArithmetic(@exact_binary64.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

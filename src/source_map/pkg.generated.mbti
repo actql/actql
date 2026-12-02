@@ -11,9 +11,9 @@ pub fn[T] admit(Node[T], @decode_core.Limits) -> Result[(@decode_core.Cursor, Ma
 
 pub fn[T] annotation(Map[T], @decode_core.Cursor) -> T?
 
-pub fn[T] node_count(Map[T]) -> Int
+pub fn[T] node_count(Map[T]) -> Int32
 
-pub fn[T] peak_frames(Map[T]) -> Int
+pub fn[T] peak_frames(Map[T]) -> Int32
 
 // Errors
 

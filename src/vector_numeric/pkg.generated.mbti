@@ -35,26 +35,29 @@ pub fn squared_norm_step(Double, Double) -> Result[Double, Issue]
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   NonFinite
   ZeroVector
   InvalidMemberCount
   InvalidRankingOperand
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Metric {
   Cosine
   Dot
   L2
-} derive(Eq, @debug.Debug)
+}
 
 type PoolFold
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PoolMethod {
   Mean
   Sum
   Max
-} derive(Eq, @debug.Debug)
+}
 
 type ScoreFold
 

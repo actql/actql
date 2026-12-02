@@ -55,11 +55,11 @@ pub fn material_cleanup_pending(Material) -> Bool
 
 pub fn material_kind(Material) -> @carrier_contract.Kind
 
-pub fn material_prepare_operation_view(Material, @lowering_relation.BoundPrepared, Int, Int, @lowering_relation.BoundPrepared) -> Result[ProducerView, Issue]
+pub fn material_prepare_operation_view(Material, @lowering_relation.BoundPrepared, Int32, Int32, @lowering_relation.BoundPrepared) -> Result[ProducerView, Issue]
 
 pub fn material_prepare_snapshot(Material) -> Result[SnapshotIO?, SnapshotIssue]
 
-pub fn material_prepare_view(Material, @lowering_relation.BoundPrepared, Int, @lowering_relation.BoundPrepared) -> Result[ProducerView, Issue]
+pub fn material_prepare_view(Material, @lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared) -> Result[ProducerView, Issue]
 
 pub fn material_reference(Material) -> CompletionReference
 
@@ -67,27 +67,27 @@ pub fn material_storage_bytes(Material) -> Int64?
 
 pub fn prepare_binding(@lowering_relation.BoundPrepared, @pipeline_typing.Target) -> Result[Binding, Issue]
 
-pub fn prepare_graph_producer_view(ProducerReadReference, Int, Int, (Int) -> @value_admission.CheckedValue?, (Int, Int) -> @value_admission.CheckedValue?, (@value_admission.CheckedValue) -> Int??, (Int) -> (Int, Int)?, (Int, Int) -> @value_admission.CheckedValue?, (Int) -> Int?, (Int) -> Int?, (Int) -> @value_admission.CheckedValue?, (@value_admission.CheckedValue) -> Int??, (Int, Int) -> @value_admission.CheckedValue?, (Int, Int) -> @value_admission.CheckedValue?, (Int) -> String?, (Int) -> String?) -> Result[ProducerView, ViewIssue]
+pub fn prepare_graph_producer_view(ProducerReadReference, Int32, Int32, (Int32) -> @value_admission.CheckedValue?, (Int32, Int32) -> @value_admission.CheckedValue?, (@value_admission.CheckedValue) -> Int32??, (Int32) -> (Int32, Int32)?, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32) -> Int32?, (Int32) -> Int32?, (Int32) -> @value_admission.CheckedValue?, (@value_admission.CheckedValue) -> Int32??, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32, Int32) -> @value_admission.CheckedValue?, (Int32) -> String?, (Int32) -> String?) -> Result[ProducerView, ViewIssue]
 
-pub fn prepare_material(CompletionReference, (@lowering_relation.BoundPrepared, Int, @lowering_relation.BoundPrepared) -> ProducerView?, (@lowering_relation.BoundPrepared, Int, Int, @lowering_relation.BoundPrepared) -> ProducerView?, () -> Bool, snapshot_factory? : SnapshotFactory?) -> Result[Material, Issue]
+pub fn prepare_material(CompletionReference, (@lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared) -> ProducerView?, (@lowering_relation.BoundPrepared, Int32, Int32, @lowering_relation.BoundPrepared) -> ProducerView?, () -> Bool, snapshot_factory? : SnapshotFactory?) -> Result[Material, Issue]
 
-pub fn[E, T] prepare_producer_read(@lowering_relation.BoundPrepared, Int, @lowering_relation.BoundPrepared, Completed[E, T]) -> Result[ProducerRead[E, T], ProducerReadIssue]
+pub fn[E, T] prepare_producer_read(@lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared, Completed[E, T]) -> Result[ProducerRead[E, T], ProducerReadIssue]
 
-pub fn prepare_record_producer_view(ProducerReadReference, Int, (Int) -> Int?, (Int, Int) -> (@relation_schema.FieldName, @value_admission.CheckedValue)?) -> Result[ProducerView, ViewIssue]
+pub fn prepare_record_producer_view(ProducerReadReference, Int32, (Int32) -> Int32?, (Int32, Int32) -> (@relation_schema.FieldName, @value_admission.CheckedValue)?) -> Result[ProducerView, ViewIssue]
 
 pub fn[P, E, T] prepare_retention_port(Binding, (P) -> (Receipt, E, T, Int64, () -> Bool)?) -> RetentionPort[P, E, T]
 
 pub fn prepare_snapshot_factory(CompletionReference, () -> Result[SnapshotIO, SnapshotIssue]) -> Result[SnapshotFactory, SnapshotIssue]
 
-pub fn prepare_snapshot_io(CompletionReference, Int, Int, Int64, (Int) -> Result[SnapshotAdvance, SnapshotIssue], () -> Result[String, SnapshotIssue], () -> Result[SnapshotContent, SnapshotIssue], (String) -> Result[Unit, SnapshotIssue], (String, () -> Bool) -> Result[Unit, SnapshotIssue], (Int) -> Result[SnapshotAdvance, SnapshotIssue], () -> Result[Material, SnapshotIssue], () -> Result[Bool, SnapshotIssue]) -> Result[SnapshotIO, SnapshotIssue]
+pub fn prepare_snapshot_io(CompletionReference, Int32, Int32, Int64, (Int32) -> Result[SnapshotAdvance, SnapshotIssue], () -> Result[String, SnapshotIssue], () -> Result[SnapshotContent, SnapshotIssue], (String) -> Result[Unit, SnapshotIssue], (String, () -> Bool) -> Result[Unit, SnapshotIssue], (Int32) -> Result[SnapshotAdvance, SnapshotIssue], () -> Result[Material, SnapshotIssue], () -> Result[Bool, SnapshotIssue]) -> Result[SnapshotIO, SnapshotIssue]
 
-pub fn[E, T] prepare_step_producer_read(@lowering_relation.BoundPrepared, Int, Int, Completed[E, T]) -> Result[ProducerRead[E, T], ProducerReadIssue]
+pub fn[E, T] prepare_step_producer_read(@lowering_relation.BoundPrepared, Int32, Int32, Completed[E, T]) -> Result[ProducerRead[E, T], ProducerReadIssue]
 
 pub fn[E, T] producer_read_available(ProducerRead[E, T]) -> Bool
 
 pub fn[E, T] producer_read_consumer_target(ProducerRead[E, T]) -> @pipeline_typing.Target
 
-pub fn[E, T] producer_read_input_index(ProducerRead[E, T]) -> Int
+pub fn[E, T] producer_read_input_index(ProducerRead[E, T]) -> Int32
 
 pub fn[E, T] producer_read_matches_reference(ProducerRead[E, T], CompletionReference) -> Bool
 
@@ -99,33 +99,33 @@ pub fn[E, T] producer_read_reference(ProducerRead[E, T]) -> ProducerReadReferenc
 
 pub fn producer_read_reference_available(ProducerReadReference) -> Bool
 
-pub fn producer_read_reference_matches_input(ProducerReadReference, @lowering_relation.BoundPrepared, Int) -> Bool
+pub fn producer_read_reference_matches_input(ProducerReadReference, @lowering_relation.BoundPrepared, Int32) -> Bool
 
-pub fn producer_read_reference_matches_operation_input(ProducerReadReference, @lowering_relation.BoundPrepared, Int, Int) -> Bool
+pub fn producer_read_reference_matches_operation_input(ProducerReadReference, @lowering_relation.BoundPrepared, Int32, Int32) -> Bool
 
 pub fn producer_read_reference_matches_output(ProducerReadReference, CompletionReference) -> Bool
 
-pub fn producer_read_reference_matches_step(ProducerReadReference, @lowering_relation.BoundPrepared, Int, Int) -> Bool
+pub fn producer_read_reference_matches_step(ProducerReadReference, @lowering_relation.BoundPrepared, Int32, Int32) -> Bool
 
 pub fn producer_read_reference_same(ProducerReadReference, ProducerReadReference) -> Bool
 
 pub fn[E, T] producer_read_same(ProducerRead[E, T], ProducerRead[E, T]) -> Bool
 
-pub fn producer_view_edge_count(ProducerView) -> Int?
+pub fn producer_view_edge_count(ProducerView) -> Int32?
 
-pub fn producer_view_edge_definition(ProducerView, Int) -> Result[Int, ViewIssue]
+pub fn producer_view_edge_definition(ProducerView, Int32) -> Result[Int32, ViewIssue]
 
-pub fn producer_view_edge_endpoints(ProducerView, Int) -> Result[(Int, Int), ViewIssue]
+pub fn producer_view_edge_endpoints(ProducerView, Int32) -> Result[(Int32, Int32), ViewIssue]
 
-pub fn producer_view_edge_identity(ProducerView, Int) -> Result[@value_admission.CheckedValue, ViewIssue]
+pub fn producer_view_edge_identity(ProducerView, Int32) -> Result[@value_admission.CheckedValue, ViewIssue]
 
-pub fn producer_view_edge_identity_index(ProducerView, @value_admission.CheckedValue) -> Result[Int?, ViewIssue]
+pub fn producer_view_edge_identity_index(ProducerView, @value_admission.CheckedValue) -> Result[Int32?, ViewIssue]
 
-pub fn producer_view_edge_identity_order_key(ProducerView, Int) -> Result[String, ViewIssue]
+pub fn producer_view_edge_identity_order_key(ProducerView, Int32) -> Result[String, ViewIssue]
 
-pub fn producer_view_edge_key(ProducerView, Int, Int) -> Result[@value_admission.CheckedValue, ViewIssue]
+pub fn producer_view_edge_key(ProducerView, Int32, Int32) -> Result[@value_admission.CheckedValue, ViewIssue]
 
-pub fn producer_view_edge_property(ProducerView, Int, Int) -> Result[@value_admission.CheckedValue, ViewIssue]
+pub fn producer_view_edge_property(ProducerView, Int32, Int32) -> Result[@value_admission.CheckedValue, ViewIssue]
 
 pub fn producer_view_graph_definition(ProducerView) -> Result[@carrier_contract.GraphDefinition, ViewIssue]
 
@@ -133,27 +133,27 @@ pub fn producer_view_kind(ProducerView) -> @carrier_contract.Kind
 
 pub fn producer_view_matches_read(ProducerView, ProducerReadReference) -> Bool
 
-pub fn producer_view_node_count(ProducerView) -> Int?
+pub fn producer_view_node_count(ProducerView) -> Int32?
 
-pub fn producer_view_node_definition(ProducerView, Int) -> Result[Int, ViewIssue]
+pub fn producer_view_node_definition(ProducerView, Int32) -> Result[Int32, ViewIssue]
 
-pub fn producer_view_node_identity(ProducerView, Int) -> Result[@value_admission.CheckedValue, ViewIssue]
+pub fn producer_view_node_identity(ProducerView, Int32) -> Result[@value_admission.CheckedValue, ViewIssue]
 
-pub fn producer_view_node_identity_order_key(ProducerView, Int) -> Result[String, ViewIssue]
+pub fn producer_view_node_identity_order_key(ProducerView, Int32) -> Result[String, ViewIssue]
 
-pub fn producer_view_node_index(ProducerView, @value_admission.CheckedValue) -> Result[Int?, ViewIssue]
+pub fn producer_view_node_index(ProducerView, @value_admission.CheckedValue) -> Result[Int32?, ViewIssue]
 
-pub fn producer_view_node_key(ProducerView, Int, Int) -> Result[@value_admission.CheckedValue, ViewIssue]
+pub fn producer_view_node_key(ProducerView, Int32, Int32) -> Result[@value_admission.CheckedValue, ViewIssue]
 
-pub fn producer_view_node_property(ProducerView, Int, Int) -> Result[@value_admission.CheckedValue, ViewIssue]
+pub fn producer_view_node_property(ProducerView, Int32, Int32) -> Result[@value_admission.CheckedValue, ViewIssue]
 
 pub fn producer_view_read_reference(ProducerView) -> ProducerReadReference
 
-pub fn producer_view_record_count(ProducerView) -> Int?
+pub fn producer_view_record_count(ProducerView) -> Int32?
 
-pub fn producer_view_record_field(ProducerView, Int, Int) -> Result[(@relation_schema.FieldName, @value_admission.CheckedValue), ViewIssue]
+pub fn producer_view_record_field(ProducerView, Int32, Int32) -> Result[(@relation_schema.FieldName, @value_admission.CheckedValue), ViewIssue]
 
-pub fn producer_view_record_field_count(ProducerView, Int) -> Result[Int, ViewIssue]
+pub fn producer_view_record_field_count(ProducerView, Int32) -> Result[Int32, ViewIssue]
 
 pub fn receipt_matches(Receipt, @lowering_relation.BoundPrepared, @pipeline_typing.Target) -> Bool
 
@@ -188,6 +188,7 @@ type Completed[E, T]
 
 type CompletionReference
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   MissingCarrier
   WrongCarrier
@@ -197,26 +198,28 @@ pub(all) enum Issue {
   InvalidStorageBytes
   Unavailable
   Unverified
-} derive(Eq, @debug.Debug)
+}
 
 type Material
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Measure {
-  RelationMeasure(rows~ : Int, columns~ : Int)
-  GraphMeasure(nodes~ : Int, edges~ : Int)
-  EventsMeasure(records~ : Int)
-  VectorsMeasure(records~ : Int, dimensions~ : Int)
-} derive(Eq, @debug.Debug)
+  RelationMeasure(rows~ : Int32, columns~ : Int32)
+  GraphMeasure(nodes~ : Int32, edges~ : Int32)
+  EventsMeasure(records~ : Int32)
+  VectorsMeasure(records~ : Int32, dimensions~ : Int32)
+}
 
 type ProducerRead[E, T]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ProducerReadIssue {
   InvalidInput
   ProducerOwnerMismatch
   ProducerBindingMismatch
   ProducerTargetMismatch
   ProducerUnavailable
-} derive(Eq, @debug.Debug)
+}
 
 type ProducerReadReference
 
@@ -237,7 +240,7 @@ pub(all) struct SnapshotAdvance {
 
 pub(all) struct SnapshotContent {
   cid : String
-  bytes : Int
+  bytes : Int32
 }
 
 pub struct SnapshotFactory {
@@ -247,34 +250,36 @@ pub struct SnapshotFactory {
 
 pub struct SnapshotIO {
   source_reference : CompletionReference
-  maximum_bytes : Int
-  maximum_frame_bytes : Int
+  maximum_bytes : Int32
+  maximum_frame_bytes : Int32
   workspace_bytes : Int64
-  advance_save : (Int) -> Result[SnapshotAdvance, SnapshotIssue]
+  advance_save : (Int32) -> Result[SnapshotAdvance, SnapshotIssue]
   take_output : () -> Result[String, SnapshotIssue]
   content : () -> Result[SnapshotContent, SnapshotIssue]
   release_source : (String) -> Result[Unit, SnapshotIssue]
   begin_reload : (String, () -> Bool) -> Result[Unit, SnapshotIssue]
-  advance_reload : (Int) -> Result[SnapshotAdvance, SnapshotIssue]
+  advance_reload : (Int32) -> Result[SnapshotAdvance, SnapshotIssue]
   take_material : () -> Result[Material, SnapshotIssue]
   cleanup : () -> Result[Bool, SnapshotIssue]
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SnapshotIssue {
   SnapshotUnavailable
   SnapshotAlreadyClaimed
   SnapshotForeignGeneration
   SnapshotByteLimit
   SnapshotFamilyFailure(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ViewIssue {
   WrongCarrier
   InvalidExtent
   Unavailable
   InvalidRecord
   InvalidField
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

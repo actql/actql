@@ -11,7 +11,7 @@ pub fn graph_providers(Array[@execution_relation.GeneratedSequence], @execution_
 
 pub fn has_graph() -> Bool
 
-pub fn provider_count() -> Int
+pub fn provider_count() -> Int32
 
 pub fn providers(@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]
 

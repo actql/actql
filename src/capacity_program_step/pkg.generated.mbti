@@ -17,83 +17,83 @@ import {
 }
 
 // Values
-pub fn application_at(Applications, Int) -> StepBound?
+pub fn application_at(Applications, Int32) -> StepBound?
 
 pub fn application_claims(Applications) -> @capacity_witness.ProgramClaims
 
-pub fn application_input_work(Applications) -> Int
+pub fn application_input_work(Applications) -> Int32
 
-pub fn application_operand_work(Applications) -> Int
+pub fn application_operand_work(Applications) -> Int32
 
-pub fn application_producer_at(Applications, Int) -> Applications?
+pub fn application_producer_at(Applications, Int32) -> Applications?
 
-pub fn application_producer_count(Applications) -> Int
+pub fn application_producer_count(Applications) -> Int32
 
-pub fn application_work(Applications) -> Int
+pub fn application_work(Applications) -> Int32
 
-pub fn asof_search_bound_at(AsOfSearchProduct, Int) -> TargetRows?
+pub fn asof_search_bound_at(AsOfSearchProduct, Int32) -> TargetRows?
 
-pub fn asof_search_input_at(AsOfSearchProduct, Int) -> @pipeline_typing.Target?
+pub fn asof_search_input_at(AsOfSearchProduct, Int32) -> @pipeline_typing.Target?
 
 pub fn asof_search_pipeline(AsOfSearchProduct) -> @pipeline_typing.CheckedPipeline
 
-pub fn asof_search_step(AsOfSearchProduct) -> Int
+pub fn asof_search_step(AsOfSearchProduct) -> Int32
 
 pub fn asof_search_upper(AsOfSearchProduct) -> Int64
 
-pub fn asof_search_work(AsOfSearchProduct) -> Int
+pub fn asof_search_work(AsOfSearchProduct) -> Int32
 
-pub fn bind_parameters(@pipeline_typing.CheckedPipeline, @parameter_binding.BoundValues, max_work~ : Int, max_text_bytes~ : Int) -> Result[CountBindings, Issue]
+pub fn bind_parameters(@pipeline_typing.CheckedPipeline, @parameter_binding.BoundValues, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[CountBindings, Issue]
 
 pub fn bind_prepared_parameters(@pipeline_typing.CheckedPipeline, CountParameters) -> Result[CountBindings, Issue]
 
 pub fn binding_parameters(CountBindings) -> CountParameters
 
-pub fn binding_usage(CountBindings) -> (Int, Int)
+pub fn binding_usage(CountBindings) -> (Int32, Int32)
 
-pub fn bound_derivation_input_at(BoundDerivation, Int, Int) -> BoundOperand?
+pub fn bound_derivation_input_at(BoundDerivation, Int32, Int32) -> BoundOperand?
 
 pub fn bound_derivation_reuse_ceiling(BoundDerivation) -> Int64?
 
-pub fn check(@pipeline_typing.CheckedPipeline, Int, @capacity_witness.ProgramProofClaim) -> Result[StepBound, Issue]
+pub fn check(@pipeline_typing.CheckedPipeline, Int32, @capacity_witness.ProgramProofClaim) -> Result[StepBound, Issue]
 
-pub fn check_applications(@capacity_witness.ProgramClaims, Array[StepBound], max_work~ : Int, producers? : Array[Applications]) -> Result[Applications, ApplicationIssue]
+pub fn check_applications(@capacity_witness.ProgramClaims, Array[StepBound], max_work~ : Int32, producers? : Array[Applications]) -> Result[Applications, ApplicationIssue]
 
-pub fn check_asof_search_product(@pipeline_typing.CheckedPipeline, Int, TargetRows?, TargetRows?, Int) -> Result[AsOfSearchProduct, AsOfSearchIssue]
+pub fn check_asof_search_product(@pipeline_typing.CheckedPipeline, Int32, TargetRows?, TargetRows?, Int32) -> Result[AsOfSearchProduct, AsOfSearchIssue]
 
-pub fn check_guard_bindings(Applications, @pipeline_typing.BoundAuthorGuards, max_work~ : Int) -> Result[GuardApplications, GuardBindingIssue]
+pub fn check_guard_bindings(Applications, @pipeline_typing.BoundAuthorGuards, max_work~ : Int32) -> Result[GuardApplications, GuardBindingIssue]
 
-pub fn check_interval_search_product(@pipeline_typing.CheckedPipeline, Int, TargetRows?, TargetRows?, Int) -> Result[IntervalSearchProduct, IntervalSearchIssue]
+pub fn check_interval_search_product(@pipeline_typing.CheckedPipeline, Int32, TargetRows?, TargetRows?, Int32) -> Result[IntervalSearchProduct, IntervalSearchIssue]
 
-pub fn check_join_applications(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Array[JoinLimit], max_work~ : Int) -> Result[JoinApplications, JoinCollectionIssue]
+pub fn check_join_applications(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Array[JoinLimit], max_work~ : Int32) -> Result[JoinApplications, JoinCollectionIssue]
 
-pub fn check_join_complete(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Array[JoinLimit], max_work~ : Int) -> Result[JoinApplications, JoinCollectionIssue]
+pub fn check_join_complete(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Array[JoinLimit], max_work~ : Int32) -> Result[JoinApplications, JoinCollectionIssue]
 
-pub fn check_join_limit(@pipeline_typing.CheckedPipeline, Int, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Int, guards? : @pipeline_typing.BoundAuthorGuards?, max_work~ : Int) -> Result[JoinLimit, JoinLimitIssue]
+pub fn check_join_limit(@pipeline_typing.CheckedPipeline, Int32, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Int32, guards? : @pipeline_typing.BoundAuthorGuards?, max_work~ : Int32) -> Result[JoinLimit, JoinLimitIssue]
 
-pub fn check_join_with_uniqueness(@pipeline_typing.CheckedPipeline, Int, @capacity_witness.ProgramProofClaim, Array[StepBound], max_input_work? : Int) -> Result[StepBound, Issue]
+pub fn check_join_with_uniqueness(@pipeline_typing.CheckedPipeline, Int32, @capacity_witness.ProgramProofClaim, Array[StepBound], max_input_work? : Int32) -> Result[StepBound, Issue]
 
-pub fn check_prepared_bound(BoundDerivation, @capacity_witness.ProgramProofClaim, Array[BoundInput], Int, max_input_work? : Int, max_operand_work? : Int) -> (Result[StepBound, Issue], (Int, Int))
+pub fn check_prepared_bound(BoundDerivation, @capacity_witness.ProgramProofClaim, Array[BoundInput], Int32, max_input_work? : Int32, max_operand_work? : Int32) -> (Result[StepBound, Issue], (Int32, Int32))
 
-pub fn check_source_input_rows(@pipeline_typing.CheckedPipeline, Int, @check_environment.SourceRequestContracts, @check_environment.SourceViewRequestContract, @check_environment.FileListingRows, Int) -> Result[SourceInputRows, SourceInputRowsIssue]
+pub fn check_source_input_rows(@pipeline_typing.CheckedPipeline, Int32, @check_environment.SourceRequestContracts, @check_environment.SourceViewRequestContract, @check_environment.FileListingRows, Int32) -> Result[SourceInputRows, SourceInputRowsIssue]
 
-pub fn check_source_target_rows(@pipeline_typing.CheckedPipeline, @pipeline_typing.Target, SourceInputRows, Int) -> Result[TargetRows, TargetRowsIssue]
+pub fn check_source_target_rows(@pipeline_typing.CheckedPipeline, @pipeline_typing.Target, SourceInputRows, Int32) -> Result[TargetRows, TargetRowsIssue]
 
-pub fn check_source_target_rows_usage(@pipeline_typing.CheckedPipeline, @pipeline_typing.Target, SourceInputRows, Int) -> (Result[TargetRows, TargetRowsIssue], Int)
+pub fn check_source_target_rows_usage(@pipeline_typing.CheckedPipeline, @pipeline_typing.Target, SourceInputRows, Int32) -> (Result[TargetRows, TargetRowsIssue], Int32)
 
-pub fn check_target_rows(@pipeline_typing.CheckedPipeline, @pipeline_typing.Target, StepBound, Int) -> Result[TargetRows, TargetRowsIssue]
+pub fn check_target_rows(@pipeline_typing.CheckedPipeline, @pipeline_typing.Target, StepBound, Int32) -> Result[TargetRows, TargetRowsIssue]
 
-pub fn check_target_rows_usage(@pipeline_typing.CheckedPipeline, @pipeline_typing.Target, StepBound, Int) -> (Result[TargetRows, TargetRowsIssue], Int)
+pub fn check_target_rows_usage(@pipeline_typing.CheckedPipeline, @pipeline_typing.Target, StepBound, Int32) -> (Result[TargetRows, TargetRowsIssue], Int32)
 
-pub fn check_traversal_applications(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Array[TraversalLimits], max_work~ : Int) -> Result[TraversalApplications, TraversalCollectionIssue]
+pub fn check_traversal_applications(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Array[TraversalLimits], max_work~ : Int32) -> Result[TraversalApplications, TraversalCollectionIssue]
 
-pub fn check_traversal_complete(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Array[TraversalLimits], max_work~ : Int) -> Result[TraversalApplications, TraversalCollectionIssue]
+pub fn check_traversal_complete(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Array[TraversalLimits], max_work~ : Int32) -> Result[TraversalApplications, TraversalCollectionIssue]
 
-pub fn check_traversal_limits(@pipeline_typing.CheckedPipeline, Int, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Int, Int, guards? : @pipeline_typing.BoundAuthorGuards?, max_work~ : Int) -> Result[TraversalLimits, TraversalLimitIssue]
+pub fn check_traversal_limits(@pipeline_typing.CheckedPipeline, Int32, @capacity_host_witness.HostSources, Applications, @capacity_policy.Policy, Int32, Int32, guards? : @pipeline_typing.BoundAuthorGuards?, max_work~ : Int32) -> Result[TraversalLimits, TraversalLimitIssue]
 
-pub fn check_with_inputs(@pipeline_typing.CheckedPipeline, Int, @capacity_witness.ProgramProofClaim, Array[StepBound], max_input_work? : Int, max_operand_work? : Int, bindings? : CountBindings?) -> Result[StepBound, Issue]
+pub fn check_with_inputs(@pipeline_typing.CheckedPipeline, Int32, @capacity_witness.ProgramProofClaim, Array[StepBound], max_input_work? : Int32, max_operand_work? : Int32, bindings? : CountBindings?) -> Result[StepBound, Issue]
 
-pub fn check_with_sources(@pipeline_typing.CheckedPipeline, Int, @capacity_witness.ProgramProofClaim, Array[BoundInput], max_input_work? : Int, max_operand_work? : Int, bindings? : CountBindings?) -> Result[StepBound, Issue]
+pub fn check_with_sources(@pipeline_typing.CheckedPipeline, Int32, @capacity_witness.ProgramProofClaim, Array[BoundInput], max_input_work? : Int32, max_operand_work? : Int32, bindings? : CountBindings?) -> Result[StepBound, Issue]
 
 pub fn checked_bindings(StepBound) -> CountBindings?
 
@@ -105,43 +105,43 @@ pub fn checked_pipeline(StepBound) -> @pipeline_typing.CheckedPipeline
 
 pub fn checked_proof(StepBound) -> @capacity_witness.ProgramProofClaim
 
-pub fn checked_step(StepBound) -> Int
+pub fn checked_step(StepBound) -> Int32
 
-pub fn count_parameters_usage(CountParameters) -> (Int, Int)
+pub fn count_parameters_usage(CountParameters) -> (Int32, Int32)
 
-pub fn derive_bound(@pipeline_typing.CheckedPipeline, Int, Array[BoundInput], DeriveBoundLimits, unit? : @capacity_derivation.BoundUnit, bindings? : CountBindings?, max_work? : Int) -> Result[DerivedBound, DeriveBoundIssue]
+pub fn derive_bound(@pipeline_typing.CheckedPipeline, Int32, Array[BoundInput], DeriveBoundLimits, unit? : @capacity_derivation.BoundUnit, bindings? : CountBindings?, max_work? : Int32) -> Result[DerivedBound, DeriveBoundIssue]
 
-pub fn derive_prepared_bound(BoundDerivation, Array[BoundInput], DeriveBoundLimits, max_work? : Int) -> Result[DerivedBound, DeriveBoundIssue]
+pub fn derive_prepared_bound(BoundDerivation, Array[BoundInput], DeriveBoundLimits, max_work? : Int32) -> Result[DerivedBound, DeriveBoundIssue]
 
-pub fn forwarded_bound_target(@pipeline_typing.CheckedPipeline, Int, @capacity_derivation.BoundUnit) -> @pipeline_typing.Target?
+pub fn forwarded_bound_target(@pipeline_typing.CheckedPipeline, Int32, @capacity_derivation.BoundUnit) -> @pipeline_typing.Target?
 
 pub fn guard_application_context(GuardApplications) -> @pipeline_typing.BoundAuthorGuards
 
-pub fn guard_application_count(GuardApplications) -> Int
+pub fn guard_application_count(GuardApplications) -> Int32
 
 pub fn guard_application_source(GuardApplications) -> Applications
 
-pub fn guard_application_work(GuardApplications) -> Int
+pub fn guard_application_work(GuardApplications) -> Int32
 
-pub fn input_at(StepBound, Int) -> StepBound?
+pub fn input_at(StepBound, Int32) -> StepBound?
 
-pub fn input_count(StepBound) -> Int
+pub fn input_count(StepBound) -> Int32
 
-pub fn input_work(StepBound) -> Int
+pub fn input_work(StepBound) -> Int32
 
-pub fn interval_search_bound_at(IntervalSearchProduct, Int) -> TargetRows?
+pub fn interval_search_bound_at(IntervalSearchProduct, Int32) -> TargetRows?
 
-pub fn interval_search_input_at(IntervalSearchProduct, Int) -> @pipeline_typing.Target?
+pub fn interval_search_input_at(IntervalSearchProduct, Int32) -> @pipeline_typing.Target?
 
 pub fn interval_search_pipeline(IntervalSearchProduct) -> @pipeline_typing.CheckedPipeline
 
-pub fn interval_search_step(IntervalSearchProduct) -> Int
+pub fn interval_search_step(IntervalSearchProduct) -> Int32
 
 pub fn interval_search_upper(IntervalSearchProduct) -> Int64
 
-pub fn interval_search_work(IntervalSearchProduct) -> Int
+pub fn interval_search_work(IntervalSearchProduct) -> Int32
 
-pub fn join_application_at(JoinApplications, Int) -> JoinLimit?
+pub fn join_application_at(JoinApplications, Int32) -> JoinLimit?
 
 pub fn join_application_pipeline(JoinApplications) -> @pipeline_typing.CheckedPipeline
 
@@ -151,21 +151,21 @@ pub fn join_application_program(JoinApplications) -> Applications
 
 pub fn join_application_sources(JoinApplications) -> @capacity_host_witness.HostSources
 
-pub fn join_application_work(JoinApplications) -> Int
+pub fn join_application_work(JoinApplications) -> Int32
 
-pub fn join_consumes_limit(JoinApplications, Int) -> Bool
+pub fn join_consumes_limit(JoinApplications, Int32) -> Bool
 
 pub fn join_limit_claim(JoinLimit) -> @capacity_witness.LimitClaim
 
 pub fn join_limit_effective_maximum(JoinLimit) -> Int64
 
-pub fn join_limit_guard_index(JoinLimit) -> Int?
+pub fn join_limit_guard_index(JoinLimit) -> Int32?
 
 pub fn join_limit_guard_value(JoinLimit) -> Int64?
 
 pub fn join_limit_guards(JoinLimit) -> @pipeline_typing.BoundAuthorGuards?
 
-pub fn join_limit_index(JoinLimit) -> Int
+pub fn join_limit_index(JoinLimit) -> Int32
 
 pub fn join_limit_pipeline(JoinLimit) -> @pipeline_typing.CheckedPipeline
 
@@ -175,35 +175,35 @@ pub fn join_limit_program(JoinLimit) -> Applications
 
 pub fn join_limit_sources(JoinLimit) -> @capacity_host_witness.HostSources
 
-pub fn join_limit_step(JoinLimit) -> Int
+pub fn join_limit_step(JoinLimit) -> Int32
 
-pub fn join_limit_work(JoinLimit) -> Int
+pub fn join_limit_work(JoinLimit) -> Int32
 
-pub fn join_unconsumed_limit_count(JoinApplications) -> Int
+pub fn join_unconsumed_limit_count(JoinApplications) -> Int32
 
-pub fn operand_work(StepBound) -> Int
+pub fn operand_work(StepBound) -> Int32
 
 pub fn parameter_values(CountBindings) -> @parameter_binding.BoundValues
 
-pub fn prepare_bound_derivation(@pipeline_typing.CheckedPipeline, Int, unit? : @capacity_derivation.BoundUnit, bindings? : CountBindings?) -> Result[BoundDerivation, Issue]
+pub fn prepare_bound_derivation(@pipeline_typing.CheckedPipeline, Int32, unit? : @capacity_derivation.BoundUnit, bindings? : CountBindings?) -> Result[BoundDerivation, Issue]
 
-pub fn prepare_count_parameters(@parameter_binding.BoundValues, max_work~ : Int, max_text_bytes~ : Int) -> Result[CountParameters, Issue]
+pub fn prepare_count_parameters(@parameter_binding.BoundValues, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[CountParameters, Issue]
 
 pub fn prepare_derived_applications(@pipeline_typing.CheckedPipeline, @capacity_witness.ProgramClaims, PreparationLimits, bindings? : CountBindings?, graph_inputs? : @capacity_graph_input.GraphInputs?, sequences? : @capacity_sequence_limit.Applications?, producers? : Array[Applications]) -> Result[Applications, PreparationIssue]
 
-pub fn remaining_source_count(Applications) -> Int
+pub fn remaining_source_count(Applications) -> Int32
 
-pub fn resolution_work(ResolvedApplications) -> Int
+pub fn resolution_work(ResolvedApplications) -> Int32
 
-pub fn resolve_applications(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, @capacity_policy.Policy, Array[ResolutionRequest], max_work~ : Int) -> Result[ResolvedApplications, ResolutionIssue]
+pub fn resolve_applications(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, @capacity_policy.Policy, Array[ResolutionRequest], max_work~ : Int32) -> Result[ResolvedApplications, ResolutionIssue]
 
-pub fn resolved_application_at(ResolvedApplications, Int) -> StepBound?
+pub fn resolved_application_at(ResolvedApplications, Int32) -> StepBound?
 
 pub fn resolved_program(ResolvedApplications) -> Applications
 
-pub fn source_at(StepBound, Int) -> BoundInput?
+pub fn source_at(StepBound, Int32) -> BoundInput?
 
-pub fn source_input_rows_index(SourceInputRows) -> Int
+pub fn source_input_rows_index(SourceInputRows) -> Int32
 
 pub fn source_input_rows_limit(SourceInputRows) -> @check_environment.FileListingRows
 
@@ -213,11 +213,11 @@ pub fn source_input_rows_request(SourceInputRows) -> @check_environment.SourceVi
 
 pub fn source_input_rows_requests(SourceInputRows) -> @check_environment.SourceRequestContracts
 
-pub fn source_input_rows_subject(@pipeline_typing.CheckedPipeline, Int) -> String?
+pub fn source_input_rows_subject(@pipeline_typing.CheckedPipeline, Int32) -> String?
 
-pub fn source_input_rows_work(SourceInputRows) -> Int
+pub fn source_input_rows_work(SourceInputRows) -> Int32
 
-pub fn subject_ref(@pipeline_typing.CheckedPipeline, Int) -> String?
+pub fn subject_ref(@pipeline_typing.CheckedPipeline, Int32) -> String?
 
 pub fn target_rows_bound(TargetRows) -> StepBound?
 
@@ -231,9 +231,9 @@ pub fn target_rows_target(TargetRows) -> @pipeline_typing.Target
 
 pub fn target_rows_value(TargetRows) -> Int64
 
-pub fn target_rows_work(TargetRows) -> Int
+pub fn target_rows_work(TargetRows) -> Int32
 
-pub fn traversal_application_at(TraversalApplications, Int) -> TraversalLimits?
+pub fn traversal_application_at(TraversalApplications, Int32) -> TraversalLimits?
 
 pub fn traversal_application_guard_bindings_match(TraversalApplications, @pipeline_typing.BoundAuthorGuards) -> Bool
 
@@ -245,21 +245,21 @@ pub fn traversal_application_program(TraversalApplications) -> Applications
 
 pub fn traversal_application_sources(TraversalApplications) -> @capacity_host_witness.HostSources
 
-pub fn traversal_application_work(TraversalApplications) -> Int
+pub fn traversal_application_work(TraversalApplications) -> Int32
 
-pub fn traversal_consumes_limit(TraversalApplications, Int) -> Bool
+pub fn traversal_consumes_limit(TraversalApplications, Int32) -> Bool
 
 pub fn traversal_limit_claim(TraversalLimits, TraversalScope) -> @capacity_witness.LimitClaim
 
 pub fn traversal_limit_effective_maximum(TraversalLimits, TraversalScope) -> Int64
 
-pub fn traversal_limit_guard_index(TraversalLimits) -> Int?
+pub fn traversal_limit_guard_index(TraversalLimits) -> Int32?
 
 pub fn traversal_limit_guard_value(TraversalLimits) -> Int64?
 
 pub fn traversal_limit_guards(TraversalLimits) -> @pipeline_typing.BoundAuthorGuards?
 
-pub fn traversal_limit_index(TraversalLimits, TraversalScope) -> Int
+pub fn traversal_limit_index(TraversalLimits, TraversalScope) -> Int32
 
 pub fn traversal_limit_pipeline(TraversalLimits) -> @pipeline_typing.CheckedPipeline
 
@@ -269,43 +269,45 @@ pub fn traversal_limit_program(TraversalLimits) -> Applications
 
 pub fn traversal_limit_sources(TraversalLimits) -> @capacity_host_witness.HostSources
 
-pub fn traversal_limit_step(TraversalLimits) -> Int
+pub fn traversal_limit_step(TraversalLimits) -> Int32
 
-pub fn traversal_limit_work(TraversalLimits) -> Int
+pub fn traversal_limit_work(TraversalLimits) -> Int32
 
-pub fn traversal_unconsumed_limit_count(TraversalApplications) -> Int
+pub fn traversal_unconsumed_limit_count(TraversalApplications) -> Int32
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum ApplicationIssue {
   InvalidLimits
   WorkLimit
-  ForeignApplication(Int)
-  DuplicateApplication(Int)
-  MissingApplication(Int)
-  ForeignDependency(Int, Int)
-} derive(Eq, @debug.Debug)
+  ForeignApplication(Int32)
+  DuplicateApplication(Int32)
+  MissingApplication(Int32)
+  ForeignDependency(Int32, Int32)
+}
 
 type Applications
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AsOfSearchIssue {
   InvalidLimits
   WorkLimit
   InvalidOperation
-  ForeignOperand(Int)
+  ForeignOperand(Int32)
   MissingOperandBound
   Overflow
-} derive(Eq, @debug.Debug)
+}
 
 type AsOfSearchProduct
 
 pub struct BoundDerivation {
   pipeline : @pipeline_typing.CheckedPipeline
-  index : Int
+  index : Int32
   unit : @capacity_derivation.BoundUnit
-  input_count : Int
-  fallback_input_count : Int?
+  input_count : Int32
+  fallback_input_count : Int32?
   // private fields
 }
 
@@ -317,65 +319,70 @@ pub(all) enum BoundInput {
 pub struct BoundOperand {
   target : @pipeline_typing.Target
   unit : @capacity_derivation.BoundUnit
-  edge : Int
+  edge : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CandidateIssue {
   WorkLimit
   WrongUnit
-  UnsupportedCandidate(Int)
-  CandidateScopeMismatch(Int)
+  UnsupportedCandidate(Int32)
+  CandidateScopeMismatch(Int32)
   MissingHostCandidate
-  MissingProgramCandidate(Int)
+  MissingProgramCandidate(Int32)
   MissingProgramEvidence
-} derive(Eq, @debug.Debug)
+}
 
 type CountBindings
 
 type CountParameters
 
+#derive(@debug.Debug)
 pub(all) enum DeriveBoundIssue {
   InvalidLimits
   ReferenceWorkLimit
   Application(Issue)
   Encoding(@encode_core.EncodeFailure)
   Admission(@capacity_witness.Issue)
-} derive(@debug.Debug)
+}
 
 pub(all) struct DeriveBoundLimits {
-  max_input_work : Int
-  max_operand_work : Int
-  max_reference_work : Int
+  max_input_work : Int32
+  max_operand_work : Int32
+  max_reference_work : Int32
   metadata : @capacity_witness.Limits
 }
 
 pub struct DerivedBound {
   bound : StepBound
-  metadata_bytes : Int
-  metadata_nodes : Int
-  reference_work : Int
-  work : Int
+  metadata_bytes : Int32
+  metadata_nodes : Int32
+  reference_work : Int32
+  work : Int32
 }
 
 type GuardApplications
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GuardBindingIssue {
   InvalidLimits
   WorkLimit
-  BindingMismatch(Int)
-} derive(Eq, @debug.Debug)
+  BindingMismatch(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IntervalSearchIssue {
   InvalidLimits
   WorkLimit
   InvalidOperation
-  ForeignOperand(Int)
+  ForeignOperand(Int32)
   MissingOperandBound
   Overflow
-} derive(Eq, @debug.Debug)
+}
 
 type IntervalSearchProduct
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   MissingStep
   SubjectMismatch
@@ -386,14 +393,14 @@ pub(all) enum Issue {
   ValueMismatch
   InvalidDerivation
   InputCountMismatch
-  InputOwnerMismatch(Int)
-  InputTargetMismatch(Int)
-  InputWitnessMismatch(Int)
-  InputUnitMismatch(Int)
+  InputOwnerMismatch(Int32)
+  InputTargetMismatch(Int32)
+  InputWitnessMismatch(Int32)
+  InputUnitMismatch(Int32)
   BoundOverflow
   InvalidInputWorkLimit
   InputWorkLimit
-  MissingInputProducer(Int)
+  MissingInputProducer(Int32)
   InvalidBindingLimits
   BindingOwnerMismatch
   BindingWorkLimit
@@ -404,27 +411,29 @@ pub(all) enum Issue {
   OperandWorkLimit
   MissingJoinUniqueness
   InvalidSeriesCount(@time_series.CountIssue)
-} derive(Eq, @debug.Debug)
+}
 
 type JoinApplications
 
+#derive(Eq, @debug.Debug)
 pub(all) enum JoinCollectionIssue {
   InvalidLimits
   WorkLimit
   ForeignClaims
   MissingMixedClosure
-  ForeignPipeline(Int)
-  ForeignSources(Int)
-  ForeignProgram(Int)
-  ForeignPolicy(Int)
-  DuplicateApplication(Int)
-  DuplicateConsumption(Int)
-  MissingApplication(Int)
-  UnconsumedLimits(Int)
-} derive(Eq, @debug.Debug)
+  ForeignPipeline(Int32)
+  ForeignSources(Int32)
+  ForeignProgram(Int32)
+  ForeignPolicy(Int32)
+  DuplicateApplication(Int32)
+  DuplicateConsumption(Int32)
+  MissingApplication(Int32)
+  UnconsumedLimits(Int32)
+}
 
 type JoinLimit
 
+#derive(Eq, @debug.Debug)
 pub(all) enum JoinLimitIssue {
   InvalidLimits
   WorkLimit
@@ -438,11 +447,11 @@ pub(all) enum JoinLimitIssue {
   MissingLimit
   SubjectMismatch
   WrongEnforcement
-  UnsupportedCandidate(Int)
-  CandidateScopeMismatch(Int)
+  UnsupportedCandidate(Int32)
+  CandidateScopeMismatch(Int32)
   MissingHostCandidate
-  MissingProgramCandidate(Int)
-} derive(Eq, @debug.Debug)
+  MissingProgramCandidate(Int32)
+}
 
 pub(all) enum OutputEnforcement {
   SequenceEnforcement(@capacity_sequence_limit.SequenceLimits)
@@ -450,59 +459,62 @@ pub(all) enum OutputEnforcement {
   TraversalEnforcement(TraversalLimits)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PreparationIssue {
   InvalidLimits
   WorkLimit
   ForeignBindings
   ForeignGraphInputs
   ForeignSequenceApplications
-  MissingSequenceApplication(Int)
-  InvalidSequenceProof(Int)
-  UnknownSubject(Int)
-  UnsupportedProof(Int)
-  MissingDependency(Int, Int)
-  CyclicDependency(Int)
-  Application(Int, Issue)
+  MissingSequenceApplication(Int32)
+  InvalidSequenceProof(Int32)
+  UnknownSubject(Int32)
+  UnsupportedProof(Int32)
+  MissingDependency(Int32, Int32)
+  CyclicDependency(Int32)
+  Application(Int32, Issue)
   Collection(ApplicationIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PreparationLimits {
-  max_work : Int
-  max_input_work : Int
-  max_operand_work : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_input_work : Int32
+  max_operand_work : Int32
+}
 
 pub(all) enum ResolutionInput {
   ExistingInput(BoundInput)
-  PriorApplication(Int)
+  PriorApplication(Int32)
 }
 
 pub(all) enum ResolutionIssue {
-  Sequence(Int, @capacity_sequence_limit.Issue)
+  Sequence(Int32, @capacity_sequence_limit.Issue)
   InvalidLimits
   WorkLimit
-  InvalidDependency(Int, Int)
-  ForeignApplication(Int)
-  DuplicateApplication(Int)
-  Step(Int, Issue)
-  Join(Int, JoinLimitIssue)
-  Traversal(Int, TraversalLimitIssue)
-  InvalidOutputProof(Int)
+  InvalidDependency(Int32, Int32)
+  ForeignApplication(Int32)
+  DuplicateApplication(Int32)
+  Step(Int32, Issue)
+  Join(Int32, JoinLimitIssue)
+  Traversal(Int32, TraversalLimitIssue)
+  InvalidOutputProof(Int32)
   Collection(ApplicationIssue)
 }
 
 pub(all) enum ResolutionRequest {
-  SequenceApplication(Int, @capacity_witness.ProgramProofClaim, Int, Int)
+  SequenceApplication(Int32, @capacity_witness.ProgramProofClaim, Int32, Int32)
   ExistingApplication(StepBound)
-  DeriveApplication(Int, @capacity_witness.ProgramProofClaim, Array[ResolutionInput], CountBindings?)
-  JoinApplication(Int, @capacity_witness.ProgramProofClaim, Int)
-  TraversalApplication(Int, @capacity_witness.ProgramProofClaim, Int, Int)
+  DeriveApplication(Int32, @capacity_witness.ProgramProofClaim, Array[ResolutionInput], CountBindings?)
+  JoinApplication(Int32, @capacity_witness.ProgramProofClaim, Int32)
+  TraversalApplication(Int32, @capacity_witness.ProgramProofClaim, Int32, Int32)
 }
 
 type ResolvedApplications
 
 type SourceInputRows
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceInputRowsIssue {
   InvalidLimits
   WorkLimit
@@ -511,12 +523,13 @@ pub(all) enum SourceInputRowsIssue {
   ForeignCarrier
   ForeignProfile
   SubjectMismatch
-} derive(Eq, @debug.Debug)
+}
 
 type StepBound
 
 type TargetRows
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TargetRowsIssue {
   InvalidLimits
   InvalidTarget
@@ -524,26 +537,28 @@ pub(all) enum TargetRowsIssue {
   WorkLimit
   MissingProducer
   UnrelatedBound
-} derive(Eq, @debug.Debug)
+}
 
 type TraversalApplications
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TraversalCollectionIssue {
   InvalidLimits
   WorkLimit
   ForeignClaims
   MissingMixedClosure
-  ForeignPipeline(Int)
-  ForeignSources(Int)
-  ForeignProgram(Int)
-  ForeignPolicy(Int)
-  ForeignGuardBindings(Int)
-  DuplicateApplication(Int)
-  DuplicateConsumption(Int)
-  MissingApplication(Int)
-  UnconsumedLimits(Int)
-} derive(Eq, @debug.Debug)
+  ForeignPipeline(Int32)
+  ForeignSources(Int32)
+  ForeignProgram(Int32)
+  ForeignPolicy(Int32)
+  ForeignGuardBindings(Int32)
+  DuplicateApplication(Int32)
+  DuplicateConsumption(Int32)
+  MissingApplication(Int32)
+  UnconsumedLimits(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TraversalLimitIssue {
   InvalidLimits
   InvalidStep
@@ -558,14 +573,15 @@ pub(all) enum TraversalLimitIssue {
   SubjectMismatch(TraversalScope)
   WrongEnforcement(TraversalScope)
   Candidates(TraversalScope, CandidateIssue)
-} derive(Eq, @debug.Debug)
+}
 
 type TraversalLimits
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TraversalScope {
   SearchPaths
   OutputRows
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

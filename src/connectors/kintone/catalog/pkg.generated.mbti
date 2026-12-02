@@ -11,7 +11,7 @@ import {
 // Values
 pub fn admit_record_number_value(OriginalRecordField, @value_contract.Contract, RecordValueLimits) -> Result[@value_admission.CheckedValue, RecordValueIssue]
 
-pub fn admit_record_page_contracts(OriginalRecordPage, AppNumberSettings?, Array[String], Array[@value_contract.Contract], RecordValueLimits, Int) -> Result[Array[Array[@value_admission.CheckedValue]], RecordValueIssue]
+pub fn admit_record_page_contracts(OriginalRecordPage, AppNumberSettings?, Array[String], Array[@value_contract.Contract], RecordValueLimits, Int32) -> Result[Array[Array[@value_admission.CheckedValue]], RecordValueIssue]
 
 pub fn checked_record_columns(CheckedRecordPage) -> Array[String]
 
@@ -23,7 +23,7 @@ pub fn checked_record_settings(CheckedRecordPage) -> AppNumberSettings?
 
 pub fn form_construction_geometry(FormFieldCatalog) -> FormConstructionGeometry?
 
-pub fn form_field_count(FormFieldCatalog) -> Int
+pub fn form_field_count(FormFieldCatalog) -> Int32
 
 pub fn form_field_definition_matches(FormFieldCatalog, FormFieldCatalog, Array[String]) -> Bool
 
@@ -33,7 +33,7 @@ pub fn form_field_options(FormFieldMetadata) -> Array[String]?
 
 pub fn form_field_paths(FormFieldCatalog) -> Array[Array[String]]
 
-pub fn match_original_record_target_revision(OriginalRecordTarget, OriginalRecordPage, Int) -> Result[Unit, RecordMutationIssue]
+pub fn match_original_record_target_revision(OriginalRecordTarget, OriginalRecordPage, Int32) -> Result[Unit, RecordMutationIssue]
 
 pub fn match_record_key_lookup(RecordLookupObservation, RecordLookupObservation) -> Result[Unit, RecordLookupIssue]
 
@@ -51,13 +51,13 @@ pub fn original_record_value(OriginalRecordField) -> @decode_core.Cursor
 
 pub fn original_table_fields(OriginalTableRow) -> Array[OriginalRecordField]
 
-pub fn prepare_original_record_target(OriginalRecordPage, Int, Int) -> Result[OriginalRecordTarget, RecordMutationIssue]
+pub fn prepare_original_record_target(OriginalRecordPage, Int32, Int32) -> Result[OriginalRecordTarget, RecordMutationIssue]
 
 pub fn prepare_record_create_request(FormFieldCatalog, Array[RecordWriteValues], RecordMutationLimits) -> Result[RecordCreateRequest, RecordMutationIssue]
 
-pub fn prepare_record_create_request_json(FormFieldCatalog, Bytes, Int, RecordWriteLimits, RecordMutationLimits) -> Result[RecordCreateRequest, RecordCreateJsonIssue]
+pub fn prepare_record_create_request_json(FormFieldCatalog, Bytes, Int32, RecordWriteLimits, RecordMutationLimits) -> Result[RecordCreateRequest, RecordCreateJsonIssue]
 
-pub fn prepare_record_create_request_proposal(FormFieldCatalog, Bytes, Int, RecordWriteLimits, RecordMutationLimits) -> Result[RecordCreateRequest, RecordCreateJsonIssue]
+pub fn prepare_record_create_request_proposal(FormFieldCatalog, Bytes, Int32, RecordWriteLimits, RecordMutationLimits) -> Result[RecordCreateRequest, RecordCreateJsonIssue]
 
 pub fn prepare_record_delete_request(Array[OriginalRecordTarget], RecordMutationLimits) -> Result[RecordDeleteRequest, RecordMutationIssue]
 
@@ -69,7 +69,7 @@ pub fn prepare_record_update_request(Array[(OriginalRecordTarget, RecordWriteVal
 
 pub fn prepare_record_write_values(FormFieldCatalog, Array[(String, @value_admission.CheckedValue)], RecordWriteLimits) -> Result[RecordWriteValues, RecordWriteIssue]
 
-pub fn prepare_record_write_values_json(FormFieldCatalog, Bytes, Int, RecordWriteLimits) -> Result[RecordWriteValues, RecordWriteJsonIssue]
+pub fn prepare_record_write_values_json(FormFieldCatalog, Bytes, Int32, RecordWriteLimits) -> Result[RecordWriteValues, RecordWriteJsonIssue]
 
 pub fn project_checked_record_page(OriginalRecordPage, AppNumberSettings?, RecordValueLimits) -> Result[CheckedRecordPage, RecordValueIssue]
 
@@ -77,21 +77,21 @@ pub fn project_form_fields(Bytes, String, FormFieldLimits) -> Result[FormFieldCa
 
 pub fn project_number_settings(Bytes, String, NumberSettingsLimits) -> Result[AppNumberSettings, NumberSettingsIssue]
 
-pub fn project_record_create_acknowledgement(RecordCreateRequest, Int, Bytes, RecordMutationLimits) -> Result[RecordCreateAcknowledgement, RecordMutationIssue]
+pub fn project_record_create_acknowledgement(RecordCreateRequest, Int32, Bytes, RecordMutationLimits) -> Result[RecordCreateAcknowledgement, RecordMutationIssue]
 
 pub fn project_record_create_effect_outcome(RecordCreateRequest, RecordCreateAcknowledgement, RecordMutationLimits) -> Result[RecordCreateEffectOutcome, RecordMutationIssue]
 
-pub fn project_record_delete_acknowledgement(RecordDeleteRequest, Int, Bytes, Int, Int, Int) -> Result[RecordDeleteAcknowledgement, RecordMutationIssue]
+pub fn project_record_delete_acknowledgement(RecordDeleteRequest, Int32, Bytes, Int32, Int32, Int32) -> Result[RecordDeleteAcknowledgement, RecordMutationIssue]
 
-pub fn project_record_key_lookup(RecordLookupRequest, Int, Bytes, RecordPageLimits) -> Result[RecordLookupObservation, RecordLookupIssue]
+pub fn project_record_key_lookup(RecordLookupRequest, Int32, Bytes, RecordPageLimits) -> Result[RecordLookupObservation, RecordLookupIssue]
 
-pub fn project_record_key_upsert_acknowledgement(RecordKeyUpsertRequest, Int, Bytes, RecordMutationLimits) -> Result[RecordKeyUpsertAcknowledgement, RecordMutationIssue]
+pub fn project_record_key_upsert_acknowledgement(RecordKeyUpsertRequest, Int32, Bytes, RecordMutationLimits) -> Result[RecordKeyUpsertAcknowledgement, RecordMutationIssue]
 
 pub fn project_record_key_upsert_effect_outcome(RecordKeyUpsertRequest, RecordKeyUpsertAcknowledgement, RecordMutationLimits) -> Result[RecordKeyUpsertEffectOutcome, RecordMutationIssue]
 
 pub fn project_record_page(Bytes, FormFieldCatalog, Array[String], RecordPageLimits) -> Result[OriginalRecordPage, RecordPageIssue]
 
-pub fn project_record_update_acknowledgement(RecordUpdateRequest, Int, Bytes, RecordMutationLimits) -> Result[RecordUpdateAcknowledgement, RecordMutationIssue]
+pub fn project_record_update_acknowledgement(RecordUpdateRequest, Int32, Bytes, RecordMutationLimits) -> Result[RecordUpdateAcknowledgement, RecordMutationIssue]
 
 pub fn project_record_update_effect_outcome(RecordUpdateRequest, RecordUpdateAcknowledgement, RecordMutationLimits) -> Result[RecordUpdateEffectOutcome, RecordMutationIssue]
 
@@ -101,7 +101,7 @@ pub fn recheck_record_create_form(RecordCreateRequest, Bytes, FormFieldLimits) -
 
 pub fn recheck_record_delete_form(RecordDeleteRequest, Bytes, FormFieldLimits) -> Result[Unit, RecordMutationIssue]
 
-pub fn recheck_record_delete_records(RecordDeleteRequest, Bytes, RecordPageLimits, Int, Int) -> Result[Unit, RecordMutationIssue]
+pub fn recheck_record_delete_records(RecordDeleteRequest, Bytes, RecordPageLimits, Int32, Int32) -> Result[Unit, RecordMutationIssue]
 
 pub fn recheck_record_lookup_form(RecordLookupRequest, Bytes, FormFieldLimits) -> Result[Unit, RecordLookupIssue]
 
@@ -111,7 +111,7 @@ pub fn record_create_acknowledgement_records(RecordCreateAcknowledgement) -> Arr
 
 pub fn record_create_acknowledgement_request(RecordCreateAcknowledgement) -> RecordCreateRequest
 
-pub fn record_create_copied_target_bound(FormFieldCatalog, Int, Int) -> Int
+pub fn record_create_copied_target_bound(FormFieldCatalog, Int32, Int32) -> Int32
 
 pub fn record_create_effect_outcome_matches_request(RecordCreateEffectOutcome, RecordCreateRequest) -> Bool
 
@@ -123,29 +123,29 @@ pub fn record_create_request_app_id(RecordCreateRequest) -> String
 
 pub fn record_create_request_body(RecordCreateRequest) -> String
 
-pub fn record_create_request_count(RecordCreateRequest) -> Int
+pub fn record_create_request_count(RecordCreateRequest) -> Int32
 
 pub fn record_create_request_is_original(RecordCreateRequest) -> Bool
 
-pub fn record_create_request_matches_value_wire(RecordCreateRequest, String, Int, RecordWriteLimits, RecordMutationLimits) -> Result[Bool, RecordCreateJsonIssue]
+pub fn record_create_request_matches_value_wire(RecordCreateRequest, String, Int32, RecordWriteLimits, RecordMutationLimits) -> Result[Bool, RecordCreateJsonIssue]
 
 pub fn record_create_request_values(RecordCreateRequest) -> Array[RecordWriteValues]
 
-pub fn record_create_request_values_json(RecordCreateRequest, Int, Int, Int) -> Result[String, RecordCreateJsonIssue]
+pub fn record_create_request_values_json(RecordCreateRequest, Int32, Int32, Int32) -> Result[String, RecordCreateJsonIssue]
 
-pub fn record_create_required_fields(FormFieldCatalog, Int, Int) -> Result[Array[String], RecordWriteIssue]
+pub fn record_create_required_fields(FormFieldCatalog, Int32, Int32) -> Result[Array[String], RecordWriteIssue]
 
 pub fn record_delete_acknowledgement_is_original(RecordDeleteAcknowledgement) -> Bool
 
 pub fn record_delete_acknowledgement_request(RecordDeleteAcknowledgement) -> RecordDeleteRequest
 
-pub fn record_delete_observation_body(RecordDeleteRequest, Int, Int, Int, Int) -> Result[String, RecordMutationIssue]
+pub fn record_delete_observation_body(RecordDeleteRequest, Int32, Int32, Int32, Int32) -> Result[String, RecordMutationIssue]
 
 pub fn record_delete_request_app_id(RecordDeleteRequest) -> String
 
 pub fn record_delete_request_body(RecordDeleteRequest) -> String
 
-pub fn record_delete_request_count(RecordDeleteRequest) -> Int
+pub fn record_delete_request_count(RecordDeleteRequest) -> Int32
 
 pub fn record_delete_request_is_original(RecordDeleteRequest) -> Bool
 
@@ -197,7 +197,7 @@ pub fn record_page_records(OriginalRecordPage) -> Array[OriginalRecord]
 
 pub fn record_page_uses_catalog(OriginalRecordPage, FormFieldCatalog) -> Bool
 
-pub fn record_schema_wire(FormFieldCatalog, AppNumberSettings?, Array[String], RecordValueLimits, Int) -> Result[String, RecordValueIssue]
+pub fn record_schema_wire(FormFieldCatalog, AppNumberSettings?, Array[String], RecordValueLimits, Int32) -> Result[String, RecordValueIssue]
 
 pub fn record_update_acknowledgement_is_original(RecordUpdateAcknowledgement) -> Bool
 
@@ -215,7 +215,7 @@ pub fn record_update_request_app_id(RecordUpdateRequest) -> String
 
 pub fn record_update_request_body(RecordUpdateRequest) -> String
 
-pub fn record_update_request_count(RecordUpdateRequest) -> Int
+pub fn record_update_request_count(RecordUpdateRequest) -> Int32
 
 pub fn record_update_request_is_original(RecordUpdateRequest) -> Bool
 
@@ -225,15 +225,15 @@ pub fn record_update_request_values(RecordUpdateRequest) -> Array[(OriginalRecor
 
 pub fn record_write_field_contract(FormFieldCatalog, String) -> @value_contract.Contract?
 
-pub fn record_write_field_contract_at(FormFieldCatalog, Int) -> @value_contract.Contract?
+pub fn record_write_field_contract_at(FormFieldCatalog, Int32) -> @value_contract.Contract?
 
 pub fn record_write_values_body(RecordWriteValues) -> String
 
-pub fn record_write_values_field_at(RecordWriteValues, Int) -> (String, Bool)?
+pub fn record_write_values_field_at(RecordWriteValues, Int32) -> (String, Bool)?
 
 pub fn record_write_values_fields(RecordWriteValues) -> Array[String]
 
-pub fn record_write_values_json(RecordWriteValues, Int, Int, Int) -> Result[String, RecordWriteJsonIssue]
+pub fn record_write_values_json(RecordWriteValues, Int32, Int32, Int32) -> Result[String, RecordWriteJsonIssue]
 
 pub fn record_write_values_match_catalog(RecordWriteValues, FormFieldCatalog) -> Bool
 
@@ -243,9 +243,9 @@ pub fn require_record_text_lookup_key(FormFieldCatalog, String) -> Result[Unit, 
 
 pub fn restore_record_create_request(FormFieldCatalog, Array[RecordWriteValues], String, RecordMutationLimits) -> Result[RecordCreateRequest, RecordMutationIssue]
 
-pub fn restore_record_create_request_json(FormFieldCatalog, Bytes, String, Int, RecordWriteLimits, RecordMutationLimits) -> Result[RecordCreateRequest, RecordCreateJsonIssue]
+pub fn restore_record_create_request_json(FormFieldCatalog, Bytes, String, Int32, RecordWriteLimits, RecordMutationLimits) -> Result[RecordCreateRequest, RecordCreateJsonIssue]
 
-pub fn restore_record_create_request_proposal(FormFieldCatalog, Bytes, String, Int, RecordWriteLimits, RecordMutationLimits) -> Result[RecordCreateRequest, RecordCreateJsonIssue]
+pub fn restore_record_create_request_proposal(FormFieldCatalog, Bytes, String, Int32, RecordWriteLimits, RecordMutationLimits) -> Result[RecordCreateRequest, RecordCreateJsonIssue]
 
 pub fn selected_form_construction_geometry(FormFieldCatalog, Array[String]) -> SelectedFormConstructionGeometry?
 
@@ -255,8 +255,8 @@ pub fn selected_form_construction_geometry(FormFieldCatalog, Array[String]) -> S
 pub struct AppNumberSettings {
   app_id : String
   revision : String
-  digits : Int
-  decimal_places : Int
+  digits : Int32
+  decimal_places : Int32
   rounding_mode : String
   response_sha256 : String
 }
@@ -265,11 +265,12 @@ pub struct CheckedRecordPage {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct FormConstructionGeometry {
-  fields : Int
+  fields : Int32
   path_slots : Int64
-  max_path_depth : Int
-} derive(Eq, @debug.Debug)
+  max_path_depth : Int32
+}
 
 pub struct FormFieldCatalog {
   app_id : String
@@ -278,6 +279,7 @@ pub struct FormFieldCatalog {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FormFieldIssue {
   InvalidLimits
   BudgetExceeded
@@ -285,16 +287,17 @@ pub(all) enum FormFieldIssue {
   InvalidField(String)
   FieldUnavailable
   UniqueKeyUnconfirmed
-} derive(Eq, @debug.Debug)
-
-pub(all) struct FormFieldLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_fields : Int
-  max_name_units : Int
 }
 
+pub(all) struct FormFieldLimits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_fields : Int32
+  max_name_units : Int32
+}
+
+#derive(Eq)
 pub struct FormFieldMetadata {
   code : String
   native_type : String
@@ -303,18 +306,19 @@ pub struct FormFieldMetadata {
   display_scale : String?
   calculation_format : String?
   // private fields
-} derive(Eq)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NumberSettingsIssue {
   InvalidLimits
   BudgetExceeded
   InvalidResponse
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct NumberSettingsLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 pub struct OriginalRecord {
@@ -354,13 +358,14 @@ pub struct RecordCreateEffectOutcome {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RecordCreateJsonIssue {
   InvalidLimits
   BudgetExceeded
   InvalidRecords
   Write(RecordWriteIssue)
   Request(RecordMutationIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct RecordCreateRequest {
   // private fields
@@ -383,6 +388,7 @@ pub struct RecordKeyUpsertEffectOutcome {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RecordKeyUpsertIssue {
   InvalidLimits
   BudgetExceeded
@@ -392,17 +398,19 @@ pub(all) enum RecordKeyUpsertIssue {
   MissingRequiredField(String)
   Write(RecordWriteIssue)
   Request(RecordMutationIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RecordKeyUpsertOperation {
   Insert
   Update
-} derive(Eq, @debug.Debug)
+}
 
 pub struct RecordKeyUpsertRequest {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RecordLookupIssue {
   InvalidLimits
   BudgetExceeded
@@ -416,15 +424,15 @@ pub(all) enum RecordLookupIssue {
   ForeignCatalog
   ForeignRequest
   ChangedObservation
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct RecordLookupLimits {
-  max_key_bytes : Int
-  max_columns : Int
-  max_comparison_work : Int
-  max_request_bytes : Int
-  max_request_nodes : Int
-  max_request_depth : Int
+  max_key_bytes : Int32
+  max_columns : Int32
+  max_comparison_work : Int32
+  max_request_bytes : Int32
+  max_request_nodes : Int32
+  max_request_depth : Int32
 }
 
 pub struct RecordLookupObservation {
@@ -435,6 +443,7 @@ pub struct RecordLookupRequest {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RecordMutationIssue {
   InvalidLimits
   BudgetExceeded
@@ -449,17 +458,18 @@ pub(all) enum RecordMutationIssue {
   Form(FormFieldIssue)
   Page(RecordPageIssue)
   UncorrelatedResult
-} derive(Eq, @debug.Debug)
-
-pub(all) struct RecordMutationLimits {
-  max_records : Int
-  max_identity_bytes : Int
-  max_comparison_work : Int
-  max_output_bytes : Int
-  max_output_nodes : Int
-  max_output_depth : Int
 }
 
+pub(all) struct RecordMutationLimits {
+  max_records : Int32
+  max_identity_bytes : Int32
+  max_comparison_work : Int32
+  max_output_bytes : Int32
+  max_output_nodes : Int32
+  max_output_depth : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum RecordPageIssue {
   InvalidLimits
   BudgetExceeded
@@ -470,16 +480,16 @@ pub(all) enum RecordPageIssue {
   InvalidField(String)
   DuplicateRecord(String)
   DuplicateTableRow(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct RecordPageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_columns : Int
-  max_cells : Int
-  max_table_rows : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_columns : Int32
+  max_cells : Int32
+  max_table_rows : Int32
 }
 
 pub struct RecordUpdateAcknowledgement {
@@ -495,6 +505,7 @@ pub struct RecordUpdateRequest {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RecordValueIssue {
   InvalidLimits
   BudgetExceeded
@@ -504,16 +515,17 @@ pub(all) enum RecordValueIssue {
   InvalidValue(String)
   DecimalValue(String, @value_admission.DecimalTextIssue)
   ValueAdmission(String, @value_admission.Issue)
-} derive(Eq, @debug.Debug)
-
-pub(all) struct RecordValueLimits {
-  max_columns : Int
-  max_name_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
 }
 
+pub(all) struct RecordValueLimits {
+  max_columns : Int32
+  max_name_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum RecordWriteIssue {
   InvalidLimits
   BudgetExceeded
@@ -522,35 +534,37 @@ pub(all) enum RecordWriteIssue {
   FieldUnavailable(String)
   InvalidValue(String)
   UnrepresentableValue(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RecordWriteJsonIssue {
   InvalidLimits
   BudgetExceeded
   InvalidValues
   Write(RecordWriteIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct RecordWriteLimits {
-  max_fields : Int
-  max_name_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-  max_output_bytes : Int
+  max_fields : Int32
+  max_name_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+  max_output_bytes : Int32
 }
 
 pub struct RecordWriteValues {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SelectedFormConstructionGeometry {
-  fields : Int
-  tables : Int
-  max_children : Int
-  max_code_units : Int
+  fields : Int32
+  tables : Int32
+  max_children : Int32
+  max_code_units : Int32
   code_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

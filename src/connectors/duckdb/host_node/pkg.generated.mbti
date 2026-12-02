@@ -15,12 +15,13 @@ import {
   "actql/actql/physical_strategy",
   "actql/actql/physical_strategy_host",
   "actql/actql/run_publication",
+  "actql/actql/run_publication_js",
 }
 
 // Values
 pub fn broad_host_abort(BroadNodeRun) -> Unit
 
-pub fn broad_host_accept(BroadNodeRun, Int, String) -> Unit raise NodeHostFailure
+pub fn broad_host_accept(BroadNodeRun, Int32, String) -> Unit raise NodeHostFailure
 
 pub fn broad_host_acquisition(BroadNodeRun) -> @host.BroadHostRun
 
@@ -28,7 +29,7 @@ pub fn broad_host_attempt(BroadNodeRun) -> @acquisition.DuckDBBroadAttempt
 
 pub fn broad_host_begin(BroadNodeRun, String) -> Unit raise NodeHostFailure
 
-pub fn broad_host_bind(BroadNodeRun, @acquisition.DuckDBBroadObservation, @lowering_relation.BoundPrepared, Int) -> @execution_relation.BoundProducerInput raise NodeHostFailure
+pub fn broad_host_bind(BroadNodeRun, @acquisition.DuckDBBroadObservation, @lowering_relation.BoundPrepared, Int32) -> @execution_relation.BoundProducerInput raise NodeHostFailure
 
 pub fn broad_host_capacity(@host.BroadHostConfiguration, Bool) -> Int64 raise NodeHostFailure
 
@@ -44,13 +45,13 @@ pub fn broad_host_issue_source_evidence(@host.BroadHostSourceCapture, @host.Nati
 
 pub fn broad_host_issue_source_evidence_original(@host.BroadHostSourceCapture, @host.NativeSourceEvidenceContext, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> @run_publication.RunEvidenceValue raise NodeHostFailure
 
-pub fn broad_host_max_name_bytes(BroadNodeRun) -> Int
+pub fn broad_host_max_name_bytes(BroadNodeRun) -> Int32
 
-pub fn broad_host_metadata(BroadNodeRun, Int, String, String) -> Unit raise NodeHostFailure
+pub fn broad_host_metadata(BroadNodeRun, Int32, String, String) -> Unit raise NodeHostFailure
 
 pub fn broad_host_open(@host.BroadHostConfiguration, String, (@acquisition.DuckDBBroadAttempt) -> Bool) -> BroadNodeRun raise NodeHostFailure
 
-pub fn broad_host_parameter(BroadNodeRun, Int) -> String raise NodeHostFailure
+pub fn broad_host_parameter(BroadNodeRun, Int32) -> String raise NodeHostFailure
 
 pub fn broad_host_physical_charge(BroadNodeRun, Int64) -> Unit raise NodeHostFailure
 
@@ -62,7 +63,7 @@ pub fn broad_host_physical_settle(BroadNodeRun, Bool) -> Unit raise NodeHostFail
 
 pub fn broad_host_physical_start(BroadNodeRun) -> Unit raise NodeHostFailure
 
-pub fn broad_host_retain_captured_task(BroadNodeRun, @physical_strategy_host.CapturedDAG, Int, @acquisition.DuckDBBroadObservation) -> Unit raise NodeHostFailure
+pub fn broad_host_retain_captured_task(BroadNodeRun, @physical_strategy_host.CapturedDAG, Int32, @acquisition.DuckDBBroadObservation) -> Unit raise NodeHostFailure
 
 pub fn broad_host_source_capture(BroadNodeRun, @acquisition.DuckDBBroadObservation) -> @host.BroadHostSourceCapture raise NodeHostFailure
 
@@ -74,13 +75,13 @@ pub fn broad_host_source_capture_source_ref(@host.BroadHostSourceCapture) -> Str
 
 pub fn broad_host_sql(BroadNodeRun, Bool) -> String
 
-pub fn broad_host_transport_window(@host.BroadHostConfiguration) -> (Int, Int)
+pub fn broad_host_transport_window(@host.BroadHostConfiguration) -> (Int32, Int32)
 
 pub fn broad_strategy_host_open(@host.BroadHostConfiguration, @physical_resources.Ledger, String, (@acquisition.DuckDBBroadAttempt) -> Bool, Int64, Int64, () -> Bool) -> BroadNodeRun raise NodeHostFailure
 
 pub fn compute_host_abort(ComputeNodeRun) -> Unit
 
-pub fn compute_host_accept(ComputeNodeRun, Int, String) -> Unit raise NodeHostFailure
+pub fn compute_host_accept(ComputeNodeRun, Int32, String) -> Unit raise NodeHostFailure
 
 pub fn compute_host_attempt(ComputeNodeRun) -> @compute.DuckDBComputeAttempt
 
@@ -94,61 +95,61 @@ pub fn compute_host_comparison_usage(ComputeNodeRun) -> Array[String] raise Node
 
 pub fn compute_host_complete(ComputeNodeRun) -> @execution_relation.CompletedOutput raise NodeHostFailure
 
-pub fn compute_host_count(ComputeNodeRun, Int, Bool) -> Int raise NodeHostFailure
+pub fn compute_host_count(ComputeNodeRun, Int32, Bool) -> Int32 raise NodeHostFailure
 
 pub fn compute_host_finish(ComputeNodeRun) -> Unit raise NodeHostFailure
 
-pub fn compute_host_import_batch(ComputeNodeRun, Int, Int, Int, Int) -> (Int, String) raise NodeHostFailure
+pub fn compute_host_import_batch(ComputeNodeRun, Int32, Int32, Int32, Int32) -> (Int32, String) raise NodeHostFailure
 
-pub fn compute_host_import_count(ComputeNodeRun) -> Int
+pub fn compute_host_import_count(ComputeNodeRun) -> Int32
 
-pub fn compute_host_input_demand_column(ComputeNodeRun, Int) -> Int?
+pub fn compute_host_input_demand_column(ComputeNodeRun, Int32) -> Int32?
 
-pub fn compute_host_input_demand_physical_accept(ComputeNodeRun, Int, @adapter.PhysicalResult, Int, String) -> Unit raise NodeHostFailure
+pub fn compute_host_input_demand_physical_accept(ComputeNodeRun, Int32, @adapter.PhysicalResult, Int32, String) -> Unit raise NodeHostFailure
 
-pub fn compute_host_input_demand_physical_begin(ComputeNodeRun, Int, String) -> @adapter.PhysicalResult raise NodeHostFailure
+pub fn compute_host_input_demand_physical_begin(ComputeNodeRun, Int32, String) -> @adapter.PhysicalResult raise NodeHostFailure
 
-pub fn compute_host_input_demand_reuse(ComputeNodeRun, Int) -> Bool
+pub fn compute_host_input_demand_reuse(ComputeNodeRun, Int32) -> Bool
 
-pub fn compute_host_input_file_plan(ComputeNodeRun, Int, @execution_relation.RowWireLimits, Int, Int) -> NativeFileInputPlan? raise NodeHostFailure
+pub fn compute_host_input_file_plan(ComputeNodeRun, Int32, @execution_relation.RowWireLimits, Int32, Int32) -> NativeFileInputPlan? raise NodeHostFailure
 
-pub fn compute_host_input_file_plan_reuse(NativeFileInputPlan, ComputeNodeRun, Int, () -> Bool) -> Bool
+pub fn compute_host_input_file_plan_reuse(NativeFileInputPlan, ComputeNodeRun, Int32, () -> Bool) -> Bool
 
 pub fn compute_host_input_file_plan_sql(NativeFileInputPlan) -> (String, String)
 
-pub fn compute_host_input_file_sql(ComputeNodeRun, Int, @execution_relation.RowWireLimits, Int, Int) -> (String, String)?
+pub fn compute_host_input_file_sql(ComputeNodeRun, Int32, @execution_relation.RowWireLimits, Int32, Int32) -> (String, String)?
 
 pub fn compute_host_input_material(@execution_relation.ProducerRead) -> @execution_relation.RetainedOutputMaterial?
 
-pub fn compute_host_input_physical_accept(ComputeNodeRun, Int, @adapter.PhysicalResult, Int, String) -> Unit raise NodeHostFailure
+pub fn compute_host_input_physical_accept(ComputeNodeRun, Int32, @adapter.PhysicalResult, Int32, String) -> Unit raise NodeHostFailure
 
-pub fn compute_host_input_physical_begin(ComputeNodeRun, Int, String) -> @adapter.PhysicalResult raise NodeHostFailure
+pub fn compute_host_input_physical_begin(ComputeNodeRun, Int32, String) -> @adapter.PhysicalResult raise NodeHostFailure
 
-pub fn compute_host_input_read(ComputeNodeRun, Int) -> @execution_relation.ProducerRead raise NodeHostFailure
+pub fn compute_host_input_read(ComputeNodeRun, Int32) -> @execution_relation.ProducerRead raise NodeHostFailure
 
-pub fn compute_host_input_stream_append(ComputeNodeRun, Int, String, @execution_relation.RetainedRowDecodeLimits) -> String raise NodeHostFailure
+pub fn compute_host_input_stream_append(ComputeNodeRun, Int32, String, @execution_relation.RetainedRowDecodeLimits) -> String raise NodeHostFailure
 
-pub fn compute_host_input_stream_begin(ComputeNodeRun, Int, @execution_relation.RowWireLimits, Int) -> Unit raise NodeHostFailure
+pub fn compute_host_input_stream_begin(ComputeNodeRun, Int32, @execution_relation.RowWireLimits, Int32) -> Unit raise NodeHostFailure
 
-pub fn compute_host_input_stream_finish(ComputeNodeRun, Int) -> Unit raise NodeHostFailure
+pub fn compute_host_input_stream_finish(ComputeNodeRun, Int32) -> Unit raise NodeHostFailure
 
-pub fn compute_host_input_stream_verify(ComputeNodeRun, Int, String, @execution_relation.RetainedRowDecodeLimits) -> Unit raise NodeHostFailure
+pub fn compute_host_input_stream_verify(ComputeNodeRun, Int32, String, @execution_relation.RetainedRowDecodeLimits) -> Unit raise NodeHostFailure
 
-pub fn compute_host_input_values_reuse(ComputeNodeRun, Int) -> Bool
+pub fn compute_host_input_values_reuse(ComputeNodeRun, Int32) -> Bool
 
-pub fn compute_host_logical_column_count(ComputeNodeRun, Int) -> Int raise NodeHostFailure
+pub fn compute_host_logical_column_count(ComputeNodeRun, Int32) -> Int32 raise NodeHostFailure
 
 pub fn compute_host_managed_output_begin(ComputeNodeRun, String) -> ManagedNodeOutput raise NodeHostFailure
 
-pub fn compute_host_managed_output_enable_index(ManagedNodeOutput, Int) -> Unit raise NodeHostFailure
+pub fn compute_host_managed_output_enable_index(ManagedNodeOutput, Int32) -> Unit raise NodeHostFailure
 
-pub fn compute_host_managed_prepare(ComputeNodeRun, @execution_relation.ManagedExecutionProfile, () -> Bool) -> @compute.ManagedDuckDBCompletion[Int] raise NodeHostFailure
+pub fn compute_host_managed_prepare(ComputeNodeRun, @execution_relation.ManagedExecutionProfile, () -> Bool) -> @compute.ManagedDuckDBCompletion[Int32] raise NodeHostFailure
 
-pub fn compute_host_measurement_usage(ComputeNodeRun) -> Array[Int] raise NodeHostFailure
+pub fn compute_host_measurement_usage(ComputeNodeRun) -> Array[Int32] raise NodeHostFailure
 
 pub fn compute_host_open(@driver.ComputeHostConfiguration, (@compute.DuckDBComputeAttempt) -> Bool) -> ComputeNodeRun raise NodeHostFailure
 
-pub fn compute_host_parameter(ComputeNodeRun, Int, Int, Bool, Int) -> String raise NodeHostFailure
+pub fn compute_host_parameter(ComputeNodeRun, Int32, Int32, Bool, Int32) -> String raise NodeHostFailure
 
 pub fn compute_host_physical_charge(ComputeNodeRun, Int64) -> Unit raise NodeHostFailure
 
@@ -156,25 +157,25 @@ pub fn compute_host_physical_settle(ComputeNodeRun, Bool) -> Unit raise NodeHost
 
 pub fn compute_host_physical_start(ComputeNodeRun) -> Unit raise NodeHostFailure
 
-pub fn compute_host_query_parameter_count(ComputeNodeRun) -> Int
+pub fn compute_host_query_parameter_count(ComputeNodeRun) -> Int32
 
-pub fn compute_host_resident_input_reuse(ComputeNodeRun, @driver.DuckDBResidentInputs, Int) -> Bool raise NodeHostFailure
+pub fn compute_host_resident_input_reuse(ComputeNodeRun, @driver.DuckDBResidentInputs, Int32) -> Bool raise NodeHostFailure
 
-pub fn compute_host_selected_managed_prepare(ComputeNodeRun, () -> Bool) -> @compute.ManagedDuckDBCompletion[Int] raise NodeHostFailure
+pub fn compute_host_selected_managed_prepare(ComputeNodeRun, () -> Bool) -> @compute.ManagedDuckDBCompletion[Int32] raise NodeHostFailure
 
-pub fn compute_host_sql(ComputeNodeRun, Int, Int) -> String raise NodeHostFailure
+pub fn compute_host_sql(ComputeNodeRun, Int32, Int32) -> String raise NodeHostFailure
 
-pub fn compute_host_stream_accept(ComputeNodeRun, Int, String) -> Unit raise NodeHostFailure
+pub fn compute_host_stream_accept(ComputeNodeRun, Int32, String) -> Unit raise NodeHostFailure
 
-pub fn compute_host_stream_begin(ComputeNodeRun, String, @execution_relation.RowWireLimits, Int) -> Unit raise NodeHostFailure
+pub fn compute_host_stream_begin(ComputeNodeRun, String, @execution_relation.RowWireLimits, Int32) -> Unit raise NodeHostFailure
 
 pub fn compute_host_stream_drain(ComputeNodeRun) -> String? raise NodeHostFailure
 
-pub fn compute_host_stream_drain_batch(ComputeNodeRun, Int, Int) -> String? raise NodeHostFailure
+pub fn compute_host_stream_drain_batch(ComputeNodeRun, Int32, Int32) -> String? raise NodeHostFailure
 
 pub fn compute_host_stream_finish(ComputeNodeRun) -> (ComputeStreamNodeReceipt, String) raise NodeHostFailure
 
-pub fn compute_host_stream_identity(ComputeStreamNodeReceipt) -> (String, Int, Int, Int)
+pub fn compute_host_stream_identity(ComputeStreamNodeReceipt) -> (String, Int32, Int32, Int32)
 
 pub fn compute_host_stream_material(@execution_relation.RetainedOutputHandle[ComputeStreamNodeReceipt]) -> @execution_relation.RetainedOutputMaterial
 
@@ -182,13 +183,13 @@ pub fn compute_host_stream_readable(@execution_relation.RetainedOutputHandle[Com
 
 pub fn compute_host_stream_retain(ComputeNodeRun, ComputeStreamNodeReceipt, () -> Bool) -> @execution_relation.RetainedOutputHandle[ComputeStreamNodeReceipt] raise NodeHostFailure
 
-pub fn compute_managed_retained_strategy_host_open(@driver.StrategyComputeHostConfiguration, (@compute.DuckDBComputeAttempt) -> Bool, Int64, Int64, Int64, () -> Bool, Int) -> ComputeNodeRun raise NodeHostFailure
+pub fn compute_managed_retained_strategy_host_open(@driver.StrategyComputeHostConfiguration, (@compute.DuckDBComputeAttempt) -> Bool, Int64, Int64, Int64, () -> Bool, Int32) -> ComputeNodeRun raise NodeHostFailure
 
 pub fn compute_resident_cleanup_sql(ComputeNodeRun) -> Array[String] raise NodeHostFailure
 
 pub fn compute_resident_commit(ComputeNodeRun) -> Unit raise NodeHostFailure
 
-pub fn compute_resident_sql(ComputeNodeRun, Int) -> String raise NodeHostFailure
+pub fn compute_resident_sql(ComputeNodeRun, Int32) -> String raise NodeHostFailure
 
 pub fn compute_resident_strategy_host_open(@driver.StrategyComputeHostConfiguration, (@compute.DuckDBComputeAttempt) -> Bool, Int64, Int64, @driver.DuckDBResidentInputs) -> ComputeNodeRun raise NodeHostFailure
 
@@ -198,89 +199,89 @@ pub fn compute_retained_strategy_host_open(@driver.StrategyComputeHostConfigurat
 
 pub fn compute_strategy_host_open(@driver.StrategyComputeHostConfiguration, (@compute.DuckDBComputeAttempt) -> Bool, Int64, Int64) -> ComputeNodeRun raise NodeHostFailure
 
-pub fn compute_strategy_managed_index_cells(@driver.StrategyComputeHostConfiguration) -> Int raise NodeHostFailure
+pub fn compute_strategy_managed_index_cells(@driver.StrategyComputeHostConfiguration) -> Int32 raise NodeHostFailure
 
 pub fn compute_strategy_retention_capacity(@driver.StrategyComputeHostConfiguration, Bool) -> Int64 raise NodeHostFailure
 
 pub fn compute_strategy_scratch_capacity(@driver.StrategyComputeHostConfiguration, Bool) -> Int64 raise NodeHostFailure
 
-pub fn managed_completed_available(@execution_relation.ManagedCompletedOutput[Int]) -> Bool
+pub fn managed_completed_available(@execution_relation.ManagedCompletedOutput[Int32]) -> Bool
 
-pub fn managed_completed_profile_cid(@execution_relation.ManagedCompletedOutput[Int]) -> String
+pub fn managed_completed_profile_cid(@execution_relation.ManagedCompletedOutput[Int32]) -> String
 
-pub fn managed_completed_task_output_identity_status(@execution_relation.ManagedCompletedOutput[Int]) -> Array[String] raise NodeHostFailure
+pub fn managed_completed_task_output_identity_status(@execution_relation.ManagedCompletedOutput[Int32]) -> Array[String] raise NodeHostFailure
 
-pub fn managed_computed_accept(ManagedNodeComputed, Int, String) -> Unit raise NodeHostFailure
+pub fn managed_computed_accept(ManagedNodeComputed, Int32, String) -> Unit raise NodeHostFailure
 
 pub fn managed_computed_cancel(ManagedNodeComputed) -> Bool
 
-pub fn managed_computed_finish(ManagedNodeComputed) -> @execution_relation.ManagedViewSelection[Int] raise NodeHostFailure
+pub fn managed_computed_finish(ManagedNodeComputed) -> @execution_relation.ManagedViewSelection[Int32] raise NodeHostFailure
 
-pub fn managed_computed_open(@execution_relation.ManagedComputedView[Int], String, @adapter.PhysicalResultLimits, @adapter.TransportColumnLimits, Int) -> ManagedNodeComputed raise NodeHostFailure
+pub fn managed_computed_open(@execution_relation.ManagedComputedView[Int32], String, @adapter.PhysicalResultLimits, @adapter.TransportColumnLimits, Int32) -> ManagedNodeComputed raise NodeHostFailure
 
-pub fn managed_computed_usage(ManagedNodeComputed) -> Array[Int]
+pub fn managed_computed_usage(ManagedNodeComputed) -> Array[Int32]
 
-pub fn managed_input_comparison_usage(@compute.ManagedInputDuckDBCompletion[Int]) -> Array[String] raise NodeHostFailure
+pub fn managed_input_comparison_usage(@compute.ManagedInputDuckDBCompletion[Int32]) -> Array[String] raise NodeHostFailure
 
-pub fn managed_input_completion_cancel(@compute.ManagedInputDuckDBCompletion[Int]) -> Bool
+pub fn managed_input_completion_cancel(@compute.ManagedInputDuckDBCompletion[Int32]) -> Bool
 
-pub fn managed_input_logical_comparison_usage(@compute.ManagedInputDuckDBCompletion[Int]) -> Array[String] raise NodeHostFailure
+pub fn managed_input_logical_comparison_usage(@compute.ManagedInputDuckDBCompletion[Int32]) -> Array[String] raise NodeHostFailure
 
-pub fn managed_input_matches_material(@execution_relation.ManagedProducerRead[Int], @execution_relation.ManagedRetainedOutput[Int]) -> Bool
+pub fn managed_input_matches_material(@execution_relation.ManagedProducerRead[Int32], @execution_relation.ManagedRetainedOutput[Int32]) -> Bool
 
-pub fn managed_input_output_values(@compute.ManagedInputDuckDBCompletion[Int]) -> @execution_relation.ManagedOutputValues
+pub fn managed_input_output_values(@compute.ManagedInputDuckDBCompletion[Int32]) -> @execution_relation.ManagedOutputValues
 
-pub fn managed_output_accept(ManagedNodeOutput, Int, String) -> Unit raise NodeHostFailure
+pub fn managed_output_accept(ManagedNodeOutput, Int32, String) -> Unit raise NodeHostFailure
 
-pub fn managed_output_admission_usage(ManagedNodeOutput) -> Array[Int] raise NodeHostFailure
+pub fn managed_output_admission_usage(ManagedNodeOutput) -> Array[Int32] raise NodeHostFailure
 
-pub fn managed_output_advance_finish(ManagedNodeOutput, Int) -> (Bool, Int) raise NodeHostFailure
+pub fn managed_output_advance_finish(ManagedNodeOutput, Int32) -> (Bool, Int32) raise NodeHostFailure
 
 pub fn managed_output_available(ManagedNodeOutput) -> Bool
 
 pub fn managed_output_cancel(ManagedNodeOutput) -> Unit
 
-pub fn managed_output_complete_compute(ManagedNodeOutput, @compute.ManagedDuckDBCompletion[Int]) -> @execution_relation.ManagedCompletedOutput[Int] raise NodeHostFailure
+pub fn managed_output_complete_compute(ManagedNodeOutput, @compute.ManagedDuckDBCompletion[Int32]) -> @execution_relation.ManagedCompletedOutput[Int32] raise NodeHostFailure
 
-pub fn managed_output_complete_input(ManagedNodeOutput, @compute.ManagedInputDuckDBCompletion[Int]) -> @execution_relation.ManagedCompletedOutput[Int] raise NodeHostFailure
+pub fn managed_output_complete_input(ManagedNodeOutput, @compute.ManagedInputDuckDBCompletion[Int32]) -> @execution_relation.ManagedCompletedOutput[Int32] raise NodeHostFailure
 
-pub fn managed_output_complete_strategy_compute(ManagedNodeOutput, @compute.ManagedDuckDBCompletion[Int]) -> @execution_relation.ManagedCompletedOutput[Int] raise NodeHostFailure
+pub fn managed_output_complete_strategy_compute(ManagedNodeOutput, @compute.ManagedDuckDBCompletion[Int32]) -> @execution_relation.ManagedCompletedOutput[Int32] raise NodeHostFailure
 
-pub fn managed_output_complete_view(ManagedNodeOutput, @execution_relation.ManagedCompletionPort[(@execution_relation.ManagedOutputValueReceipt, @execution_relation.ManagedRetainedOutput[Int]), Int]) -> @execution_relation.ManagedCompletedOutput[Int] raise NodeHostFailure
+pub fn managed_output_complete_view(ManagedNodeOutput, @execution_relation.ManagedCompletionPort[(@execution_relation.ManagedOutputValueReceipt, @execution_relation.ManagedRetainedOutput[Int32]), Int32]) -> @execution_relation.ManagedCompletedOutput[Int32] raise NodeHostFailure
 
 pub fn managed_output_compute_verified(ManagedNodeOutput) -> Bool
 
 pub fn managed_output_finish(ManagedNodeOutput) -> Unit raise NodeHostFailure
 
-pub fn managed_output_input_measurements(ManagedNodeOutput) -> Array[Int] raise NodeHostFailure
+pub fn managed_output_input_measurements(ManagedNodeOutput) -> Array[Int32] raise NodeHostFailure
 
 pub fn managed_output_logical_comparison_usage(ManagedNodeOutput) -> Array[String] raise NodeHostFailure
 
-pub fn managed_output_material(ManagedNodeOutput) -> @execution_relation.ManagedRetainedOutput[Int]?
+pub fn managed_output_material(ManagedNodeOutput) -> @execution_relation.ManagedRetainedOutput[Int32]?
 
-pub fn managed_output_measurement_index_cells(ManagedNodeOutput) -> Int raise NodeHostFailure
+pub fn managed_output_measurement_index_cells(ManagedNodeOutput) -> Int32 raise NodeHostFailure
 
-pub fn managed_output_measurements(ManagedNodeOutput) -> Array[Int] raise NodeHostFailure
+pub fn managed_output_measurements(ManagedNodeOutput) -> Array[Int32] raise NodeHostFailure
 
-pub fn managed_output_open(@execution_relation.ManagedOutputValues, String, @adapter.PhysicalResultLimits, @adapter.TransportColumnLimits, Int) -> ManagedNodeOutput raise NodeHostFailure
+pub fn managed_output_open(@execution_relation.ManagedOutputValues, String, @adapter.PhysicalResultLimits, @adapter.TransportColumnLimits, Int32) -> ManagedNodeOutput raise NodeHostFailure
 
 pub fn managed_output_retain(ManagedNodeOutput, Int64, () -> Bool) -> Unit raise NodeHostFailure
 
-pub fn managed_output_reused_measurements(ManagedNodeOutput) -> Array[Int] raise NodeHostFailure
+pub fn managed_output_reused_measurements(ManagedNodeOutput) -> Array[Int32] raise NodeHostFailure
 
-pub fn managed_output_storage_order(ManagedNodeOutput) -> Array[Int] raise NodeHostFailure
+pub fn managed_output_storage_order(ManagedNodeOutput) -> Array[Int32] raise NodeHostFailure
 
 pub fn managed_output_verify_compute(ManagedNodeOutput) -> Unit raise NodeHostFailure
 
-pub fn managed_query_selection_begin(@adapter.ManagedFixedQuery[Int], Array[Int], Int, Int) -> ManagedNodeSelection raise NodeHostFailure
+pub fn managed_query_selection_begin(@adapter.ManagedFixedQuery[Int32], Array[Int32], Int32, Int32) -> ManagedNodeSelection raise NodeHostFailure
 
-pub fn managed_selected_output_open(@execution_relation.ManagedOutputValues, @execution_relation.ManagedViewSelection[Int], @adapter.TransportColumnLimits, () -> Bool) -> ManagedNodeOutput raise NodeHostFailure
+pub fn managed_selected_output_open(@execution_relation.ManagedOutputValues, @execution_relation.ManagedViewSelection[Int32], @adapter.TransportColumnLimits, () -> Bool) -> ManagedNodeOutput raise NodeHostFailure
 
-pub fn managed_selection_advance(ManagedNodeSelection, Int) -> (Bool, Int) raise NodeHostFailure
+pub fn managed_selection_advance(ManagedNodeSelection, Int32) -> (Bool, Int32) raise NodeHostFailure
 
 pub fn managed_selection_cancel(ManagedNodeSelection) -> Bool
 
-pub fn managed_selection_take(ManagedNodeSelection) -> @execution_relation.ManagedViewSelection[Int] raise NodeHostFailure
+pub fn managed_selection_take(ManagedNodeSelection) -> @execution_relation.ManagedViewSelection[Int32] raise NodeHostFailure
 
 pub fn managed_strategy_charge(ManagedComputeNodeRun, Int64) -> Unit raise NodeHostFailure
 
@@ -290,11 +291,11 @@ pub fn managed_strategy_close(ManagedComputeNodeRun) -> Unit
 
 pub fn managed_strategy_comparison_usage(ManagedComputeNodeRun) -> Array[String] raise NodeHostFailure
 
-pub fn managed_strategy_complete(ManagedComputeNodeRun, ManagedNodeOutput) -> @execution_relation.ManagedCompletedOutput[Int] raise NodeHostFailure
+pub fn managed_strategy_complete(ManagedComputeNodeRun, ManagedNodeOutput) -> @execution_relation.ManagedCompletedOutput[Int32] raise NodeHostFailure
 
-pub fn managed_strategy_create_sql(ManagedComputeNodeRun, Int) -> String raise NodeHostFailure
+pub fn managed_strategy_create_sql(ManagedComputeNodeRun, Int32) -> String raise NodeHostFailure
 
-pub fn managed_strategy_failure_action(@driver.ManagedDuckDBFailureProgress) -> Int
+pub fn managed_strategy_failure_action(@driver.ManagedDuckDBFailureProgress) -> Int32
 
 pub fn managed_strategy_failure_begin(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> @driver.ManagedDuckDBFailureProgress
 
@@ -314,33 +315,33 @@ pub fn managed_strategy_failure_record_output_reclaim_attempted(@driver.ManagedD
 
 pub fn managed_strategy_failure_record_output_retry_attempted(@driver.ManagedDuckDBFailureRetryProgress) -> Bool
 
-pub fn managed_strategy_failure_retry_action(@driver.ManagedDuckDBFailureRetryProgress, Bool, Bool) -> Int
+pub fn managed_strategy_failure_retry_action(@driver.ManagedDuckDBFailureRetryProgress, Bool, Bool) -> Int32
 
 pub fn managed_strategy_failure_retry_begin() -> @driver.ManagedDuckDBFailureRetryProgress
 
-pub fn managed_strategy_host_open(@driver.ManagedStrategyComputeHostConfiguration[Int], Int64, Int64, () -> Bool, () -> Bool) -> ManagedComputeNodeRun raise NodeHostFailure
+pub fn managed_strategy_host_open(@driver.ManagedStrategyComputeHostConfiguration[Int32], Int64, Int64, () -> Bool, () -> Bool) -> ManagedComputeNodeRun raise NodeHostFailure
 
-pub fn managed_strategy_input(ManagedComputeNodeRun) -> @execution_relation.ManagedProducerRead[Int] raise NodeHostFailure
+pub fn managed_strategy_input(ManagedComputeNodeRun) -> @execution_relation.ManagedProducerRead[Int32] raise NodeHostFailure
 
-pub fn managed_strategy_input_at(ManagedComputeNodeRun, Int) -> @execution_relation.ManagedProducerRead[Int] raise NodeHostFailure
+pub fn managed_strategy_input_at(ManagedComputeNodeRun, Int32) -> @execution_relation.ManagedProducerRead[Int32] raise NodeHostFailure
 
-pub fn managed_strategy_input_count(ManagedComputeNodeRun) -> Int
+pub fn managed_strategy_input_count(ManagedComputeNodeRun) -> Int32
 
-pub fn managed_strategy_input_file_sql(ManagedComputeNodeRun, Int) -> String?
+pub fn managed_strategy_input_file_sql(ManagedComputeNodeRun, Int32) -> String?
 
-pub fn managed_strategy_input_file_sql_at(ManagedComputeNodeRun, Int, Int) -> String?
+pub fn managed_strategy_input_file_sql_at(ManagedComputeNodeRun, Int32, Int32) -> String?
 
-pub fn managed_strategy_input_file_view_sql_at(ManagedComputeNodeRun, Int, Int) -> String?
+pub fn managed_strategy_input_file_view_sql_at(ManagedComputeNodeRun, Int32, Int32) -> String?
 
-pub fn managed_strategy_input_parquet_sql(ManagedComputeNodeRun, Int) -> String?
+pub fn managed_strategy_input_parquet_sql(ManagedComputeNodeRun, Int32) -> String?
 
-pub fn managed_strategy_input_parquet_sql_at(ManagedComputeNodeRun, Int, Int) -> String?
+pub fn managed_strategy_input_parquet_sql_at(ManagedComputeNodeRun, Int32, Int32) -> String?
 
-pub fn managed_strategy_input_parquet_view_sql_at(ManagedComputeNodeRun, Int, Int) -> String?
+pub fn managed_strategy_input_parquet_view_sql_at(ManagedComputeNodeRun, Int32, Int32) -> String?
 
 pub fn managed_strategy_occurrence_sql(ManagedComputeNodeRun) -> String?
 
-pub fn managed_strategy_output_advance_finish(ManagedComputeNodeRun, ManagedNodeOutput, Int) -> (Bool, Int) raise NodeHostFailure
+pub fn managed_strategy_output_advance_finish(ManagedComputeNodeRun, ManagedNodeOutput, Int32) -> (Bool, Int32) raise NodeHostFailure
 
 pub fn managed_strategy_output_begin(ManagedComputeNodeRun, String) -> ManagedNodeOutput raise NodeHostFailure
 
@@ -348,33 +349,33 @@ pub fn managed_strategy_output_file_capacity(ManagedComputeNodeRun) -> Int64
 
 pub fn managed_strategy_output_finish(ManagedComputeNodeRun, ManagedNodeOutput) -> Unit raise NodeHostFailure
 
-pub fn managed_strategy_parameter(ManagedComputeNodeRun, Int) -> String raise NodeHostFailure
+pub fn managed_strategy_parameter(ManagedComputeNodeRun, Int32) -> String raise NodeHostFailure
 
-pub fn managed_strategy_parameter_count(ManagedComputeNodeRun) -> Int
+pub fn managed_strategy_parameter_count(ManagedComputeNodeRun) -> Int32
 
 pub fn managed_strategy_refresh_retention(ManagedComputeNodeRun) -> Unit
 
-pub fn managed_strategy_retention_capacity(@driver.ManagedStrategyComputeHostConfiguration[Int]) -> Int64 raise NodeHostFailure
+pub fn managed_strategy_retention_capacity(@driver.ManagedStrategyComputeHostConfiguration[Int32]) -> Int64 raise NodeHostFailure
 
-pub fn managed_strategy_scratch_capacity(@driver.ManagedStrategyComputeHostConfiguration[Int]) -> Int64 raise NodeHostFailure
+pub fn managed_strategy_scratch_capacity(@driver.ManagedStrategyComputeHostConfiguration[Int32]) -> Int64 raise NodeHostFailure
 
-pub fn managed_strategy_selected_output_begin(ManagedComputeNodeRun, @execution_relation.ManagedViewSelection[Int]) -> ManagedNodeOutput raise NodeHostFailure
+pub fn managed_strategy_selected_output_begin(ManagedComputeNodeRun, @execution_relation.ManagedViewSelection[Int32]) -> ManagedNodeOutput raise NodeHostFailure
 
-pub fn managed_strategy_selection(ManagedComputeNodeRun, Array[Int]) -> @execution_relation.ManagedViewSelection[Int] raise NodeHostFailure
+pub fn managed_strategy_selection(ManagedComputeNodeRun, Array[Int32]) -> @execution_relation.ManagedViewSelection[Int32] raise NodeHostFailure
 
-pub fn managed_strategy_selection_begin(ManagedComputeNodeRun, Array[Int]) -> ManagedNodeSelection raise NodeHostFailure
+pub fn managed_strategy_selection_begin(ManagedComputeNodeRun, Array[Int32]) -> ManagedNodeSelection raise NodeHostFailure
 
 pub fn managed_strategy_settle(ManagedComputeNodeRun, Bool) -> Unit raise NodeHostFailure
 
 pub fn managed_strategy_sql(ManagedComputeNodeRun, Bool) -> String raise NodeHostFailure
 
-pub fn managed_strategy_storage_order(ManagedComputeNodeRun, String) -> Array[Int] raise NodeHostFailure
+pub fn managed_strategy_storage_order(ManagedComputeNodeRun, String) -> Array[Int32] raise NodeHostFailure
 
-pub fn managed_view_output_open(@execution_relation.ManagedOutputValues, @execution_relation.ManagedViewPlan[Int], @adapter.TransportColumnLimits, () -> Bool, () -> @execution_relation.ManagedViewOutputFacts) -> ManagedNodeOutput raise NodeHostFailure
+pub fn managed_view_output_open(@execution_relation.ManagedOutputValues, @execution_relation.ManagedViewPlan[Int32], @adapter.TransportColumnLimits, () -> Bool, () -> @execution_relation.ManagedViewOutputFacts) -> ManagedNodeOutput raise NodeHostFailure
 
 pub fn native_host_abort(NativeNodeRun) -> Unit
 
-pub fn native_host_accept(NativeNodeRun, Int, String) -> Unit raise NodeHostFailure
+pub fn native_host_accept(NativeNodeRun, Int32, String) -> Unit raise NodeHostFailure
 
 pub fn native_host_attempt(NativeNodeRun) -> @acquisition.DuckDBNativeAttempt
 
@@ -398,9 +399,9 @@ pub fn native_host_issue_source_evidence(@host.NativeHostSourceCapture, @host.Na
 
 pub fn native_host_issue_source_evidence_original(@host.NativeHostSourceCapture, @host.NativeSourceEvidenceContext, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> @run_publication.RunEvidenceValue raise NodeHostFailure
 
-pub fn native_host_measurement_usage(@acquisition.DuckDBNativeObservation) -> Array[Int]
+pub fn native_host_measurement_usage(@acquisition.DuckDBNativeObservation) -> Array[Int32]
 
-pub fn native_host_metadata(NativeNodeRun, Int, String, String) -> Unit raise NodeHostFailure
+pub fn native_host_metadata(NativeNodeRun, Int32, String, String) -> Unit raise NodeHostFailure
 
 pub fn native_host_open(@host.NativeHostConfiguration, String, (@acquisition.DuckDBNativeAttempt) -> Bool) -> NativeNodeRun raise NodeHostFailure
 
@@ -408,7 +409,7 @@ pub fn native_host_open_dag(NativeNodeRun, @physical_strategy.CheckedDAG, @acqui
 
 pub fn native_host_output(NativeNodeRun, @acquisition.DuckDBNativeObservation) -> @execution_relation.CompletedOutput raise NodeHostFailure
 
-pub fn native_host_parameter(NativeNodeRun, Int) -> String raise NodeHostFailure
+pub fn native_host_parameter(NativeNodeRun, Int32) -> String raise NodeHostFailure
 
 pub fn native_host_physical_charge(NativeNodeRun, Int64) -> Unit raise NodeHostFailure
 
@@ -418,11 +419,11 @@ pub fn native_host_physical_settle(NativeNodeRun, Bool) -> Unit raise NodeHostFa
 
 pub fn native_host_physical_start(NativeNodeRun) -> Unit raise NodeHostFailure
 
-pub fn native_host_receipt_document(@acquisition.DuckDBNativeObservation, Int) -> String raise NodeHostFailure
+pub fn native_host_receipt_document(@acquisition.DuckDBNativeObservation, Int32) -> String raise NodeHostFailure
 
-pub fn native_host_record_document(@acquisition.DuckDBNativeObservation, Int) -> String raise NodeHostFailure
+pub fn native_host_record_document(@acquisition.DuckDBNativeObservation, Int32) -> String raise NodeHostFailure
 
-pub fn native_host_retain_captured_task(NativeNodeRun, @physical_strategy_host.CapturedDAG, Int, @acquisition.DuckDBNativeObservation) -> Unit raise NodeHostFailure
+pub fn native_host_retain_captured_task(NativeNodeRun, @physical_strategy_host.CapturedDAG, Int32, @acquisition.DuckDBNativeObservation) -> Unit raise NodeHostFailure
 
 pub fn native_host_source_capture(NativeNodeRun, @acquisition.DuckDBNativeObservation) -> @host.NativeHostSourceCapture raise NodeHostFailure
 
@@ -432,37 +433,37 @@ pub fn native_host_source_capture_source(@host.NativeHostSourceCapture) -> @exec
 
 pub fn native_host_source_capture_source_ref(@host.NativeHostSourceCapture) -> String?
 
-pub fn native_host_sql(NativeNodeRun, Int) -> String raise NodeHostFailure
+pub fn native_host_sql(NativeNodeRun, Int32) -> String raise NodeHostFailure
 
 pub fn native_host_stream_drain(NativeNodeRun) -> String? raise NodeHostFailure
 
 pub fn native_host_stream_finish(NativeNodeRun) -> (NativeStreamNodeReceipt, String)? raise NodeHostFailure
 
-pub fn native_host_stream_identity(NativeStreamNodeReceipt) -> (String, Int, Int, Int)
+pub fn native_host_stream_identity(NativeStreamNodeReceipt) -> (String, Int32, Int32, Int32)
 
 pub fn native_host_stream_material(@execution_relation.RetainedOutputHandle[NativeStreamNodeReceipt]) -> @execution_relation.RetainedOutputMaterial
 
-pub fn native_host_stream_prepare(NativeNodeRun, Int) -> Unit raise NodeHostFailure
+pub fn native_host_stream_prepare(NativeNodeRun, Int32) -> Unit raise NodeHostFailure
 
 pub fn native_host_stream_readable(@execution_relation.RetainedOutputHandle[NativeStreamNodeReceipt], @execution_relation.ProducerRead) -> Bool
 
 pub fn native_host_stream_retain(NativeNodeRun, NativeStreamNodeReceipt, () -> Bool) -> @execution_relation.RetainedOutputHandle[NativeStreamNodeReceipt] raise NodeHostFailure
 
-pub fn native_host_transport_window(@host.NativeHostConfiguration) -> (Int, Int)
+pub fn native_host_transport_window(@host.NativeHostConfiguration) -> (Int32, Int32)
 
 pub fn native_retained_host_capacity(@host.NativeHostConfiguration, Bool) -> Int64 raise NodeHostFailure
 
-pub fn native_retained_strategy_host_open(@host.NativeHostConfiguration, @physical_resources.Ledger, String, (@acquisition.DuckDBNativeAttempt) -> Bool, Int64, Int64, Int64, Int, () -> Bool) -> NativeNodeRun raise NodeHostFailure
+pub fn native_retained_strategy_host_open(@host.NativeHostConfiguration, @physical_resources.Ledger, String, (@acquisition.DuckDBNativeAttempt) -> Bool, Int64, Int64, Int64, Int32, () -> Bool) -> NativeNodeRun raise NodeHostFailure
 
 pub fn native_strategy_host_open(@host.NativeHostConfiguration, @physical_resources.Ledger, String, (@acquisition.DuckDBNativeAttempt) -> Bool, Int64, Int64) -> NativeNodeRun raise NodeHostFailure
 
-pub fn physical_manifest_admit(String, String, String, String, Int, Array[String], Array[Int64], Array[Int], Int, Int, Int64) -> Array[String]
+pub fn physical_manifest_admit(String, String, String, String, Int32, Array[String], Array[Int64], Array[Int32], Int32, Int32, Int64) -> Array[String]
 
-pub fn physical_representation_contracts(String, Array[Int], Int) -> Array[String]
+pub fn physical_representation_contracts(String, Array[Int32], Int32) -> Array[String]
 
-pub fn resident_begin(@physical_strategy_host.CapturedDAG, Int, Int64) -> @driver.DuckDBResidentStore raise NodeHostFailure
+pub fn resident_begin(@physical_strategy_host.CapturedDAG, Int32, Int64) -> @driver.DuckDBResidentStore raise NodeHostFailure
 
-pub fn resident_borrow_setup(@driver.StrategyComputeHostConfiguration, @driver.DuckDBResidentStore, Array[@driver.DuckDBResidentTable], Int, Int, Int) -> @driver.DuckDBResidentInputs raise NodeHostFailure
+pub fn resident_borrow_setup(@driver.StrategyComputeHostConfiguration, @driver.DuckDBResidentStore, Array[@driver.DuckDBResidentTable], Int32, Int32, Int32) -> @driver.DuckDBResidentInputs raise NodeHostFailure
 
 pub fn resident_cancel_inputs(@driver.DuckDBResidentInputs) -> Unit raise NodeHostFailure
 
@@ -470,17 +471,17 @@ pub fn resident_close(@physical_strategy_host.CapturedDAG, @driver.DuckDBResiden
 
 pub fn resident_confirm(@physical_strategy_host.CapturedDAG, @driver.DuckDBResidentStore, Int64) -> Unit raise NodeHostFailure
 
-pub fn resident_has_table(@physical_strategy_host.CapturedDAG, @driver.DuckDBResidentStore, Int) -> Bool
+pub fn resident_has_table(@physical_strategy_host.CapturedDAG, @driver.DuckDBResidentStore, Int32) -> Bool
 
-pub fn resident_import_batch(@driver.DuckDBResidentTable, Int, Int, Int) -> (Int, String) raise NodeHostFailure
+pub fn resident_import_batch(@driver.DuckDBResidentTable, Int32, Int32, Int32) -> (Int32, String) raise NodeHostFailure
 
-pub fn resident_import_canonical_copy_matches(@driver.DuckDBResidentTable, String, Int, Int) -> Bool
+pub fn resident_import_canonical_copy_matches(@driver.DuckDBResidentTable, String, Int32, Int32) -> Bool
 
-pub fn resident_import_count(@driver.DuckDBResidentTable, Bool) -> Int raise NodeHostFailure
+pub fn resident_import_count(@driver.DuckDBResidentTable, Bool) -> Int32 raise NodeHostFailure
 
 pub fn resident_import_material(@driver.DuckDBResidentTable) -> @execution_relation.RetainedOutputMaterial? raise NodeHostFailure
 
-pub fn resident_import_parameter(@driver.DuckDBResidentTable, Int, Int, Int, Int) -> String raise NodeHostFailure
+pub fn resident_import_parameter(@driver.DuckDBResidentTable, Int32, Int32, Int32, Int32) -> String raise NodeHostFailure
 
 pub fn resident_import_scalar_names(@driver.DuckDBResidentTable) -> Array[String]?
 
@@ -488,7 +489,7 @@ pub fn resident_import_sql(@driver.DuckDBResidentTable, Bool) -> String raise No
 
 pub fn resident_import_stream_append(@adapter.ResidentImportStream, String, @execution_relation.RetainedRowDecodeLimits) -> String raise NodeHostFailure
 
-pub fn resident_import_stream_begin(@driver.DuckDBResidentTable, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int) -> @adapter.ResidentImportStream raise NodeHostFailure
+pub fn resident_import_stream_begin(@driver.DuckDBResidentTable, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int32) -> @adapter.ResidentImportStream raise NodeHostFailure
 
 pub fn resident_import_stream_cancel(@adapter.ResidentImportStream) -> Unit
 
@@ -496,17 +497,17 @@ pub fn resident_import_stream_finish(@adapter.ResidentImportStream) -> Unit rais
 
 pub fn resident_import_table_name(@driver.DuckDBResidentTable) -> String raise NodeHostFailure
 
-pub fn resident_input_demand_scan_sql(@driver.DuckDBResidentInputs, Int, Int, Int) -> String?
+pub fn resident_input_demand_scan_sql(@driver.DuckDBResidentInputs, Int32, Int32, Int32) -> String?
 
-pub fn resident_input_scan_sql(@driver.DuckDBResidentInputs, Int, Int) -> String?
+pub fn resident_input_scan_sql(@driver.DuckDBResidentInputs, Int32, Int32) -> String?
 
 pub fn resident_inputs_sql(@driver.DuckDBResidentInputs) -> Array[String]
 
-pub fn resident_table_at(@physical_strategy_host.CapturedDAG, @driver.DuckDBResidentStore, Int) -> @driver.DuckDBResidentTable raise NodeHostFailure
+pub fn resident_table_at(@physical_strategy_host.CapturedDAG, @driver.DuckDBResidentStore, Int32) -> @driver.DuckDBResidentTable raise NodeHostFailure
 
 pub fn resident_table_cancel(@physical_strategy_host.CapturedDAG, @driver.DuckDBResidentTable) -> Unit raise NodeHostFailure
 
-pub fn resident_table_prepare(@physical_strategy_host.CapturedDAG, @driver.DuckDBResidentStore, Int, Int64, Int, Int, Int) -> @driver.DuckDBResidentTable raise NodeHostFailure
+pub fn resident_table_prepare(@physical_strategy_host.CapturedDAG, @driver.DuckDBResidentStore, Int32, Int64, Int32, Int32, Int32) -> @driver.DuckDBResidentTable raise NodeHostFailure
 
 pub fn resident_transfer_abort(@physical_strategy_host.CapturedDAG, @physical_strategy_host.ResidentTransfer) -> Unit raise NodeHostFailure
 
@@ -520,11 +521,11 @@ pub fn resident_transfer_settle(@physical_strategy_host.CapturedDAG, @physical_s
 
 pub fn retained_frames_cancel(@run_publication.DurableResultRowFrames) -> Unit
 
-pub fn retained_frames_feed(@run_publication.DurableResultRowFrames, Bytes) -> Array[String] raise NodeHostFailure
+pub fn retained_frames_feed(@run_publication.DurableResultRowFrames, Bytes) -> @run_publication_js.JsDurableResultRows raise NodeHostFailure
 
-pub fn retained_frames_finish(@run_publication.DurableResultRowFrames) -> Array[Int] raise NodeHostFailure
+pub fn retained_frames_finish(@run_publication.DurableResultRowFrames) -> FixedArray[Int32] raise NodeHostFailure
 
-pub fn retained_frames_prepare(Int, Int, Int, Int, Int) -> @run_publication.DurableResultRowFrames raise NodeHostFailure
+pub fn retained_frames_prepare(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise NodeHostFailure
 
 // Errors
 pub(all) suberror NodeHostFailure {

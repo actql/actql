@@ -14,13 +14,13 @@ pub fn begin_retained_site_holding_progress(RetainedSiteCloseProgress) -> Retain
 
 pub fn begin_site_teardown(ExecutionSite) -> Unit
 
-pub fn classify_managed_candidate_fallback(Int, Array[Int]) -> ManagedCandidateFallbackResult
+pub fn classify_managed_candidate_fallback(Int32, Array[Int32]) -> ManagedCandidateFallbackResult
 
-pub fn create_site(String, Int, String, Int, Int, Int64, Int64) -> ExecutionSite?
+pub fn create_site(String, Int32, String, Int32, Int32, Int64, Int64) -> ExecutionSite?
 
-pub fn failed_site_operation_action_code(FailedSiteOperationAction) -> Int
+pub fn failed_site_operation_action_code(FailedSiteOperationAction) -> Int32
 
-pub fn managed_candidate_fallback_projection(ManagedCandidateFallbackResult) -> Int
+pub fn managed_candidate_fallback_projection(ManagedCandidateFallbackResult) -> Int32
 
 pub fn plan_site_candidate(Int64?, Int64?, Bool, Bool, Bool, Int64?, Array[Bool], Array[Bool], Array[Bool], Array[Bool], Array[Int64], Array[Int64], Array[Int64]) -> SiteCandidatePlanResult
 
@@ -64,13 +64,13 @@ pub fn retain_site_operation_holding(SiteOperation, Int64) -> SiteHolding?
 
 pub fn retain_site_transfer_holding(SiteTransfer, Int64) -> SiteHolding?
 
-pub fn retained_site_close_action_code(RetainedSiteCloseAction) -> Int
+pub fn retained_site_close_action_code(RetainedSiteCloseAction) -> Int32
 
-pub fn retained_site_holding_action_code(RetainedSiteHoldingAction) -> Int
+pub fn retained_site_holding_action_code(RetainedSiteHoldingAction) -> Int32
 
 pub fn revoke_site(ExecutionSite) -> Unit
 
-pub fn select_site_candidate_index(Array[Int64], Array[String]) -> Int
+pub fn select_site_candidate_index(Array[Int64], Array[String]) -> Int32
 
 pub fn settle_site_operation(SiteOperation) -> Bool
 
@@ -80,13 +80,13 @@ pub fn settle_site_transfer_source(SiteTransfer) -> Bool
 
 pub fn site_available(ExecutionSite) -> Bool
 
-pub fn site_binding_current(ExecutionSite, Int, String) -> Bool
+pub fn site_binding_current(ExecutionSite, Int32, String) -> Bool
 
-pub fn site_candidate_plan_projection(SiteCandidatePlanResult) -> (Int, Int64)
+pub fn site_candidate_plan_projection(SiteCandidatePlanResult) -> (Int32, Int64)
 
 pub fn site_capacity_supports(ExecutionSite, Int64, Int64) -> Bool
 
-pub fn site_generation(ExecutionSite) -> Int
+pub fn site_generation(ExecutionSite) -> Int32
 
 pub fn site_key(ExecutionSite) -> String
 
@@ -109,32 +109,36 @@ pub fn start_site_transfer(ExecutionSite, ExecutionSite, Int64, Int64) -> SiteTr
 // Types and methods
 type ExecutionSite
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FailedSiteOperationAction {
   FailedSiteAwaitStop
   FailedSiteSettle
   FailedSiteFinished
-} derive(Eq, @debug.Debug)
+}
 
 type FailedSiteOperationProgress
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedCandidateFallbackResult {
   ManagedCandidateLegacyAllowed
   ManagedCandidateEstimateUnavailable
   ManagedCandidateTransferUnavailable
   ManagedCandidateNoCompatibleStrategy
   ManagedCandidateFallbackInvalid
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RetainedSiteCloseAction {
   RetainedSiteCloseStart
   RetainedSiteCloseAwaitPhysical
   RetainedSiteCloseAwaitCleanup
   RetainedSiteCloseFinished
   RetainedSiteCloseInvalid
-} derive(Eq, @debug.Debug)
+}
 
 type RetainedSiteCloseProgress
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RetainedSiteHoldingAction {
   RetainedSiteStartClose
   RetainedSiteAwaitClose
@@ -142,10 +146,11 @@ pub(all) enum RetainedSiteHoldingAction {
   RetainedSiteReleaseHolding
   RetainedSiteHoldingFinished
   RetainedSiteHoldingInvalid
-} derive(Eq, @debug.Debug)
+}
 
 type RetainedSiteHoldingProgress
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SiteCandidatePlanResult {
   SiteCandidateAccepted(Int64)
   SiteCandidateMissingDuration
@@ -155,7 +160,7 @@ pub(all) enum SiteCandidatePlanResult {
   SiteCandidateSourceRevoked
   SiteCandidateTransferEstimateMissing
   SiteCandidateInvalid
-} derive(Eq, @debug.Debug)
+}
 
 type SiteCleanup
 

@@ -8,13 +8,13 @@ import {
 }
 
 // Values
-pub fn admit_table_storage_mapping(String, Int, Int, Int) -> Result[IcebergStorageMapping, IcebergStorageMappingIssue]
+pub fn admit_table_storage_mapping(String, Int32, Int32, Int32) -> Result[IcebergStorageMapping, IcebergStorageMappingIssue]
 
-pub fn issue_table_storage_mapping(@execution_relation.CompletedRelationExportReceipt, Int, Int, Int) -> Result[IcebergStorageMapping, IcebergStorageMappingIssue]
+pub fn issue_table_storage_mapping(@execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> Result[IcebergStorageMapping, IcebergStorageMappingIssue]
 
-pub fn project_iceberg_commit_response(String, Int, Int, Int, Int) -> Result[String, @effect_application.TableCommitIssue]
+pub fn project_iceberg_commit_response(String, Int32, Int32, Int32, Int32) -> Result[String, @effect_application.TableCommitIssue]
 
-pub fn storage_mapping_reference(IcebergStorageMapping, Int, Int, Int) -> Result[@effect_application.StorageMappingReference, @effect_application.TableContractIssue]
+pub fn storage_mapping_reference(IcebergStorageMapping, Int32, Int32, Int32) -> Result[@effect_application.StorageMappingReference, @effect_application.TableContractIssue]
 
 pub fn table_storage_mapping_cid(IcebergStorageMapping) -> String
 
@@ -27,6 +27,7 @@ pub fn table_storage_mapping_schema_cid(IcebergStorageMapping) -> String
 // Types and methods
 type IcebergStorageMapping
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IcebergStorageMappingIssue {
   InvalidLimits
   UnsupportedColumnCount
@@ -35,7 +36,7 @@ pub(all) enum IcebergStorageMappingIssue {
   UnsupportedType(String)
   SavedMapping(@effect_application.TableContractIssue)
   Encoding
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

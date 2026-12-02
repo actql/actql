@@ -19,7 +19,7 @@ pub fn complete_async_numeric(AsyncNumericExecution) -> Result[Unit, @physical_s
 
 pub fn configure_numeric_compute(@physical_host_dispatch.DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, NumericComputeConfiguration) -> Result[NumericComputeContribution, @physical_strategy_host.RunIssue]
 
-pub fn estimate_numeric_dispatch_offer(NumericDispatchModule, Int, Int64?, Int) -> Result[@physical_strategy_host.TaskOffer?, @physical_strategy_host.RunIssue]
+pub fn estimate_numeric_dispatch_offer(NumericDispatchModule, Int32, Int64?, Int32) -> Result[@physical_strategy_host.TaskOffer?, @physical_strategy_host.RunIssue]
 
 pub fn execute_async_numeric(AsyncNumericExecution) -> Result[Unit, @physical_strategy_host.RunIssue]
 
@@ -35,9 +35,9 @@ pub fn[T] numeric_managed_dispatch_duration(NumericManagedDispatchConfiguration[
 
 pub fn[T] numeric_managed_dispatch_site_capacity(NumericManagedDispatchConfiguration[T]) -> (Int64, Int64)?
 
-pub fn prepare_numeric_contribution(NumericDispatchModule, Int64?, Int) -> Result[NumericComputeContribution, @physical_strategy_host.RunIssue]
+pub fn prepare_numeric_contribution(NumericDispatchModule, Int64?, Int32) -> Result[NumericComputeContribution, @physical_strategy_host.RunIssue]
 
-pub fn prepare_numeric_dispatch(NumericDispatchModule, Int, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest) -> Result[@physical_host_dispatch.DispatchWork, @physical_strategy_host.RunIssue]
+pub fn prepare_numeric_dispatch(NumericDispatchModule, Int32, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest) -> Result[@physical_host_dispatch.DispatchWork, @physical_strategy_host.RunIssue]
 
 pub fn prepare_numeric_dispatch_module(@physical_host_dispatch.DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, Array[@execution_relation.CompletionPreparation], @reference_compute.NumericExecutionLimits, @lowering_relation.ExpressionLimits) -> Result[NumericDispatchModule, @reference_compute.PlanIssue]
 
@@ -47,7 +47,7 @@ pub fn settle_async_numeric(AsyncNumericExecution) -> Result[Unit, @physical_str
 
 pub fn[T] start_numeric_managed_dispatch(NumericManagedDispatchConfiguration[T]) -> Result[NumericManagedDispatchOperations[T], @reference_compute.PlanIssue]
 
-pub fn start_numeric_managed_dispatch_node(NumericManagedDispatchConfiguration[Int]) -> Result[NumericManagedDispatchOperations[Int], @reference_compute.PlanIssue]
+pub fn start_numeric_managed_dispatch_node(NumericManagedDispatchConfiguration[Int32]) -> Result[NumericManagedDispatchOperations[Int32], @reference_compute.PlanIssue]
 
 pub fn validate_numeric_contribution_binding(NumericComputeContribution, @physical_host_dispatch.DispatchDriver, @connector_sdk.CapabilityRegistry) -> Result[Unit, @physical_strategy_host.RunIssue]
 
@@ -61,7 +61,7 @@ pub(all) struct NumericComputeConfiguration {
   limits : @reference_compute.NumericExecutionLimits
   expressions : @lowering_relation.ExpressionLimits
   milliseconds : Int64?
-  max_work : Int
+  max_work : Int32
 }
 
 type NumericComputeContribution
@@ -75,8 +75,8 @@ pub struct NumericManagedDispatchOperations[T] {
   execute : () -> Result[Unit, @reference_compute.PlanIssue]
   settle : () -> Result[Unit, @reference_compute.PlanIssue]
   complete : (T, Int64, () -> Bool) -> Result[@execution_relation.ManagedCompletedOutput[T], @reference_compute.PlanIssue]
-  output_rows : () -> Int
-  output_row : (Int) -> Result[String, @reference_compute.PlanIssue]
+  output_rows : () -> Int32
+  output_row : (Int32) -> Result[String, @reference_compute.PlanIssue]
   material : () -> @execution_relation.ManagedRetainedOutput[T]?
   storage_bytes : Int64
   close : () -> Unit

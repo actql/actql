@@ -13,45 +13,45 @@ import {
 }
 
 // Values
-pub fn application_closure_at(ApplicationClosure, Int) -> ApplicationCoverage?
+pub fn application_closure_at(ApplicationClosure, Int32) -> ApplicationCoverage?
 
-pub fn application_closure_bindings_at(ApplicationClosure, Int) -> @capacity_program_step.GuardApplications?
+pub fn application_closure_bindings_at(ApplicationClosure, Int32) -> @capacity_program_step.GuardApplications?
 
 pub fn application_closure_guards(ApplicationClosure) -> @pipeline_typing.BoundGuardClosure
 
-pub fn application_closure_input_owner(ApplicationClosure, Int, Int, Int) -> Int?
+pub fn application_closure_input_owner(ApplicationClosure, Int32, Int32, Int32) -> Int32?
 
 pub fn application_closure_orders(ApplicationClosure) -> @pipeline_typing.ContextualClosure
 
 pub fn application_closure_policy(ApplicationClosure) -> @capacity_policy.Policy
 
-pub fn application_closure_proof_owner(ApplicationClosure, Int, Int) -> Int?
+pub fn application_closure_proof_owner(ApplicationClosure, Int32, Int32) -> Int32?
 
-pub fn application_closure_work(ApplicationClosure) -> Int
+pub fn application_closure_work(ApplicationClosure) -> Int32
 
 pub fn application_coverage_consumers(ApplicationCoverage) -> ConsumerCoverage
 
 pub fn application_coverage_sources(ApplicationCoverage) -> SourceCoverage
 
-pub fn application_coverage_work(ApplicationCoverage) -> Int
+pub fn application_coverage_work(ApplicationCoverage) -> Int32
 
-pub fn bind_producer_target_membership(ApplicationClosure, @capacity_program_step.TargetRows, Int, Int, Int) -> Result[TargetMembership, TargetMembershipIssue]
+pub fn bind_producer_target_membership(ApplicationClosure, @capacity_program_step.TargetRows, Int32, Int32, Int32) -> Result[TargetMembership, TargetMembershipIssue]
 
-pub fn bind_source_target_membership(ApplicationClosure, @capacity_program_step.TargetRows, Int, Int) -> Result[TargetMembership, TargetMembershipIssue]
+pub fn bind_source_target_membership(ApplicationClosure, @capacity_program_step.TargetRows, Int32, Int32) -> Result[TargetMembership, TargetMembershipIssue]
 
-pub fn bind_target_membership(ApplicationClosure, @capacity_program_step.TargetRows, Int, Int) -> Result[TargetMembership, TargetMembershipIssue]
+pub fn bind_target_membership(ApplicationClosure, @capacity_program_step.TargetRows, Int32, Int32) -> Result[TargetMembership, TargetMembershipIssue]
 
 pub fn check(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, @capacity_policy.Policy, @capacity_graph_input.Limits, producers? : Array[@capacity_graph_input.GraphInputs]) -> Result[@capacity_graph_input.GraphInputs, @capacity_graph_input.Issue]
 
-pub fn check_application_closure(@pipeline_typing.ContextualClosure, Array[ApplicationCoverage], selected_policy~ : @capacity_policy.Policy, bound_guards~ : @pipeline_typing.BoundGuardClosure, proof_owners? : Array[(Int, Int, Int)], input_owners? : Array[(Int, Int, Int, Int)], max_work~ : Int) -> Result[ApplicationClosure, ApplicationClosureIssue]
+pub fn check_application_closure(@pipeline_typing.ContextualClosure, Array[ApplicationCoverage], selected_policy~ : @capacity_policy.Policy, bound_guards~ : @pipeline_typing.BoundGuardClosure, proof_owners? : Array[(Int32, Int32, Int32)], input_owners? : Array[(Int32, Int32, Int32, Int32)], max_work~ : Int32) -> Result[ApplicationClosure, ApplicationClosureIssue]
 
-pub fn check_application_coverage(@capacity_graph_input.GraphInputs, @capacity_program_step.Applications, @capacity_sequence_limit.Applications, joins? : @capacity_program_step.JoinApplications?, traversals? : @capacity_program_step.TraversalApplications?, max_work~ : Int) -> Result[ApplicationCoverage, ApplicationCoverageIssue]
+pub fn check_application_coverage(@capacity_graph_input.GraphInputs, @capacity_program_step.Applications, @capacity_sequence_limit.Applications, joins? : @capacity_program_step.JoinApplications?, traversals? : @capacity_program_step.TraversalApplications?, max_work~ : Int32) -> Result[ApplicationCoverage, ApplicationCoverageIssue]
 
 pub fn check_complete(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, @capacity_policy.Policy, @capacity_graph_input.Limits) -> Result[@capacity_graph_input.GraphInputs, @capacity_graph_input.Issue]
 
-pub fn check_consumer_coverage(@capacity_graph_input.GraphInputs, @capacity_sequence_limit.Applications, joins? : @capacity_program_step.JoinApplications?, traversals? : @capacity_program_step.TraversalApplications?, max_work~ : Int) -> Result[ConsumerCoverage, ConsumerCoverageIssue]
+pub fn check_consumer_coverage(@capacity_graph_input.GraphInputs, @capacity_sequence_limit.Applications, joins? : @capacity_program_step.JoinApplications?, traversals? : @capacity_program_step.TraversalApplications?, max_work~ : Int32) -> Result[ConsumerCoverage, ConsumerCoverageIssue]
 
-pub fn check_source_coverage(@capacity_graph_input.GraphInputs, @capacity_program_step.Applications, max_work~ : Int) -> Result[SourceCoverage, SourceCoverageIssue]
+pub fn check_source_coverage(@capacity_graph_input.GraphInputs, @capacity_program_step.Applications, max_work~ : Int32) -> Result[SourceCoverage, SourceCoverageIssue]
 
 pub fn checked_pipeline(@capacity_graph_input.GraphInputs) -> @pipeline_typing.CheckedPipeline
 
@@ -65,9 +65,9 @@ pub fn consumer_coverage_sequence(ConsumerCoverage) -> @capacity_sequence_limit.
 
 pub fn consumer_coverage_traversals(ConsumerCoverage) -> @capacity_program_step.TraversalApplications?
 
-pub fn consumer_coverage_work(ConsumerCoverage) -> Int
+pub fn consumer_coverage_work(ConsumerCoverage) -> Int32
 
-pub fn input_limit(@capacity_graph_input.GraphInputs, Int, @capacity_graph_input.Measure) -> @capacity_witness.LimitClaim?
+pub fn input_limit(@capacity_graph_input.GraphInputs, Int32, @capacity_graph_input.Measure) -> @capacity_witness.LimitClaim?
 
 pub fn prepare_application_coverage(@pipeline_typing.CheckedPipeline, @capacity_host_witness.HostSources, @capacity_policy.Policy, Array[ConsumerRequest], PreparationLimits, bindings? : @capacity_program_step.CountBindings?, guards? : @pipeline_typing.BoundAuthorGuards?, producers? : Array[@capacity_program_step.Applications], producer_graphs? : Array[@capacity_graph_input.GraphInputs]) -> Result[ApplicationCoverage, PreparationIssue]
 
@@ -77,83 +77,88 @@ pub fn source_coverage_graph(SourceCoverage) -> @capacity_graph_input.GraphInput
 
 pub fn source_coverage_program(SourceCoverage) -> @capacity_program_step.Applications
 
-pub fn source_coverage_work(SourceCoverage) -> Int
+pub fn source_coverage_work(SourceCoverage) -> Int32
 
 pub fn target_membership_closure(TargetMembership) -> ApplicationClosure
 
-pub fn target_membership_consumer_visit(TargetMembership) -> Int
+pub fn target_membership_consumer_visit(TargetMembership) -> Int32
 
-pub fn target_membership_coordinates(TargetMembership) -> (Int, Int, Int)?
+pub fn target_membership_coordinates(TargetMembership) -> (Int32, Int32, Int32)?
 
-pub fn target_membership_input_coordinates(TargetMembership) -> (Int, Int)?
+pub fn target_membership_input_coordinates(TargetMembership) -> (Int32, Int32)?
 
 pub fn target_membership_rows(TargetMembership) -> @capacity_program_step.TargetRows
 
-pub fn unconsumed_limit_count(@capacity_graph_input.GraphInputs) -> Int
+pub fn unconsumed_limit_count(@capacity_graph_input.GraphInputs) -> Int32
 
-pub fn usage(@capacity_graph_input.GraphInputs) -> (Int, Int)
+pub fn usage(@capacity_graph_input.GraphInputs) -> (Int32, Int32)
 
 // Errors
 
 // Types and methods
 type ApplicationClosure
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ApplicationClosureIssue {
   InvalidLimits
-  CoverageCount(expected~ : Int, actual~ : Int)
-  WorkLimit(Int)
-  ForeignPipeline(Int)
-  ForeignPolicy(Int)
+  CoverageCount(expected~ : Int32, actual~ : Int32)
+  WorkLimit(Int32)
+  ForeignPipeline(Int32)
+  ForeignPolicy(Int32)
   ForeignGuardClosure
-  SequenceGuardBindings(Int)
-  TraversalGuardBindings(Int)
-  GuardBindings(Int, @capacity_program_step.GuardBindingIssue)
+  SequenceGuardBindings(Int32)
+  TraversalGuardBindings(Int32)
+  GuardBindings(Int32, @capacity_program_step.GuardBindingIssue)
   ProofWorkLimit
-  InvalidProofOwner(Int, Int)
-  DuplicateProofOwner(Int, Int)
-  UnnecessaryProofOwner(Int, Int)
-  ForeignProofOwner(Int, Int)
-  MissingProofOwner(Int, Int)
-  ProofBindingMismatch(Int, Int)
-  InvalidInputOwner(Int, Int, Int)
-  DuplicateInputOwner(Int, Int, Int)
-  UnnecessaryInputOwner(Int, Int, Int)
-  MissingInputOwner(Int, Int, Int)
-  ForeignInputOwner(Int, Int, Int)
-  ForeignProducerCollection(Int, Int)
-  ForeignGraphDependency(Int, Int)
-} derive(Eq, @debug.Debug)
+  InvalidProofOwner(Int32, Int32)
+  DuplicateProofOwner(Int32, Int32)
+  UnnecessaryProofOwner(Int32, Int32)
+  ForeignProofOwner(Int32, Int32)
+  MissingProofOwner(Int32, Int32)
+  ProofBindingMismatch(Int32, Int32)
+  InvalidInputOwner(Int32, Int32, Int32)
+  DuplicateInputOwner(Int32, Int32, Int32)
+  UnnecessaryInputOwner(Int32, Int32, Int32)
+  MissingInputOwner(Int32, Int32, Int32)
+  ForeignInputOwner(Int32, Int32, Int32)
+  ForeignProducerCollection(Int32, Int32)
+  ForeignGraphDependency(Int32, Int32)
+}
 
 type ApplicationCoverage
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ApplicationCoverageIssue {
   InvalidLimits
   ForeignProgram
   WorkLimit
-  MissingJoinApplications(Int)
-  MissingTraversalApplications(Int)
+  MissingJoinApplications(Int32)
+  MissingTraversalApplications(Int32)
   Source(SourceCoverageIssue)
   Consumer(ConsumerCoverageIssue)
-} derive(Eq, @debug.Debug)
+}
 
 type ConsumerCoverage
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ConsumerCoverageIssue {
   InvalidLimits
   WorkLimit
   ForeignPipeline
   ForeignSources
   ForeignPolicy
-  DuplicateConsumer(Int)
-  UnconsumedLimit(Int)
-} derive(Eq, @debug.Debug)
+  DuplicateConsumer(Int32)
+  UnconsumedLimit(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ConsumerRequest {
-  Sequence(step~ : Int, matches~ : Int, output~ : Int)
-  Join(step~ : Int, output~ : Int)
-  Traversal(step~ : Int, paths~ : Int, output~ : Int)
-} derive(Eq, @debug.Debug)
+  Sequence(step~ : Int32, matches~ : Int32, output~ : Int32)
+  Join(step~ : Int32, output~ : Int32)
+  Traversal(step~ : Int32, paths~ : Int32, output~ : Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PreparationIssue {
   InvalidLimits
   WorkLimit
@@ -161,40 +166,43 @@ pub(all) enum PreparationIssue {
   ForeignGuardBindings
   Graph(@capacity_graph_input.Issue)
   Program(@capacity_program_step.PreparationIssue)
-  Sequence(Int, @capacity_sequence_limit.Issue)
-  Join(Int, @capacity_program_step.JoinLimitIssue)
-  Traversal(Int, @capacity_program_step.TraversalLimitIssue)
+  Sequence(Int32, @capacity_sequence_limit.Issue)
+  Join(Int32, @capacity_program_step.JoinLimitIssue)
+  Traversal(Int32, @capacity_program_step.TraversalLimitIssue)
   SequenceCollection(@capacity_sequence_limit.CollectionIssue)
   JoinCollection(@capacity_program_step.JoinCollectionIssue)
   TraversalCollection(@capacity_program_step.TraversalCollectionIssue)
   Coverage(ApplicationCoverageIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PreparationLimits {
-  max_work : Int
-  max_name_bytes : Int
-  max_input_work : Int
-  max_operand_work : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_name_bytes : Int32
+  max_input_work : Int32
+  max_operand_work : Int32
+}
 
 type SourceCoverage
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceCoverageIssue {
   InvalidLimits
   ForeignClaims
   WorkLimit
-  UnsupportedSource(Int)
-  ForeignOutputOwner(Int)
-} derive(Eq, @debug.Debug)
+  UnsupportedSource(Int32)
+  ForeignOutputOwner(Int32)
+}
 
 type TargetMembership
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TargetMembershipIssue {
   InvalidVisit
   InvalidClaim
   ForeignConsumer
   ForeignBound
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 pub using @capacity_graph_input {type GraphInputs}

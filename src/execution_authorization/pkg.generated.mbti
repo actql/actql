@@ -22,17 +22,17 @@ pub const LOCAL_MOCK_PROFILE_ID : String = "actql-local-mock"
 
 pub const LOCAL_MOCK_PROFILE_VERSION : String = "0.1"
 
-pub const MAX_CONFIG_INPUT_BYTES : Int = 1048576
+pub const MAX_CONFIG_INPUT_BYTES : Int32 = 1048576
 
-pub const MAX_ENTRIES : Int = 1024
+pub const MAX_ENTRIES : Int32 = 1024
 
-pub const MAX_EXCLUSIONS_PER_ENTRY : Int = 64
+pub const MAX_EXCLUSIONS_PER_ENTRY : Int32 = 64
 
-pub const MAX_NAME_LENGTH : Int = 512
+pub const MAX_NAME_LENGTH : Int32 = 512
 
-pub const MAX_OVERLAP_WORK : Int = 32000000
+pub const MAX_OVERLAP_WORK : Int32 = 32000000
 
-pub const MAX_SELECTOR_VALUES : Int = 256
+pub const MAX_SELECTOR_VALUES : Int32 = 256
 
 pub fn account_configuration_cid(AdmittedAccountConfiguration) -> String
 
@@ -82,7 +82,7 @@ pub fn local_mock_account_configuration(LocalMockAccountSubjects) -> Result[Stri
 
 pub fn local_mock_account_configuration_prepared(LocalMockAccountSubjects, Array[(String, String)], (AccountConfigurationConstruction) -> Bool, original_result_read? : Bool) -> Result[String, LocalMockProfileIssue]?
 
-pub fn local_mock_account_construction_before_signing(LocalMockAccountSubjects, Array[(String, String)], Int) -> AccountConfigurationConstruction?
+pub fn local_mock_account_construction_before_signing(LocalMockAccountSubjects, Array[(String, String)], Int32) -> AccountConfigurationConstruction?
 
 pub fn local_mock_control_connection_prepared(String, BootstrapProfile?, String?, Array[(String, String)], Array[(String, String)], (AccountConfigurationConstruction) -> Bool) -> Result[String, LocalMockProfileIssue]?
 
@@ -119,26 +119,30 @@ pub fn validate_local_mock_inventory_prepared(String, Array[(String, String)], A
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) struct AccessTuple {
   principal : String
   connection : String
   resource : String
   operation : String
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AccountConfigurationConstruction {
   retained : AccountConfigurationConstructionUnits
   execution : AccountConfigurationConstructionUnits
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AccountConfigurationConstructionUnits {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AccountConfigurationRepresentationExtent {
   configuration_records : Int64
   bootstrap_records : Int64
@@ -153,71 +157,78 @@ pub(all) struct AccountConfigurationRepresentationExtent {
   text_utf16_units : Int64
   original_byte_buffers : Int64
   original_bytes : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum AccountConfigurationState {
   Missing
   Admitted(AdmittedAccountConfiguration)
 }
 
+#derive(Eq, @debug.Debug)
 pub enum AccountOutcome {
   Allow(String)
   Deny(DenyReason)
   Delegate(DelegatedMatch)
-} derive(Eq, @debug.Debug)
+}
 
 type AdmittedAccountConfiguration
 pub fn AdmittedAccountConfiguration::account_id(Self) -> String
 pub fn AdmittedAccountConfiguration::bootstrap_profile(Self) -> BootstrapProfile?
 pub fn AdmittedAccountConfiguration::configuration_cid(Self) -> String
-pub fn AdmittedAccountConfiguration::entry_count(Self) -> Int
+pub fn AdmittedAccountConfiguration::entry_count(Self) -> Int32
 pub fn AdmittedAccountConfiguration::original_wire_was_prepared(Self) -> Bool
 pub fn AdmittedAccountConfiguration::representation_extent(Self) -> AccountConfigurationRepresentationExtent
 pub fn AdmittedAccountConfiguration::retains_original_bytes(Self, Bytes) -> Bool
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AnswerBinding {
   subject : DecisionSubject
   authority : String
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AnswerIssue {
   SubjectMismatch
   UnauthorizedAuthority(String)
   MissingRequiredClaim(String)
   UnrequestedClaim(String)
   DuplicateClaim(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BootstrapAdoptionRecord {
   record_id : String
   account_id : String
   profile : BootstrapProfile
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum BootstrapIssue {
   InvalidAdoptionRecord
   ConfigurationWithoutBootstrapProfile
   ProfileMismatch
   AccountMismatch
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BootstrapProfile {
   profile_id : String
   profile_version : String
   profile_cid : String
-} derive(Eq, @debug.Debug)
+}
 
 pub struct BootstrappedConfiguration {
   configuration : AdmittedAccountConfiguration
   adoption : BootstrapAdoptionRecord
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ConfigurationIssue {
   MalformedWire(WireIssue)
   InvalidAccountId
   InvalidBootstrapProfile
-  TooManyEntries(Int)
-  InvalidEntryId(Int)
+  TooManyEntries(Int32)
+  InvalidEntryId(Int32)
   DuplicateEntryId(String)
   TooManyExclusions(String)
   EmptyAnyOf(String, SelectorLocation)
@@ -228,36 +239,41 @@ pub(all) enum ConfigurationIssue {
   OverlapCheckBudgetExceeded(String, String)
   NonCanonicalOrder(String)
   NonNormalizedText(String)
-  DuplicateExclusion(String, Int)
+  DuplicateExclusion(String, Int32)
   CanonicalDocumentTooLarge
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ConfiguredOutcome {
   Allow
   Deny
   Delegate
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DecisionBoundary {
   Preparation
   Acquisition
   Activation
   Transfer
   EffectCommit
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DecisionFailureReason {
   Timeout
   Unavailable
   MalformedAnswer
   AdapterError(String)
-} derive(Eq, @debug.Debug)
+}
 
-type DecisionRequest derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug)
+type DecisionRequest
 pub fn DecisionRequest::answering_authorities(Self) -> Array[String]
 pub fn DecisionRequest::required_claims(Self) -> Array[String]
 pub fn DecisionRequest::subject(Self) -> DecisionSubject
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DecisionSubject {
   account_id : String
   configuration_cid : String
@@ -266,31 +282,35 @@ pub(all) struct DecisionSubject {
   boundary : DecisionBoundary
   subject_cid : String
   context_cid : String
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct DelegatedMatch {
   account_id : String
   entry_id : String
   tuple : AccessTuple
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub enum Denial {
   Account(DenyReason)
   RejectedByHost(DecisionSubject, String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DenyReason {
   NoMatch
   Explicit(String)
   ConfigurationMissing
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Dimension {
   Principal
   Connection
   Resource
   Operation
-} derive(Eq, @debug.Debug)
+}
 
 pub struct DispatchAuthorization {
   configuration : AdmittedAccountConfiguration
@@ -301,24 +321,27 @@ pub struct DispatchAuthorization {
   basis : DispatchBasis
 }
 
+#derive(Eq, @debug.Debug)
 pub enum DispatchBasis {
   AccountAllow(String)
   HostPermit(DecisionSubject, String, Array[String])
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DispatchBindingIssue {
   InvalidSubject
   Denied
   UnresolvedDelegation
   ForeignDecision
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum HostAnswer {
   Permit(AnswerBinding, Array[String])
   Reject(AnswerBinding)
   Defer(DecisionSubject)
   Failure(DecisionFailureReason)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct LocalMockAccountSubjects {
   account_id : String
@@ -331,11 +354,12 @@ pub(all) struct LocalMockAccountSubjects {
   signing_key_resource : String?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalMockProfileIssue {
   InvalidSubjects
   DuplicateUpdateTarget
   Configuration(ConfigurationIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct LocalStandardAccountSubjects {
   account_id : String
@@ -347,32 +371,37 @@ pub(all) struct LocalStandardAccountSubjects {
   signing_key_resource : String?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalStandardProfileIssue {
   InvalidSubjects
   Configuration(ConfigurationIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct OutcomeConflict {
   first_entry_id : String
   first_outcome : ConfiguredOutcome
   second_entry_id : String
   second_outcome : ConfiguredOutcome
   witness : WitnessTuple
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RawAccountConfiguration {
   account_id : String
   entries : Array[RawAccountEntry]
   bootstrap : BootstrapProfile?
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RawAccountEntry {
   entry_id : String
   outcome : ConfiguredOutcome
   scope : SelectorBox
   exclusions : Array[SelectorBox]
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RequestIssue {
   InvalidConfigurationCid
   InvalidSubjectCid
@@ -382,56 +411,64 @@ pub(all) enum RequestIssue {
   DuplicateAnsweringAuthority(String)
   InvalidRequiredClaim
   DuplicateRequiredClaim(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub enum RuntimeAction {
   AuthorizedForDispatch(DispatchBasis)
   Deny(Denial)
   Checkpoint(DecisionRequest)
   DecisionFailure(DecisionFailureReason)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Selector {
   All
   AnyOf(Array[String])
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SelectorBox {
   principal : Selector
   connection : Selector
   resource : Selector
   operation : Selector
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SelectorLocation {
   Scope(Dimension)
-  Exclusion(Int, Dimension)
-} derive(Eq, @debug.Debug)
+  Exclusion(Int32, Dimension)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WireIssue {
   kind : WireIssueKind
   path : String
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WireIssueKind {
   InputTooLarge
   InvalidJson
   InvalidShape
   UnsupportedVersion
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WitnessTuple {
   principal : WitnessValue
   connection : WitnessValue
   resource : WitnessValue
   operation : WitnessValue
-} derive(Eq, @debug.Debug)
+}
 pub fn WitnessTuple::describe(Self) -> String
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WitnessValue {
   Named(String)
   AnyOtherThan(Array[String])
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

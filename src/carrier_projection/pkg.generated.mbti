@@ -38,6 +38,7 @@ pub struct Issue {
   span : @source_span.Span
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -49,27 +50,29 @@ pub(all) enum IssueKind {
   OutputTypeConflict(@relation_schema.FieldName)
   UnknownDefinition(String)
   UnknownLabel(String)
-} derive(Eq, @debug.Debug)
-
-pub(all) struct Limits {
-  max_work : Int
-  max_nodes : Int
-  max_text_bytes : Int
-  max_depth : Int
 }
 
+pub(all) struct Limits {
+  max_work : Int32
+  max_nodes : Int32
+  max_text_bytes : Int32
+  max_depth : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Operation {
   Events
   Vectors
   NodeRows
   EdgeRows
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+}
 
 // Type aliases
 
