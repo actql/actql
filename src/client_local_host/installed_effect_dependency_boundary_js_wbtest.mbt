@@ -113,17 +113,21 @@ fn dependency_boundary_check(
     ..original,
     program: { ..original.program, max_graph_work: graph_work, checking, },
   }
-  let checked = prepare_request_default_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(document, "json"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    None,
-    selected,
-  )
+  let checked = Ok(
+    prepare_request_default_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(document, "json"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      None,
+      selected,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   if checked is Err(issue) && failure is Some(retained) {
     retained.val = Some(issue)
   } else {

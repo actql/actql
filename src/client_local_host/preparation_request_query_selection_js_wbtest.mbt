@@ -77,7 +77,7 @@ test "default Source caller keeps captured byte selection beyond the old standar
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   let selected = parent.computation_limits.unwrap()
   assert_eq(
     observed.val,
@@ -124,7 +124,7 @@ test "default Source large flat literal reaches the same compiler under selected
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   let original = parent.held_program.unwrap()
   let before = @resources.ledger_usage(ledger)
   assert_true(before.reserved_retention_bytes < limits.retained_bytes)
@@ -180,7 +180,7 @@ test "large Source keeps explicitly smaller memory refusal before compiler and r
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   let original = parent.held_program.unwrap()
   let before = @resources.ledger_usage(ledger)
   assert_true(
@@ -226,7 +226,7 @@ test "selected large Source retains its original through funded Plan input borro
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   finish_request_checked_computation(parent, input, environment, publication).unwrap()
   |> ignore
   let original = parent.compiled_program.unwrap()
@@ -303,7 +303,7 @@ test "selected large Source default sequence uses its same checked expression de
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   finish_request_checked_computation(parent, input, environment, publication).unwrap()
   |> ignore
   let holder = borrow_request_program_plan_input(parent, input).unwrap()
@@ -417,7 +417,7 @@ test "large Source module retains its actual generated capacity before factory" 
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   finish_request_checked_computation(parent, input, environment, publication).unwrap()
   |> ignore
   let holder = borrow_request_program_plan_input(parent, input).unwrap()
@@ -535,7 +535,7 @@ test "large Source module preserves explicit small codec refusal before its fact
       [],
       None,
       @publication_host.client_standard_effect_computation_limits(),
-    ).unwrap()
+    )
     finish_request_checked_computation(parent, input, environment, publication).unwrap()
     |> ignore
     let holder = borrow_request_program_plan_input(parent, input).unwrap()
@@ -601,7 +601,7 @@ test "ordinary large literal sequence carries its original checked text demand" 
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   finish_request_checked_computation(parent, input, environment, publication).unwrap()
   |> ignore
   let holder = borrow_request_program_plan_input(parent, input).unwrap()
@@ -689,7 +689,7 @@ test "ordinary literal demand composes cached UTF8 across original bindings" {
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   finish_request_checked_computation(parent, input, environment, publication).unwrap()
   |> ignore
   let holder = borrow_request_program_plan_input(parent, input).unwrap()

@@ -220,7 +220,7 @@ test "default JSON100k retains its original intent before the same artifact cons
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   finish_request_checked_computation(parent, input, environment, publication).unwrap()
   |> ignore
   let capacity = parent.program_capacity.unwrap()

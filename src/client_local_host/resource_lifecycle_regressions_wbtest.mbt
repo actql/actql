@@ -42,17 +42,21 @@ fn resource_lifecycle_execute_sql(
   defer (if parent.phase != Selected && parent.phase != Selecting {
     abort_request_preparation_after_cleanup(parent).unwrap()
   })
-  let checked = prepare_request_default_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(sql, format),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    None,
-    @publication_host.client_standard_effect_computation_limits(),
-  )
+  let checked = Ok(
+    prepare_request_default_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(sql, format),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      None,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   if checked is Err(issue) {
     fail(
       "OriginalRequestCheck:" + sql + ":" + direct_union_terminal_detail(issue),

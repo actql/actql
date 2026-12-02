@@ -125,19 +125,23 @@ test "ordinary direct forty UNION branches retain original normalization through
   let captured = request_native_test_value(
     "{\"format\":\"sql\",\"text\":\"" + sql + "\"}",
   )
-  let prepared = prepare_request_default_source_computation_check(
-    parent,
-    input,
-    captured,
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    None,
-    @publication_host.client_standard_effect_computation_limits(),
-    // Exact installed Native submitted Source result convention.
-    public_primary=false,
-  )
+  let prepared = Ok(
+    prepare_request_default_source_computation_check(
+      parent,
+      input,
+      captured,
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      None,
+      @publication_host.client_standard_effect_computation_limits(),
+      // Exact installed Native submitted Source result convention.
+      public_primary=false,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   match prepared {
     Err(CheckOutcome(@checked.Rejected(diagnostic))) =>
       match @checked.diagnostic_cause(diagnostic) {
@@ -210,7 +214,7 @@ fn normalization_request_control_fixture(
     None,
     @publication_host.client_standard_effect_computation_limits(),
     public_primary=false,
-  ).unwrap()
+  )
   assert_eq(
     finish_request_checked_computation(parent, input, environment, publication).unwrap(),
     Pure,

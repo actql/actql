@@ -2058,22 +2058,26 @@ pub fn client_program_prepare_request_source_computation(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   values_max_rows : Int?,
 ) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
-  let result = @client_local_host.prepare_request_default_source_computation_check(
-    parent,
-    input,
-    captured,
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    values_max_rows,
-    @publication_host.client_standard_effect_computation_limits(),
-    supplied=if native_json_parameter_is_absent(parameters) {
-      None
-    } else {
-      Some(parameters)
-    },
-  )
+  let result = Ok(
+    @client_local_host.prepare_request_default_source_computation_check(
+      parent,
+      input,
+      captured,
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      values_max_rows,
+      @publication_host.client_standard_effect_computation_limits(),
+      supplied=if native_json_parameter_is_absent(parameters) {
+        None
+      } else {
+        Some(parameters)
+      },
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

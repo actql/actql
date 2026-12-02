@@ -54,17 +54,22 @@ fn effect_publication_source_check(
     ..original,
     program: { ..original.program, max_graph_work: graph_work, },
   }
-  prepare_request_default_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(document, "json"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    None,
-    selected,
-  ).unwrap()
+  let checked = Ok(
+    prepare_request_default_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(document, "json"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      None,
+      selected,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  checked.unwrap()
   (parent, input)
 }
 

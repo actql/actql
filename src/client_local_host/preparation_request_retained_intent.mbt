@@ -184,20 +184,24 @@ pub fn[I] check_request_owned_submitted_intent(
       issue => Err(issue)
     }
   } else if kind == "aql" {
-    prepare_request_default_source_computation_check(
-      owner,
-      input,
-      selected,
-      reader,
-      environment,
-      publication,
-      [],
-      program_limits.values_max_rows,
-      effect_limits,
-      supplied~,
-      // The installed caller retains its original result convention.
-      public_primary~,
-    )
+    Ok(
+      prepare_request_default_source_computation_check(
+        owner,
+        input,
+        selected,
+        reader,
+        environment,
+        publication,
+        [],
+        program_limits.values_max_rows,
+        effect_limits,
+        supplied~,
+        // The installed caller retains its original result convention.
+        public_primary~,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
   } else {
     return Err(InvalidInput)
   }

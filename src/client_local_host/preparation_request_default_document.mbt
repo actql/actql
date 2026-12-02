@@ -15,10 +15,8 @@ pub fn[I, T] prepare_request_default_source_computation_check(
   effect_limits : @publication_host.ClientEffectComputationLimits,
   supplied? : T? = None,
   public_primary? : Bool = true,
-) -> Result[Unit, ClientRequestTerminalIssue] {
-  let original_limits = request_default_program_preparation_limits(owner, input) catch {
-    issue => return Err(issue)
-  }
+) -> Unit raise ClientRequestTerminalIssue {
+  let original_limits = request_default_program_preparation_limits(owner, input)
   let program_limits = { ..original_limits, values_max_rows, }
   prepare_request_native_source_computation_input(
     owner,
@@ -31,9 +29,7 @@ pub fn[I, T] prepare_request_default_source_computation_check(
     supplied~,
     public_primary~,
     default_source=true,
-  ) catch {
-    issue => return Err(issue)
-  }
+  )
   // The SAME Source child has already reserved its observed geometry before
   // parsing/indexing and retained the original Program. Carry its selected
   // input bounds into reuse validation; resetting to the standard document
@@ -52,10 +48,7 @@ pub fn[I, T] prepare_request_default_source_computation_check(
   }
   prepare_request_original_computation_check(
     owner, input, environment, publication, evidence, program_limits, effect_limits,
-  ) catch {
-    issue => return Err(issue)
-  }
-  Ok(())
+  )
 }
 
 ///|

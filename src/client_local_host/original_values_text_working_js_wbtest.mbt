@@ -37,24 +37,22 @@ test "original few long Values retain their complete text working demand" {
   finish_request_native_intake_wire(parent, input, intent).unwrap()
   retain_request_submitted_intent(parent, input, intent).unwrap()
   reserve_request_retained_intent_source(parent, input).unwrap() |> ignore
-  match
-    prepare_request_default_source_computation_check(
-      parent,
-      input,
-      request_document_test_source(document, "json"),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      None,
-      @publication_host.client_standard_effect_computation_limits(),
-    ) {
-    Ok(value) => value
-    Err(Preparation(issue)) => fail("Preparation:" + @debug.to_string(issue))
-    Err(CheckOutcome(_)) => fail("CheckOutcome")
-    Err(Publication(_)) => fail("Publication")
-    Err(QuerySyntax(_)) => fail("QuerySyntax")
-    Err(QueryLowering(_)) => fail("QueryLowering")
+  prepare_request_default_source_computation_check(
+    parent,
+    input,
+    request_document_test_source(document, "json"),
+    native_json_reader,
+    environment,
+    publication,
+    [],
+    None,
+    @publication_host.client_standard_effect_computation_limits(),
+  ) catch {
+    Preparation(issue) => fail("Preparation:" + @debug.to_string(issue))
+    CheckOutcome(_) => fail("CheckOutcome")
+    Publication(_) => fail("Publication")
+    QuerySyntax(_) => fail("QuerySyntax")
+    QueryLowering(_) => fail("QueryLowering")
   }
   let computation = finish_request_checked_computation(
     parent, input, environment, publication,
@@ -335,7 +333,7 @@ fn original_bound_text_working_case(mode : Int) -> Unit raise {
     None,
     @publication_host.client_standard_effect_computation_limits(),
     supplied=supplied.map(request_native_test_value),
-  ).unwrap()
+  )
   assert_eq(
     finish_request_checked_computation(parent, input, environment, publication).unwrap(),
     ClientRequestComputationKind::Pure,

@@ -60,17 +60,21 @@ test "default Request Query selects actual generated Stage inventory without rai
       }
       let (parent, input) = native_driver_parent(query)
       match
-        prepare_request_default_source_computation_check(
-          parent,
-          input,
-          request_document_test_source(query, "sql"),
-          native_json_reader,
-          environment,
-          publication,
-          [],
-          None,
-          @publication_host.client_standard_effect_computation_limits(),
-        ) {
+        (Ok(
+          prepare_request_default_source_computation_check(
+            parent,
+            input,
+            request_document_test_source(query, "sql"),
+            native_json_reader,
+            environment,
+            publication,
+            [],
+            None,
+            @publication_host.client_standard_effect_computation_limits(),
+          ),
+        ) catch {
+          issue => Err(issue)
+        }) {
         Err(issue) => {
           let detail = direct_union_terminal_detail(issue)
           abort_request_preparation_after_cleanup(parent).unwrap()
@@ -194,7 +198,7 @@ test "same Request CTE task sequence selects its original full step count beyond
       [],
       None,
       @publication_host.client_standard_effect_computation_limits(),
-    ).unwrap()
+    )
     assert_eq(
       finish_request_checked_computation(
         parent, input, environment, publication,
@@ -254,21 +258,25 @@ test "default Query repeated entry keeps the selected original limits and does n
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   let selected = parent.computation_limits.unwrap()
   let checks = parent.program_check.unwrap()._observed_semantic_check_calls
   assert_true(
-    prepare_request_default_source_computation_check(
-      parent,
-      input,
-      request_document_test_source(query, "sql"),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      None,
-      @publication_host.client_standard_effect_computation_limits(),
-    )
+    (Ok(
+      prepare_request_default_source_computation_check(
+        parent,
+        input,
+        request_document_test_source(query, "sql"),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        None,
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   assert_true(physical_equal(parent.computation_limits.unwrap(), selected))
@@ -338,7 +346,8 @@ test "default Query callback reentry cannot replace its selected original or rep
         inside.val = true
         let parent = original.val.unwrap()
         let selected = parent.computation_limits
-        if prepare_request_default_source_computation_check(
+        if (Ok(
+          prepare_request_default_source_computation_check(
             parent,
             input,
             request_document_test_source(query, "sql"),
@@ -348,7 +357,10 @@ test "default Query callback reentry cannot replace its selected original or rep
             [],
             None,
             @publication_host.client_standard_effect_computation_limits(),
-          )
+          ),
+        ) catch {
+          issue => Err(issue)
+        })
           is Err(Preparation(WrongPhase)) {
           refused.val += 1
         }
@@ -379,7 +391,7 @@ test "default Query callback reentry cannot replace its selected original or rep
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   armed.val = false
   assert_true(refused.val > 0)
   assert_true(preserved.val)
@@ -409,7 +421,7 @@ test "direct forty-branch Request compiles once then prepares every original tas
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   let checked = parent.program_check.unwrap()
   assert_eq(checked._observed_semantic_check_calls, 1L)
   assert_eq(
@@ -466,7 +478,7 @@ test "CTE forty-branch same Request continues through actual module body prepara
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   let checked = parent.program_check.unwrap()
   assert_eq(
     finish_request_checked_computation(parent, input, environment, publication).unwrap(),
@@ -612,17 +624,21 @@ test "ordinary encoded and native Program input share observed Stage and step bo
           issue => Err(issue)
         }
       } else {
-        prepare_request_default_source_computation_check(
-          parent,
-          input,
-          request_document_test_source(document, "json"),
-          native_json_reader,
-          environment,
-          publication,
-          [],
-          None,
-          @publication_host.client_standard_effect_computation_limits(),
-        )
+        Ok(
+          prepare_request_default_source_computation_check(
+            parent,
+            input,
+            request_document_test_source(document, "json"),
+            native_json_reader,
+            environment,
+            publication,
+            [],
+            None,
+            @publication_host.client_standard_effect_computation_limits(),
+          ),
+        ) catch {
+          issue => Err(issue)
+        }
       }
       let detail = match outcome {
         Ok(_) => "ok"
@@ -703,17 +719,21 @@ test "ordinary Source lexical work follows its same retained document through ch
   let document = "SELECT 7 AS n" + " ".repeat(1000000)
   let (parent, input) = native_driver_parent(document)
   let (environment, publication) = request_query_publication_fixture()
-  let outcome = prepare_request_default_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(document, "sql"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    None,
-    @publication_host.client_standard_effect_computation_limits(),
-  )
+  let outcome = Ok(
+    prepare_request_default_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(document, "sql"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      None,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   let detail = match outcome {
     Ok(_) => "ok"
     Err(QuerySyntax(Frontend(@frontend.QuerySyntax(diagnostic)))) =>
@@ -749,17 +769,21 @@ test "ordinary CTE count follows the same funded syntax inventory above the old 
   let document = "WITH " + definitions.join(",") + " SELECT n FROM c100"
   let (environment, publication) = request_query_publication_fixture()
   let (parent, input) = native_driver_parent(document)
-  let result = prepare_request_default_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(document, "sql"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    None,
-    @publication_host.client_standard_effect_computation_limits(),
-  )
+  let result = Ok(
+    prepare_request_default_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(document, "sql"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      None,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   let calls = request_preparation_work_calls(parent)
   let original = parent.held_program
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -822,17 +846,21 @@ test "ordinary checking artifact work uses its same finite codec inventory rathe
     })
     let document = parts.join(" UNION ALL ")
     let (parent, input) = native_driver_parent(document)
-    let result = prepare_request_default_source_computation_check(
-      parent,
-      input,
-      request_document_test_source(document, "sql"),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      None,
-      @publication_host.client_standard_effect_computation_limits(),
-    )
+    let result = Ok(
+      prepare_request_default_source_computation_check(
+        parent,
+        input,
+        request_document_test_source(document, "sql"),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        None,
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     let selected = parent.computation_limits.unwrap()
     let calls = request_preparation_work_calls(parent)
     abort_request_preparation_after_cleanup(parent).unwrap()

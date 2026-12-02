@@ -10,17 +10,21 @@ test "default Source Request rejects the original incompatible membership annota
   let text = "SELECT 2 IN UNNEST(ARRAY<STRING>[1]) AS found"
   let (environment, publication) = request_query_publication_fixture()
   let (parent, input) = native_driver_parent(text)
-  let result = prepare_request_default_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(text, "sql"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    None,
-    @publication_host.client_standard_effect_computation_limits(),
-  )
+  let result = Ok(
+    prepare_request_default_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(text, "sql"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      None,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(
     result is Err(CheckOutcome(@checked.Rejected(_))),
     msg="the original Request must preserve the annotation's semantic refusal",
@@ -45,7 +49,7 @@ test "default Source Request keeps canonical signed zero in scalar membership" {
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   assert_true(
     parent.program_check.unwrap().check_outcome is Some(@checked.Checked(_)),
     msg="the original numeric lowerer canonicalizes signed zero before checking",
@@ -709,17 +713,21 @@ test "default Source JSON observes actual nodes before the same Request parser a
     assert_true(document.length() > 65536)
     let observed = Ref(0)
     let (parent, input) = default_document_parent(document, observed)
-    let result = prepare_request_default_source_computation_check(
-      parent,
-      input,
-      request_document_test_source(document, "json"),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      None,
-      @publication_host.client_standard_effect_computation_limits(),
-    )
+    let result = Ok(
+      prepare_request_default_source_computation_check(
+        parent,
+        input,
+        request_document_test_source(document, "json"),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        None,
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     match result {
       Ok(_) => ()
       Err(Preparation(ProgramCheck(issue))) => {
@@ -804,33 +812,41 @@ test "default Source JSON keeps malformed input current refusal and no parser fa
   let observed = Ref(0)
   let (parent, input) = default_document_parent(document, observed)
   assert_true(
-    prepare_request_default_source_computation_check(
-      parent,
-      input,
-      request_document_test_source(document, "json"),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      None,
-      @publication_host.client_standard_effect_computation_limits(),
-    )
+    (Ok(
+      prepare_request_default_source_computation_check(
+        parent,
+        input,
+        request_document_test_source(document, "json"),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        None,
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(_),
   )
   assert_true(parent.program_json is Some(_))
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
-    prepare_request_default_source_computation_check(
-      parent,
-      input,
-      request_document_test_source(document, "json"),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      None,
-      @publication_host.client_standard_effect_computation_limits(),
-    )
+    (Ok(
+      prepare_request_default_source_computation_check(
+        parent,
+        input,
+        request_document_test_source(document, "json"),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        None,
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(_),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
@@ -866,9 +882,27 @@ test "default Source JSON refuses current loss and short original budget before 
     }
     let source = request_document_test_source("{", "json")
     assert_true(
+      (Ok(
+        prepare_request_default_source_computation_check(
+          parent,
+          [1],
+          source,
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          None,
+          @publication_host.client_standard_effect_computation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
+      is Err(Preparation(ForeignOriginal)),
+    )
+    let result = Ok(
       prepare_request_default_source_computation_check(
         parent,
-        [1],
+        input,
         source,
         native_json_reader,
         environment,
@@ -876,20 +910,10 @@ test "default Source JSON refuses current loss and short original budget before 
         [],
         None,
         @publication_host.client_standard_effect_computation_limits(),
-      )
-      is Err(Preparation(ForeignOriginal)),
-    )
-    let result = prepare_request_default_source_computation_check(
-      parent,
-      input,
-      source,
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      None,
-      @publication_host.client_standard_effect_computation_limits(),
-    )
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     if shortage {
       assert_true(
         result
@@ -945,7 +969,7 @@ test "default Source JSON carries the original input selection through Effect co
     None,
     @publication_host.client_standard_effect_computation_limits(),
     supplied=Some(request_native_test_value("{\"n\":9}")),
-  ).unwrap()
+  )
   let source = parent.program_json.unwrap()
   assert_eq(parent.computation_limits.unwrap().checking.input, source.limits)
   assert_true(source.limits.tree.max_string_bytes > 65536)
@@ -983,17 +1007,21 @@ test "actual default JSON numeric 100000 keeps its original Request resource cau
   let document = request_native_numeric_public_program(100000)
   let observed = Ref(0)
   let (parent, input) = default_document_parent(document, observed)
-  let result = prepare_request_default_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(document, "json"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    None,
-    @publication_host.client_standard_effect_computation_limits(),
-  )
+  let result = Ok(
+    prepare_request_default_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(document, "json"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      None,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   match result {
     Ok(_) => ()
     Err(Preparation(ProgramJson(Capacity(Resource(issue))))) => {
