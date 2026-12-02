@@ -12,7 +12,7 @@ import {chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFi
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const format = 'actql-typescript-emit/1';
+const format = 'typescript-emit-archive';
 // Every file the compiler can read from the checkout: sources, declarations,
 // JSON modules, package manifests, compiler configuration and the dependency
 // lock that fixes the compiler and the installed declarations.

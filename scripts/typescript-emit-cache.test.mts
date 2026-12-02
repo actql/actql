@@ -145,7 +145,7 @@ test('an archive for other inputs or with foreign content is refused before any 
   untouched();
   for (const path of ['README.md', 'scripts/tracked.mjs', '../outside.mjs', 'scripts/entry.mts']) {
     const body = 'foreign\n';
-    writeFileSync(archive, `actql-typescript-emit/1\n${JSON.stringify({key,
+    writeFileSync(archive, `typescript-emit-archive\n${JSON.stringify({key,
       entries: [{path, mode: 0o644, size: body.length}]})}\n${body}`);
     assert.throws(() => restoreArchive(f.root, archive, key), /Unexpected TypeScript emit archive entry/u, path);
     untouched();
