@@ -4081,133 +4081,254 @@ async function exerciseStrategyGraph(
       await scoredRetained.close();
     }
   }
-  const nearestFields = ['query_id', 'candidate_id', 'score', 'rank'];
-  const nearestSchema = {
-    id: {type: 'number', nullable: false},
-    embedding: {type: 'vector', dimensions: 2, nullable: false},
-  };
-  const nearestPublicationProgram: CapturedCaseProgram = {
-    version: 'actql/0.1',
-    id: 'p',
-    params: {minimum: {type: 'number', nullable: false}},
-    stages: [carrierVectorPublicationProgram.stages[0], ...([
-      ['candidates', [
-        {id: 2, embedding: [1, 0]},
-        {id: 1, embedding: [1, 0]},
-        {id: 3, embedding: [0, 1]},
-      ]],
-      ['queries', [
-        {id: 20, embedding: [1, 0]},
-        {id: 10, embedding: [0, 1]},
-      ]],
-    ] satisfies [string, Record<string, unknown>[]][]).map(([id, rows]) => ({
-      id,
-      inputs: {},
-      steps: [{values: {schema: nearestSchema, rows}, as: 'out'}],
-      results: {r: {from: 'out', fields: ['id', 'embedding']}},
-    })), {
-      id: 'nearest',
-      // Authored Stage input order differs from the nearest operation ports.
-      inputs: {
-        queries: {result: {stage: 'queries', result: 'r'}},
-        candidates: {result: {stage: 'candidates', result: 'r'}},
-      },
-      steps: [{
-        from: 'candidates',
-        nearest: {
-          queries: 'queries',
-          candidate_id: 'id',
-          candidate_vector: 'embedding',
-          query_id: 'id',
-          query_vector: 'embedding',
-          metric: 'dot',
-          k: 2,
+  async function exerciseNearestPublication() {
+    const nearestFields = ['query_id', 'candidate_id', 'score', 'rank'];
+    const nearestSchema = {
+      id: {type: 'number', nullable: false},
+      embedding: {type: 'vector', dimensions: 2, nullable: false},
+    };
+    const nearestPublicationProgram: CapturedCaseProgram = {
+      version: 'actql/0.1',
+      id: 'p',
+      params: {minimum: {type: 'number', nullable: false}},
+      stages: [carrierVectorPublicationProgram.stages[0], ...([
+        ['candidates', [
+          {id: 2, embedding: [1, 0]},
+          {id: 1, embedding: [1, 0]},
+          {id: 3, embedding: [0, 1]},
+        ]],
+        ['queries', [
+          {id: 20, embedding: [1, 0]},
+          {id: 10, embedding: [0, 1]},
+        ]],
+      ] satisfies [string, Record<string, unknown>[]][]).map(([id, rows]) => ({
+        id,
+        inputs: {},
+        steps: [{values: {schema: nearestSchema, rows}, as: 'out'}],
+        results: {r: {from: 'out', fields: ['id', 'embedding']}},
+      })), {
+        id: 'nearest',
+        // Authored Stage input order differs from the nearest operation ports.
+        inputs: {
+          queries: {result: {stage: 'queries', result: 'r'}},
+          candidates: {result: {stage: 'candidates', result: 'r'}},
         },
-        as: 'ranked',
-      }, {
-        from: 'ranked', filter: 'query_id = 20', as: 'out',
-      }],
-      results: {r: {from: 'out', fields: nearestFields}},
-    }, ...['a', 'b'].map(id => ({
-      id: `consumer_${id}`,
-      inputs: {x: {result: {stage: 'nearest', result: 'r'}}},
-      steps: [{select: nearestFields, as: 'out'}],
-      results: {r: {from: 'out', fields: nearestFields}},
-    }))],
-    results: {
-      published: {from: {stage: 'nearest', result: 'r'}},
-      consumed_a: {from: {stage: 'consumer_a', result: 'r'}},
-      consumed_b: {from: {stage: 'consumer_b', result: 'r'}},
-    },
-  };
-  const nearestWithVectors = (candidateVectors: boolean, queryVectors: boolean): CapturedCaseProgram => ({
-    ...nearestPublicationProgram,
-    stages: nearestPublicationProgram.stages.map(stage =>
-      stage.id !== 'nearest' ? stage : {
-        ...stage,
-        steps: [
-          ...(candidateVectors ? [{
-            from: 'candidates',
-            to_vectors: {id: 'id', vector: 'embedding'},
-            as: 'candidate_vectors',
-          }] : []),
-          ...(queryVectors ? [{
-            from: 'queries',
-            to_vectors: {id: 'id', vector: 'embedding'},
-            as: 'query_vectors',
-          }] : []), {
-            from: candidateVectors ? 'candidate_vectors' : 'candidates',
-            nearest: {
-              queries: queryVectors ? 'query_vectors' : 'queries',
-              ...(candidateVectors ? {} : {
-                candidate_id: 'id', candidate_vector: 'embedding',
-              }),
-              ...(queryVectors ? {} : {
-                query_id: 'id', query_vector: 'embedding',
-              }),
-              metric: 'dot', k: 2,
-            },
-            as: 'ranked',
-          }, {
-            from: 'ranked', filter: 'query_id = 20', as: 'out',
+        steps: [{
+          from: 'candidates',
+          nearest: {
+            queries: 'queries',
+            candidate_id: 'id',
+            candidate_vector: 'embedding',
+            query_id: 'id',
+            query_vector: 'embedding',
+            metric: 'dot',
+            k: 2,
           },
-        ],
-      }),
-  });
-  for (const [name, program] of [
-    ['nearest-filter', nearestPublicationProgram],
-    ['nearest-candidate-vectors-filter', nearestWithVectors(true, false)],
-    ['nearest-query-vectors-filter', nearestWithVectors(false, true)],
-    ['nearest-both-vectors-filter', nearestWithVectors(true, true)],
-  ] as const) {
-    // Like ranking publication, each successful nearest variant retains the
-    // original three Result occurrences and their full publication evidence.
-    const nearestPublicationFixture = fixture.strategyFixtureAccounted(fixture.strategyFixtureVecaCreate(
-      ...args, JSON.stringify(program), orderedContract,
-    ));
-    const nearestCapture = await runNativeHostQuery(
+          as: 'ranked',
+        }, {
+          from: 'ranked', filter: 'query_id = 20', as: 'out',
+        }],
+        results: {r: {from: 'out', fields: nearestFields}},
+      }, ...['a', 'b'].map(id => ({
+        id: `consumer_${id}`,
+        inputs: {x: {result: {stage: 'nearest', result: 'r'}}},
+        steps: [{select: nearestFields, as: 'out'}],
+        results: {r: {from: 'out', fields: nearestFields}},
+      }))],
+      results: {
+        published: {from: {stage: 'nearest', result: 'r'}},
+        consumed_a: {from: {stage: 'consumer_a', result: 'r'}},
+        consumed_b: {from: {stage: 'consumer_b', result: 'r'}},
+      },
+    };
+    const nearestWithVectors = (candidateVectors: boolean, queryVectors: boolean): CapturedCaseProgram => ({
+      ...nearestPublicationProgram,
+      stages: nearestPublicationProgram.stages.map(stage =>
+        stage.id !== 'nearest' ? stage : {
+          ...stage,
+          steps: [
+            ...(candidateVectors ? [{
+              from: 'candidates',
+              to_vectors: {id: 'id', vector: 'embedding'},
+              as: 'candidate_vectors',
+            }] : []),
+            ...(queryVectors ? [{
+              from: 'queries',
+              to_vectors: {id: 'id', vector: 'embedding'},
+              as: 'query_vectors',
+            }] : []), {
+              from: candidateVectors ? 'candidate_vectors' : 'candidates',
+              nearest: {
+                queries: queryVectors ? 'query_vectors' : 'queries',
+                ...(candidateVectors ? {} : {
+                  candidate_id: 'id', candidate_vector: 'embedding',
+                }),
+                ...(queryVectors ? {} : {
+                  query_id: 'id', query_vector: 'embedding',
+                }),
+                metric: 'dot', k: 2,
+              },
+              as: 'ranked',
+            }, {
+              from: 'ranked', filter: 'query_id = 20', as: 'out',
+            },
+          ],
+        }),
+    });
+    for (const [name, program] of [
+      ['nearest-filter', nearestPublicationProgram],
+      ['nearest-candidate-vectors-filter', nearestWithVectors(true, false)],
+      ['nearest-query-vectors-filter', nearestWithVectors(false, true)],
+      ['nearest-both-vectors-filter', nearestWithVectors(true, true)],
+    ] as const) {
+      // Like ranking publication, each successful nearest variant retains the
+      // original three Result occurrences and their full publication evidence.
+      const nearestPublicationFixture = fixture.strategyFixtureAccounted(fixture.strategyFixtureVecaCreate(
+        ...args, JSON.stringify(program), orderedContract,
+      ));
+      const nearestCapture = await runNativeHostQuery(
+        grant,
+        fixture.strategyFixtureAcquisition(nearestPublicationFixture),
+        suppliedLimits,
+      );
+      const nearestPublicationDirectory = await mkdtemp(join(
+        root, `_build/duckdb-fixtures/${name}-publication-entry-`,
+      ));
+      const nearestRetained = await createCarrierRetainedStore(name);
+      let nearestPublicationOwner;
+      let nearestPublicationStore: RetainedPublication | undefined;
+      try {
+        assert.equal(fixture.strategyFixtureOpen(
+          nearestPublicationFixture, nearestCapture.source()), true);
+        const setup = fixture.strategyFixtureVecaRetainedSubset(
+          nearestPublicationFixture,
+        );
+        const runtime = runtimeCore(hostRuntime);
+        const resultCount = runtime.resultInventory(setup).length;
+        assert.equal(resultCount, 3);
+        nearestPublicationStore = await openLocalPublicationStore({
+          directory: nearestPublicationDirectory,
+          storeAuthorityCid: hash(`${name}-publication-store`),
+          capacityBytes: 4 * 1024 * 1024,
+          maxObjectBytes: publicationResultExportLimits.maxWireBytes,
+          maxObjects: 100,
+          maxContractNodes: 10000,
+          maxContractDepth: 64,
+        }, runtime.publicationControl);
+        const plan = standardPublicationPlan(
+          runtime,
+          runtime.programDefinitionCid(setup),
+          resultCount,
+          `${name}-publication-attempt`,
+        );
+        nearestPublicationOwner = await runPublishedCapturedStrategy(
+          setup,
+          {store: nearestPublicationStore, plan},
+          {local: nearestRetained.configuration},
+          new AbortController().signal,
+        );
+        assert.equal(nearestPublicationOwner.status, 'published');
+        assert.equal(nearestPublicationOwner.publication.publication.state,
+          'succeeded');
+        assert(nearestRetained.leases.length > 0);
+        assert(nearestPublicationOwner.execution.completed.some(value =>
+          value.outputRepresentation === 'retained-file'));
+        const expectedRows = [
+          {candidate_id: 1, query_id: 20, rank: 1, score: 1},
+          {candidate_id: 2, query_id: 20, rank: 2, score: 1},
+        ];
+        const publicationKey = {
+          namespaceId: plan.request.namespaceId,
+          authorityScopeCid: plan.request.authorityScopeCid,
+          runDefinitionCid: plan.runDefinition.identity,
+        };
+        const committedIndex = await nearestPublicationStore
+          .lookupCommittedIndex(publicationKey, () => true);
+        const committedManifest = JSON.parse((await nearestPublicationStore
+          .readPublicationContract(committedIndex.result_manifest_cid,
+            'result_manifest')).wire);
+        assert.deepEqual(Object.keys(committedManifest.results).sort(),
+          ['consumed_a', 'consumed_b', 'published']);
+        for (const resultName of ['published', 'consumed_a', 'consumed_b']) {
+          const resultDefinitionCid = committedManifest.results[resultName]
+            .result_definition_cid;
+          const received: Buffer[] = [];
+          await nearestPublicationStore.consumeCommittedResult(
+            publicationKey, resultDefinitionCid, () => true,
+          chunk => received.push(Buffer.from(chunk)));
+          assert.deepEqual(
+            JSON.parse(Buffer.concat(received).toString('utf8')),
+            expectedRows,
+          );
+        }
+      } finally {
+        if (nearestPublicationOwner !== undefined) {
+          await nearestPublicationOwner.close();
+          assert.equal(nearestPublicationOwner.cleanupPending(), false);
+          assert.equal(await nearestPublicationOwner.cleanup(), true);
+          assert.equal((nearestPublicationOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
+          assert.equal((nearestPublicationOwner.execution.usage() as LedgerUsage)
+            .reservedExecutionBytes, 0n);
+        }
+        nearestCapture.close();
+        await nearestPublicationStore?.close();
+        await rm(nearestPublicationDirectory, {recursive: true, force: true});
+        await nearestRetained.close();
+      }
+    }
+    const nearestFailureProgram = nearestWithVectors(true, true);
+    nearestFailureProgram.stages.find(stage =>
+      stage.id === 'consumer_a')!.steps = [{
+      filter: '1 / (candidate_id - candidate_id) > 0', as: 'filtered',
+    }, {
+      from: 'filtered', select: nearestFields, as: 'out',
+    }];
+    const nearestFailureFixture = fixture.strategyFixtureVecaCreate(
+      ...args, JSON.stringify(nearestFailureProgram), orderedContract,
+    );
+    const nearestFailureCapture = await runNativeHostQuery(
       grant,
-      fixture.strategyFixtureAcquisition(nearestPublicationFixture),
+      fixture.strategyFixtureAcquisition(nearestFailureFixture),
       suppliedLimits,
     );
-    const nearestPublicationDirectory = await mkdtemp(join(
-      root, `_build/duckdb-fixtures/${name}-publication-entry-`,
+    const nearestFailureDirectory = await mkdtemp(join(
+      root, '_build/duckdb-fixtures/nearest-carrier-failure-entry-',
     ));
-    const nearestRetained = await createCarrierRetainedStore(name);
-    let nearestPublicationOwner;
-    let nearestPublicationStore: RetainedPublication | undefined;
+    const nearestFailureRetained = await createCarrierRetainedStore(
+      'nearest-carrier-failure', {failCleanupLease: 1},
+    );
+    let computeEntrances = 0;
+    const countedHost = createNodeHostEntry(() => hostRuntime,
+      async (...installationArgs) => {
+        const contributions = await installStrategyContributions(
+          ...installationArgs) as readonly InstalledContribution[];
+        return contributions.map((contribution): InstalledContribution => ({
+          ...contribution,
+          run(...args: Parameters<InstalledContribution['run']>) {
+            computeEntrances++;
+            return contribution.run(...args);
+          },
+          ...(typeof contribution.runPrepared === 'function' ? {
+            runPrepared(...args: Parameters<NonNullable<InstalledContribution['runPrepared']>>) {
+              computeEntrances++;
+              return contribution.runPrepared!(...args);
+            },
+          } : {}),
+        }));
+      });
+    let nearestFailurePublicationStore: RetainedPublication | undefined;
+    const rejected: {execution?: RejectedExecution} = {};
+    let computeEntrancesAtFailure;
     try {
       assert.equal(fixture.strategyFixtureOpen(
-        nearestPublicationFixture, nearestCapture.source()), true);
+        nearestFailureFixture, nearestFailureCapture.source()), true);
       const setup = fixture.strategyFixtureVecaRetainedSubset(
-        nearestPublicationFixture,
+        nearestFailureFixture,
       );
       const runtime = runtimeCore(hostRuntime);
-      const resultCount = runtime.resultInventory(setup).length;
-      assert.equal(resultCount, 3);
-      nearestPublicationStore = await openLocalPublicationStore({
-        directory: nearestPublicationDirectory,
-        storeAuthorityCid: hash(`${name}-publication-store`),
+      nearestFailurePublicationStore = await openLocalPublicationStore({
+        directory: nearestFailureDirectory,
+        storeAuthorityCid: hash('nearest-carrier-failure-store'),
         capacityBytes: 4 * 1024 * 1024,
         maxObjectBytes: publicationResultExportLimits.maxWireBytes,
         maxObjects: 100,
@@ -4217,176 +4338,58 @@ async function exerciseStrategyGraph(
       const plan = standardPublicationPlan(
         runtime,
         runtime.programDefinitionCid(setup),
-        resultCount,
-        `${name}-publication-attempt`,
+        runtime.resultInventory(setup).length,
+        'nearest-carrier-failure-attempt',
       );
-      nearestPublicationOwner = await runPublishedCapturedStrategy(
+      await assert.rejects(countedHost.runPublishedCapturedStrategy(
         setup,
-        {store: nearestPublicationStore, plan},
-        {local: nearestRetained.configuration},
+        {store: nearestFailurePublicationStore, plan},
+        {local: nearestFailureRetained.configuration},
         new AbortController().signal,
-      );
-      assert.equal(nearestPublicationOwner.status, 'published');
-      assert.equal(nearestPublicationOwner.publication.publication.state,
-        'succeeded');
-      assert(nearestRetained.leases.length > 0);
-      assert(nearestPublicationOwner.execution.completed.some(value =>
+      ), error => {
+        rejected.execution = (error as NodeFixtureError).execution;
+        return (error as NodeFixtureError).code === 'CapturedRunExecutionFailed';
+      });
+      const nearestFailureExecution = rejected.execution!;
+      assert(computeEntrances > 0);
+      computeEntrancesAtFailure = computeEntrances;
+      assert.equal(nearestFailureExecution.status, 'host-tasks-failed');
+      assert(nearestFailureRetained.leases.length > 0);
+      assert(nearestFailureExecution.completed.some(value =>
+        value.outputRepresentation === 'managed-local-carrier'));
+      assert(nearestFailureExecution.completed.some(value =>
         value.outputRepresentation === 'retained-file'));
-      const expectedRows = [
-        {candidate_id: 1, query_id: 20, rank: 1, score: 1},
-        {candidate_id: 2, query_id: 20, rank: 2, score: 1},
-      ];
-      const publicationKey = {
+      assert.equal(nearestFailureExecution.failure?.code, 'MoonBitHostFailure');
+      assert.equal(fixture.strategyFixtureVecaConsumerFilterArithmetic(
+        nearestFailureExecution.failure.cause,
+      ), true);
+      await assert.rejects(nearestFailurePublicationStore.lookupCommittedIndex({
         namespaceId: plan.request.namespaceId,
         authorityScopeCid: plan.request.authorityScopeCid,
         runDefinitionCid: plan.runDefinition.identity,
-      };
-      const committedIndex = await nearestPublicationStore
-        .lookupCommittedIndex(publicationKey, () => true);
-      const committedManifest = JSON.parse((await nearestPublicationStore
-        .readPublicationContract(committedIndex.result_manifest_cid,
-          'result_manifest')).wire);
-      assert.deepEqual(Object.keys(committedManifest.results).sort(),
-        ['consumed_a', 'consumed_b', 'published']);
-      for (const resultName of ['published', 'consumed_a', 'consumed_b']) {
-        const resultDefinitionCid = committedManifest.results[resultName]
-          .result_definition_cid;
-        const received: Buffer[] = [];
-        await nearestPublicationStore.consumeCommittedResult(
-          publicationKey, resultDefinitionCid, () => true,
-        chunk => received.push(Buffer.from(chunk)));
-        assert.deepEqual(
-          JSON.parse(Buffer.concat(received).toString('utf8')),
-          expectedRows,
-        );
-      }
+      }, () => true), /PublicationLookupDenied/);
     } finally {
-      if (nearestPublicationOwner !== undefined) {
-        await nearestPublicationOwner.close();
-        assert.equal(nearestPublicationOwner.cleanupPending(), false);
-        assert.equal(await nearestPublicationOwner.cleanup(), true);
-        assert.equal((nearestPublicationOwner.execution.usage() as LedgerUsage).heldBytes, 0n);
-        assert.equal((nearestPublicationOwner.execution.usage() as LedgerUsage)
-          .reservedExecutionBytes, 0n);
+      const nearestFailureExecution = rejected.execution;
+      if (nearestFailureExecution !== undefined) {
+        await assert.rejects(async () => nearestFailureExecution.close(),
+          error => assertCarrierRetainedCleanupFailure(error, nearestFailureRetained));
+        assert.equal(computeEntrances, computeEntrancesAtFailure);
+        assert.equal(nearestFailureExecution.cleanupPending(), true);
+        assert.equal(nearestFailureRetained.cleanupFailures(), 1);
+        nearestFailureRetained.permitCleanup();
+        assert.equal(await nearestFailureExecution.cleanup(), true);
+        assert.equal(computeEntrances, computeEntrancesAtFailure);
+        assert.equal(nearestFailureExecution.cleanupPending(), false);
+        assert.equal((nearestFailureExecution.usage() as LedgerUsage).heldBytes, 0n);
+        assert.equal((nearestFailureExecution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
       }
-      nearestCapture.close();
-      await nearestPublicationStore?.close();
-      await rm(nearestPublicationDirectory, {recursive: true, force: true});
-      await nearestRetained.close();
+      nearestFailureCapture.close();
+      await nearestFailurePublicationStore?.close();
+      await rm(nearestFailureDirectory, {recursive: true, force: true});
+      await nearestFailureRetained.close();
     }
   }
-  const nearestFailureProgram = nearestWithVectors(true, true);
-  nearestFailureProgram.stages.find(stage =>
-    stage.id === 'consumer_a')!.steps = [{
-    filter: '1 / (candidate_id - candidate_id) > 0', as: 'filtered',
-  }, {
-    from: 'filtered', select: nearestFields, as: 'out',
-  }];
-  const nearestFailureFixture = fixture.strategyFixtureVecaCreate(
-    ...args, JSON.stringify(nearestFailureProgram), orderedContract,
-  );
-  const nearestFailureCapture = await runNativeHostQuery(
-    grant,
-    fixture.strategyFixtureAcquisition(nearestFailureFixture),
-    suppliedLimits,
-  );
-  const nearestFailureDirectory = await mkdtemp(join(
-    root, '_build/duckdb-fixtures/nearest-carrier-failure-entry-',
-  ));
-  const nearestFailureRetained = await createCarrierRetainedStore(
-    'nearest-carrier-failure', {failCleanupLease: 1},
-  );
-  let computeEntrances = 0;
-  const countedHost = createNodeHostEntry(() => hostRuntime,
-    async (...installationArgs) => {
-      const contributions = await installStrategyContributions(
-        ...installationArgs) as readonly InstalledContribution[];
-      return contributions.map((contribution): InstalledContribution => ({
-        ...contribution,
-        run(...args: Parameters<InstalledContribution['run']>) {
-          computeEntrances++;
-          return contribution.run(...args);
-        },
-        ...(typeof contribution.runPrepared === 'function' ? {
-          runPrepared(...args: Parameters<NonNullable<InstalledContribution['runPrepared']>>) {
-            computeEntrances++;
-            return contribution.runPrepared!(...args);
-          },
-        } : {}),
-      }));
-    });
-  let nearestFailurePublicationStore: RetainedPublication | undefined;
-  const rejected: {execution?: RejectedExecution} = {};
-  let computeEntrancesAtFailure;
-  try {
-    assert.equal(fixture.strategyFixtureOpen(
-      nearestFailureFixture, nearestFailureCapture.source()), true);
-    const setup = fixture.strategyFixtureVecaRetainedSubset(
-      nearestFailureFixture,
-    );
-    const runtime = runtimeCore(hostRuntime);
-    nearestFailurePublicationStore = await openLocalPublicationStore({
-      directory: nearestFailureDirectory,
-      storeAuthorityCid: hash('nearest-carrier-failure-store'),
-      capacityBytes: 4 * 1024 * 1024,
-      maxObjectBytes: publicationResultExportLimits.maxWireBytes,
-      maxObjects: 100,
-      maxContractNodes: 10000,
-      maxContractDepth: 64,
-    }, runtime.publicationControl);
-    const plan = standardPublicationPlan(
-      runtime,
-      runtime.programDefinitionCid(setup),
-      runtime.resultInventory(setup).length,
-      'nearest-carrier-failure-attempt',
-    );
-    await assert.rejects(countedHost.runPublishedCapturedStrategy(
-      setup,
-      {store: nearestFailurePublicationStore, plan},
-      {local: nearestFailureRetained.configuration},
-      new AbortController().signal,
-    ), error => {
-      rejected.execution = (error as NodeFixtureError).execution;
-      return (error as NodeFixtureError).code === 'CapturedRunExecutionFailed';
-    });
-    const nearestFailureExecution = rejected.execution!;
-    assert(computeEntrances > 0);
-    computeEntrancesAtFailure = computeEntrances;
-    assert.equal(nearestFailureExecution.status, 'host-tasks-failed');
-    assert(nearestFailureRetained.leases.length > 0);
-    assert(nearestFailureExecution.completed.some(value =>
-      value.outputRepresentation === 'managed-local-carrier'));
-    assert(nearestFailureExecution.completed.some(value =>
-      value.outputRepresentation === 'retained-file'));
-    assert.equal(nearestFailureExecution.failure?.code, 'MoonBitHostFailure');
-    assert.equal(fixture.strategyFixtureVecaConsumerFilterArithmetic(
-      nearestFailureExecution.failure.cause,
-    ), true);
-    await assert.rejects(nearestFailurePublicationStore.lookupCommittedIndex({
-      namespaceId: plan.request.namespaceId,
-      authorityScopeCid: plan.request.authorityScopeCid,
-      runDefinitionCid: plan.runDefinition.identity,
-    }, () => true), /PublicationLookupDenied/);
-  } finally {
-    const nearestFailureExecution = rejected.execution;
-    if (nearestFailureExecution !== undefined) {
-      await assert.rejects(async () => nearestFailureExecution.close(),
-        error => assertCarrierRetainedCleanupFailure(error, nearestFailureRetained));
-      assert.equal(computeEntrances, computeEntrancesAtFailure);
-      assert.equal(nearestFailureExecution.cleanupPending(), true);
-      assert.equal(nearestFailureRetained.cleanupFailures(), 1);
-      nearestFailureRetained.permitCleanup();
-      assert.equal(await nearestFailureExecution.cleanup(), true);
-      assert.equal(computeEntrances, computeEntrancesAtFailure);
-      assert.equal(nearestFailureExecution.cleanupPending(), false);
-      assert.equal((nearestFailureExecution.usage() as LedgerUsage).heldBytes, 0n);
-      assert.equal((nearestFailureExecution.usage() as LedgerUsage).reservedExecutionBytes, 0n);
-    }
-    nearestFailureCapture.close();
-    await nearestFailurePublicationStore?.close();
-    await rm(nearestFailureDirectory, {recursive: true, force: true});
-    await nearestFailureRetained.close();
-  }
+  await exerciseNearestPublication();
   // A zero-input row source and its Carrier Bridge share an authored Stage.
   // The physical split must retain the Events/Vectors generation for a later
   // Bridge task, then publish and independently consume its Relation view.
