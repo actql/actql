@@ -81,15 +81,20 @@ fn request_policy_supplement_fixture(
     @checked.checking_environment_cid(environment) +
     "\",\"aliases\":[]}",
   ).unwrap()
-  prepare_request_original_computation_check(
-    parent,
-    input,
-    environment,
-    publication,
-    [],
-    limits,
-    @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  let checked = Ok(
+    prepare_request_original_computation_check(
+      parent,
+      input,
+      environment,
+      publication,
+      [],
+      limits,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  checked.unwrap()
   (parent, input)
 }
 

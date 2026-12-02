@@ -86,15 +86,20 @@ fn compile_funded_request_source(
     public_primary=true,
   ).unwrap()
   |> ignore
-  prepare_request_original_computation_check(
-    parent,
-    input,
-    environment,
-    selected,
-    [],
-    @publication_host.client_standard_program_preparation_limits(),
-    @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  let checked = Ok(
+    prepare_request_original_computation_check(
+      parent,
+      input,
+      environment,
+      selected,
+      [],
+      @publication_host.client_standard_program_preparation_limits(),
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  checked.unwrap()
   finish_request_checked_computation(parent, input, environment, selected).unwrap()
   |> ignore
 }
@@ -385,7 +390,7 @@ test "funded Source terminal refuses resolved nested ARRAY before body consumer"
       [],
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
-    ).unwrap()
+    )
     let original = parent.held_program.unwrap()
     guard finish_request_checked_computation(
         parent, input, environment, selected,

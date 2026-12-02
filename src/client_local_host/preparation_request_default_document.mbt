@@ -54,7 +54,10 @@ pub fn[I, T] prepare_request_default_source_computation_check(
   }
   prepare_request_original_computation_check(
     owner, input, environment, publication, evidence, program_limits, effect_limits,
-  )
+  ) catch {
+    issue => return Err(issue)
+  }
+  Ok(())
 }
 
 ///|

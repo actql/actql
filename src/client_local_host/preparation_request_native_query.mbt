@@ -306,9 +306,13 @@ pub fn[I, T] prepare_request_native_source_computation_check(
   let (program_limits, effect_limits) = request_original_query_check_limits(
     owner, program_limits, effect_limits,
   )
-  prepare_request_original_computation_check(
-    owner, input, environment, publication, evidence, program_limits, effect_limits,
-  )
+  Ok(
+    prepare_request_original_computation_check(
+      owner, input, environment, publication, evidence, program_limits, effect_limits,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|

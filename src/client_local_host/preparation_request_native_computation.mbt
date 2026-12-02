@@ -101,9 +101,13 @@ pub fn[I, T] prepare_request_native_computation_check(
   ) catch {
     issue => return Err(issue)
   }
-  prepare_request_original_computation_check(
-    owner, input, environment, publication, evidence, program_limits, effect_limits,
-  )
+  Ok(
+    prepare_request_original_computation_check(
+      owner, input, environment, publication, evidence, program_limits, effect_limits,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -328,21 +332,17 @@ pub fn[I] prepare_request_original_computation_check(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   let catalog = match
     @source_publication.prepared_published_query_catalog(
       publication, environment,
     ) {
-    Err(issue) => return Err(Publication(issue))
+    Err(issue) => raise Publication(issue)
     Ok(original) => original
   }
-  Ok(
-    prepare_request_original_computation_check_owned(
-      owner, input, environment, catalog, evidence, program_limits, effect_limits,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+  prepare_request_original_computation_check_owned(
+    owner, input, environment, catalog, evidence, program_limits, effect_limits,
+  )
 }
 
 ///|

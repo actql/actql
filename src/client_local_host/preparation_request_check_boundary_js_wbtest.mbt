@@ -23,7 +23,7 @@ test "Request check boundary retains native Program Parameters and Unit reservat
     [],
     limits,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   let child = parent.program_check.unwrap()
   let program = parent.held_program.unwrap()
   let registry = child.check_registry.unwrap()

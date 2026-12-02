@@ -111,7 +111,7 @@ test "portable backed Request keeps original compiler body Run and pending physi
     [],
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   finish_request_computation_preparation(parent, input).unwrap()
   let prepared = parent.compiled_program.unwrap()
   let original_capacity = parent.program_capacity.unwrap()
