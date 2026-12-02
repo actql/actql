@@ -255,8 +255,8 @@ priv enum SnapshotPhase {
 
 ///|
 pub struct LocalManagedDispatchOperations[T] {
-  inputs : Array[LocalManagedInputTransfer[T]]
-  retained_inputs : Array[LocalInputTransfer]
+  inputs : FixedArray[LocalManagedInputTransfer[T]]
+  retained_inputs : FixedArray[LocalInputTransfer]
   execute : () -> Result[Unit, LocalDispatchIssue]
   advance : (Int) -> Result[LocalManagedAdvance, LocalDispatchIssue]
   request_cancel : () -> Bool
@@ -2421,8 +2421,49 @@ pub fn[T] start_local_managed_dispatch(
     result
   }
   let operations : LocalManagedDispatchOperations[T] = {
-    inputs: transfers,
-    retained_inputs: retained_transfers,
+    inputs: FixedArray::makei(transfers.length(), index => {
+      let transfer = transfers[index]
+      {
+        ..transfer,
+        append: row => {
+          with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
+            (transfer.append)(row)
+          })
+        },
+        finish: () => {
+          with_managed_scratch_use(
+            scratch_uses,
+            release_owned_scratch,
+            transfer.finish,
+          )
+        },
+      }
+    }),
+    retained_inputs: FixedArray::makei(retained_transfers.length(), index => {
+      let transfer = retained_transfers[index]
+      {
+        ..transfer,
+        begin: () => {
+          with_managed_scratch_use(
+            scratch_uses,
+            release_owned_scratch,
+            transfer.begin,
+          )
+        },
+        append: row => {
+          with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
+            (transfer.append)(row)
+          })
+        },
+        finish: () => {
+          with_managed_scratch_use(
+            scratch_uses,
+            release_owned_scratch,
+            transfer.finish,
+          )
+        },
+      }
+    }),
     execute: fn() {
       if execution_failure.val is Some(issue) {
         return Err(issue)
@@ -4339,21 +4380,6 @@ pub fn[T] start_local_managed_dispatch(
   Ok({
     ..operations,
     complete,
-    inputs: operations.inputs.map(transfer => {
-      ..transfer,
-      append: row => {
-        with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
-          (transfer.append)(row)
-        })
-      },
-      finish: () => {
-        with_managed_scratch_use(
-          scratch_uses,
-          release_owned_scratch,
-          transfer.finish,
-        )
-      },
-    }),
     execute: () => {
       with_managed_scratch_use(
         scratch_uses,
@@ -4361,28 +4387,6 @@ pub fn[T] start_local_managed_dispatch(
         operations.execute,
       )
     },
-    retained_inputs: operations.retained_inputs.map(transfer => {
-      ..transfer,
-      begin: () => {
-        with_managed_scratch_use(
-          scratch_uses,
-          release_owned_scratch,
-          transfer.begin,
-        )
-      },
-      append: row => {
-        with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
-          (transfer.append)(row)
-        })
-      },
-      finish: () => {
-        with_managed_scratch_use(
-          scratch_uses,
-          release_owned_scratch,
-          transfer.finish,
-        )
-      },
-    }),
     advance: quantum => {
       with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
         (operations.advance)(quantum)
