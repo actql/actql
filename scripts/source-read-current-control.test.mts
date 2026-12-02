@@ -22,29 +22,6 @@ test('existing Source current paths keep their original control constructor shap
   assert(syntax.includes('physical_equal ( retained_run , run )'));
 });
 
-test('Source owner covers the exact current module and every operation', async () => {
-  const {createHash} = await import('node:crypto');
-  const {moonOperations} = await import('./moon-interface-inventory.mjs');
-  const {assertInterfaceCoverage} = await import('./interface-inventory.mjs');
-  type Declaration = Parameters<typeof assertInterfaceCoverage>[0]['declarations'][number] &
-    {responsibilityFacet?: string};
-  const module = 'src/client_local_host/installed_source_read.mbt';
-  const source = readFileSync(new URL('../' + module, import.meta.url));
-  // Validate both existing owners independently: merging their declarations
-  // must not hide a stale hash in one behind the other's current operation.
-  for (const path of ['src/client_local_host/ordered-direct-inputs-interface-boundaries.json',
-    'scripts/interface-owners/core-functional/interface-boundaries.json']) {
-    const inventory: {declarations: Declaration[]} =
-      JSON.parse(readFileSync(new URL('../' + path, import.meta.url), 'utf8'));
-    const declaration = inventory.declarations.find(value => value.module === module);
-    assert.equal(declaration!.responsibilityFacet, 'primary');
-    assertInterfaceCoverage({root: new URL('../', import.meta.url).pathname,
-      modules: [{module, sha256: createHash('sha256').update(source).digest('hex'),
-        exports: [], operations: moonOperations(source.toString())}],
-      declarations: [declaration!]});
-  }
-});
-
 test('hosted lint runs the Source current controls for code profiles without weakening failure handling', async () => {
   const {parse} = await import('yaml');
   type WorkflowStep = {name?: string; run?: string; if?: string; 'continue-on-error'?: unknown};

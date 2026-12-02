@@ -11,7 +11,6 @@ import {build} from 'esbuild';
 import {isConnectorTestFixture} from './check-connector-dispatch-boundary.mjs';
 import {installedInterfaceInventory} from './installed-interface-inventory.mjs';
 import {ownerSourcePath, projectOwnerSources} from './interface-owner-source-projection.mjs';
-import {interfaceOwnerCoverage} from './interface-owner-coverage.mjs';
 import {rewriteLocalNodePackageImports} from './local-node-package-imports.mjs';
 import {checkedOriginalInterface} from './check-interface-owners.mjs';
 
@@ -20,11 +19,9 @@ import type {BuildResult, Metafile, PluginBuild} from 'esbuild';
 
 type Inventory = ReturnType<typeof installedInterfaceInventory>;
 type Artifacts = Inventory['artifacts'];
-type Coverage = Parameters<typeof interfaceOwnerCoverage>[0];
 type Binding = {member: string; source: string; transform?: 'local-node-public-imports'};
 type CorrespondenceOptions = {repository: string; directory: string; source: string;
-  bindings: readonly Binding[]; artifacts?: readonly Artifacts[number][]; owners: Coverage['owners'];
-  generated?: Coverage['generated']; checkedSource?: object};
+  bindings: readonly Binding[]; artifacts?: readonly Artifacts[number][]; checkedSource?: object};
 type DependencyOptions = {directory: string; modules: readonly {module: string}[];
   artifacts?: readonly Artifacts[number][]; runtimeBindings?: readonly {module: string; targets: readonly string[]}[]};
 
@@ -158,7 +155,7 @@ export function installedOriginalInputs(repository: string, source: string, sele
 }
 
 export function installedInterfaceCorrespondence({repository, directory, source,
-  bindings, artifacts = [], owners, generated = [], checkedSource}: CorrespondenceOptions) {
+  bindings, artifacts = [], checkedSource}: CorrespondenceOptions) {
   assert.match(source, /^[a-f0-9]{40}$/u);
   const byMember = new Map<string, Binding>();
   for (const binding of bindings) {
@@ -199,11 +196,12 @@ export function installedInterfaceCorrespondence({repository, directory, source,
     assert.deepEqual(module.operations, input.operations, `Changed installed interface operations: ${module.module}`);
     assert.deepEqual((module as {compilerFields?: readonly string[]}).compilerFields ?? [], input.compilerFields ?? [],
       `Changed installed compiler representation: ${module.module}`);
+    assert(!(input as {unresolvedSyntax?: readonly string[]}).unresolvedSyntax?.length,
+      `Unresolved interface syntax: ${input.module}`);
     return input;
   });
-  const coverage = interfaceOwnerCoverage({root: repository, modules: actual, owners, generated});
-  return {qualification: 'installed/source/reference correspondence only; not release or runtime admission',
-    source, package: installed.name, coverage, artifacts: installed.artifacts};
+  return {qualification: 'installed/source correspondence only; not release or runtime admission',
+    source, package: installed.name, modules: actual.length, artifacts: installed.artifacts};
 }
 
 

@@ -5,7 +5,6 @@ import {execFileSync} from 'node:child_process';
 import {lstatSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {checkInterfaceOwners, checkedOriginalInterface} from './check-interface-owners.mjs';
-import {interfaceOwnerDeclarations} from './interface-owner-discovery.mjs';
 import {installedInterfaceInventory} from './installed-interface-inventory.mjs';
 import {installedInterfaceCorrespondence, assertInstalledDependencyClosure} from './installed-interface-correspondence.mjs';
 import {admitInstalledNativeArtifactMaterial} from './native-cli-artifact-reader.mjs';
@@ -75,13 +74,12 @@ export async function checkStagedNativeCliInterfaces({repository, directory, sou
   });
   if (authoredEntrances.some(path => !checkedSource.modules.some(value => value.module === path))) {
     // A valid original entry check does not cover a dormant distributed helper.
-    // Resolve those actual staged inputs with the same mandatory Owner checker.
+    // Resolve those actual staged inputs with the same mandatory source checker.
     checkedSource = await checkInterfaceOwners(repository, {
       manifests: ['packages/native-cli/package.json'], authoredEntrances});
   }
   const correspondence = installedInterfaceCorrespondence({repository, directory, source,
-    bindings, artifacts, checkedSource, generated: checkedSource.generatedQualification,
-    owners: interfaceOwnerDeclarations(repository)});
+    bindings, artifacts, checkedSource});
   const dependencies = await assertInstalledDependencyClosure({directory,
     modules: installed.modules, artifacts});
   assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], {cwd: repository, encoding: 'utf8'}).trim(), checkedHead);

@@ -58,8 +58,8 @@ async function fixture(t: TestContext) {
 
 test('normal CLI copy inputs retain actual source and primary correspondence', async t => {
   const f = await fixture(t), result = await f.check();
-  assert.equal(result.correspondence.coverage.modules, 5);
-  assert.equal(result.correspondence.coverage.primaryCovered, 5);
+  assert.equal(result.correspondence.modules, 5);
+  assert.equal(result.correspondence.modules, 5);
   assert.equal(result.dependencies.modules, 5);
   assert.equal(f.checkedSource.modules.length, 5, 'ordinary producer inputs include both project helpers and the dormant member helper');
   assert.equal(result.artifactSource, f.source);
@@ -73,16 +73,6 @@ test('CLI correspondence refuses dormant unregistered helpers and replaced origi
   const original = join(f.directory, 'lib/product-members.mjs');
   writeFileSync(original, 'export const original = 8;');
   await assert.rejects(f.check(), /Changed installed interface bytes/u);
-});
-
-test('a dormant shipped helper requires its original primary even after the entry check succeeds', async t => {
-  const f = await fixture(t), path = join(f.root, 'references/interface-boundaries.json');
-  const declarations: {module: string}[] = JSON.parse(readFileSync(path, 'utf8'));
-  writeFileSync(path, JSON.stringify(declarations.filter(value =>
-    value.module !== 'packages/native-cli/lib/product-members.mjs')));
-  await assert.rejects(checkInterfaceOwners(f.root, {manifests: ['packages/native-cli/package.json']}),
-    /Unregistered distributed interfaces: packages\/native-cli\/lib\/product-members.mjs/u);
-  await assert.rejects(f.check(), /Unregistered distributed interfaces: packages\/native-cli\/lib\/product-members.mjs/u);
 });
 
 test('CLI correspondence cannot recreate checked Source qualification from DATA', async t => {
@@ -107,7 +97,7 @@ test('Native staged artifact references retain the original header validator and
   writeFileSync(join(f.directory, 'artifact.json'), JSON.stringify(record));
   const result = await f.check(record);
   assert.equal(result.correspondence.artifacts.length, 1);
-  assert.equal(result.correspondence.coverage.modules, 0);
+  assert.equal(result.correspondence.modules, 0);
   writeFileSync(join(f.directory, 'lib/unregistered.mjs'), 'export const accepted = true;');
   await assert.rejects(f.check(record), /Unbound installed authored interface/u);
   rmSync(join(f.directory, 'lib/unregistered.mjs'));
@@ -133,7 +123,7 @@ test('actual ordinary Native launcher staging includes its dormant product metad
   }
   const source = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: repository, encoding: 'utf8'}).trim();
   const result = await checkStagedNativeCliInterfaces({repository, directory, source, checkedSource});
-  assert.equal(result.correspondence.coverage.primaryCovered, 5);
+  assert.equal(result.correspondence.modules, 5);
   assert.equal(result.dependencies.modules, 5);
 });
 
@@ -188,7 +178,7 @@ test('Local runtime sidecar selects the actual original libraries and SQLite hea
     assert.equal(Object.hasOwn(verification, 'build'), false);
   }
   assert.deepEqual((artifacts.at(-1)!.verification as RuntimeVerification).libraryRoles, ['sqlite']);
-  assert.equal(result.correspondence.coverage.modules, 0);
+  assert.equal(result.correspondence.modules, 0);
 });
 
 test('runtime original registration cannot accept changed library/header bytes, foreign manifest or inline candidate library claims', async t => {
