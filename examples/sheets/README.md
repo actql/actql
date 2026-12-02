@@ -9,8 +9,17 @@ Installation grants neither Google access nor ActQL authorization/approval.
 
 ## External installation
 
-Create a private directory outside the repository. Copy `acceptance.mjs` and
-`campaign.example.json` there, renaming the latter to `campaign.json`. Supply
+In a checkout of the release source, run the normal TypeScript build from the
+repository root.
+
+```sh
+npm ci --ignore-scripts
+npm run build:typescript
+```
+
+Create a private directory outside the repository. Copy the generated
+`examples/sheets/acceptance.mjs` and `examples/sheets/campaign.example.json`
+there, renaming the latter to `campaign.json`. Supply
 the authorized IDs and a unique nonsecret marker. Leave
 `appendPermissionConfirmed: false` until the resource owner permits this
 campaign's two total rows. Never put keys, bearer tokens or private URLs in

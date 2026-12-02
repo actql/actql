@@ -1,0 +1,82 @@
+import type {TlsOptions} from 'node:tls';
+import type {runtimeCore} from '../host-common/runtime-core.mjs';
+import type {projectRemoteDispatchResponse} from './remote-site-client.mjs';
+
+type SiteControl = ReturnType<typeof runtimeCore>['remoteSiteControl'];
+type SiteBinding = Readonly<{siteKey: string; siteGeneration: number}>;
+type DispatchOperation = {dispatch: Parameters<SiteControl['identity']>[0]; signal?: AbortSignal};
+type DispatchAnswer = ReturnType<typeof projectRemoteDispatchResponse>;
+type RetainedInput = Pick<typeof import('../../packages/run-host-core/index.mjs'),
+  'retainedInputIntentFacts' | 'retainedInputPlanEnvelope' | 'admitRetainedInputPlan' |
+  'retainedInputPlanFacts' | 'retainedInputTransferEnvelope' | 'admitRetainedInputResult' |
+  'prepareRetainedInputCurrentQuery' | 'retainedInputCurrentEnvelope' | 'admitRetainedInputCurrentReply'>;
+type RetainedPlan = ReturnType<RetainedInput['admitRetainedInputPlan']>;
+type RetainedResult = ReturnType<RetainedInput['admitRetainedInputResult']>;
+type RetainedCurrent = ReturnType<RetainedInput['admitRetainedInputCurrentReply']>;
+type RetainedLimits = Parameters<RetainedInput['admitRetainedInputPlan']>[3];
+type ObservationReceipt = Readonly<{
+  outputAckWire?: string;
+  canRetireReleaseDelivery?(): boolean;
+  canRetireCancellationDelivery?(): boolean;
+}>;
+type RetainedObservation = Readonly<{
+  operation: 'retained-plan' | 'retained-transfer' | 'retained-current';
+  dispatch: DispatchOperation['dispatch'];
+  binding: SiteBinding;
+  saved: Readonly<{wire: string; cid: string}>;
+  admitted: RetainedPlan | RetainedResult | RetainedCurrent;
+}>;
+type OutputAnswer = Readonly<{
+  result: ReturnType<SiteControl['admitOutputResult']>;
+  resultWire: string;
+  resultCid: string;
+  payloadRequestCid: string;
+  payloadDigest: string;
+  transferRequestCid: string;
+  transferRevision: number;
+}>;
+type PlanAnswer = Readonly<{
+  plan: ReturnType<SiteControl['admitOutputPlan']>;
+  planWire: string;
+  payloadRequest: ReturnType<SiteControl['outputPlanPayloadRequest']>;
+  transferRequest: ReturnType<SiteControl['outputPlanTransferRequest']>;
+}>;
+type GatewayOptions = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>> & {
+  host?: string;
+  port?: number;
+  siteAuthorities?: Map<string, SiteBinding>;
+  bearerAuthorities?: Map<string, SiteBinding>;
+  control: SiteControl;
+  receiveObservation?(observation: Readonly<{body: string; binding: SiteBinding}>):
+    ObservationReceipt | void | Promise<ObservationReceipt | void>;
+  maxRequestBytes?: number;
+  maxPendingDispatches?: number;
+  idlePollMilliseconds?: number;
+} & ({retainedInput: RetainedInput;
+  receiveRetainedInput(observation: RetainedObservation): void | Promise<void>;} |
+  {retainedInput?: undefined; receiveRetainedInput?: undefined});
+
+type OutboundSiteGateway = Readonly<{
+  origin: string;
+  port: number;
+  dispatch(options: DispatchOperation & {inputBindingBody: string; dispatchEnvelope?: string}): Promise<DispatchAnswer>;
+  output(options: DispatchOperation & {intent: Parameters<SiteControl['admitOutputResult']>[1];
+    payloadRequest: Parameters<SiteControl['admitOutputResult']>[2];
+    transferRequest: Parameters<SiteControl['admitOutputResult']>[3]}): Promise<OutputAnswer>;
+  plan(options: DispatchOperation & {intent: Parameters<SiteControl['admitOutputPlan']>[1];
+    subject: Parameters<SiteControl['admitOutputPlan']>[2];
+    maxChunks: number; maxManifestBytes: number; maxReferencedBytes: bigint}): Promise<PlanAnswer>;
+  query(options: DispatchOperation): Promise<DispatchAnswer>;
+  retainedPlan(options: DispatchOperation & {intent: Parameters<RetainedInput['admitRetainedInputPlan']>[0];
+    current: Parameters<RetainedInput['admitRetainedInputPlan']>[2]; limits: RetainedLimits}): Promise<RetainedPlan>;
+  retainedTransfer(options: DispatchOperation & {plan: RetainedPlan}): Promise<RetainedResult>;
+  retainedCurrent(options: DispatchOperation & {plan: RetainedPlan; queryId: string;
+    limits: RetainedLimits}): Promise<RetainedCurrent>;
+  release(options: DispatchOperation): Promise<DispatchAnswer>;
+  cancel(options: DispatchOperation): Promise<DispatchAnswer>;
+  withdraw(options: Pick<DispatchOperation, 'dispatch'>): boolean;
+  pending(): number;
+  close(): Promise<boolean>;
+}>;
+
+export function startHttpsOutboundSiteGateway(options: GatewayOptions): Promise<OutboundSiteGateway>;

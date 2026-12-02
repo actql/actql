@@ -1,5 +1,7 @@
 # Calendar lowering and compiled parameter admission
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-calendar-runtime/prepared-checks.mjs) refer to the linked historical revision.
+
 The original selected UTC `calendar_series` passes the ordinary Pipeline
 checker but previously stopped at `lowering_relation.prepare` with
 `OperationNotImplemented`. The unchanged original counter failed at

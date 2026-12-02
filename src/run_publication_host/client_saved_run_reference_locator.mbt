@@ -46,6 +46,123 @@ pub fn client_saved_run_reference_locator(
 }
 
 ///|
+struct ClientSavedRunLocatorsPlan {
+  by_id : ClientSavedRunIdLocatorPlan
+  by_definition : ClientJournalPhysicalMutation?
+}
+
+///|
+/// Select both indexes for the same authenticated Run. A competing reference
+/// must return through the caller's existing original Reader and epoch check.
+pub fn[E] prepare_client_saved_run_locators(
+  reference : ClientSubmissionReferenceRecord,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  point_read : (ClientJournalPhysicalBodyTarget) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
+  inspect_original : (ClientSubmissionReferenceRecord) -> Result[
+    (ClientRequestIdentity, @publication.PublicationContract),
+    E,
+  ],
+) -> Result[ClientSavedRunLocatorsPlan, ClientSavedRunIdLocatorIssue[E]] {
+  let competing : Ref[
+    (String, (ClientRequestIdentity, @publication.PublicationContract))?,
+  ] = Ref(None)
+  let (by_id, body) = match
+    prepare_client_saved_run_id_locator_with_body(
+      reference,
+      request,
+      definition,
+      point_read,
+      original => {
+        inspect_original(original).map(facts => {
+          competing.val = Some(
+            (client_submission_reference_record_wire(original), facts),
+          )
+          facts
+        })
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @publication.run_definition_namespace(definition) is Some(namespace_id) else {
+    return Err(InvalidOriginal)
+  }
+  let scope = client_request_authority_scope_cid(request)
+  let definition_cid = by_id.definition_cid
+  let point : ClientJournalPhysicalBodyTarget = {
+    key: {
+      namespace_name: CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE,
+      key: client_saved_run_reference_locator_key(
+        namespace_id, scope, definition_cid,
+      ),
+    },
+    max_body_bytes: CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES.to_int64(),
+  }
+  prepare_client_saved_run_locator_mutation(
+    point,
+    scope,
+    body,
+    client_local_run_reference_index_ambiguous_body(),
+    point_read,
+    original => {
+      if competing.val is Some((observed, facts)) &&
+        client_submission_reference_record_wire(original) == observed {
+        Ok(facts)
+      } else {
+        inspect_original(original)
+      }
+    },
+    (original, earlier_request, earlier_definition) => {
+      client_submission_reference_matches_request(original, earlier_request) &&
+      client_request_authority_scope_cid(earlier_request) == scope &&
+      @publication.run_definition_namespace(earlier_definition) ==
+      Some(namespace_id) &&
+      @publication.publication_contract_identity(earlier_definition) ==
+      definition_cid
+    },
+  ).map(parts => { by_id, by_definition: parts.1, })
+}
+
+///|
+/// Apply the selected mutations in the original Journal Write. The physical
+/// caller owns the transaction and returns its actual acknowledgement.
+pub fn ClientSavedRunLocatorsPlan::mutations(
+  self : ClientSavedRunLocatorsPlan,
+) -> Array[ClientJournalPhysicalMutation] {
+  let rows : Array[ClientJournalPhysicalMutation] = []
+  if self.by_id.mutation is Some(row) {
+    rows.push(row)
+  }
+  if self.by_definition is Some(row) {
+    rows.push(row)
+  }
+  rows
+}
+
+///|
+/// Borrow both initial insertions when the original Write requires both
+/// locators to be unoccupied.
+pub fn ClientSavedRunLocatorsPlan::first_insertions(
+  self : ClientSavedRunLocatorsPlan,
+) -> (
+  ClientSavedRunIdLocatorPlan,
+  ClientJournalPhysicalMutation,
+  ClientJournalPhysicalMutation,
+)? {
+  guard self.by_id.mutation is Some(by_id) &&
+    by_id.expected_revision is None &&
+    self.by_definition is Some(by_definition) &&
+    by_definition.expected_revision is None else {
+    return None
+  }
+  Some((self.by_id, by_id, by_definition))
+}
+
+///|
 /// Targeted saved-original selection through a same-snapshot locator. Missing
 /// coverage, ambiguity and corruption refuse; None cannot imply fresh work.
 /// The original nested Run validator remains mandatory. Explicit integrity
@@ -111,7 +228,7 @@ pub fn[Original, E] read_client_saved_run_reference_for_original(
   let key = client_saved_run_reference_locator_key(
     namespace_id, authority_scope_cid, definition_cid,
   )
-  let locator = match read("client_run_reference_index", key) {
+  let locator = match read(CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE, key) {
     Ok(Some(value)) if value.key == key && value.revision >= 0L => value
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
@@ -178,7 +295,7 @@ pub fn client_saved_run_reference_point_extent(
   run_extent : Int64,
 ) -> Int64? {
   match namespace_name {
-    "client_run_reference_index" =>
+    CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE =>
       Some(CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES.to_int64())
     "client_submitted_intents" =>
       Some(CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64())

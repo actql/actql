@@ -69,12 +69,12 @@ test('SDK compatibility actor completes the public roundtrip against prepared co
   t.after(() => rm(consumer, {recursive: true, force: true}));
   const source = join(consumer, 'source'), installed = join(consumer, 'node_modules/@actql');
   const paths = execFileSync('git', ['ls-files', '-z', 'packages/client-wire', 'packages/sdk',
-    'package.json', 'tsconfig.base.json', 'tsconfig.tooling.json', 'scripts/typescript-executable-modes.mts'],
+    'package.json', 'tsconfig.base.json', 'tsconfig.tooling.json', 'scripts/typescript-executable-modes.mts',
+    'docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json'],
   {cwd: root, encoding: 'utf8'}).split('\0').filter(Boolean);
   for (const path of paths) {
-    // Repository tests can reference packages outside this SDK-only fixture.
-    // The original tooling project checks them in the main checkout.
-    if (path.endsWith('.test.mts')) continue;
+    // Repository-only pack helpers and tests are checked in the main checkout.
+    if (path.endsWith('.test.mts') || path === 'packages/sdk/packed-package.fixture.mts') continue;
     const target = join(source, path);
     await mkdir(dirname(target), {recursive: true}); await copyFile(join(root, path), target);
   }

@@ -1,5 +1,7 @@
 # Adopted two-input temporal query calls
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-12-frontend-temporal-join-calls/prepared-checks.mjs), [prepared-public.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-12-frontend-temporal-join-calls/prepared-public.mjs) refer to the linked historical revision.
+
 Scope: the existing F05 `asof_join` and `interval_join` surfaces, independently
 based on main `cc456bfad7e8e6aec15b92ea32a3b460360f0db4`. This unit does not
 include the separate time-series primary PR or FILES postlude changes.

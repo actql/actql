@@ -1,0 +1,504 @@
+{
+  "originalNormal": [
+    {
+      "name": "temporal-json-asof-left",
+      "format": "json",
+      "text": "{\"version\":\"actql/0.1\",\"id\":\"fixture.temporal_asof-left\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"at\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":1,\"at\":10},{\"id\":2,\"at\":30},{\"id\":3,\"at\":50}]},\"as\":\"l\"},{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"begin\":{\"type\":\"number\",\"nullable\":false},\"finish\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":7,\"begin\":5,\"finish\":15},{\"id\":8,\"begin\":20,\"finish\":25}]},\"as\":\"r\"},{\"from\":\"l\",\"asof_join\":{\"with\":\"r\",\"kind\":\"left\",\"by\":[],\"left_id\":\"id\",\"left_time\":\"at\",\"right_time\":\"begin\",\"direction\":\"backward\",\"tolerance\":12,\"select\":{\"id\":\"left.id\",\"value\":\"right.id\"}},\"as\":\"matched\"},{\"from\":\"matched\",\"sort\":[{\"field\":\"id\",\"dir\":\"asc\",\"nulls\":\"first\"}]},{\"select\":[\"id\",\"value\"],\"as\":\"out\"}],\"results\":{\"rows\":{\"from\":\"out\",\"fields\":[\"id\",\"value\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"main\",\"result\":\"rows\"}}}}",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            },
+            {
+              "id": 2,
+              "value": 8
+            },
+            {
+              "id": 3,
+              "value": null
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "temporal-sql-asof-left",
+      "format": "sql",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> asof_join(with: r, kind: 'left', by: [], left_id: current.id, left_time: current.at, right_time: r.begin, direction: 'backward', tolerance: 12, select: {id: left.id, value: right.id})) SELECT id, value FROM matched ORDER BY id",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            },
+            {
+              "id": 2,
+              "value": 8
+            },
+            {
+              "id": 3,
+              "value": null
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "temporal-aql-text-asof-left",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> asof_join(with: r, kind: 'left', by: [], left_id: current.id, left_time: current.at, right_time: r.begin, direction: 'backward', tolerance: 12, select: {id: left.id, value: right.id})) SELECT id, value FROM matched ORDER BY id",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            },
+            {
+              "id": 2,
+              "value": 8
+            },
+            {
+              "id": 3,
+              "value": null
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "temporal-json-asof-inner",
+      "format": "json",
+      "text": "{\"version\":\"actql/0.1\",\"id\":\"fixture.temporal_asof-inner\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"at\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":1,\"at\":10},{\"id\":2,\"at\":30},{\"id\":3,\"at\":50}]},\"as\":\"l\"},{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"begin\":{\"type\":\"number\",\"nullable\":false},\"finish\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":7,\"begin\":5,\"finish\":15},{\"id\":8,\"begin\":20,\"finish\":25}]},\"as\":\"r\"},{\"from\":\"l\",\"asof_join\":{\"with\":\"r\",\"kind\":\"inner\",\"by\":[],\"left_id\":\"id\",\"left_time\":\"at\",\"right_time\":\"begin\",\"direction\":\"backward\",\"tolerance\":12,\"select\":{\"id\":\"left.id\",\"value\":\"right.id\"}},\"as\":\"matched\"},{\"from\":\"matched\",\"sort\":[{\"field\":\"id\",\"dir\":\"asc\",\"nulls\":\"first\"}]},{\"select\":[\"id\",\"value\"],\"as\":\"out\"}],\"results\":{\"rows\":{\"from\":\"out\",\"fields\":[\"id\",\"value\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"main\",\"result\":\"rows\"}}}}",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            },
+            {
+              "id": 2,
+              "value": 8
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "temporal-sql-asof-inner",
+      "format": "sql",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> asof_join(with: r, kind: 'inner', by: [], left_id: current.id, left_time: current.at, right_time: r.begin, direction: 'backward', tolerance: 12, select: {id: left.id, value: right.id})) SELECT id, value FROM matched ORDER BY id",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            },
+            {
+              "id": 2,
+              "value": 8
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "temporal-aql-text-asof-inner",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> asof_join(with: r, kind: 'inner', by: [], left_id: current.id, left_time: current.at, right_time: r.begin, direction: 'backward', tolerance: 12, select: {id: left.id, value: right.id})) SELECT id, value FROM matched ORDER BY id",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            },
+            {
+              "id": 2,
+              "value": 8
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "temporal-json-interval-left",
+      "format": "json",
+      "text": "{\"version\":\"actql/0.1\",\"id\":\"fixture.temporal_interval-left\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"at\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":1,\"at\":10},{\"id\":2,\"at\":30},{\"id\":3,\"at\":50}]},\"as\":\"l\"},{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"begin\":{\"type\":\"number\",\"nullable\":false},\"finish\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":7,\"begin\":5,\"finish\":15},{\"id\":8,\"begin\":20,\"finish\":25}]},\"as\":\"r\"},{\"from\":\"l\",\"interval_join\":{\"with\":\"r\",\"kind\":\"left\",\"mode\":\"point_in_interval\",\"on\":[],\"left\":{\"time\":\"at\"},\"right\":{\"start\":\"begin\",\"end\":\"finish\"},\"select\":{\"id\":\"left.id\",\"value\":\"right.id\"},\"max_output_rows\":3},\"as\":\"matched\"},{\"from\":\"matched\",\"sort\":[{\"field\":\"id\",\"dir\":\"asc\",\"nulls\":\"first\"}]},{\"select\":[\"id\",\"value\"],\"as\":\"out\"}],\"results\":{\"rows\":{\"from\":\"out\",\"fields\":[\"id\",\"value\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"main\",\"result\":\"rows\"}}}}",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            },
+            {
+              "id": 2,
+              "value": null
+            },
+            {
+              "id": 3,
+              "value": null
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "temporal-sql-interval-left",
+      "format": "sql",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> interval_join(with: r, kind: 'left', mode: 'point_in_interval', on: [], left: {time: current.at}, right: {start: r.begin, end: r.finish}, select: {id: left.id, value: right.id}, max_output_rows: 3)) SELECT id, value FROM matched ORDER BY id",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            },
+            {
+              "id": 2,
+              "value": null
+            },
+            {
+              "id": 3,
+              "value": null
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "temporal-aql-text-interval-left",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> interval_join(with: r, kind: 'left', mode: 'point_in_interval', on: [], left: {time: current.at}, right: {start: r.begin, end: r.finish}, select: {id: left.id, value: right.id}, max_output_rows: 3)) SELECT id, value FROM matched ORDER BY id",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            },
+            {
+              "id": 2,
+              "value": null
+            },
+            {
+              "id": 3,
+              "value": null
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "temporal-json-interval-inner",
+      "format": "json",
+      "text": "{\"version\":\"actql/0.1\",\"id\":\"fixture.temporal_interval-inner\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"at\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":1,\"at\":10},{\"id\":2,\"at\":30},{\"id\":3,\"at\":50}]},\"as\":\"l\"},{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"begin\":{\"type\":\"number\",\"nullable\":false},\"finish\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":7,\"begin\":5,\"finish\":15},{\"id\":8,\"begin\":20,\"finish\":25}]},\"as\":\"r\"},{\"from\":\"l\",\"interval_join\":{\"with\":\"r\",\"kind\":\"inner\",\"mode\":\"point_in_interval\",\"on\":[],\"left\":{\"time\":\"at\"},\"right\":{\"start\":\"begin\",\"end\":\"finish\"},\"select\":{\"id\":\"left.id\",\"value\":\"right.id\"},\"max_output_rows\":3},\"as\":\"matched\"},{\"from\":\"matched\",\"sort\":[{\"field\":\"id\",\"dir\":\"asc\",\"nulls\":\"first\"}]},{\"select\":[\"id\",\"value\"],\"as\":\"out\"}],\"results\":{\"rows\":{\"from\":\"out\",\"fields\":[\"id\",\"value\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"main\",\"result\":\"rows\"}}}}",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "temporal-sql-interval-inner",
+      "format": "sql",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> interval_join(with: r, kind: 'inner', mode: 'point_in_interval', on: [], left: {time: current.at}, right: {start: r.begin, end: r.finish}, select: {id: left.id, value: right.id}, max_output_rows: 3)) SELECT id, value FROM matched ORDER BY id",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "temporal-aql-text-interval-inner",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> interval_join(with: r, kind: 'inner', mode: 'point_in_interval', on: [], left: {time: current.at}, right: {start: r.begin, end: r.finish}, select: {id: left.id, value: right.id}, max_output_rows: 3)) SELECT id, value FROM matched ORDER BY id",
+      "results": {
+        "answer": {
+          "rows": [
+            {
+              "id": 1,
+              "value": 7
+            }
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            },
+            {
+              "name": "value",
+              "contract": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "sourceReadCount": 0
+    }
+  ],
+  "originalRefused": [
+    {
+      "name": "temporal-asof-zero-tolerance",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> asof_join(with: r, kind: 'left', by: [], left_id: current.id, left_time: current.at, right_time: r.begin, direction: 'backward', tolerance: 0, select: {id: left.id, value: right.id})) SELECT id, value FROM matched ORDER BY id",
+      "expectedCode": "ClientProgramInvalidInput"
+    },
+    {
+      "name": "temporal-wrong-left-receiver",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> asof_join(with: r, kind: 'left', by: [], left_id: current.id, left_time: right.at, right_time: r.begin, direction: 'backward', tolerance: 12, select: {id: left.id, value: right.id})) SELECT id, value FROM matched ORDER BY id",
+      "expectedCode": "ClientProgramInvalidInput"
+    },
+    {
+      "name": "temporal-wrong-right-receiver",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> asof_join(with: r, kind: 'left', by: [], left_id: current.id, left_time: current.at, right_time: left.begin, direction: 'backward', tolerance: 12, select: {id: left.id, value: right.id})) SELECT id, value FROM matched ORDER BY id",
+      "expectedCode": "ClientProgramInvalidInput"
+    },
+    {
+      "name": "temporal-string-producer",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> asof_join(with: 'r', kind: 'left', by: [], left_id: current.id, left_time: current.at, right_time: r.begin, direction: 'backward', tolerance: 12, select: {id: left.id, value: right.id})) SELECT id, value FROM matched ORDER BY id",
+      "expectedCode": "ClientProgramInvalidInput"
+    },
+    {
+      "name": "temporal-missing-output",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> asof_join(with: r, kind: 'left', by: [], left_id: current.id, left_time: current.at, right_time: r.begin, direction: 'backward', tolerance: 12)) SELECT id, value FROM matched ORDER BY id",
+      "expectedCode": "ClientProgramInvalidInput"
+    },
+    {
+      "name": "temporal-reserved-output",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> asof_join(with: r, kind: 'left', by: [], left_id: current.id, left_time: current.at, right_time: r.begin, direction: 'backward', tolerance: 12, select: {SELECT: left.id, value: right.id})) SELECT id, value FROM matched ORDER BY id",
+      "expectedCode": "ClientProgramInvalidInput"
+    },
+    {
+      "name": "temporal-interval-full",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> interval_join(with: r, kind: 'full', mode: 'point_in_interval', on: [], left: {time: current.at}, right: {start: r.begin, end: r.finish}, select: {id: left.id, value: right.id}, max_output_rows: 3)) SELECT id, value FROM matched ORDER BY id",
+      "expectedCode": "ClientProgramInvalidInput"
+    },
+    {
+      "name": "temporal-interval-zero-bound",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> interval_join(with: r, kind: 'left', mode: 'point_in_interval', on: [], left: {time: current.at}, right: {start: r.begin, end: r.finish}, select: {id: left.id, value: right.id}, max_output_rows: 0)) SELECT id, value FROM matched ORDER BY id",
+      "expectedCode": "ClientProgramInvalidInput"
+    },
+    {
+      "name": "temporal-unknown-right-field",
+      "format": "aql-text",
+      "text": "WITH l AS (SELECT 1 AS id, 10 AS at UNION ALL SELECT 2, 30 UNION ALL SELECT 3, 50), r AS (SELECT 7 AS id, 5 AS begin, 15 AS finish UNION ALL SELECT 8, 20, 25), matched AS (FROM l AS current |> interval_join(with: r, kind: 'left', mode: 'point_in_interval', on: [], left: {time: current.at}, right: {start: r.begin, end: r.missing}, select: {id: left.id, value: right.id}, max_output_rows: 3)) SELECT id, value FROM matched ORDER BY id",
+      "expectedCode": "ClientProgramInvalidInput"
+    }
+  ]
+}

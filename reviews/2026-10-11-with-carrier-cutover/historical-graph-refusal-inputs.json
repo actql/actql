@@ -1,0 +1,3811 @@
+{
+  "anyDirection": [
+    {
+      "name": "graph-any-direction-invalid-shape-0",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (key))); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)<-[]->(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 6,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": {
+              "score": 30
+            }
+          },
+          {
+            "id": 4,
+            "payload": null
+          },
+          {
+            "id": 5,
+            "payload": {
+              "score": null
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          },
+          {
+            "key": 14,
+            "src": 1,
+            "dst": 4
+          },
+          {
+            "key": 15,
+            "src": 1,
+            "dst": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-any-direction-invalid-shape-1",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (key))); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-[]-*(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 6,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": {
+              "score": 30
+            }
+          },
+          {
+            "id": 4,
+            "payload": null
+          },
+          {
+            "id": 5,
+            "payload": {
+              "score": null
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          },
+          {
+            "key": 14,
+            "src": 1,
+            "dst": 4
+          },
+          {
+            "key": 15,
+            "src": 1,
+            "dst": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-any-direction-invalid-shape-2",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (key))); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-[]-{1,}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 6,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": {
+              "score": 30
+            }
+          },
+          {
+            "id": 4,
+            "payload": null
+          },
+          {
+            "id": 5,
+            "payload": {
+              "score": null
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          },
+          {
+            "key": 14,
+            "src": 1,
+            "dst": 4
+          },
+          {
+            "key": 15,
+            "src": 1,
+            "dst": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-any-direction-invalid-shape-3",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (key))); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-[e:R]-{0,2}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 6,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": {
+              "score": 30
+            }
+          },
+          {
+            "id": 4,
+            "payload": null
+          },
+          {
+            "id": 5,
+            "payload": {
+              "score": null
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          },
+          {
+            "key": 14,
+            "src": 1,
+            "dst": 4
+          },
+          {
+            "key": 15,
+            "src": 1,
+            "dst": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-any-direction-conditional-reached-property",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id, 20 AS score; DATA e = SELECT 10 AS key, 1 AS src, 1 AS dst; DATA g = PROPERTY GRAPH (NODE TABLES (n AS S KEY (id) LABEL Start NO PROPERTIES, n AS T KEY (id) LABEL Target PROPERTIES (score)) EDGE TABLES (e AS E KEY (key) SOURCE KEY (src) REFERENCES S DESTINATION KEY (dst) REFERENCES T LABEL R NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (:Start)-[:R]-(b WHERE b.score > 10) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched"
+    },
+    {
+      "name": "graph-any-direction-unfiltered-reached-label",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id, 20 AS score; DATA e = SELECT 10 AS key, 1 AS src, 1 AS dst; DATA g = PROPERTY GRAPH (NODE TABLES (n AS S KEY (id) LABEL Start NO PROPERTIES, n AS T KEY (id) LABEL Target PROPERTIES (score)) EDGE TABLES (e AS E KEY (key) SOURCE KEY (src) REFERENCES S DESTINATION KEY (dst) REFERENCES T LABEL R NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (:Start)-[:R]-(:Target) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched"
+    },
+    {
+      "name": "graph-any-direction-foreign-receiver",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (key))); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-[:R]-(b WHERE a.payload.score > 10) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 6,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": {
+              "score": 30
+            }
+          },
+          {
+            "id": 4,
+            "payload": null
+          },
+          {
+            "id": 5,
+            "payload": {
+              "score": null
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          },
+          {
+            "key": 14,
+            "src": 1,
+            "dst": 4
+          },
+          {
+            "key": 15,
+            "src": 1,
+            "dst": 5
+          }
+        ]
+      }
+    }
+  ],
+  "abbreviatedEdge": [
+    {
+      "name": "graph-abbreviated-invalid-0",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p =  (a:Node WHERE id = 1)<->(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": null
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-abbreviated-invalid-1",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p =  (a:Node WHERE id = 1)->>(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": null
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-abbreviated-invalid-2",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p =  (a:Node WHERE id = 1)-:R(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": null
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-abbreviated-invalid-3",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p =  (a:Node WHERE id = 1)-*(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": null
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-abbreviated-invalid-4",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p =  (a:Node WHERE id = 1)->{1,}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": null
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-abbreviated-terminal-quantified-predicate",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p =  (a:Node WHERE id = 1)->{2,2}(b:Node WHERE payload.score > 10) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": null
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-abbreviated-foreign-receiver",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p =  (a:Node WHERE id = 1)->(b:Node WHERE a.payload.score > 10) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": null
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-abbreviated-unknown-member",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p =  (a:Node WHERE id = 1)->(b:Node WHERE payload.missing > 10) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 3,
+            "payload": null
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 12,
+            "src": 3,
+            "dst": 1
+          },
+          {
+            "key": 13,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 3
+          }
+        ]
+      }
+    }
+  ],
+  "quantifierForms": [
+    {
+      "name": "graph-quantifier-invalid-0",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-{0}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 1
+          }
+        ]
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "graph-quantifier-invalid-1",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-{,0}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 1
+          }
+        ]
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "graph-quantifier-invalid-2",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-{}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 1
+          }
+        ]
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "graph-quantifier-invalid-3",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-{,}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 1
+          }
+        ]
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "graph-quantifier-invalid-4",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-{1,}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 1
+          }
+        ]
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "graph-quantifier-invalid-5",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-{2,1}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 1
+          }
+        ]
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "graph-quantifier-invalid-6",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-{9007199254740992}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 1
+          }
+        ]
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "graph-quantifier-named-quantified-edge",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-[e]-{2}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 1
+          }
+        ]
+      },
+      "sourceReadCount": 0
+    },
+    {
+      "name": "graph-quantifier-terminal-only-predicate",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link; DATA other_links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-{2}(b:Node WHERE payload.score > 10) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 3,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 4,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        },
+        "sEdges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 1,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 10
+            }
+          }
+        ],
+        "rEdges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 1
+          }
+        ],
+        "sEdges": [
+          {
+            "key": 20,
+            "src": 1,
+            "dst": 1
+          }
+        ]
+      },
+      "sourceReadCount": 0
+    }
+  ],
+  "edgePredicate": [
+    {
+      "name": "graph-edge-predicate-invalid-foreign-receiver",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id; DATA e = SELECT 10 AS edge_key, 1 AS src, 1 AS dst, 10 AS weight, @a AS payload UNION ALL SELECT 11 AS edge_key, 1 AS src, 1 AS dst, 20 AS weight, @b AS payload UNION ALL SELECT 12 AS edge_key, 1 AS src, 1 AS dst, CAST(NULL AS FLOAT64) AS weight, @c AS payload; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (weight, payload))); FROM GRAPH g |> MATCH p = WALK (:Node)-[:R WHERE other.weight > 0]->(:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT paths",
+      "parameterDeclarations": {
+        "a": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "b": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "c": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        }
+      },
+      "parameters": {
+        "a": {
+          "score": 10
+        },
+        "b": {
+          "score": 20
+        },
+        "c": null
+      }
+    },
+    {
+      "name": "graph-edge-predicate-invalid-missing-receiver",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id; DATA e = SELECT 10 AS edge_key, 1 AS src, 1 AS dst, 10 AS weight, @a AS payload UNION ALL SELECT 11 AS edge_key, 1 AS src, 1 AS dst, 20 AS weight, @b AS payload UNION ALL SELECT 12 AS edge_key, 1 AS src, 1 AS dst, CAST(NULL AS FLOAT64) AS weight, @c AS payload; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (weight, payload))); FROM GRAPH g |> MATCH p = WALK (:Node)-[:R WHERE missing.score > 0]->(:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT paths",
+      "parameterDeclarations": {
+        "a": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "b": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "c": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        }
+      },
+      "parameters": {
+        "a": {
+          "score": 10
+        },
+        "b": {
+          "score": 20
+        },
+        "c": null
+      }
+    },
+    {
+      "name": "graph-edge-predicate-invalid-missing-member",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id; DATA e = SELECT 10 AS edge_key, 1 AS src, 1 AS dst, 10 AS weight, @a AS payload UNION ALL SELECT 11 AS edge_key, 1 AS src, 1 AS dst, 20 AS weight, @b AS payload UNION ALL SELECT 12 AS edge_key, 1 AS src, 1 AS dst, CAST(NULL AS FLOAT64) AS weight, @c AS payload; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (weight, payload))); FROM GRAPH g |> MATCH p = WALK (:Node)-[:R WHERE payload.missing > 0]->(:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT paths",
+      "parameterDeclarations": {
+        "a": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "b": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "c": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        }
+      },
+      "parameters": {
+        "a": {
+          "score": 10
+        },
+        "b": {
+          "score": 20
+        },
+        "c": null
+      }
+    },
+    {
+      "name": "graph-edge-predicate-invalid-scalar-receiver",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id; DATA e = SELECT 10 AS edge_key, 1 AS src, 1 AS dst, 10 AS weight, @a AS payload UNION ALL SELECT 11 AS edge_key, 1 AS src, 1 AS dst, 20 AS weight, @b AS payload UNION ALL SELECT 12 AS edge_key, 1 AS src, 1 AS dst, CAST(NULL AS FLOAT64) AS weight, @c AS payload; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (weight, payload))); FROM GRAPH g |> MATCH p = WALK (:Node)-[:R WHERE weight.score > 0]->(:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT paths",
+      "parameterDeclarations": {
+        "a": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "b": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "c": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        }
+      },
+      "parameters": {
+        "a": {
+          "score": 10
+        },
+        "b": {
+          "score": 20
+        },
+        "c": null
+      }
+    },
+    {
+      "name": "graph-edge-predicate-invalid-output-alias",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id; DATA e = SELECT 10 AS edge_key, 1 AS src, 1 AS dst, 10 AS weight, @a AS payload UNION ALL SELECT 11 AS edge_key, 1 AS src, 1 AS dst, 20 AS weight, @b AS payload UNION ALL SELECT 12 AS edge_key, 1 AS src, 1 AS dst, CAST(NULL AS FLOAT64) AS weight, @c AS payload; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (weight, payload))); FROM GRAPH g |> MATCH p = WALK (:Node)-[:R WHERE depth > 0]->(:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT paths",
+      "parameterDeclarations": {
+        "a": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "b": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "c": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        }
+      },
+      "parameters": {
+        "a": {
+          "score": 10
+        },
+        "b": {
+          "score": 20
+        },
+        "c": null
+      }
+    },
+    {
+      "name": "graph-edge-predicate-invalid-type-mismatch",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id; DATA e = SELECT 10 AS edge_key, 1 AS src, 1 AS dst, 10 AS weight, @a AS payload UNION ALL SELECT 11 AS edge_key, 1 AS src, 1 AS dst, 20 AS weight, @b AS payload UNION ALL SELECT 12 AS edge_key, 1 AS src, 1 AS dst, CAST(NULL AS FLOAT64) AS weight, @c AS payload; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (weight, payload))); FROM GRAPH g |> MATCH p = WALK (:Node)-[:R WHERE weight = 'high']->(:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT paths",
+      "parameterDeclarations": {
+        "a": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "b": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "c": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        }
+      },
+      "parameters": {
+        "a": {
+          "score": 10
+        },
+        "b": {
+          "score": 20
+        },
+        "c": null
+      }
+    },
+    {
+      "name": "graph-edge-predicate-invalid-static-presence",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id; DATA e = SELECT 10 AS edge_key, 1 AS src, 1 AS dst, 10 AS weight, @a AS payload UNION ALL SELECT 11 AS edge_key, 1 AS src, 1 AS dst, 20 AS weight, @b AS payload UNION ALL SELECT 12 AS edge_key, 1 AS src, 1 AS dst, CAST(NULL AS FLOAT64) AS weight, @c AS payload; DATA empty_edges = FROM e |> WHERE edge_key < 0; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (weight, payload), empty_edges AS F KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (:Node)-[WHERE weight > 10]->(:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT paths",
+      "parameterDeclarations": {
+        "a": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "b": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "c": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        }
+      },
+      "parameters": {
+        "a": {
+          "score": 10
+        },
+        "b": {
+          "score": 20
+        },
+        "c": null
+      }
+    },
+    {
+      "name": "graph-edge-predicate-invalid-named-binding",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id; DATA e = SELECT 10 AS edge_key, 1 AS src, 1 AS dst, 10 AS weight, @a AS payload UNION ALL SELECT 11 AS edge_key, 1 AS src, 1 AS dst, 20 AS weight, @b AS payload UNION ALL SELECT 12 AS edge_key, 1 AS src, 1 AS dst, CAST(NULL AS FLOAT64) AS weight, @c AS payload; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (weight, payload))); FROM GRAPH g |> MATCH p = WALK (:Node)-[edge:R WHERE edge.weight > 10]->(:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT paths",
+      "parameterDeclarations": {
+        "a": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "b": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        },
+        "c": {
+          "type": "object",
+          "nullable": true,
+          "fields": {
+            "score": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        }
+      },
+      "parameters": {
+        "a": {
+          "score": 10
+        },
+        "b": {
+          "score": 20
+        },
+        "c": null
+      }
+    }
+  ],
+  "hopNodePredicate": [
+    {
+      "name": "graph-hop-node-invalid-0",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-[:R]->(b:Node WHERE a.payload.score > 10) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 0
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 3,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 4,
+            "payload": null
+          },
+          {
+            "id": 5,
+            "payload": {
+              "score": null
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 3
+          },
+          {
+            "key": 12,
+            "src": 1,
+            "dst": 4
+          },
+          {
+            "key": 13,
+            "src": 3,
+            "dst": 2
+          },
+          {
+            "key": 14,
+            "src": 1,
+            "dst": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-hop-node-invalid-1",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-[:R]->(b:Node WHERE missing.score > 10) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 0
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 3,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 4,
+            "payload": null
+          },
+          {
+            "id": 5,
+            "payload": {
+              "score": null
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 3
+          },
+          {
+            "key": 12,
+            "src": 1,
+            "dst": 4
+          },
+          {
+            "key": 13,
+            "src": 3,
+            "dst": 2
+          },
+          {
+            "key": 14,
+            "src": 1,
+            "dst": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-hop-node-invalid-2",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-[:R]->(b:Node WHERE payload.missing > 0) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 0
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 3,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 4,
+            "payload": null
+          },
+          {
+            "id": 5,
+            "payload": {
+              "score": null
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 3
+          },
+          {
+            "key": 12,
+            "src": 1,
+            "dst": 4
+          },
+          {
+            "key": 13,
+            "src": 3,
+            "dst": 2
+          },
+          {
+            "key": 14,
+            "src": 1,
+            "dst": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-hop-node-invalid-3",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-[:R]->(b:Node WHERE id.score > 0) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 0
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 3,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 4,
+            "payload": null
+          },
+          {
+            "id": 5,
+            "payload": {
+              "score": null
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 3
+          },
+          {
+            "key": 12,
+            "src": 1,
+            "dst": 4
+          },
+          {
+            "key": 13,
+            "src": 3,
+            "dst": 2
+          },
+          {
+            "key": 14,
+            "src": 1,
+            "dst": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-hop-node-invalid-4",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-[:R]->(b:Node WHERE chosen > 0) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 0
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 3,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 4,
+            "payload": null
+          },
+          {
+            "id": 5,
+            "payload": {
+              "score": null
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 3
+          },
+          {
+            "key": 12,
+            "src": 1,
+            "dst": 4
+          },
+          {
+            "key": 13,
+            "src": 3,
+            "dst": 2
+          },
+          {
+            "key": 14,
+            "src": 1,
+            "dst": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-hop-node-quantified-endpoint",
+      "format": "aql-text",
+      "text": "DATA objects = SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item; DATA links = SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link; DATA g = PROPERTY GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (a:Node WHERE id = 1)-[:R]->{2,2}(b:Node WHERE payload.score > 10) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
+      "parameterDeclarations": {
+        "nodes": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "id": {
+                "type": "number",
+                "nullable": false
+              },
+              "payload": {
+                "type": "object",
+                "nullable": true,
+                "fields": {
+                  "score": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "nullable": false,
+          "max_items": 5,
+          "items": {
+            "type": "object",
+            "nullable": false,
+            "fields": {
+              "key": {
+                "type": "number",
+                "nullable": false
+              },
+              "src": {
+                "type": "number",
+                "nullable": false
+              },
+              "dst": {
+                "type": "number",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "parameters": {
+        "nodes": [
+          {
+            "id": 1,
+            "payload": {
+              "score": 0
+            }
+          },
+          {
+            "id": 2,
+            "payload": {
+              "score": 10
+            }
+          },
+          {
+            "id": 3,
+            "payload": {
+              "score": 20
+            }
+          },
+          {
+            "id": 4,
+            "payload": null
+          },
+          {
+            "id": 5,
+            "payload": {
+              "score": null
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": 10,
+            "src": 1,
+            "dst": 2
+          },
+          {
+            "key": 11,
+            "src": 1,
+            "dst": 3
+          },
+          {
+            "key": 12,
+            "src": 1,
+            "dst": 4
+          },
+          {
+            "key": 13,
+            "src": 3,
+            "dst": 2
+          },
+          {
+            "key": 14,
+            "src": 1,
+            "dst": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "graph-hop-node-conditional-property",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id, 20 AS score; DATA e = SELECT 10 AS key, 1 AS src, 1 AS dst; DATA g = PROPERTY GRAPH (NODE TABLES (n AS S KEY (id) LABEL Start NO PROPERTIES, n AS T KEY (id) LABEL Target PROPERTIES (score), n AS U KEY (id) LABEL Other NO PROPERTIES) EDGE TABLES (e AS E KEY (key) SOURCE KEY (src) REFERENCES S DESTINATION KEY (dst) REFERENCES T LABEL R NO PROPERTIES, e AS F KEY (key) SOURCE KEY (src) REFERENCES S DESTINATION KEY (dst) REFERENCES U LABEL R NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (:Start)-[:R]->(b WHERE b.score > 10) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched"
+    },
+    {
+      "name": "graph-hop-node-unfiltered-label",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS id, 20 AS score; DATA e = SELECT 10 AS key, 1 AS src, 1 AS dst; DATA g = PROPERTY GRAPH (NODE TABLES (n AS S KEY (id) LABEL Start NO PROPERTIES, n AS T KEY (id) LABEL Target PROPERTIES (score), n AS U KEY (id) LABEL Other NO PROPERTIES) EDGE TABLES (e AS E KEY (key) SOURCE KEY (src) REFERENCES S DESTINATION KEY (dst) REFERENCES T LABEL R NO PROPERTIES, e AS F KEY (key) SOURCE KEY (src) REFERENCES S DESTINATION KEY (dst) REFERENCES U LABEL R NO PROPERTIES)); FROM GRAPH g |> MATCH p = WALK (:Start)-[:R]->(:Target) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched"
+    }
+  ],
+  "difference": [
+    {
+      "name": "graph-difference-string-producer",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES)); FROM g |> graph_diff(with: 'g') |> SELECT delta |> RESULT changes"
+    },
+    {
+      "name": "graph-difference-unknown-producer",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES)); FROM g |> graph_diff(with: missing) |> SELECT delta |> RESULT changes"
+    },
+    {
+      "name": "graph-difference-relation-producer",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES)); FROM g |> graph_diff(with: n) |> SELECT delta |> RESULT changes"
+    },
+    {
+      "name": "graph-difference-forward-producer",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES)); DATA changes = FROM g |> graph_diff(with: later); DATA later = FROM g; FROM changes |> SELECT delta |> RESULT changes"
+    },
+    {
+      "name": "graph-difference-missing-argument",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES)); FROM g |> graph_diff() |> SELECT delta |> RESULT changes"
+    },
+    {
+      "name": "graph-difference-extra-argument",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES)); FROM g |> graph_diff(with: g, extra: true) |> SELECT delta |> RESULT changes"
+    },
+    {
+      "name": "graph-difference-graph-column",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES)); FROM g |> graph_diff(with: g) |> SELECT node_key |> RESULT changes"
+    },
+    {
+      "name": "graph-difference-repeated-transition",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES)); FROM g |> graph_diff(with: g) |> node_rows() |> RESULT changes"
+    }
+  ],
+  "equality": [
+    {
+      "name": "graph-equality-string-producer",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key, 7 AS p; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))); FROM g |> graphs_equal(with: 'g') |> SELECT equal |> RESULT comparison"
+    },
+    {
+      "name": "graph-equality-unknown-producer",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key, 7 AS p; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))); FROM g |> graphs_equal(with: missing) |> SELECT equal |> RESULT comparison"
+    },
+    {
+      "name": "graph-equality-relation-producer",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key, 7 AS p; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))); FROM g |> graphs_equal(with: n) |> SELECT equal |> RESULT comparison"
+    },
+    {
+      "name": "graph-equality-forward-producer",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key, 7 AS p; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))); DATA same = FROM g |> graphs_equal(with: later); DATA later = FROM g; FROM same |> SELECT equal |> RESULT comparison"
+    },
+    {
+      "name": "graph-equality-missing-argument",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key, 7 AS p; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))); FROM g |> graphs_equal() |> SELECT equal |> RESULT comparison"
+    },
+    {
+      "name": "graph-equality-extra-argument",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key, 7 AS p; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))); FROM g |> graphs_equal(with: g, extra: true) |> SELECT equal |> RESULT comparison"
+    },
+    {
+      "name": "graph-equality-graph-column-after-transition",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key, 7 AS p; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))); FROM g |> graphs_equal(with: g) |> SELECT node_key |> RESULT comparison"
+    },
+    {
+      "name": "graph-equality-graph-call-after-transition",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key, 7 AS p; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))); FROM g |> graphs_equal(with: g) |> node_rows() |> SELECT equal |> RESULT comparison"
+    },
+    {
+      "name": "graph-equality-incompatible-key-type",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key, 7 AS p; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))); DATA m = SELECT 'two' AS node_key, 7 AS p; DATA h = PROPERTY GRAPH (NODE TABLES (m AS N KEY (node_key) LABEL Person PROPERTIES (p))); FROM g |> graphs_equal(with: h) |> SELECT equal |> RESULT comparison"
+    },
+    {
+      "name": "graph-equality-common-unresolved-order",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key, 7 AS p; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))); FROM g |> graphs_equal(with: g) |> SELECT equal |> ORDER BY equal |> LIMIT 1 |> RESULT comparison"
+    }
+  ],
+  "subgraph": [
+    {
+      "name": "subgraph-missing-nodes",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> SELECT id, node_key; FROM g |> subgraph() |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-empty-explicit-ids",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> SELECT id, node_key; FROM g |> subgraph(nodes: {ids: []}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-missing-column",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> SELECT id, node_key; FROM g |> subgraph(nodes: {from: selected, id: \"missing\"}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-wrong-key-type",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> SELECT id, node_key; FROM g |> subgraph(nodes: {from: selected, id: \"node_key\"}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-unknown-producer",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> SELECT id, node_key; FROM g |> subgraph(nodes: {from: missing, id: \"id\"}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-string-producer",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> SELECT id, node_key; FROM g |> subgraph(nodes: {from: \"selected\", id: \"id\"}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-graph-as-relation",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> SELECT id, node_key; FROM g |> subgraph(nodes: {from: g, id: \"id\"}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-nonboolean-edge-predicate",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> SELECT id, node_key; FROM g |> subgraph(nodes: {from: selected, id: \"id\"}, edges: {literal: 1}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-missing-edge-property",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> SELECT id, node_key; FROM g |> subgraph(nodes: {from: selected, id: \"id\"}, edges: {field: \"missing\"}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-extra-argument",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> SELECT id, node_key; FROM g |> subgraph(nodes: {from: selected, id: \"id\"}, extra: true) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-common-where-selector-gap",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> SELECT id, node_key; FROM g |> subgraph(nodes: {where: {literal: true}}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-forward-selector",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA slice = FROM g |> subgraph(nodes: {from: later, id: \"id\"}); DATA later = FROM g |> node_rows(); FROM slice |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-after-relation-transition",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); FROM g |> node_rows() |> subgraph(nodes: {ids: []}) |> SELECT node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-task-profile-bound",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 3 AS node_key, CAST(NULL AS FLOAT64) AS p UNION ALL SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, 10 AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 12 AS edge_key, 2 AS src_key, 3 AS dst_key, 40 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> WHERE node_key <= 2 |> SELECT id; FROM g |> subgraph(nodes: {from: selected, id: \"id\"}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-object-literal-is-not-scalar-parameter",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p; DATA e = SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w))); DATA selected = FROM g |> node_rows() |> WHERE node_key <= 2 |> SELECT id; FROM g |> subgraph(nodes: {from: selected, id: \"id\"}, edges: {gt: [{field: \"w\"}, {literal: @minimum}]}) |> edge_rows() |> SELECT edge_key, w |> ORDER BY edge_key |> RESULT answer",
+      "parameterDeclarations": {
+        "minimum": {
+          "type": "number"
+        }
+      },
+      "parameters": {
+        "minimum": 10
+      }
+    },
+    {
+      "name": "subgraph-json-string-keys-are-not-identifiers",
+      "format": "aql-text",
+      "text": "DATA n = SELECT 1 AS node_key, 7 AS p; DATA g = PROPERTY GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p))); FROM g |> subgraph(nodes: {ids: [{\"definition\":\"N\",\"domain\":\"sha256:ab0669136910007a19ecef7c70e8cb975c8b68b0760ae1fd00216d346f35ccf0\",\"key\":[1],\"key_types\":[{\"kind\":\"number\"}]}]}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer"
+    },
+    {
+      "name": "subgraph-key-property-row-collision",
+      "format": "json",
+      "text": "{\"version\":\"actql/0.1\",\"id\":\"fixture.subgraph\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"node_key\":{\"type\":\"number\",\"nullable\":false},\"p\":{\"type\":\"number\",\"nullable\":true}},\"rows\":[{\"node_key\":3,\"p\":null},{\"node_key\":2,\"p\":20},{\"node_key\":1,\"p\":10}]},\"as\":\"n\"},{\"values\":{\"schema\":{\"edge_key\":{\"type\":\"number\",\"nullable\":false},\"src_key\":{\"type\":\"number\",\"nullable\":false},\"dst_key\":{\"type\":\"number\",\"nullable\":false},\"w\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"edge_key\":11,\"src_key\":1,\"dst_key\":2,\"w\":20},{\"edge_key\":10,\"src_key\":1,\"dst_key\":2,\"w\":10},{\"edge_key\":12,\"src_key\":2,\"dst_key\":3,\"w\":40},{\"edge_key\":13,\"src_key\":2,\"dst_key\":2,\"w\":30}]},\"as\":\"e\"},{\"graph\":{\"version\":\"actql-graph-constructor/0.1\",\"nodes\":[{\"name\":\"N\",\"from\":\"n\",\"key\":[\"node_key\"],\"labels\":[{\"name\":\"Node\",\"properties\":{\"mode\":\"columns\",\"columns\":[{\"from\":\"node_key\",\"to\":\"node_key\"},{\"from\":\"p\",\"to\":\"p\"}]}}]}],\"edges\":[{\"name\":\"E\",\"from\":\"e\",\"key\":[\"edge_key\"],\"source\":{\"definition\":\"N\",\"key\":[\"src_key\"]},\"target\":{\"definition\":\"N\",\"key\":[\"dst_key\"]},\"labels\":[{\"name\":\"R\",\"properties\":{\"mode\":\"columns\",\"columns\":[{\"from\":\"w\",\"to\":\"w\"}]}}]}]},\"as\":\"g\"},{\"from\":\"g\",\"node_rows\":true,\"as\":\"all_nodes\"},{\"from\":\"all_nodes\",\"filter\":{\"lte\":[{\"field\":\"node_key\"},{\"literal\":2}]}},{\"select\":[\"id\"],\"as\":\"selected\"},{\"from\":\"g\",\"subgraph\":{\"nodes\":{\"from\":\"selected\",\"id\":\"id\"}},\"as\":\"slice\"},{\"from\":\"slice\",\"node_rows\":true,\"as\":\"rows\"},{\"from\":\"rows\",\"select\":[\"node_key\",\"p\"]},{\"sort\":[{\"field\":\"node_key\",\"dir\":\"asc\",\"nulls\":\"first\"}],\"as\":\"published\"}],\"results\":{\"out\":{\"from\":\"published\",\"fields\":[\"node_key\",\"p\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"main\",\"result\":\"out\"}}}}"
+    }
+  ]
+}

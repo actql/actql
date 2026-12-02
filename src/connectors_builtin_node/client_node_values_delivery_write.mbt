@@ -163,11 +163,11 @@ pub fn client_stage_node_values_sdk_first_delivery(
   stage_rows : ClientNodeDeliveryStageRows,
   current : () -> Bool,
 ) -> Result[
-  @client_local_run.LocalNodeValuesSDKDelivery,
+  @client_local_run.LocalNodeValuesSDKDelivery?,
   @client_local_run.LocalSDKReadDeliveryIssue[Int],
 ] {
   let maximum = max_reservations.to_int64()
-  @client_local_run.prepare_local_node_values_sdk_first_delivery(
+  let prepared = @client_local_run.prepare_local_node_values_sdk_first_delivery(
     saved,
     account,
     owner,
@@ -216,6 +216,11 @@ pub fn client_stage_node_values_sdk_first_delivery(
     () => if current() { Ok(()) } else { Err(1) },
     2,
   )
+  match prepared {
+    Ok(delivery) => Ok(Some(delivery))
+    Err(Store(Preparation(Expired))) => Ok(None)
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|
