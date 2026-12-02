@@ -41,23 +41,19 @@ pub fn[I] prepare_request_model_provider_binding(
   contract : String,
   configuration : String,
 ) -> @publication.RunEvidenceValue raise ClientRequestProgramPlanIssue {
-  match
-    prepare_request_model_contract_materials(
-      owner,
-      input,
-      3,
-      index => {
-        match index {
-          0 => installation
-          1 => contract
-          _ => configuration
-        }
-      },
-      3,
-    ) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  prepare_request_model_contract_materials(
+    owner,
+    input,
+    3,
+    index => {
+      match index {
+        0 => installation
+        1 => contract
+        _ => configuration
+      }
+    },
+    3,
+  )
   let original_phase = owner.phase
   let prepared : ClientLocalSequenceOwner = match owner.phase {
     ModelPlanReserved => {

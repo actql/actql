@@ -188,9 +188,13 @@ pub fn client_program_prepare_request_model_contract_materials(
   wire_at : (Int) -> String,
   container_count : Int,
 ) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue] {
-  let result = @client_local_host.prepare_request_model_contract_materials(
-    parent, input, count, wire_at, container_count,
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  let result = Ok(
+    @client_local_host.prepare_request_model_contract_materials(
+      parent, input, count, wire_at, container_count,
+    ),
+  ) catch {
+    issue => Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  }
   ClientNodeReply(result)
 }
 

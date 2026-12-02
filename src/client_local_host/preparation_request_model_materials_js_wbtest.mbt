@@ -90,12 +90,14 @@ test "Effect Model material reserves original containers before its only body ca
         parent.phase == Selecting &&
         during.0 > before.0 &&
         during.1 > before.1 &&
-        prepare_request_model_contract_materials(parent, input, 0, _ => "", 0)
+        (Ok(prepare_request_model_contract_materials(parent, input, 0, _ => "", 0)) catch {
+          issue => Err(issue)
+        })
         is Err(Preparation(ForeignOriginal))
       ["{\"execution\":1}", "{\"dependency\":2}"][index]
     },
     3,
-  ).unwrap()
+  )
   assert_eq(calls.val, 2)
   assert_true(observed.val)
   assert_true(
@@ -150,16 +152,20 @@ test "Effect Model material current refusal retains the original family before o
     })
     armed.val = true
     assert_true(
-      prepare_request_model_contract_materials(
-        parent,
-        input,
-        1,
-        _ => {
-          reads.val += 1
-          "{\"original\":true}"
-        },
-        1,
-      )
+      (Ok(
+        prepare_request_model_contract_materials(
+          parent,
+          input,
+          1,
+          _ => {
+            reads.val += 1
+            "{\"original\":true}"
+          },
+          1,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     assert_eq(reads.val, if denied == 1 { 0 } else { 1 })
@@ -231,14 +237,16 @@ test "Model material callback is fenced and backed before entry on the same Requ
       ).unwrap()
       observed.val = observed.val && during.0 > before.0 && during.1 > before.1
       observed.val = observed.val &&
-        prepare_request_model_contract_materials(parent, input, 0, _ => "", 0)
+        (Ok(prepare_request_model_contract_materials(parent, input, 0, _ => "", 0)) catch {
+          issue => Err(issue)
+        })
         is Err(Preparation(ForeignOriginal))
       observed.val = observed.val && index == calls.val
       calls.val += 1
       ["{\"prompt\":\"original\"}", "{\"retry\":[]}", "{\"backoff\":1}"][index]
     },
     4,
-  ).unwrap()
+  )
   assert_eq(calls.val, 3)
   assert_true(observed.val)
   assert_true(parent.phase == ModelPlanReserved)
@@ -259,16 +267,20 @@ test "Model material current refusal never enters body callback and retains orig
   let calls = Ref(0)
   armed.val = true
   assert_true(
-    prepare_request_model_contract_materials(
-      parent,
-      input,
-      1,
-      _ => {
-        calls.val += 1
-        "{}"
-      },
-      1,
-    )
+    (Ok(
+      prepare_request_model_contract_materials(
+        parent,
+        input,
+        1,
+        _ => {
+          calls.val += 1
+          "{}"
+        },
+        1,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false
@@ -373,7 +385,7 @@ test "serialized Model material originals grow on the same Request before Graph 
       ["{\"execution\":\"original\"}", "{\"dependency\":\"original\"}"][index]
     },
     2,
-  ).unwrap()
+  )
   assert_eq(calls.val, 2)
   assert_true(observed.val)
   assert_true(parent.phase == ModelPlanReserved)
@@ -395,16 +407,20 @@ test "serialized Model material current refusal precedes original reader and kee
   let calls = Ref(0)
   armed.val = true
   assert_true(
-    prepare_request_model_contract_materials(
-      parent,
-      input,
-      1,
-      _ => {
-        calls.val += 1
-        "{}"
-      },
-      1,
-    )
+    (Ok(
+      prepare_request_model_contract_materials(
+        parent,
+        input,
+        1,
+        _ => {
+          calls.val += 1
+          "{}"
+        },
+        1,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   assert_eq(calls.val, 0)
@@ -453,7 +469,7 @@ test "single captured Model materials use the original occurrence before Graph c
       "{\"execution\":\"original\"}"
     },
     1,
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   assert_true(observed.val)
   assert_true(parent.phase == ModelPlanReserved)
@@ -477,16 +493,20 @@ test "single captured Model materials retain original current refusal before rea
   let calls = Ref(0)
   armed.val = true
   assert_true(
-    prepare_request_model_contract_materials(
-      parent,
-      input,
-      1,
-      _ => {
-        calls.val += 1
-        "{}"
-      },
-      1,
-    )
+    (Ok(
+      prepare_request_model_contract_materials(
+        parent,
+        input,
+        1,
+        _ => {
+          calls.val += 1
+          "{}"
+        },
+        1,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   assert_eq(calls.val, 0)
@@ -536,7 +556,7 @@ test "plural Effect Model materials retain the same funded parent before both oc
         "{\"execution\":1}"
       },
       1,
-    ).unwrap()
+    )
   }
   assert_eq(reads.val, 2)
   assert_true(observed.val)
@@ -563,13 +583,17 @@ test "plural Effect Model materials refuse foreign input and current loss withou
     "{}"
   }
   assert_true(
-    prepare_request_model_contract_materials(parent, [], 1, reader, 1)
+    (Ok(prepare_request_model_contract_materials(parent, [], 1, reader, 1)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(parent), before)
   armed.val = true
   assert_true(
-    prepare_request_model_contract_materials(parent, input, 1, reader, 1)
+    (Ok(prepare_request_model_contract_materials(parent, input, 1, reader, 1)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false

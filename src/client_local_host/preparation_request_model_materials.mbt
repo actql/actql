@@ -179,12 +179,12 @@ pub fn[I] prepare_request_model_contract_materials(
   count : Int,
   wire_at : (Int) -> String,
   container_count : Int,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   let prepared : ClientLocalSequenceOwner = match owner.phase {
     ModelPlanReserved => {
       guard owner.compiled_program is Some(original) &&
         owner.program_capacity is Some(_) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Pure(original)
     }
@@ -192,11 +192,11 @@ pub fn[I] prepare_request_model_contract_materials(
       guard owner.compiled_effect is Some(original) &&
         owner.effect_capacity is Some(_) &&
         owner.effect_plan is None else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Effect(original)
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   let original_phase = owner.phase
   guard owner.input is Some(original) &&
@@ -210,7 +210,7 @@ pub fn[I] prepare_request_model_contract_materials(
     ) &&
     owner.program_compilation is None &&
     !owner.program_body_attempted else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   // This selects only the original material-construction purpose before a
   // Graph exists. Its checked Serialize/Infer coordinates are DATA inventory;
@@ -291,10 +291,10 @@ pub fn[I] prepare_request_model_contract_materials(
     material_profile &&
     request_model_material_collection_bytes(count + container_count)
     is Some(collections) else {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[Unit, ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
       reserve_request_model_graph_construction(
         owner, input, prepared, collections,
@@ -324,6 +324,7 @@ pub fn[I] prepare_request_model_contract_materials(
       }
     },
   )
+  result.unwrap_or_error()
 }
 
 ///|
