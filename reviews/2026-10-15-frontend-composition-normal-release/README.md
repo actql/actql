@@ -1,5 +1,7 @@
 # F07: normal-release input for the original composition consumer
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-frontend-composition-normal-release/prepared-checks.mjs) refer to the linked historical revision.
+
 The existing composition harness submitted the independently authored JSON and
 WITH text, but could only choose development archives. This unit admits an
 explicit normal four-package RC into that same harness. It changes no parser,

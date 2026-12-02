@@ -300,17 +300,11 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
       }
       control
     } else {
-      guard @publication.admit_local_sdk_result_read_selection(
-          wire,
-          profile_cid,
-          result_policy_cid,
-          principal~,
-          connection~,
+      guard self.session.canonical_journal is Some(installation) &&
+        @host.admit_client_local_product_installed_sdk_read(
+          installation, wire, profile_cid, result_policy_cid,
         )
-        is Ok(read) &&
-        @publication.local_sdk_result_read_selection_uses_installed_result_authority(
-          read,
-        ) else {
+        is Ok(read) else {
         return Err(CustodyLost)
       }
       (principal, connection, read)

@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from actql_sdk._local_core import LocalCoreError
 from actql_sdk._local_preparation import LocalPreparationFailure
-from actql_sdk._local_storage import LocalStorageCommitUnknown
+from actql_sdk._local_storage import ByteWrite, LocalStorageCommitUnknown
 from actql_sdk._values import content_cid, wire_bytes
 import test_local_submission_append as original_append
 from local_abi_declaration_fixture import original_byte_fixture_port
@@ -79,7 +79,8 @@ class PreparationFailureJournalTests(unittest.TestCase):
                 if selected[args[0]] == 'lookup':
                     counts['lookup'] += 1
                     observed = ({'kind': 'missing'} if original_row is None else
-                        {'kind': 'preparation_failed', 'intentCid': intent_cid,
+                        {'kind': 'not_accepted' if original_row.generation == 0 else 'preparation_failed',
+                         'intentCid': intent_cid,
                          'problemCode': 'ClientProgramInvalidInput', 'problemClassification': 'invalid_input'}
                         if original_row.payload == FAILED else {'kind': 'preparing', 'intentCid': intent_cid})
                     request = json.loads(core._inputs[lookup_sources[args[0]] - 100].payload)
@@ -119,6 +120,19 @@ class PreparationFailureJournalTests(unittest.TestCase):
 
         core._call = original_byte_fixture_port(call)
         return host, core, calls, counts, reference, intent_cid
+
+    def test_lookup_transports_first_problem_as_not_accepted(self):
+        with TemporaryDirectory(prefix='actql-initial-problem-') as directory:
+            host, _, _, counts, reference, identity = self.fixture(directory)
+            store = host._installation._store
+            key = store.namespaced_key('client_submitted_intents', original_append.REQUEST)
+            self.assertEqual(store.compare_exchange_many((ByteWrite(key, None, FAILED),)), (0,))
+            observed = json.loads(host._lookup_original_submission(reference))
+            self.assertEqual(observed, {'kind': 'not_accepted', 'submissionRef': reference,
+                'intentCid': identity, 'problem': {'code': 'ClientProgramInvalidInput',
+                                                 'classification': 'invalid_input'}})
+            self.assertEqual(counts, {'prepare': 0, 'failure': 0, 'lookup': 1, 'validate': 0})
+            self.assertTrue(host.close())
 
     def test_accepted_typed_failure_commits_then_independent_lookup_without_run(self):
         with TemporaryDirectory(prefix='actql-failure-terminal-') as directory:

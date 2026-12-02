@@ -1,4 +1,5 @@
-import {prepareLocalSqliteStoreUsage, type LocalSqliteConnection} from './local-sqlite-record-rows.mjs';
+import {localSqliteNativeArguments, prepareLocalSqliteStoreUsage,
+  type LocalSqliteConnection, type LocalSqlitePointConnection} from './local-sqlite-record-rows.mjs';
 import {inspectSqliteSnapshot} from '../host-common/sqlite-format-inspection.mjs';
 import {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat as format, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
@@ -131,7 +132,7 @@ export function captureLocalSqliteStoreProfile(
 }
 
 function readExactSingleton(
-  database: LocalSqliteConnection, namespace: string, key: string, maxBodyBytes: bigint,
+  database: LocalSqlitePointConnection, namespace: string, key: string, maxBodyBytes: bigint,
   admitHeader: (revision: bigint, bytes: bigint) => boolean, fail: () => never,
 ): Uint8Array {
   const header = database.prepare(format.observeSingletonRecord);
@@ -147,7 +148,7 @@ function readExactSingleton(
 }
 
 export function assertLocalSqliteStoreProfile(
-  database: LocalSqliteConnection, profile: LocalSqliteStoreProfile, fail: () => never,
+  database: LocalSqlitePointConnection, profile: LocalSqliteStoreProfile, fail: () => never,
 ): void {
   const usage = prepareLocalSqliteStoreUsage(database)(1n, fail);
   if (usage === undefined || usage.reservations > profile.maxReservations) return fail();
@@ -188,7 +189,21 @@ export function assertExistingLocalSqliteFormat(path: string, {profile, role, ..
     const transaction = createSqliteTransaction(database, 'LocalSqliteFormatInspection');
     transaction.read(() => {
       assertLocalSqliteCatalog(database, fail, original.catalog);
-      assertLocalSqliteStoreProfile(database, original.profile, fail);
+      const points: LocalSqlitePointConnection = {
+        prepare(sql) {
+          const statement = database.prepare(sql);
+          const {get, setReadBigInts} = statement;
+          return {
+            get(...values) {
+              return Reflect.apply(get, statement, localSqliteNativeArguments(sql, values));
+            },
+            setReadBigInts(enabled) {
+              Reflect.apply(setReadBigInts, statement, [enabled]);
+            },
+          };
+        },
+      };
+      assertLocalSqliteStoreProfile(points, original.profile, fail);
     });
   }, {...options, code, requireWalHeader: true});
 }

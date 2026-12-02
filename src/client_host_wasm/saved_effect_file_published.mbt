@@ -155,11 +155,10 @@ fn observe_saved_effect_file_published(
   }
   let check = () => submission_lookup_current(value, record, configuration)
   match
-    physical_journal_row(
-      current.physical,
+    read_sdk_publication_observation_row(
+      current,
       check,
-      1,
-      "public_index",
+      @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
       published.index_key,
     ) {
     Ok(Some(index)) if index.revision == 0L &&

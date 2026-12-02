@@ -11,7 +11,8 @@ import {bindLocalSqliteStore, localSqliteReadStampSql, type LocalSqliteFileIdent
 import {assertExistingLocalSqliteFormat, captureLocalSqliteStoreFormat,
   localSqliteFormatErrorCode, type LocalSqliteStoreFormatSelection}
   from '../store-local/local-sqlite-format-inspection.mjs';
-import type {LocalSqliteConnection, LocalSqliteOperand} from '../store-local/local-sqlite-record-rows.mjs';
+import {localSqliteNativeArguments, type LocalSqliteConnection, type LocalSqliteOperand}
+  from '../store-local/local-sqlite-record-rows.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
 type Current = () => SynchronousRuntimeData;
@@ -322,14 +323,14 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
         beginOperation();
         try {
           operands(values, blobSlot); statementWal?.beforeStatement();
-          return applyOriginal(get, statement, values);
+          return applyOriginal(get, statement, localSqliteNativeArguments(sql, values));
         } finally { endOperation(); }
       },
       run(...values: LocalSqliteOperand[]) {
         beginOperation();
         try {
           operands(values, blobSlot); statementWal?.beforeStatement();
-          try { return applyOriginal(run, statement, values); }
+          try { return applyOriginal(run, statement, localSqliteNativeArguments(sql, values)); }
           catch (error) {
             if (sql === localSqliteFormat.insertRecord && values[0] === 'client_runs' && error instanceof Error &&
                 Object.getOwnPropertyDescriptor(error, 'code')?.value === 'ERR_SQLITE_ERROR' &&
@@ -347,7 +348,7 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
         try {
           operands(values, blobSlot);
           statementWal?.beforeStatement();
-          const iterator = applyOriginal(iterate, statement, values);
+          const iterator = applyOriginal(iterate, statement, localSqliteNativeArguments(sql, values));
           const cursor: CursorWork = {iterator, next: undefined, end: undefined};
           cursors.push(cursor);
           let failed = false, primary;

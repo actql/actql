@@ -1,10 +1,6 @@
 ///|
 struct ClientNodeLocalPublicationCommit {
-  mut original : (
-    @publication.PublicationCommitPreparation,
-    @publication.PublicationCommitReadView,
-  )?
-  schemas : Array[String]
+  mut original : @publication.PublicationCommitStoreRows?
 }
 
 ///|
@@ -49,31 +45,47 @@ pub fn client_with_node_local_publication_commit(
       Ok(view) => view
       Err(issue) => return Err(issue)
     }
-    let plan = { original: Some((preparation, view)), schemas: schemas.copy(), }
-    let accepted = schemas.length() == sealed_bindings.length() &&
-      node_local_commit_originals_match(preparation, view, sealed_bindings) &&
+    let outcome = if node_local_commit_originals_match(
+        preparation, view, sealed_bindings,
+      ) &&
       preparation.view_contract(view, 7) is Ok(index) &&
       @publication.project_public_index_read(index) is Ok(scope) &&
       @publication.publication_store_index_row(
         index, max_wire_bytes, max_nodes, max_depth,
       )
-      is Ok((key, pointer)) &&
-      consume(
-        plan,
-        key,
-        scope.namespace_id,
-        scope.authority_scope_cid,
-        scope.run_definition_cid,
-        @publication.publication_contract_identity(index),
-        pointer,
-        @publication.publication_contract_json(index),
-      )
-    plan.original = None
-    let release = preparation.release_view(view)
-    if accepted {
-      release
+      is Ok((key, pointer)) {
+      match
+        preparation.prepare_store_commit_rows(
+          view, schemas, max_wire_bytes, max_nodes, max_depth,
+        ) {
+        Err(issue) => Err(issue)
+        Ok(original) => {
+          let plan = { original: Some(original), }
+          let accepted = consume(
+            plan,
+            key,
+            scope.namespace_id,
+            scope.authority_scope_cid,
+            scope.run_definition_cid,
+            @publication.publication_contract_identity(index),
+            pointer,
+            @publication.publication_contract_json(index),
+          )
+          plan.original = None
+          if accepted {
+            Ok(())
+          } else {
+            Err(@publication.CommitReferenceMismatch("store.original_commit"))
+          }
+        }
+      }
     } else {
       Err(@publication.CommitReferenceMismatch("store.original_commit"))
+    }
+    let release = preparation.release_view(view)
+    match outcome {
+      Ok(_) => release
+      Err(issue) => Err(issue)
     }
   })
 }
@@ -86,8 +98,8 @@ pub fn client_visit_node_local_publication_commit_rows(
   original : ClientNodeLocalPublicationCommit,
   visit : (String, String, Bytes, Bool) -> Bool,
 ) -> Result[Unit, @publication.PublicationCommitIssue] {
-  guard original.original is Some((preparation, view)) else {
+  guard original.original is Some(rows) else {
     return Err(@publication.CommitEncoding)
   }
-  preparation.visit_store_commit_rows(view, original.schemas, visit)
+  rows.visit(visit)
 }

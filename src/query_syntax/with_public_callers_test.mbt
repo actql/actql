@@ -148,15 +148,6 @@ test "WITH current public caller acquired-data-join-ambiguous-output" {
 }
 
 ///|
-test "WITH current public caller python-client-public.py" {
-  let script = parse_query_script(
-    "WITH seed AS (SELECT 1 AS n) FROM seed |> EXTEND n + 1 AS value |> SELECT value |> RESULT answer",
-    query_limits(),
-  ).unwrap()
-  assert_eq(query_binding_count(script_query(script)), 1)
-}
-
-///|
 test "WITH current public caller python_local_run_inputs.py" {
   let script = parse_query_script(
     "WITH seed AS (SELECT 1 AS n) FROM seed |> EXTEND n + 1 AS value |> SELECT value |> RESULT answer",

@@ -1,5 +1,7 @@
 # Sequence through the normal installed release entry
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-14-sequence-release-matrix/prepared-checks.mjs), [prepared-release-public.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-14-sequence-release-matrix/prepared-release-public.mjs) refer to the linked historical revision.
+
 This F05 preparation connects the existing Sequence fixture to the normal four
 release packages (`client-wire`, `sdk`, `local-node`, `node`). The consumer's
 closed `--sequence-only` option uses the existing source-free worker, public

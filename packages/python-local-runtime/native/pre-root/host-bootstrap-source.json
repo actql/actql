@@ -9,8 +9,8 @@
     },
     {
       "path": "src/platform_native/host_bootstrap/bootstrap_native.mbt",
-      "bytes": 25689,
-      "sha256": "297d553ae728a713af30ce048f9cb45ad21db2a3ad43d28b6c6951d5eee1987f"
+      "bytes": 27698,
+      "sha256": "f1af739931a02dce0b403e1b167335dda86c74df25ea753cc35053a6dd651516"
     },
     {
       "path": "src/platform_native/host_bootstrap/execution_domain_minimum_native.mbt",
@@ -64,8 +64,8 @@
     },
     {
       "path": "src/platform_native/host_bootstrap/bootstrap_wbtest.mbt",
-      "bytes": 9305,
-      "sha256": "ca77e648e5acd3d97a98a8aa3b9a374fb4fd5a5b92033c28943306074dc60c86"
+      "bytes": 9905,
+      "sha256": "0bc4d23d50c50043bbf41f56ba6c5fadea98f7b06da34a64feed72bca39373a8"
     },
     {
       "path": "src/platform_native/host_bootstrap/fd_supplier_wbtest.mbt",

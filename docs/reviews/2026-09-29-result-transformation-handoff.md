@@ -104,14 +104,16 @@ This is module/Host-driver evidence, not packed SDK acceptance. The packed
 Reach reproduction now passes capacity preparation but still rejects explicit
 Result ordering at the direct compilation boundary. Keep that rejection until
 C connects the transformation. The desired descending order differs from the
-Reach producer's ascending node order:
+Reach producer's ascending node order. Use the command below from the original
+checkout. [Historical reproduction script](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/scripts/reproduce-packed-reach-capacity.mjs)
 
 ```sh
 ACTQL_LOCAL_STATE_DIR="$PWD/_build/reach-result-state" \
   node scripts/reproduce-packed-reach-capacity.mjs <packed-installation>
 ```
 
-C must run this through both packed Local and HTTP after connection. Public
+The follow-up at the time called for packed Local and HTTP validation after
+connection. The Reach execution path used here was subsequently retired. Public
 source-text SDK/CLI routing and SGA syntax execution remain separate pending
 acceptance. No HTTP, remote provider, Linux CI or deployed-service success is
 claimed here. Full local gate results are recorded after the fixed-source run.

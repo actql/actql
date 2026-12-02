@@ -386,3 +386,51 @@ test "W0 original untyped large SUM refuses in Check and preparation under both 
     }
   }
 }
+
+///|
+test "Project Check settles only the bytes of present optional originals" {
+  let root = @resources.create_ledger({
+    planning_work: 1000,
+    attempts: 8,
+    holdings: 8,
+    transfer_bytes: 4096L,
+    retained_bytes: 4096L,
+    execution_bytes: 4096L,
+  }).unwrap()
+  for
+    (write_target_bytes, runtime_bytes, expected) in [
+      (0L, 0L, 96L),
+      (0L, 23L, 119L),
+      (17L, 23L, 136L),
+    ] {
+    let capacity = @resources.reserve_capacity(root, 512L, 512L).unwrap()
+    let held : StoredMockProjectCheck = {
+      project: 0,
+      base: 0,
+      configuration: 0,
+      capacity,
+      charged: 512L,
+      prepared_publication: None,
+      write_target_bytes,
+      write_targets: [],
+      runtime_cid: None,
+      data_path: None,
+      local_file: None,
+      environment: None,
+    }
+    assert_false(held.settle(root, 33L, 513L, runtime_bytes~))
+    assert_eq(held.charged, 512L)
+    assert_true(
+      @resources.capacity_reservation_matches(root, capacity, 512L, 512L),
+    )
+    assert_true(held.settle(root, 33L, 63L, runtime_bytes~))
+    assert_eq(held.charged, expected)
+    assert_true(
+      @resources.capacity_reservation_matches(
+        root, capacity, expected, expected,
+      ),
+    )
+    @resources.settle_capacity(root, capacity).unwrap()
+  }
+  assert_eq(@resources.ledger_usage(root).live_reservations, 0)
+}

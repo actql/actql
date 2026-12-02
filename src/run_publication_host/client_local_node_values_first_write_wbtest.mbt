@@ -13,6 +13,10 @@ fn verify_node_values_first_write(
     client_request_authority_scope_cid(request),
     @publication.run_definition_run_id(definition).unwrap(),
   )
+  let (locator, locator_body) = client_saved_run_reference_locator(
+    reference, request, definition,
+  ).unwrap()
+  let retained_locator : Ref[ClientJournalPhysicalRow?] = Ref(None)
   let anchor = inventory_row("issued", b"0", revision=2L)
   let caps = Ref(0)
   let observed = Ref(0)
@@ -82,6 +86,13 @@ fn verify_node_values_first_write(
           }
           return Err("foreign locator")
         }
+        if namespace_name == CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE {
+          if read_key == locator &&
+            limit == CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES.to_int64() {
+            return Ok(retained_locator.val)
+          }
+          return Err("foreign definition locator")
+        }
         assert_eq(namespace_name, "client_run_custody") catch {
           _ => abort("namespace")
         }
@@ -147,6 +158,10 @@ fn verify_node_values_first_write(
   assert_eq(caps.val, 0)
   assert_eq(observed.val, 3)
   cancelled.val = None
+  retained_locator.val = Some(inventory_row(locator, locator_body))
+  assert_true(select(anchor, None, true, binding, first) is Err(ForeignRun))
+  assert_eq(caps.val, 0)
+  retained_locator.val = None
   let selected = select(anchor, None, true, binding, first).unwrap()
   assert_true(caps.val > 0)
   verify_node_values_publisher(selected, publication_namespace, store_authority)
@@ -168,9 +183,6 @@ fn verify_node_values_first_write(
       true
     }),
   )
-  let (locator, locator_body) = client_saved_run_reference_locator(
-    reference, request, definition,
-  ).unwrap()
   assert_eq(visited.map(row => (row.0, row.1, row.2)), [
     ("client_run_custody", "issued", Some(2L)),
     ("client_runs", key, None),

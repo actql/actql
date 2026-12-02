@@ -267,7 +267,8 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     Err(issue) => return Err(OriginalResources(issue))
     Ok(value) => value
   }
-  let (file, marker, canonical, publication) = match
+  let canonical = self.session.canonical_journal is Some(_)
+  let (file, selection, publication) = match
     original.stage(@arena.HostRead, fn() {
       match self.session.require_current_original_read_roots() {
         Err(issue) => return Err(issue)
@@ -291,12 +292,34 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
         Err(issue) => return Err(issue)
         Ok(value) => value
       }
-      let canonical = match
-        self.session.select_canonical_journal(file, marker) {
+      if marker is None {
+        let files = self.session.settings.files
+        let count = files.length().to_int64() + 2L
+        let key_units = files
+          .iter()
+          .fold(init=0L, (total, file) => {
+            total + 5L + file.name.length().to_int64()
+          })
+        // The installation plan retains its own mutation records and keys
+        // through the first physical Write. All bodies alias admitted bytes.
+        let plan : @authorization.AccountConfigurationConstructionUnits = {
+          ..local_account_construction_zero,
+          record_headers: 3L + 2L * count,
+          reference_slots: 5L + 5L * count,
+          owned_utf16_units: key_units,
+        }
+        if !original.prepare_account_construction({
+            retained: plan,
+            execution: plan,
+          }) {
+          return Err(ConfigurationLimit)
+        }
+      }
+      let selection = match self.session.select_journal_adoption(file, marker) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      let publication = if canonical is Some(@host.InitializeOriginal(_)) {
+      let publication = if canonical && selection is @host.InitializeOriginal(_) {
         match self.session.prepare_canonical_publication_file() {
           Ok(value) => Some(value)
           Err(issue) => return Err(issue)
@@ -304,7 +327,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
       } else {
         None
       }
-      Ok((file, marker, canonical, publication))
+      Ok((file, selection, publication))
     }) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -312,17 +335,8 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
   // Only the actual original marker selects first initialization. Existing
   // Session admission and the existing-only open retain missing-state refusals.
   let ownership = file.ownership
-  let adoption_body = file.journal_custody
-  let first = if marker is None {
-    if self.session.existing_only {
-      return Err(CustodyLost)
-    }
-    true
-  } else {
-    // Retain the same existing-only open and original physical cleanup. A
-    // normal command does not copy/audit unrelated retained business history.
-    false
-  }
+  let adoption_body = native_journal_adoption_row(selection).row.body
+  let first = selection is @host.InitializeOriginal(_)
   if !first && self.initial_signing is Some(_) {
     return Err(AmbiguousInitialization)
   }
@@ -336,7 +350,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     self.session.journal_filename()
   let database = if self.session.retained_product is Some(retained) {
     guard !first &&
-      canonical is Some(@host.ObserveRetainedOriginal(_)) &&
+      canonical &&
       physical_equal(retained.resources.host, original.host) &&
       physical_equal(retained.resources.pair, original.pair) &&
       physical_equal(retained.resources.read, original.read) &&
@@ -352,8 +366,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
   } else {
     match
       original.stage(@arena.HostSqlite, fn() {
-        let opening : Result[@sqlite.Database, NativeLocalAdoptionIssue] = if canonical
-          is Some(_) {
+        let opening : Result[@sqlite.Database, NativeLocalAdoptionIssue] = if canonical {
           let shared_wal_bytes = match
             original.host.select_local_host_journal_shared_wal(original.pair) {
             Ok(value) => value
@@ -431,15 +444,14 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
       self.session.bind_journal_sqlite_originals(
         database,
         self.crypto,
-        adoption_body,
-        first,
+        selection,
         initial,
         self.ttl_ms,
         self.max_records,
         reads=Some(bootstrap.reads),
         bootstrap=Some(bootstrap),
         opening_ownership=Some(ownership),
-        canonical=canonical.map(selection => (queries, selection)),
+        canonical_queries=if canonical { Some(queries) } else { None },
         max_retained_intent_bytes=self.max_retained_intent_bytes,
       )
     }) {

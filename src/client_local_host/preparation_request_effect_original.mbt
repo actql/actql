@@ -143,7 +143,8 @@ pub fn client_captured_task_material_body_capacity(
   match purpose {
     "program" | "parameters" | "environment" | "run_materials" =>
       request_effect_material_body_layout(bytes, nodes, depth, false, purpose~)
-    "retention_policy_read"
+    "run_materials_read"
+    | "retention_policy_read"
     | "prepared_invocation_read"
     | "run_authorization_read"
     | "run_definition_read" =>

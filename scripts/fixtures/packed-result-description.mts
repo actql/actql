@@ -159,7 +159,8 @@ for (const mode of ['local', 'remote'] as const) {
           resultSchemaCid: description.resultSchemaCid,
           serialization: description.serialization}});
     }
-    offset = 70 * 60 * 1000;
+    // Installed Local Result payloads are retained for a day. Remote retains them for an hour.
+    offset = (mode === 'local' ? 25 * 60 : 70) * 60 * 1000;
     for (const {result, description} of completed) {
       assert.deepEqual(await result.describe(), description);
       await assert.rejects(result.all(), code('ResultUnavailable'));

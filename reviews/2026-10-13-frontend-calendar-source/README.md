@@ -1,5 +1,7 @@
 # Optional Calendar source connection
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-calendar-source/prepared-checks.mjs) refer to the linked historical revision.
+
 Original adopted main: `0c6e9546f400c7972008c95ec195ac959642e014`, normally merged into
 the preserved private Calendar branch. Original implementation commit
 `d040303e2ac333e6d3c3070d8920226543b0e3b0` and all earlier failures remain in history.
