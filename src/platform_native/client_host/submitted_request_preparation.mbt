@@ -166,10 +166,10 @@ pub fn[I] prepare_native_client_submitted_request_input(
         Ok(value) => value
       }
       let original = @resources.preparation_body_borrow_value(borrow).unwrap()
-      let lowered_effect_query = @local.prepared_request_query_lowering(
-          owner, input,
-        )
-        is Ok((lowered, _, _)) &&
+      let lowering = Ok(@local.prepared_request_query_lowering(owner, input)) catch {
+        issue => Err(issue)
+      }
+      let lowered_effect_query = lowering is Ok((lowered, _, _)) &&
         lowered.program is Some(program) &&
         physical_equal(
           program,

@@ -84,7 +84,7 @@ test "Request original Query lowers once and hands the same Program and Catalog 
     assert_true(physical_equal(parent.held_program.unwrap(), program))
     assert_true(
       physical_equal(
-        prepared_request_query_lowering(parent, input).unwrap().0.program.unwrap(),
+        prepared_request_query_lowering(parent, input).0.program.unwrap(),
         program,
       ),
     )

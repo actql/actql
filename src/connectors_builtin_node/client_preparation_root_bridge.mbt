@@ -863,7 +863,11 @@ pub fn client_program_prepared_request_query_lowering(
   ),
   @client_local_host.ClientRequestQueryLoweringIssue,
 ] {
-  let result = @client_local_host.prepared_request_query_lowering(parent, input)
+  let result = Ok(
+    @client_local_host.prepared_request_query_lowering(parent, input),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

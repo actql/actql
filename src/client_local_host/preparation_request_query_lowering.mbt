@@ -396,24 +396,21 @@ pub fn[I] lower_request_published_query(
 pub fn[I] prepared_request_query_lowering(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[
-  (
-    @frontend.Lowered,
-    @checked.PreparedSourceCatalog,
-    @frontend.DiagnosticSource,
-  ),
-  ClientRequestQueryLoweringIssue,
-] {
+) -> (
+  @frontend.Lowered,
+  @checked.PreparedSourceCatalog,
+  @frontend.DiagnosticSource,
+) raise ClientRequestQueryLoweringIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Request(ForeignOriginal))
+    raise Request(ForeignOriginal)
   }
   guard owner.phase != Selecting &&
     owner.query_syntax is Some(query) &&
     query.lowering is Some(selected) &&
     selected.output is Some(Ok(output)) else {
-    return Err(Request(WrongPhase))
+    raise Request(WrongPhase)
   }
-  Ok(output)
+  output
 }
 
 ///|
