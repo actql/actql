@@ -229,8 +229,8 @@ pub enum LocalManagedAvailableOutput[T] {
 type LocalManagedDispatchConfiguration[T]
 
 pub struct LocalManagedDispatchOperations[T] {
-  inputs : Array[LocalManagedInputTransfer[T]]
-  retained_inputs : Array[LocalInputTransfer]
+  inputs : FixedArray[LocalManagedInputTransfer[T]]
+  retained_inputs : FixedArray[LocalInputTransfer]
   execute : () -> Result[Unit, LocalDispatchIssue]
   advance : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
   request_cancel : () -> Bool

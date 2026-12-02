@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/map_capacity"
+
+// Values
+pub fn[K, V] map_bucket_capacity(Map[K, V]) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
