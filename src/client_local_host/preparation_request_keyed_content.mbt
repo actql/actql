@@ -167,10 +167,7 @@ pub fn[I] prepare_request_keyed_content_plan(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   workspace : @execution.ExecutionCapacity?,
-) -> Result[
-  ClientInstalledManagedKeyedPreparation,
-  ClientRequestProgramPlanIssue,
-] {
+) -> ClientInstalledManagedKeyedPreparation raise ClientRequestProgramPlanIssue {
   guard owner.phase == ContentPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -191,17 +188,20 @@ pub fn[I] prepare_request_keyed_content_plan(
     is Some((stage, source_index, _)) &&
     transport_bytes.length() == 2 &&
     transport_execution_bytes.length() == 2 else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let identity = @publication_host.prepared_client_identity(prepared)
   guard identity.program_definition_cid ==
     @publication_host.client_request_program_cid(request) &&
     identity.parameter_values_cid ==
     @publication_host.client_request_parameters_cid(request) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[
+    ClientInstalledManagedKeyedPreparation,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       guard request_local_original_query_construction_bytes(
           prepared, stage, source_index,
@@ -328,4 +328,5 @@ pub fn[I] prepare_request_keyed_content_plan(
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  result.unwrap_or_error()
 }

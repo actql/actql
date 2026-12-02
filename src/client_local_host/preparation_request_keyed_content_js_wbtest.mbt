@@ -107,7 +107,7 @@ fn request_keyed_constructor(
     fixture.execution,
     fixture.measurement,
     None,
-  ).unwrap_or_error()
+  )
 }
 
 ///|

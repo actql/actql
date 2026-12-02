@@ -520,7 +520,7 @@ pub fn client_program_prepare_request_keyed_content_plan(
     prefix_max_rows, prefix_max_work, max_entries, max_value_bytes, max_value_nodes,
     max_value_depth, max_frames,
   )
-  let result = @client_local_host.prepare_request_keyed_content_plan(
+  let prepared = @client_local_host.prepare_request_keyed_content_plan(
     parent,
     input,
     request,
@@ -542,8 +542,13 @@ pub fn client_program_prepare_request_keyed_content_plan(
     execution,
     measurement,
     workspace,
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
