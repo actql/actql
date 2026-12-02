@@ -600,19 +600,23 @@ pub fn[I] prepare_request_program_module_body(
   )? = None,
   runtime_compilation_limits? : @publication_host.ClientPureCompilationLimits? = None,
 ) -> Result[Unit, ClientRequestProgramPlanIssue] {
-  prepare_request_program_module_body_owned(
-    owner,
-    input,
-    contracts,
-    None,
-    manifests~,
-    compilation_limits~,
-    retained_output~,
-    provider_factory~,
-    invocation~,
-    source_free_max_work~,
-    runtime_compilation_limits~,
-  )
+  Ok(
+    prepare_request_program_module_body_owned(
+      owner,
+      input,
+      contracts,
+      None,
+      manifests~,
+      compilation_limits~,
+      retained_output~,
+      provider_factory~,
+      invocation~,
+      source_free_max_work~,
+      runtime_compilation_limits~,
+    )
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -638,17 +642,21 @@ pub fn[I] prepare_request_capture_module_body(
   guard plan.configuration is Some(configuration) else {
     return Err(Installed(Unsupported))
   }
-  prepare_request_program_module_body_owned(
-    owner,
-    input,
-    plan.installed_contracts,
-    Some(plan),
-    manifests~,
-    compilation_limits~,
-    retained_output=configuration.retained_output,
-    provider_factory~,
-    invocation~,
-  )
+  Ok(
+    prepare_request_program_module_body_owned(
+      owner,
+      input,
+      plan.installed_contracts,
+      Some(plan),
+      manifests~,
+      compilation_limits~,
+      retained_output=configuration.retained_output,
+      provider_factory~,
+      invocation~,
+    )
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -755,8 +763,8 @@ fn[I] prepare_request_program_module_body_owned(
     @publication.PublicationContract,
   )? = None,
   runtime_compilation_limits? : @publication_host.ClientPureCompilationLimits? = None,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
-  guard !owner.debug_plan_read else { return Err(Preparation(WrongPhase)) }
+) -> Unit raise ClientRequestProgramPlanIssue {
+  guard !owner.debug_plan_read else { raise Preparation(WrongPhase) }
   let prepared = retain_request_program_module_inputs(
     owner,
     input,
@@ -766,25 +774,23 @@ fn[I] prepare_request_program_module_body_owned(
     compilation_limits~,
     retained_output~,
     provider_factory~,
-  ) catch {
-    issue => return Err(issue)
-  }
+  )
   let selected_work = match
     client_local_source_free_max_work(source_free_max_work) {
     Some(work) => work
-    None => return Err(Preparation(Policy))
+    None => raise Preparation(Policy)
   }
   if captured is None {
     if owner.program_source_free_max_work is Some(original) &&
       original != selected_work {
-      return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
     }
     owner.program_source_free_max_work = Some(selected_work)
   } else if source_free_max_work is Some(_) {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[Unit, ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
       let installed = contracts.original
       // These are the original invocation objects, not a clock value or a
@@ -949,6 +955,10 @@ fn[I] prepare_request_program_module_body_owned(
       }
     },
   )
+  match result {
+    Ok(_) => ()
+    Err(issue) => raise issue
+  }
 }
 
 ///|
