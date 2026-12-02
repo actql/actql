@@ -33,15 +33,40 @@ fn local_policy_upgrade_current(
   connection : String,
   scope : String,
   append : Bool,
+  capture? : NativeLocalJournalCapture? = None,
 ) -> Bool {
-  if !(host.authority_scope_cid(principal, connection, crypto) is Ok(current) &&
+  if !(host.authority_scope_cid(principal, connection, crypto, capture~)
+    is Ok(current) &&
     current == scope) {
     return false
   }
   for
     operation in (if append { ["submit", "publish", "read"] } else { ["read"] }) {
-    if !(host.authorize({ principal, connection, resource: "run", operation, })
-      is Ok(@authorization.Allow(_))) {
+    let access : @authorization.AccessTuple = {
+      principal,
+      connection,
+      resource: "run",
+      operation,
+    }
+    let authorized = match capture {
+      None => host.authorize(access)
+      Some(original) if append =>
+        original.with_current_adoption_material_in_original_read((
+          actual,
+          material,
+          _,
+        ) => {
+          guard physical_equal(actual, host) else { return Err(CustodyLost) }
+          native_timing_count(35)
+          @host.client_local_adopted_account_outcome(
+            material,
+            actual.database,
+            access,
+          ).map_err(local_current_material_issue)
+        })
+      Some(original) => original.authorize_in_original_read(access)
+    }
+    if !(authorized is Ok(@authorization.Allow(_))) {
       return false
     }
   }
@@ -54,11 +79,12 @@ fn local_policy_upgrade_current(
 fn local_policy_upgrade_packet(
   host : NativeLocalHostConnection,
   payload : Bytes,
+  reads? : NativeClientJournalReadAccess? = None,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   if payload.length() > 5632 {
     return Err(CapacityExceeded)
   }
-  let (key, _, _) = match read_epoch_custody(host.database) {
+  let (key, _, _) = match read_epoch_custody(host.database, reads~) {
     Ok(value) => value
     Err(issue) => return Err(Epoch(issue))
   }
@@ -180,7 +206,7 @@ fn read_local_policy_upgrade_original_with_runtime_dependency(
   }
   let files : Array[NativeLocalSelectedFile] = []
   for name in [fields[5], fields[11], fields[9], fields[13]] {
-    match local_run_policy_selected(host, name) {
+    match local_run_policy_selected(host, name, capture~) {
       Ok(file) => files.push(file)
       Err(issue) => return Err(issue)
     }
@@ -193,7 +219,7 @@ fn read_local_policy_upgrade_original_with_runtime_dependency(
     Err(_) => return Err(CustodyLost)
   }
   guard selection.expiry is Absolute(_) else { return Err(CustodyLost) }
-  let common = match
+  let (common, _) = match
     local_run_policy_common_originals(
       host.session.source_body,
       files[1].body,
@@ -285,11 +311,12 @@ fn read_local_policy_upgrade_original_with_runtime_dependency(
 fn local_policy_legacy_admissions(
   host : NativeLocalHostConnection,
   scope : String,
+  reads? : NativeClientJournalReadAccess? = None,
 ) -> Result[
   Array[@host.ClientLocalLegacyPolicyRun],
   NativeClientRunJournalIssue,
 ] {
-  match host.journal.submitted_intent_custody() {
+  match host.journal.submitted_intent_custody(reads~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -298,7 +325,12 @@ fn local_policy_legacy_admissions(
   let mut count = 0
   while true {
     let row = match
-      host.database.scan_after("client_submitted_intents", cursor) {
+      scan_client_journal_value(
+        host.database,
+        "client_submitted_intents",
+        cursor,
+        reads,
+      ) {
       Ok(value) => value
       Err(@sqlite.NotFound) => break
       Err(issue) => return Err(Physical(issue))
@@ -307,19 +339,23 @@ fn local_policy_legacy_admissions(
     if count > host.journal.max_records {
       return Err(CustodyLost)
     }
-    let decoded = match @host.decode_client_submitted_journal_row(row.body) {
+    let decoded = match
+      @host.decode_client_submitted_journal_row(
+        row.body,
+        before_construction=submitted_decode_construction(host.database, reads),
+      ) {
       Ok(value) => value
       Err(_) => return Err(CustodyLost)
     }
     let reference = native_submission_reference_record(decoded.reference)
-    let original = match host.journal.retained_submission(reference) {
+    let original = match host.journal.retained_submission(reference, reads~) {
       Ok(Some(value)) => value
       Ok(None) => return Err(CustodyLost)
       Err(issue) => return Err(issue)
     }
     if original.run_admission is Some(admission) &&
       @host.client_request_authority_scope_cid(admission.request) == scope {
-      let run = match host.journal.retained(admission.request) {
+      let run = match host.journal.retained(admission.request, reads~) {
         Ok(Some(value)) => value
         Ok(None) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
@@ -383,41 +419,119 @@ pub fn NativeLocalHostConnection::upgrade_run_policy(
   retention_file : String,
   store_file : String,
 ) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue] {
+  self.upgrade_run_policy_with_operations(
+    crypto, principal, connection, operation_id, read_file, run_file, retention_file,
+    store_file,
+  )
+}
+
+///|
+/// Append only in the selected installation's existing Journal. Use the
+/// original transaction return and retire installation observations on mutation.
+pub fn NativeLocalJournalCapture::upgrade_run_policy_in_original_read(
+  self : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  operation_id : String,
+  read_file : String,
+  run_file : String,
+  retention_file : String,
+  store_file : String,
+) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue] {
+  let written = Ref(false)
+  self
+  .with_current_adoption_material_in_original_read(
+    (host, _, operations) => {
+      host
+      .upgrade_run_policy_with_operations(
+        self.crypto,
+        principal,
+        connection,
+        operation_id,
+        read_file,
+        run_file,
+        retention_file,
+        store_file,
+        capture=Some(self),
+        operations=Some(operations),
+      )
+      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+    },
+    installation_written=Some(written),
+  )
+  .map_err(issue => {
+    match issue {
+      Journal(original) => original
+      _ => CustodyLost
+    }
+  })
+}
+
+///|
+fn NativeLocalHostConnection::upgrade_run_policy_with_operations(
+  self : NativeLocalHostConnection,
+  crypto : @crypto.Library,
+  principal : String,
+  connection : String,
+  operation_id : String,
+  read_file : String,
+  run_file : String,
+  retention_file : String,
+  store_file : String,
+  capture? : NativeLocalJournalCapture? = None,
+  operations? : NativeClientJournalOperationAccess? = None,
+) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue] {
   if operation_id.is_empty() ||
     operation_id.length() > 128 ||
     operation_id.contains("\u{0000}") {
     return Err(InvalidSubmission)
   }
-  let scope = match self.authority_scope_cid(principal, connection, crypto) {
+  let scope = match
+    self.authority_scope_cid(principal, connection, crypto, capture~) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
   let current = () => {
     local_policy_upgrade_current(
-      self, crypto, principal, connection, scope, true,
+      self,
+      crypto,
+      principal,
+      connection,
+      scope,
+      true,
+      capture~,
     )
   }
   if !current() {
     return Err(AuthorizationDenied)
   }
-  self.journal.transaction(() => {
+  let reads = operations.map(value => value.reads)
+  let append : () -> Result[
+    NativeLocalPolicyUpgradeReceipt,
+    NativeClientRunJournalIssue,
+  ] = () => {
     if !current() {
       return Err(AuthorizationDenied)
     }
-    let (count, revision) = match self.installation_custody() {
+    let (count, revision) = match
+      self.installation_custody(capture~, operations~) {
       Ok(value) => value
       Err(issue) => return Err(local_policy_upgrade_custody_issue(issue))
     }
     match
-      self.database.read(
-        "client_local_installation_originals", local_policy_upgrade_key,
+      read_client_journal_value(
+        self.database,
+        "client_local_installation_originals",
+        local_policy_upgrade_key,
+        reads,
       ) {
       Ok(row) => {
-        let existing = match read_local_policy_upgrade_original(self, row) {
+        let existing = match
+          read_local_policy_upgrade_original(self, row, capture~, reads~) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-        let pair = match self.runtime_policy_pair(scope) {
+        let pair = match self.runtime_policy_pair(scope, capture~) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
@@ -454,13 +568,15 @@ pub fn NativeLocalHostConnection::upgrade_run_policy(
     // Reserve before copying any append material. Rollback retains the original
     // counter and custody if a later validation, encoding or commit fails.
     match
-      self.database.reserve_capacity_in_transaction(
+      reserve_client_journal_capacity(
+        self.database,
         "client_local_settings",
         "installation:" + local_policy_upgrade_key,
         8192L,
         1L,
         65536L,
         8L,
+        operations,
       ) {
       Ok(true) => ()
       Ok(false) => return Err(CustodyLost)
@@ -469,7 +585,7 @@ pub fn NativeLocalHostConnection::upgrade_run_policy(
     }
     let files : Array[NativeLocalSelectedFile] = []
     for name in [read_file, run_file, retention_file, store_file] {
-      match local_run_policy_selected(self, name) {
+      match local_run_policy_selected(self, name, capture~) {
         Ok(file) => files.push(file)
         Err(issue) => return Err(issue)
       }
@@ -483,7 +599,7 @@ pub fn NativeLocalHostConnection::upgrade_run_policy(
       selection.connection == connection else {
       return Err(ChangedIntent)
     }
-    let common = match
+    let (common, _) = match
       local_run_policy_common_originals(
         self.session.source_body,
         files[1].body,
@@ -497,7 +613,7 @@ pub fn NativeLocalHostConnection::upgrade_run_policy(
       Ok(value) => value
       Err(_) => return Err(CustodyLost)
     }
-    let legacy = match local_policy_legacy_admissions(self, scope) {
+    let legacy = match local_policy_legacy_admissions(self, scope, reads~) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -516,7 +632,7 @@ pub fn NativeLocalHostConnection::upgrade_run_policy(
     }
     // The same reserved append contains the immutable runtime correspondence.
     // An old fifteen-key append is never repaired/backfilled on restore.
-    let body = match self.runtime_policy_pair(scope) {
+    let body = match self.runtime_policy_pair(scope, capture~) {
       Err(issue) => return Err(issue)
       Ok(None) => @host.client_local_run_policy_upgrade_body(original)
       Ok(Some(pair)) =>
@@ -528,7 +644,7 @@ pub fn NativeLocalHostConnection::upgrade_run_policy(
     if body.length() > 5632 {
       return Err(CapacityExceeded)
     }
-    let packet = match local_policy_upgrade_packet(self, body) {
+    let packet = match local_policy_upgrade_packet(self, body, reads~) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -536,18 +652,24 @@ pub fn NativeLocalHostConnection::upgrade_run_policy(
       return Err(AuthorizationDenied)
     }
     match
-      self.database.insert(
-        "client_local_installation_originals", local_policy_upgrade_key, packet,
+      insert_client_journal_value(
+        self.database,
+        "client_local_installation_originals",
+        local_policy_upgrade_key,
+        packet,
+        operations,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(Physical(issue))
     }
     match
-      self.database.compare_exchange(
+      compare_exchange_client_journal_value(
+        self.database,
         "client_local_installation_custody",
         "issued",
         revision,
         @utf8.encode((count + 1).to_string()),
+        operations,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(Physical(issue))
@@ -556,12 +678,18 @@ pub fn NativeLocalHostConnection::upgrade_run_policy(
       return Err(AuthorizationDenied)
     }
     let saved = match
-      read_local_policy_upgrade_original(self, { body: packet, revision: 0L, }) {
+      read_local_policy_upgrade_original(
+        self,
+        { body: packet, revision: 0L, },
+        capture~,
+        reads~,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
     local_policy_upgrade_receipt(self, saved)
-  })
+  }
+  self.journal.transaction_with_reads(append, reads~)
 }
 
 ///|
@@ -574,60 +702,117 @@ pub fn NativeLocalHostConnection::lookup_run_policy_upgrade(
   connection : String,
   operation_id : String,
 ) -> Result[NativeLocalPolicyUpgradeReceipt?, NativeClientRunJournalIssue] {
+  self.lookup_run_policy_upgrade_with_reads(
+    crypto, principal, connection, operation_id,
+  )
+}
+
+///|
+pub fn NativeLocalJournalCapture::lookup_run_policy_upgrade_in_original_read(
+  self : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  operation_id : String,
+) -> Result[NativeLocalPolicyUpgradeReceipt?, NativeClientRunJournalIssue] {
+  match
+    self.with_current_adoption_material_in_original_read((host, _, operations) => {
+      host
+      .lookup_run_policy_upgrade_with_reads(
+        self.crypto,
+        principal,
+        connection,
+        operation_id,
+        capture=Some(self),
+        operations=Some(operations),
+      )
+      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+    }) {
+    Ok(observed) => Ok(observed)
+    Err(NativeLocalAdoptionIssue::Journal(issue)) => Err(issue)
+    Err(NativeLocalAdoptionIssue::Epoch(issue)) => Err(Epoch(issue))
+    Err(_) => Err(CustodyLost)
+  }
+}
+
+///|
+fn NativeLocalHostConnection::lookup_run_policy_upgrade_with_reads(
+  self : NativeLocalHostConnection,
+  crypto : @crypto.Library,
+  principal : String,
+  connection : String,
+  operation_id : String,
+  capture? : NativeLocalJournalCapture? = None,
+  operations? : NativeClientJournalOperationAccess? = None,
+) -> Result[NativeLocalPolicyUpgradeReceipt?, NativeClientRunJournalIssue] {
   if operation_id.is_empty() ||
     operation_id.length() > 128 ||
     operation_id.contains("\u{0000}") {
     return Err(InvalidSubmission)
   }
-  let scope = match self.authority_scope_cid(principal, connection, crypto) {
+  let scope = match
+    self.authority_scope_cid(principal, connection, crypto, capture~) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
   let current = () => {
     local_policy_upgrade_current(
-      self, crypto, principal, connection, scope, false,
+      self,
+      crypto,
+      principal,
+      connection,
+      scope,
+      false,
+      capture~,
     )
   }
   if !current() {
     return Err(AuthorizationDenied)
   }
-  self.journal.transaction(() => {
-    if !current() {
-      return Err(AuthorizationDenied)
-    }
-    match self.installation_custody() {
-      Ok(_) => ()
-      Err(_) => return Err(CustodyLost)
-    }
-    let existing = match
-      self.database.read(
-        "client_local_installation_originals", local_policy_upgrade_key,
-      ) {
-      Ok(row) => {
-        let value = match read_local_policy_upgrade_original(self, row) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        if value.scope != scope {
-          return Err(AuthorizationDenied)
-        }
-        if value.operation_id != operation_id {
-          return Err(ChangedIntent)
-        }
-        Some(value)
+  let reads = operations.map(access => access.reads)
+  self.journal.transaction_with_reads(
+    () => {
+      if !current() {
+        return Err(AuthorizationDenied)
       }
-      Err(@sqlite.NotFound) => None
-      Err(issue) => return Err(Physical(issue))
-    }
-    if !current() {
-      return Err(AuthorizationDenied)
-    }
-    match existing {
-      None => Ok(None)
-      Some(value) =>
-        local_policy_upgrade_receipt(self, value).map(value => Some(value))
-    }
-  })
+      match self.installation_custody(capture~, operations~) {
+        Ok(_) => ()
+        Err(_) => return Err(CustodyLost)
+      }
+      let existing = match
+        read_client_journal_value(
+          self.database,
+          "client_local_installation_originals",
+          local_policy_upgrade_key,
+          reads,
+        ) {
+        Ok(row) => {
+          let value = match
+            read_local_policy_upgrade_original(self, row, capture~, reads~) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+          if value.scope != scope {
+            return Err(AuthorizationDenied)
+          }
+          if value.operation_id != operation_id {
+            return Err(ChangedIntent)
+          }
+          Some(value)
+        }
+        Err(@sqlite.NotFound) => None
+        Err(issue) => return Err(Physical(issue))
+      }
+      if !current() {
+        return Err(AuthorizationDenied)
+      }
+      match existing {
+        None => Ok(None)
+        Some(value) =>
+          local_policy_upgrade_receipt(self, value).map(value => Some(value))
+      }
+    },
+    reads~,
+  )
 }
 
 ///|
@@ -804,7 +989,10 @@ fn policy_binding_from_upgrade(
     store_file: upgrade.files[3],
     origin: Upgraded(upgrade.packet, wire),
     profile: upgrade.profile,
+    selected_result_policy_cid: None,
     read_selection_cid: cid,
+    sdk_read: None,
+    sdk_store: None,
   })
 }
 

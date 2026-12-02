@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
@@ -20,7 +21,7 @@ test('Native File Model Effect inputs retain the File source and an independent 
   const fixture = nativeFileModelEffect('model-task:churn-risk.v1');
   const {files, document, before, after} = fixture;
   const project = JSON.parse(files['actql.config.json']);
-  assert.equal(project.state_dir, './host');
+  assert.equal(project.state_dir, './' + localSqliteFormat.storeLocation.stateDirectory);
   assert.deepEqual(project.mock.answers, {});
   assert.deepEqual(JSON.parse(files['model-tasks.json']).tasks, {});
   assert.deepEqual(JSON.parse(files['model-tasks.json']).providers, {});

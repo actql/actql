@@ -25,11 +25,12 @@ fn[E] sdk_delivery_stored_contract(
   kind : String,
   key : String,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
+  require_original? : Bool = false,
 ) -> Result[
   @publication.PublicationContract,
   LocalSDKReadDeliveryObservationIssue[E],
 ] {
-  let row = match read("publication_contract", key) {
+  let row = match read(@publication.PUBLICATION_STORE_CONTRACT_NAMESPACE, key) {
     Err(issue) => return Err(Observation(issue))
     Ok(None) => return Err(MissingOriginal)
     Ok(Some(row)) => row
@@ -43,7 +44,14 @@ fn[E] sdk_delivery_stored_contract(
     Ok(contract) => contract
     Err(issue) => return Err(Contract(issue))
   }
-  if @publication.publication_contract_identity(contract) != key {
+  if @publication.publication_contract_identity(contract) != key ||
+    (
+      require_original &&
+      (
+        row.revision != 0L ||
+        wire != @publication.publication_contract_json(contract)
+      )
+    ) {
     return Err(ChangedOriginal)
   }
   Ok(contract)
@@ -92,8 +100,9 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
     Err(issue) => return Err(Store(Preparation(StoredChain(issue))))
     Ok(_) => ()
   }
-  let attempt_key = @sha.hex(@utf8.encode(attempt_id))
-  let row = match read("delivery_attempt", attempt_key) {
+  let attempt_key = @publication.delivery_attempt_storage_key(attempt_id)
+  let row = match
+    read(@publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE, attempt_key) {
     Err(issue) => return Err(Observation(issue))
     Ok(None) => {
       match current() {
@@ -116,11 +125,12 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
     }
     Ok(Some(row)) => row
   }
-  if row.key != attempt_key || row.revision < 0L || row.body.length() != 71 {
+  if row.key != attempt_key || row.revision < 0L {
     return Err(ChangedOriginal)
   }
-  let attempt_cid = @utf8.decode(row.body) catch {
-    _ => return Err(ChangedOriginal)
+  guard @publication.admit_publication_store_contract_pointer(row.body)
+    is Some(attempt_cid) else {
+    return Err(ChangedOriginal)
   }
   let attempt = match
     sdk_delivery_stored_contract("delivery_attempt", attempt_cid, read) {
@@ -181,7 +191,48 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
     Ok(false) => return Err(ChangedOriginal)
     Ok(true) => ()
   }
-  let row = match read("result_read_grant_usage", grant_cid) {
+  let (record, receipt, action) = match
+    observe_sdk_delivery_continuation(attempt, grant, (table, key, _) => {
+      read(table, key)
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  // The physical readers may revoke authority or cancel the borrowed full
+  // chain. Recheck after the last read before exposing even private metadata.
+  let final_grant = match
+    issue_local_sdk_read_grant_for_source(
+      source, account, finite, selection, host_adoption_cid, owner, view, result_name,
+      format, attempt_id, requested_at, max_results, read, current,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Store(issue))
+  }
+  if @publication.publication_contract_json(final_grant) !=
+    @publication.publication_contract_json(grant) {
+    return Err(ChangedOriginal)
+  }
+  Ok({ grant, attempt, record, receipt, action, })
+}
+
+///|
+fn[E] observe_sdk_delivery_continuation(
+  attempt : @publication.PublicationContract,
+  grant : @publication.PublicationContract,
+  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  require_streaming_original? : Bool = false,
+) -> Result[
+  (
+    @publication.PublicationContract?,
+    @publication.PublicationContract?,
+    @publication.ExistingDeliveryAttemptAction,
+  ),
+  LocalSDKReadDeliveryObservationIssue[E],
+] {
+  let attempt_cid = @publication.publication_contract_identity(attempt)
+  let grant_cid = @publication.publication_contract_identity(grant)
+  let row = match
+    read(@publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE, grant_cid, 65536) {
     Err(issue) => return Err(Observation(issue))
     Ok(None) => return Err(MissingOriginal)
     Ok(Some(row)) => row
@@ -208,76 +259,39 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
     // A proposed successor is not evidence that the original use was saved.
     return Err(MissingOriginal)
   }
-  let record = match read("delivery_record_head", attempt_cid) {
+  let (record, receipt) = match
+    read(
+      @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+      attempt_cid,
+      65536,
+    ) {
     Err(issue) => return Err(Observation(issue))
-    Ok(None) => None
-    Ok(Some(row)) => {
-      if row.key != attempt_cid ||
-        row.revision < 0L ||
-        row.body.length() > 65536 {
-        return Err(ChangedOriginal)
-      }
-      let wire = @utf8.decode(row.body) catch {
-        _ => return Err(ChangedOriginal)
-      }
-      let record = match
-        @publication.admit_publication_contract(
-          "delivery_record", wire, 65536, 8192, 64,
+    Ok(None) if require_streaming_original => return Err(MissingOriginal)
+    Ok(None) => (None, None)
+    Ok(Some(head)) =>
+      match
+        @host.observe_client_publication_delivery_record(
+          attempt,
+          head,
+          65536,
+          8192,
+          64,
+          read,
+          require_streaming_original~,
         ) {
-        Ok(value) => value
-        Err(issue) => return Err(Contract(issue))
+        Ok((record, receipt)) => (Some(record), receipt)
+        Err(Read(issue)) => return Err(Observation(issue))
+        Err(MissingRecord | MissingReceipt) => return Err(MissingOriginal)
+        Err(ChangedOriginal) => return Err(ChangedOriginal)
+        Err(Contract(issue)) => return Err(Contract(issue))
+        Err(Issuance(issue)) => return Err(Issuance(issue))
       }
-      Some(record)
-    }
-  }
-  let receipt = match record {
-    None => None
-    Some(record) => {
-      let projection = match @publication.project_delivery_record(record) {
-        Ok(projection) => projection
-        Err(issue) => return Err(Issuance(issue))
-      }
-      if projection.delivery_attempt_cid != attempt_cid {
-        return Err(ChangedOriginal)
-      }
-      match projection.result_delivery_receipt_cid {
-        None => None
-        Some(cid) => {
-          let receipt = match
-            sdk_delivery_stored_contract("result_delivery_receipt", cid, read) {
-            Ok(receipt) => receipt
-            Err(issue) => return Err(issue)
-          }
-          match
-            @publication.validate_delivery_success_evidence(
-              attempt, receipt, record,
-            ) {
-            Err(issue) => return Err(Issuance(issue))
-            Ok(_) => Some(receipt)
-          }
-        }
-      }
-    }
   }
   let action = @publication.prepare_existing_delivery_attempt(record)
   if action == @publication.DeliveryConfirmSucceededRecord && receipt is None {
     return Err(MissingOriginal)
   }
-  // The physical readers may revoke authority or cancel the borrowed full
-  // chain. Recheck after the last read before exposing even private metadata.
-  let final_grant = match
-    issue_local_sdk_read_grant_for_source(
-      source, account, finite, selection, host_adoption_cid, owner, view, result_name,
-      format, attempt_id, requested_at, max_results, read, current,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Store(issue))
-  }
-  if @publication.publication_contract_json(final_grant) !=
-    @publication.publication_contract_json(grant) {
-    return Err(ChangedOriginal)
-  }
-  Ok({ grant, attempt, record, receipt, action, })
+  Ok((record, receipt, action))
 }
 
 ///|
@@ -338,6 +352,13 @@ pub fn[E] local_sdk_read_delivery_lookup_wire_for_source(
     Err(MissingAttempt) => return Ok("{\"kind\":\"not_found\"}")
     Err(issue) => return Err(issue)
   }
+  sdk_delivery_lookup_wire(observed)
+}
+
+///|
+fn[E] sdk_delivery_lookup_wire(
+  observed : LocalSDKReadDeliveryObservation,
+) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]] {
   // These are already admitted canonical contract objects. No user text is
   // concatenated, interpreted as a contract or used to build an authority.
   let attempt = @publication.publication_contract_json(observed.attempt)

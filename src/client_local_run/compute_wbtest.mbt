@@ -10,8 +10,24 @@ fn compute_host(plan : LocalRunPlan) -> LocalComputeHost raise {
 }
 
 ///|
-fn compute_start(host : LocalComputeHost) -> LocalComputeStart {
-  let current = account(Allow)
+fn compute_plan_permit(
+  plan : LocalRunPlan,
+  current : @authorization.AdmittedAccountConfiguration,
+) -> @authorization.DispatchAuthorization {
+  @authorization.bind_dispatch_authorization(
+    current,
+    plan.tuple,
+    Activation,
+    @host.prepared_client_identity(@input.local_prepared_program(plan.input)).program_definition_cid,
+    plan.execution_context_cid,
+  ).unwrap()
+}
+
+///|
+fn compute_start(
+  host : LocalComputeHost,
+  current? : @authorization.AdmittedAccountConfiguration = account(Allow),
+) -> LocalComputeStart {
   confirm_local_compute_start(
     host,
     host.plan.request,
@@ -20,10 +36,10 @@ fn compute_start(host : LocalComputeHost) -> LocalComputeStart {
     true,
     false,
     false,
-    permit(host.plan.input, current),
+    compute_plan_permit(host.plan, current),
     current,
-    tuple(),
-    context_cid(),
+    host.plan.tuple,
+    host.plan.execution_context_cid,
   ).unwrap()
 }
 

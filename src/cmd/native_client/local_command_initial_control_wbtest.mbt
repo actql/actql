@@ -29,7 +29,6 @@ test "Initial command control keeps contextual parse failure without physical ac
   assert_true(message.contains("--definitely-unknown"))
   assert_true(message.contains("Usage:"))
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|
@@ -44,7 +43,6 @@ test "Initial command control rejects selected input without original raw observ
   }
   assert_true(failed)
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|
@@ -306,7 +304,6 @@ test "Selected command preparation missing compiled layouts refuses before backi
   }
   assert_eq(failure, "LocalCommandPreparationLayoutUnavailable")
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|
@@ -348,12 +345,4 @@ test "cleanup cause exposes only closed categories and leaves original family un
   )
   assert_eq(command_preparation_cleanup_kind(store), "business-store")
   assert_eq(command_preparation_cleanup_cause(store), "LegacyStoreFormat")
-}
-
-///|
-test "initial Crypto filesystem diagnostic retains its family without private details" {
-  assert_eq(
-    initial_crypto_issue_message(Filesystem(@local_filesystem.InvalidName)),
-    "Filesystem(InvalidName)",
-  )
 }

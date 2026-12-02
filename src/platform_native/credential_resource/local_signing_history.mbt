@@ -23,6 +23,21 @@ struct NativeLocalSigningHistoryCandidate {
 }
 
 ///|
+/// Physical read callbacks for the same original credential Journal transaction.
+pub(all) struct NativeLocalSigningHistoryReadAccess {
+  database : @sqlite.Database
+  lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
+  read : (String, String) -> Result[
+    @sqlite.NativeJournalValue,
+    @sqlite.NativeSqliteIssue,
+  ]
+  scan : (String, String) -> Result[
+    @sqlite.NativeJournalEntry,
+    @sqlite.NativeSqliteIssue,
+  ]
+}
+
+///|
 /// Read within the caller's original journal transaction. This never begins or
 /// commits one, advances UTC, reserves capacity, claims an ordinal, repairs a
 /// missing use/outcome, signs, renews or emits an authorization result.
@@ -32,12 +47,28 @@ pub fn prepare_native_local_signing_history_candidate(
   grant : @credential.LocalSigningCredentialGrant,
   use_id : String,
 ) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue] {
+  prepare_local_signing_history_candidate(database, grant, use_id, None)
+}
+
+///|
+fn prepare_local_signing_history_candidate(
+  database : @sqlite.Database,
+  grant : @credential.LocalSigningCredentialGrant,
+  use_id : String,
+  access : NativeLocalSigningHistoryReadAccess?,
+) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue] {
+  if access is Some(original) && !physical_equal(database, original.database) {
+    return Err(Journal(@sqlite.Collision))
+  }
   if use_id.is_empty() || use_id.length() > 256 {
     return Err(Credential(@credential.CredentialGrantInactive))
   }
   let grant_cid = @credential.local_signing_credential_grant_cid(grant)
-  let ordinal = match
-    database.lookup_claim_ordinal(use_scope(grant_cid), use_id) {
+  let claim = match access {
+    Some(original) => (original.lookup_claim)(use_scope(grant_cid), use_id)
+    None => database.lookup_claim_ordinal(use_scope(grant_cid), use_id)
+  }
+  let ordinal = match claim {
     Ok(Some(value)) => value
     Ok(None) => return Err(Journal(@sqlite.NotFound))
     Err(issue) => return Err(Journal(issue))
@@ -46,7 +77,13 @@ pub fn prepare_native_local_signing_history_candidate(
   if ordinal > max_uses.to_int64() {
     return Err(Journal(@sqlite.Collision))
   }
-  let row = match database.read(use_scope(grant_cid), use_id) {
+  let row = match
+    read_local_signing_history_row(
+      database,
+      access,
+      use_scope(grant_cid),
+      use_id,
+    ) {
     Ok(value) if value.revision == 0L => value
     Ok(_) => return Err(Journal(@sqlite.Collision))
     Err(issue) => return Err(Journal(issue))
@@ -62,7 +99,13 @@ pub fn prepare_native_local_signing_history_candidate(
   }
   // Signing has no HTTP status. Do not reuse a permissive status parser or
   // manufacture status 200; only these existing exact terminal bytes apply.
-  let observed = match database.read(outcome_scope(grant_cid), use_id) {
+  let observed = match
+    read_local_signing_history_row(
+      database,
+      access,
+      outcome_scope(grant_cid),
+      use_id,
+    ) {
     Err(@sqlite.NotFound) => Claimed
     Err(issue) => return Err(Journal(issue))
     Ok(value) if value.revision == 0L =>
@@ -85,6 +128,19 @@ pub fn prepare_native_local_signing_history_candidate(
 }
 
 ///|
+fn read_local_signing_history_row(
+  database : @sqlite.Database,
+  access : NativeLocalSigningHistoryReadAccess?,
+  bucket : String,
+  key : String,
+) -> Result[@sqlite.NativeJournalValue, @sqlite.NativeSqliteIssue] {
+  match access {
+    Some(original) => (original.read)(bucket, key)
+    None => database.read(bucket, key)
+  }
+}
+
+///|
 /// History of the one-original-signature Local operation. Its retained grant
 /// selects the exact use; no caller ID, new ordinal or live use authorization
 /// is accepted. The generic multi-use history reader remains unchanged.
@@ -92,16 +148,18 @@ fn local_original_signing_history_for_purpose(
   purpose : @credential.LocalSigningPurpose,
   database : @sqlite.Database,
   grant : @credential.LocalSigningCredentialGrant,
+  access? : NativeLocalSigningHistoryReadAccess? = None,
 ) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue] {
   let scope = @credential.local_signing_credential_grant_scope(grant)
   if scope.purpose != purpose {
     return Err(Credential(@credential.CredentialGrantInactive))
   }
   let candidate = match
-    prepare_native_local_signing_history_candidate(
+    prepare_local_signing_history_candidate(
       database,
       grant,
       scope.attempt_id,
+      access,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -117,14 +175,18 @@ fn local_original_signing_history_for_purpose(
   // At most two rows per existing bucket distinguish the exact original from
   // a legacy/foreign use or orphan outcome. Never enumerate an unbounded stream
   // or repair a missing expected use from the other row.
+  let scan = match access {
+    Some(original) => original.scan
+    None => (bucket, cursor) => database.scan_after(bucket, cursor)
+  }
   for bucket in [use_scope(cid), outcome_scope(cid)] {
-    let first = match database.scan_after(bucket, "") {
+    let first = match scan(bucket, "") {
       Ok(row) if row.key == scope.attempt_id => row
       Ok(_) => return Err(Journal(@sqlite.Collision))
       Err(@sqlite.NotFound) => continue
       Err(issue) => return Err(Journal(issue))
     }
-    match database.scan_after(bucket, first.key) {
+    match scan(bucket, first.key) {
       Err(@sqlite.NotFound) => ()
       Ok(_) => return Err(Journal(@sqlite.Collision))
       Err(issue) => return Err(Journal(issue))
@@ -162,11 +224,13 @@ pub fn NativeLocalSigningHistoryCandidate::observed_outcome(
 pub fn prepare_native_local_original_signing_history_candidate(
   database : @sqlite.Database,
   grant : @credential.LocalSigningCredentialGrant,
+  access? : NativeLocalSigningHistoryReadAccess? = None,
 ) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue] {
   local_original_signing_history_for_purpose(
     @credential.ReviewerProof,
     database,
     grant,
+    access~,
   )
 }
 
@@ -175,10 +239,12 @@ pub fn prepare_native_local_original_signing_history_candidate(
 pub fn prepare_native_local_initial_host_signing_history_candidate(
   database : @sqlite.Database,
   grant : @credential.LocalSigningCredentialGrant,
+  access? : NativeLocalSigningHistoryReadAccess? = None,
 ) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue] {
   local_original_signing_history_for_purpose(
     @credential.HostAttestation,
     database,
     grant,
+    access~,
   )
 }

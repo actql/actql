@@ -115,6 +115,66 @@ test('submission keeps the original retained intent ahead of every codec', async
   assert.equal(retained,2);assert.equal(checks,1);assert.equal(releases,1);
 });
 
+test('first Run admission receives the original intent after preparation adopts it', async () => {
+  const original = Object.freeze({kind: 'same retained intent'});
+  const submitted = {epoch: submissionEpoch, nonce: 'e'.repeat(64)};
+  const intentCid = 'sha256:' + 'd'.repeat(64);
+  const prepared = Object.freeze({kind: 'original preparation'});
+  const stopped = new Error('Run admission stopped');
+  let adopted = false;
+  let submissions = 0;
+  let released = false;
+  const journal = {
+    retainSubmissionOperation(_epoch: unknown, _runtime: unknown, input: unknown) {
+      assert.equal(input, original);
+      return () => {released = true;};
+    },
+    checkSubmittedIntent(_ref: unknown, input: unknown) {assert.equal(input, original);},
+    lookupSubmittedIntent() {return undefined;},
+    verifySubmissionEpoch() {return {validity: 'admissible'};},
+    submissionIdentity() {return {requestId: 'original request'};},
+    recordSubmittedIntent(_ref: unknown, input: unknown) {
+      assert.equal(input, original);
+      assert(adopted);
+      return {phase: 'preparing', submissionRef: submitted, intentCid, requestId: 'original request'};
+    },
+    completeSubmittedIntent() {assert.fail('No returned Run outcome');},
+  };
+  const service = installNodeClientSubmission({journal,
+    moon: {
+      clientSubmittedIntent() {assert.fail('The original has already been selected');},
+      clientSubmittedIntentCid(value: unknown) {assert.equal(value, original);return intentCid;},
+    },
+    authorizedScope: () => scope,
+    submittedIntentOriginal() {
+      assert(!adopted, 'The preparation has already adopted the original loan');
+      return original;
+    },
+    prepareSubmit: Object.assign(async () => prepared, {
+      assertSubmittedIntent(candidate: unknown, input: unknown) {
+        assert.equal(candidate, prepared);
+        assert.equal(input, original);
+      },
+    }),
+    admitPreparedSubmission() {adopted = true;},
+    bindOwnedRequest() {return undefined;},
+    submit(request: Parameters<SubmissionOptions['submit']>[0], replay: unknown, input: unknown) {
+      submissions++;
+      assert.equal(request.preparedProgram, prepared);
+      assert.equal(replay, undefined);
+      assert.equal(input, original);
+      assert(adopted && !released);
+      throw stopped;
+    },
+    lookupRequest: () => ({kind: 'not_found'}),
+  } as unknown as SubmissionOptions);
+  await assert.rejects(service.submitIntent({principalId: 'original', connection: {mode: 'local'},
+    submissionRef: submitted, intentCid, kind: 'aql',
+    input: {format: 'sql', text: 'SELECT 1 AS n'}, parameters: null} as Intent), error => error === stopped);
+  assert.equal(submissions, 1);
+  assert(released);
+});
+
 test('submission keeps the original Journal refusal without compatibility fallback', async()=>{
   const refusal=Object.freeze({stage:'original explicit Journal policy'});
   let calls=0,releases=0;

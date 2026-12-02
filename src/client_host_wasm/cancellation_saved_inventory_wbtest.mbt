@@ -144,18 +144,26 @@ test "Saved rebind observes the fresh cancellation witness on every invocation" 
   let snapshot = targeted_original(rows)
   let retained : StoredSavedResultRead = {
     snapshot,
+    publication_binding: "fixture-publication-binding",
+    journal_capacity: None,
+    source_run_point: None,
+    source_index_point: None,
     result_name: "answer",
     fences: [],
     source: None,
     policy_capacity: None,
     selection_capacity: None,
-    coordinates_capacity: None,
+    metadata_transfer_capacity: None,
+    result_ordinal: -1,
+    binding_ordinal: -1,
+    expires_at: -1L,
     selection: None,
     finite: None,
     owner: None,
+    reader_payload: None,
     view: None,
     commit_observation: true,
-    advances_remaining: 1,
+    metadata: Planning(1),
   }
   let scan = (table, cursor) => targeted_row_scan(rows, table, cursor)
   let witness_reads = Ref(0)
@@ -181,18 +189,26 @@ test "Saved input reuses checked fence rows only within the same proven reader" 
   let rows = cancellation_saved_rows()
   let retained : StoredSavedResultRead = {
     snapshot: targeted_original(rows),
+    publication_binding: "fixture-publication-binding",
+    journal_capacity: None,
+    source_run_point: None,
+    source_index_point: None,
     result_name: "answer",
     fences: [("publication_attempt", "original", 7L, b"first")],
     source: None,
     policy_capacity: None,
     selection_capacity: None,
-    coordinates_capacity: None,
+    metadata_transfer_capacity: None,
+    result_ordinal: -1,
+    binding_ordinal: -1,
+    expires_at: -1L,
     selection: None,
     finite: None,
     owner: None,
+    reader_payload: None,
     view: None,
     commit_observation: true,
-    advances_remaining: 0,
+    metadata: Available,
   }
   let scans = Ref(0)
   let selected_reads = Ref(0)

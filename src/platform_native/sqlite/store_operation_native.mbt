@@ -310,10 +310,101 @@ extern "C" fn open_original_store_database_ffi(
 ) -> Database = "actql_native_sqlite_open_original_store_database"
 
 ///|
+#borrow(library, original, path)
+extern "C" fn open_original_shared_publication_ffi(
+  library : Library,
+  original : NativeStoreOperationOriginal,
+  path : Bytes,
+  length : Int,
+  device : UInt64,
+  inode : UInt64,
+  max_body_bytes : Int64,
+  shared_wal_bytes : Int64,
+  existing : Int,
+) -> Database = "actql_native_sqlite_open_original_shared_publication"
+
+///|
 #borrow(original)
 extern "C" fn store_operation_finish_open_ffi(
   original : NativeStoreOperationOriginal,
 ) -> Int = "actql_native_sqlite_store_operation_finish_open"
+
+///|
+#borrow(original, library)
+extern "C" fn store_operation_enter_inspection_ffi(
+  original : NativeStoreOperationOriginal,
+  library : Library,
+  cleanup : Int,
+) -> Int = "actql_native_sqlite_store_operation_enter_inspection"
+
+///|
+#borrow(original, library)
+extern "C" fn store_operation_inspection_read_current_ffi(
+  original : NativeStoreOperationOriginal,
+  library : Library,
+  cleanup : Int,
+) -> Int = "actql_native_sqlite_store_operation_inspection_read_current"
+
+///|
+#borrow(original)
+extern "C" fn store_operation_leave_inspection_ffi(
+  original : NativeStoreOperationOriginal,
+) -> Int = "actql_native_sqlite_store_operation_leave_inspection"
+
+///|
+/// Borrow the exact Store operation's pre-open SQLite scope for the isolated
+/// format copy. Cleanup must return through the same original route.
+pub fn NativeStoreOperationOriginal::enter_inspection_sql(
+  self : NativeStoreOperationOriginal,
+  library : Library,
+  cleanup~ : Bool,
+) -> Result[Unit, NativeSqliteIssue] {
+  match
+    store_operation_enter_inspection_ffi(
+      self,
+      library,
+      if cleanup {
+        1
+      } else {
+        0
+      },
+    ) {
+    0 => Ok(())
+    code => Err(OperationRoutingBefore(code))
+  }
+}
+
+///|
+/// Check that the actual original Read still owns the preflight copy.
+pub fn NativeStoreOperationOriginal::inspection_read_current(
+  self : NativeStoreOperationOriginal,
+  library : Library,
+  cleanup~ : Bool,
+) -> Result[Unit, NativeSqliteIssue] {
+  match
+    store_operation_inspection_read_current_ffi(
+      self,
+      library,
+      if cleanup {
+        1
+      } else {
+        0
+      },
+    ) {
+    0 => Ok(())
+    code => Err(OperationRoutingBefore(code))
+  }
+}
+
+///|
+pub fn NativeStoreOperationOriginal::leave_inspection_sql(
+  self : NativeStoreOperationOriginal,
+) -> Result[Unit, NativeSqliteIssue] {
+  match store_operation_leave_inspection_ffi(self) {
+    0 => Ok(())
+    code => Err(OperationRoutingAfter(None, code))
+  }
+}
 
 ///|
 #borrow(database)
@@ -343,6 +434,42 @@ pub fn Library::open_original_local_store_database_with_custody(
     encoded,
     encoded.length(),
     max_body_bytes,
+    if existing {
+      1
+    } else {
+      0
+    },
+  )
+  capture_original_database_open(original, database)
+}
+
+///|
+/// Bind the physical Publication DB to the existing one-shot Store operation.
+/// Supply the selected file identity and the original independent SHM extent.
+pub fn Library::open_original_shared_publication_with_custody(
+  self : Library,
+  original : NativeStoreOperationOriginal,
+  path : String,
+  ownership : @filesystem.NativeFileOwnership,
+  max_body_bytes : Int64,
+  shared_wal_bytes : Int64,
+  existing~ : Bool,
+) -> Result[Database, NativeSqliteOpenFailure] {
+  if max_body_bytes < 0L ||
+    shared_wal_bytes <= 0L ||
+    shared_wal_bytes > 2147483647L {
+    return Err({ original_issue: InvalidLimit, database: None, })
+  }
+  let encoded = @utf8.encode(path)
+  let database = open_original_shared_publication_ffi(
+    self,
+    original,
+    encoded,
+    encoded.length(),
+    ownership.device,
+    ownership.inode,
+    max_body_bytes,
+    shared_wal_bytes,
     if existing {
       1
     } else {

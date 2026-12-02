@@ -2,6 +2,39 @@
 let local_selected_account : Bytes = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[]}\r\n"
 
 ///|
+test "Native Saved checks the effective actor and the same live Account through close" {
+  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let outer = @filesystem.open_private_root(path).unwrap()
+  outer.create_directory("saved-live-account").unwrap() |> ignore
+  let parent = outer.open_child("saved-live-account").unwrap()
+  parent.create_directory("account").unwrap() |> ignore
+  let live = parent.open_child("account").unwrap()
+  let generation = local_adoption_write(live, "account.json", b"owner").unwrap()
+  let custody = new_local_adoption_open_failure()
+  let account = open_native_local_saved_account(
+    parent,
+    "account.json",
+    b"owner",
+    Some(custody),
+    None,
+  ).unwrap()
+  assert_eq(
+    account.principal,
+    @env.get_env_var("ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR").unwrap(),
+  )
+  account.check_current(parent, "account.json", None).unwrap()
+  live.reclaim_generation("account.json", generation).unwrap()
+  local_adoption_write(live, "account.json", b"other").unwrap() |> ignore
+  assert_true(
+    account.check_current(parent, "account.json", None) is Err(SourceChanged),
+  )
+  custody.retry_cleanup().unwrap()
+  live.close().unwrap()
+  parent.close().unwrap()
+  outer.close().unwrap()
+}
+
+///|
 fn local_selected_source(
   name : String,
 ) -> (String, String, @filesystem.Root, @filesystem.NativeFileGeneration) {

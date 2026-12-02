@@ -9,6 +9,7 @@ from actql_sdk import _wire
 from actql_sdk._local_installation import OriginalLocalInstallation, LocalInstallationCleanupPending, _object
 from actql_sdk._local_core import LocalCoreError
 import test_local_installation as old
+from test_local_submission import EPOCH_KEY
 from local_abi_declaration_fixture import original_byte_fixture_port
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -115,13 +116,13 @@ class FiniteInstallationTests(unittest.TestCase):
             core, _, _ = self.core()
             first = self.create(core, path)
             original = {str(p.relative_to(path)): p.read_bytes() for p in path.rglob('*.json')}
-            epoch = first._store.read('submission-epoch-authority')
+            epoch = first._store.read(EPOCH_KEY)
             generation = first._store.observe_generation()
             self.assertTrue(first.close())
             other, calls, _ = self.core()
             second = self.create(other, path)
             self.assertEqual(second._store.observe_generation(), generation)
-            self.assertEqual(second._store.read('submission-epoch-authority'), epoch)
+            self.assertEqual(second._store.read(EPOCH_KEY), epoch)
             self.assertEqual({str(p.relative_to(path)): p.read_bytes() for p in path.rglob('*.json')}, original)
             self.assertFalse(any(family == 'bootstrap' for family, _, _ in calls))
 

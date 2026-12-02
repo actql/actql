@@ -72,7 +72,7 @@ fn LocalCommandPreparationOriginal::export_retained_run_receipt(
   )
   // Open only the existing installed Store. Every partial remains in the same
   // command's existing child-first cleanup; missing custody never initializes.
-  let store = self.open_business_store(sqlite, managed, run, existing=true)
+  let store = self.open_business_store(sqlite, managed, run)
   let location = local_result_file_location(path)
   let observed = match
     local_host_result(

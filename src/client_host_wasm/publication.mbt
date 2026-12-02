@@ -290,29 +290,31 @@ fn publication_current(
 }
 
 ///|
-pub fn prepare_publication(
+pub fn prepare_resolved_effect_publication(
   nonce : Int64,
   handle : Int,
   current_configuration : Int,
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
+    record.saved_effect is Some(effect) &&
     value.run_configurations.get(current_configuration) is Some(current) else {
     return -2
   }
+  prepare_saved_effect_publication(value, record, effect, current.account)
+}
+
+///|
+fn prepare_wait_publication_capture(
+  value : Instance,
+  record : StoredPublication,
+  current : StoredRunConfiguration,
+) -> Int {
   if record.file is Some(file) {
     return prepare_sdk_file_publication_capture(
       value,
       record,
       file,
-      current.account,
-    )
-  }
-  if record.saved_effect is Some(effect) {
-    return prepare_saved_effect_publication(
-      value,
-      record,
-      effect,
       current.account,
     )
   }
@@ -466,7 +468,10 @@ fn advance_publication_owner(
       value, record, file, account, quantum,
     )
   }
-  if record.index < record.publications.length() {
+  // A slice owns one work budget across the retained result snapshots and
+  // capture. Finishing a snapshot does not need a new Host read.
+  let mut used = 0
+  while record.index < record.publications.length() && used < quantum {
     if record.snapshot is None {
       match
         @local_run.start_local_result_publication_snapshot(
@@ -481,19 +486,26 @@ fn advance_publication_owner(
       }
     }
     let snapshot = record.snapshot.unwrap()
-    let (done, work) = match snapshot.advance(quantum) {
+    let (done, work) = match snapshot.advance(quantum - used) {
       Ok(progress) => progress
       Err(_) => return Err(-32)
     }
-    if done {
-      match snapshot.finish() {
-        Ok(snapshot) => record.snapshots.push(snapshot)
-        Err(_) => return Err(-32)
-      }
-      record.snapshot = None
-      record.index += 1
+    if work < 0 || work > quantum - used {
+      return Err(-33)
     }
-    return Ok((false, work))
+    used += work
+    if !done {
+      return Ok((false, used))
+    }
+    match snapshot.finish() {
+      Ok(snapshot) => record.snapshots.push(snapshot)
+      Err(_) => return Err(-32)
+    }
+    record.snapshot = None
+    record.index += 1
+  }
+  if used == quantum {
+    return Ok((false, used))
   }
   if record.capture is None {
     guard value.run_invocations.get(record.source)
@@ -536,7 +548,11 @@ fn advance_publication_owner(
       Err(_) => return Err(-32)
     }
   }
-  record.capture.unwrap().advance(quantum).map_err(_ => -32)
+  record.capture
+  .unwrap()
+  .advance(quantum - used)
+  .map(progress => (progress.0, used + progress.1))
+  .map_err(_ => -32)
 }
 
 ///|
@@ -555,26 +571,32 @@ fn publication_capture_current_status(
 }
 
 ///|
-pub fn advance_publication(
+pub fn advance_wait_publication_capture(
   nonce : Int64,
   handle : Int,
   current_configuration : Int,
   quantum : Int,
-) -> Int {
+) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
-    record.prepared &&
+    record.saved_effect is None &&
     value.run_configurations.get(current_configuration) is Some(current) else {
-    return -2
+    return -2L
   }
   if value.closing || record.closing || record.produced {
-    return -5
+    return -5L
   }
-  if quantum <= 0 {
-    return -3
+  if quantum <= 0 || quantum > 8192 {
+    return -3L
   }
   if record.pending || record.failed || record.progress is Some((true, _)) {
-    return -33
+    return -33L
+  }
+  if !record.prepared {
+    let prepared = prepare_wait_publication_capture(value, record, current)
+    if prepared != 0 {
+      return prepared.to_int64()
+    }
   }
   let checked = publication_capture_current_status(
     value,
@@ -582,12 +604,18 @@ pub fn advance_publication(
     current.account,
   )
   if checked != 0 {
-    return checked
+    return checked.to_int64()
   }
   let remaining = record.max_work - record.work
   if remaining <= 0L {
     record.failed = true
-    return -32
+    return -32L
+  }
+  // File capture keeps its original work bound while sharing the Wait entry.
+  let quantum = if record.file is Some(_) {
+    Int::min(quantum, 1024)
+  } else {
+    quantum
   }
   let quantum = if remaining < quantum.to_int64() {
     remaining.to_int()
@@ -595,54 +623,69 @@ pub fn advance_publication(
     quantum
   }
   record.pending = true
-  let progress = advance_publication_owner(
+  let result = advance_publication_capture(
     value,
     record,
     current.account,
     quantum,
   )
   record.pending = false
-  match progress {
+  match result {
+    Ok((done, work)) => work.to_int64() * 2L + (if done { 1L } else { 0L })
     Err(code) => {
       record.failed = true
-      code
-    }
-    Ok((done, work)) => {
-      if work < 0 || work > quantum {
-        record.failed = true
-        return -33
-      }
-      record.work += work.to_int64()
-      record.progress = Some((done, work))
-      let checked = publication_capture_current_status(
-        value,
-        record,
-        current.account,
-      )
-      if checked != 0 {
-        record.failed = true
-        return checked
-      }
-      0
+      code.to_int64()
     }
   }
 }
 
 ///|
-pub fn publication_progress(nonce : Int64, handle : Int, field : Int) -> Int64 {
+// Report completion only after finalizing the original capture in this same
+// inspected read. The caller releases its read and yields before physical work.
+fn advance_publication_capture(
+  value : Instance,
+  record : StoredPublication,
+  account : @authorization.AdmittedAccountConfiguration,
+  quantum : Int,
+) -> Result[(Bool, Int), Int] {
+  let (done, work) = match
+    advance_publication_owner(value, record, account, quantum) {
+    Ok(progress) => progress
+    Err(code) => return Err(code)
+  }
+  if work < 0 || work > quantum {
+    return Err(-33)
+  }
+  record.work += work.to_int64()
+  record.progress = Some((done, work))
+  let checked = publication_capture_current_status(value, record, account)
+  if checked != 0 {
+    return Err(checked)
+  }
+  if done {
+    guard record.capture is Some(capture) &&
+      record.receipt is Some(receipt) &&
+      stored_publication_manifest_contract(record) is Some(manifest) else {
+      return Err(-7)
+    }
+    let code = finish_publication_capture_output(
+      value, record, capture, manifest, receipt, account,
+    )
+    if code != 0 {
+      return Err(code)
+    }
+  }
+  Ok((done, work))
+}
+
+///|
+/// Total charged work across capture, commit preparation and observation.
+pub fn publication_work(nonce : Int64, handle : Int) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) else {
     return -2L
   }
-  if field == 2 {
-    return record.work
-  }
-  guard record.progress is Some((done, work)) else { return -33L }
-  match field {
-    0 => if done { 1L } else { 0L }
-    1 => work.to_int64()
-    _ => -3L
-  }
+  record.work
 }
 
 ///|
@@ -659,53 +702,6 @@ fn stored_publication_manifest_contract(
       })
     None => record.manifest.map(@local_run.local_run_manifest_contract)
   }
-}
-
-///|
-pub fn finish_publication(
-  nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.publications.get(handle) is Some(record) &&
-    value.run_configurations.get(current_configuration) is Some(current) else {
-    return -2
-  }
-  if value.closing || record.closing {
-    return -5
-  }
-  let checked = publication_capture_current_status(
-    value,
-    record,
-    current.account,
-  )
-  if checked != 0 {
-    return checked
-  }
-  if record.produced {
-    return 0
-  }
-  if record.pending || record.failed {
-    return -33
-  }
-  guard record.progress is Some((true, _)) &&
-    record.capture is Some(capture) &&
-    record.receipt is Some(receipt) &&
-    stored_publication_manifest_contract(record) is Some(manifest) else {
-    return -7
-  }
-  record.pending = true
-  let result = finish_publication_capture_output(
-    value,
-    record,
-    capture,
-    manifest,
-    receipt,
-    current.account,
-  )
-  record.pending = false
-  result
 }
 
 ///|

@@ -1,7 +1,7 @@
 """Original physical-reader facts for the existing Core/Store commit caller."""
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-import json
+from struct import pack
 
 from ._local_commit_projection import OriginalCommitProjection
 from ._local_core import _Input, _Output
@@ -91,13 +91,14 @@ class OriginalReaderFacts:
         return (all(left is right for left, right in zip(owners, original[0], strict=True))
                 and values == original[1])
 
-    def observe_original_material(self) -> None:
+    def observe_original_material(self, *, require_original: bool = False) -> None:
         """Reobserve admitted DATA for the existing bound Saved byte caller.
 
         The caller must still enter its actual Store frame and Core byte port,
         whose original Source/record/current checks remain mandatory. This
         supplies no Allow, fresh semantic validation or cleanup acknowledgement.
-        Missing/changed originals take the complete original validator instead.
+        The strict Saved delivery phase requires its previously admitted
+        original. Other callers may request complete physical validation.
         """
         core = self._projection._core
         with core._lock:
@@ -109,6 +110,8 @@ class OriginalReaderFacts:
                         or original is None
                         or not self._same_material_originals((original[0], original[1]))
                         or self._input is not original[2] or not self._sealed):
+                    if require_original:
+                        raise ValueError('Original Saved delivery reader facts are unavailable')
                     self.validate()
                     return
                 core._owned_input(original[2])
@@ -119,6 +122,8 @@ class OriginalReaderFacts:
                         and self._input is original[2] and self._sealed
                         and observed == original[3]):
                     self._original_material = original
+                elif require_original:
+                    raise ValueError('Original Saved delivery reader facts changed')
                 else:
                     self.validate()
 
@@ -185,40 +190,29 @@ class OriginalReaderFacts:
                         core._owned_input(loan)
                         self._original_material = (*originals, loan, after)
                     return
-                self._projection.validate_payload_binding(
-                    self._record, self._result, self._binding_index)
-                if self._input is None:
-                    observation = observed.observation
-                    # Fixed six-field metadata only. Decimal strings preserve the
-                    # complete UInt64 identity and Int64 size without float loss.
-                    wire = json.dumps({
-                        'store_authority_cid': self._store_authority,
-                        'material_generation_cid': self._material,
-                        'device': str(observation.identity.device),
-                        'inode': str(observation.identity.inode),
-                        'size': str(observation.size),
-                        'physical_digest': observed.physical_digest,
-                    }, ensure_ascii=True, separators=(',', ':')).encode('ascii')
-                    if len(wire) > 512:
-                        raise ValueError('Local completed-reader metadata exceeds its bound')
-                    ticket = core._next_ticket
-                    try:
-                        self._input = core.reserve_input(
-                            wire, cleanup=self._cleanup, stopped=self._stopped)
-                    except BaseException:
-                        # An explicit refusal removes the ticket. A trap/scalar
-                        # failure may leave it held without a returned ABI handle.
-                        if ticket in core._inputs:
-                            self._acquisition_ticket = ticket
-                        raise
-                    core.fill_input(self._input, 0, len(wire))
-                    core.seal_input(self._input)
-                    self._sealed = True
-                if not self._sealed:
+                if self._input is not None:
                     raise RuntimeError('Original Local reader fact transfer requires cleanup')
-                loan = self._input
-                core.validate_payload_snapshot(
-                    self._record, loan, self._projection._configuration)
+                observation = observed.observation
+                wire = (pack('<QQq', observation.identity.device, observation.identity.inode,
+                             observation.size)
+                        + self._store_authority.encode('ascii') + self._material.encode('ascii')
+                        + observed.physical_digest.encode('ascii'))
+                ticket = core._next_ticket
+                try:
+                    loan, sealed, code = self._projection.acquire_reader_evidence(
+                        self._record, self._result, self._binding_index, wire,
+                        cleanup=self._cleanup, stopped=self._stopped)
+                except BaseException:
+                    # Refusal before buffer admission removes the ticket. A
+                    # trap may leave it owned until original Core retirement.
+                    if ticket in core._inputs:
+                        self._acquisition_ticket = ticket
+                    raise
+                self._input = loan
+                self._sealed = sealed
+                core._check('acquire_reader_evidence', code)
+                if not sealed:
+                    raise RuntimeError('Original Local reader evidence is incomplete')
                 after = self._observe_reader()
                 if (self._projection._saved and self._same_material_originals(originals)
                         and self._input is loan and observed == after):

@@ -1,4 +1,14 @@
 ///|
+fn local_values_installation(
+  cursor : @decode.Cursor,
+) -> LocalValuesInstallation raise ClientStop {
+  match @local_values.admit_client_local_values_installation_data(cursor) {
+    Ok(value) => value
+    Err(issue) => stop(local_run_data_issue(issue))
+  }
+}
+
+///|
 let cli_values_policy_original : String =
   #|{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}
 

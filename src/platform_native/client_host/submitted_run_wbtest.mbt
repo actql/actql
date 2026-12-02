@@ -576,7 +576,7 @@ test "Native terminal Content accepts the original Run with its unrepresentable 
     definition,
     Some(@host.client_request_program_cid(request)),
   ).unwrap()
-  assert_true(original.plan is None)
+  assert_true(original.observation.plan() is None)
   assert_eq(
     @publication.run_evidence_value_identity(original.observation.prepared()),
     @publication.run_evidence_value_identity(

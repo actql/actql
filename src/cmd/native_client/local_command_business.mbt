@@ -176,6 +176,21 @@ fn local_command_backed_business_profile(
   let (arena, control) = local_command_backing_layout(domains).unwrap_or_else(() => {
     stop("LocalBusinessLayoutUnavailable")
   })
+  let journal_shared_wal_bytes = selected_local_shared_wal_bytes(
+    static_profile.native_storage.shared_journal_wal,
+    static_profile.native_storage.max_snapshot_bytes,
+  ).unwrap_or_else(() => stop("LocalBusinessLayoutUnavailable"))
+  let publication_shared_wal_bytes = match
+    static_profile.native_storage.publication_snapshot_bytes {
+    None => 0L
+    Some(snapshot) =>
+      selected_local_shared_wal_bytes(true, snapshot).unwrap_or_else(() => {
+        stop("LocalBusinessLayoutUnavailable")
+      })
+  }
+  let host_execution = native_storage_sum([
+    arena, journal_shared_wal_bytes, publication_shared_wal_bytes,
+  ]).unwrap_or_else(() => stop("LocalBusinessLayoutUnavailable"))
   let original = static_profile.host_limits
   let profile : LocalCommandPreparationProfile = {
     ..static_profile,
@@ -189,7 +204,7 @@ fn local_command_backed_business_profile(
       attempts: original.attempts + 1 + limits.attempts,
       holdings: original.holdings + limits.holdings,
       transfer_bytes: original.transfer_bytes + limits.transfer_bytes,
-      execution_bytes: arena,
+      execution_bytes: host_execution,
     },
     native_storage: {
       ..static_profile.native_storage,

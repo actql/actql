@@ -1,10 +1,5 @@
-"""Original publisher fences on real SQLite/Wasmtime memory, not Account admission.
-
-The publication Owner remains a scalar double. The tiny Wasm module supplies an
-actual same-instance Caller/Memory to exercise the closed physical copy port.
-"""
+"""Exercise original physical publisher currentness on real SQLite and Wasmtime."""
 import copy
-import json
 import sys
 import unittest
 from unittest.mock import patch
@@ -12,7 +7,7 @@ from unittest.mock import patch
 import wasmtime
 
 from actql_sdk._local_core import (
-    _Input, _Output, _PhysicalInput, _PUBLISHER_LIMIT, _MEMORY_LIMIT,
+    _Input, _Output, _PhysicalInput, _MEMORY_LIMIT,
 )
 from actql_sdk._local_host_binding import (
     OriginalHostBinding, _OriginalPublisherPort, _InvocationObservation,
@@ -50,7 +45,7 @@ class ClosedPublisherTests(unittest.TestCase):
         core._observe_platform_vm(wasmtime)
         return core, binding, store, path, journal_current, action, reservations
 
-    def publisher(self, core, binding, *, current=None, authorize=None):
+    def publisher(self, core, binding, *, current=None):
         ticket = core._next_ticket
         core._next_ticket += 2
         preflight = _Output(core._identity, ticket, 100 + ticket, 8192, 'publication_preflight')
@@ -60,26 +55,11 @@ class ClosedPublisherTests(unittest.TestCase):
         physical = _OriginalPublisherPort(binding) if current is None else None
         output = core.reserve_publisher(preflight, request,
             current=physical.current_callback if physical else current,
-            authorize=physical.authorize_callback if physical else authorize,
             cleanup=lambda: True, original=physical)
         return output, physical
 
-    def imports(self, core):
-        return {name: core._observation_import('publisher_' + name,
-                getattr(core, '_publisher_' + name)) for name in ('current', 'begin', 'copy', 'finish')}
-
-    def wire(self, stage='request', namespace='local'):
-        return json.dumps({'stage': stage, 'namespace_id': namespace,
-            'authority_scope_cid': 'scope', 'run_definition_cid': 'definition',
-            'publication_request_cid': 'request',
-            'public_index_entry_cid': None if stage == 'request' else 'index'},
-            separators=(',', ':')).encode()
-
-    def transfer(self, core, imports, caller, ticket, payload):
-        core._exports['memory'].write(core._store, payload, 64)
-        self.assertEqual(imports['begin'](ticket, len(payload)), 0)
-        self.assertEqual(imports['copy'](caller, ticket, 0, 64, len(payload)), len(payload))
-        return imports['finish'](ticket)
+    def import_current(self, core):
+        return core._observation_import('publisher_current', core._publisher_current)
 
     def run_export(self, core, binding, actions, action):
         actions[0] = action
@@ -124,13 +104,13 @@ class ClosedPublisherTests(unittest.TestCase):
     def test_nineteen_cycles_keep_every_callback_with_only_entry_effect_exit_graphs(self):
         core, binding, _, _, _, actions, _ = self.fixture()
         output, physical = self.publisher(core, binding)
-        imports = self.imports(core)
+        current = self.import_current(core)
         graphs, currents, spans, stops, callback_calls = [], [], [], [], []
         original_graph = OriginalHostBinding._physical_current
         original_profile = sys.getprofile()
         def profile(frame, event, arg):
             if event == 'call' and frame.f_code in (
-                    _OriginalPublisherPort.current.__code__, _OriginalPublisherPort.authorize.__code__):
+                    _OriginalPublisherPort.current.__code__,):
                 callback_calls.append(frame.f_code.co_name)
         def graph(receiver):
             graphs.append(receiver)
@@ -140,9 +120,8 @@ class ClosedPublisherTests(unittest.TestCase):
             before = len(graphs)
             spans.append(core._invocation_observation)
             for _ in range(19):
-                currents.append(imports['current'](output.ticket))
-                self.assertEqual(self.transfer(core, imports, caller, output.ticket, self.wire()), 0)
-                currents.append(imports['current'](output.ticket))
+                currents.append(current(output.ticket))
+                currents.append(current(output.ticket))
             self.assertEqual(len(graphs) - before, 1)
             self.assertEqual(stop(), 0)
             self.assertEqual(len(graphs) - before, 3)
@@ -161,58 +140,34 @@ class ClosedPublisherTests(unittest.TestCase):
             binding.inspect(consume)
         self.assertEqual(currents, [0] * 38)
         self.assertEqual(callback_calls.count('current'), 38)
-        self.assertEqual(callback_calls.count('authorize'), 19)
         self.assertEqual(stops, [True])
         self.assertIsNone(spans[0].publisher)
-        self.assertIsNone(spans[0].publisher_buffer)
-        self.assertIsNone(physical.callbacks.buffer)
 
-    def test_all_stages_preserve_namespace_denial_without_reusing_grants(self):
-        core, binding, _, _, _, actions, _ = self.fixture()
-        output, _ = self.publisher(core, binding)
-        imports = self.imports(core)
-        def action(caller):
-            for stage in ('request', 'commit', 'return_committed'):
-                for namespace, code in (('local', 0), ('foreign', -1), ('local', 0)):
-                    self.assertEqual(self.transfer(core, imports, caller, output.ticket,
-                                                  self.wire(stage, namespace)), code)
-            self.assertIsNone(core._invocation_observation.failure)
-            return 7
-        self.assertEqual(self.run_export(core, binding, actions, action), [7])
-
-    def test_arbitrary_callbacks_keep_original_order_and_effect_fences(self):
+    def test_arbitrary_current_callback_keeps_effect_fences(self):
         core, binding, _, _, journal_current, actions, _ = self.fixture()
+        outcomes = iter((True, False, True))
         events = []
-        def current():
+        def observe():
             self.assertTrue(core._invocation_observation.suspended)
-            events.append('current')
             binding.current()
-            return True
-        def authorize(fact):
-            self.assertTrue(core._invocation_observation.suspended)
-            events.append(('authorize', fact.namespace_id))
-            binding.current()
-            return fact.namespace_id == 'allowed'
-        output, _ = self.publisher(core, binding, current=current, authorize=authorize)
-        imports = self.imports(core)
+            value = next(outcomes)
+            events.append(value)
+            return value
+        output, _ = self.publisher(core, binding, current=observe)
+        current = self.import_current(core)
         def action(caller):
             self.assertEqual(journal_current(), 0)
-            for namespace, code in (('allowed', 0), ('denied', -1)):
-                self.assertEqual(imports['current'](output.ticket), 0)
-                self.assertEqual(self.transfer(core, imports, caller, output.ticket,
-                                              self.wire(namespace=namespace)), code)
-                self.assertEqual(imports['current'](output.ticket), 0)
+            self.assertEqual([current(output.ticket) for _ in range(3)], [0, -1, 0])
             self.assertIsNone(core._invocation_observation.publisher)
             return 7
         self.assertEqual(self.run_export(core, binding, actions, action), [7])
-        self.assertEqual(events, ['current', ('authorize', 'allowed'), 'current',
-                                  'current', ('authorize', 'denied'), 'current'])
+        self.assertEqual(events, [True, False, True])
 
     def test_second_original_publisher_uses_effects_without_expanding_the_pin(self):
         core, binding, _, _, _, actions, _ = self.fixture()
         first, first_port = self.publisher(core, binding)
         second, _ = self.publisher(core, binding)
-        imports, suspended = self.imports(core), []
+        current, suspended = self.import_current(core), []
         original = OriginalHostBinding._physical_current
         def graph(receiver):
             span = core._invocation_observation
@@ -220,9 +175,8 @@ class ClosedPublisherTests(unittest.TestCase):
                 suspended.append(span.suspended)
             return original(receiver)
         def action(caller):
-            self.assertEqual(imports['current'](first.ticket), 0)
-            self.assertEqual(imports['current'](second.ticket), 0)
-            self.assertEqual(self.transfer(core, imports, caller, second.ticket, self.wire()), 0)
+            self.assertEqual(current(first.ticket), 0)
+            self.assertEqual(current(second.ticket), 0)
             self.assertIs(core._invocation_observation.publisher, first_port)
             return 7
         with patch.object(OriginalHostBinding, '_physical_current', graph):
@@ -232,13 +186,12 @@ class ClosedPublisherTests(unittest.TestCase):
     def test_custom_memory_before_selection_keeps_the_legacy_publisher_path(self):
         core, binding, _, _, _, actions, _ = self.fixture()
         output, _ = self.publisher(core, binding)
-        imports = self.imports(core)
+        current = self.import_current(core)
         memory = core._exports['memory']
         original = memory.read
         memory.read = lambda *args: original(*args)
         def action(caller):
-            self.assertEqual(imports['current'](output.ticket), 0)
-            self.assertEqual(self.transfer(core, imports, caller, output.ticket, self.wire()), 0)
+            self.assertEqual(current(output.ticket), 0)
             self.assertIsNone(core._invocation_observation.publisher)
             return 7
         try:
@@ -247,23 +200,20 @@ class ClosedPublisherTests(unittest.TestCase):
             del memory.read
 
     def test_post_selection_identity_changes_refuse_before_effect_and_remain_latched(self):
-        for mode in ('port_copy', 'binding_copy', 'callback', 'collector', 'collector_count',
+        for mode in ('port_copy', 'binding_copy', 'callback',
                      'physical_copy', 'output_copy', 'callbacks_copy', 'retired', 'memory'):
             with self.subTest(mode=mode):
                 core, binding, _, _, _, actions, _ = self.fixture()
                 output, port = self.publisher(core, binding)
                 callbacks = port.callbacks
-                imports, failures, effects = self.imports(core), [], []
+                current, failures, effects = self.import_current(core), [], []
                 effect = core._observation_import('future_unknown_import', lambda: effects.append(True))
                 def action(caller):
-                    self.assertEqual(imports['current'](output.ticket), 0)
-                    self.assertEqual(imports['begin'](output.ticket, 3), 0)
+                    self.assertEqual(current(output.ticket), 0)
                     target, key, replacement = {
                         'port_copy': (callbacks, 'original', copy.copy(port)),
                         'binding_copy': (port, 'binding', copy.copy(binding)),
                         'callback': (callbacks, 'current', lambda: effects.append(True) or True),
-                        'collector': (callbacks, 'buffer', bytearray(3)),
-                        'collector_count': (callbacks, 'received', 1),
                         'physical_copy': (core._inputs, output.ticket, copy.copy(port.physical)),
                         'output_copy': (core._loans, output.ticket, copy.copy(output)),
                         'callbacks_copy': (port.physical, 'publisher', copy.copy(callbacks)),
@@ -278,7 +228,7 @@ class ClosedPublisherTests(unittest.TestCase):
                     try:
                         try:
                             if mode == 'memory':
-                                imports['copy'](caller, output.ticket, 0, 64, 3)
+                                current(output.ticket)
                             else:
                                 effect()
                         except ValueError as error:
@@ -297,44 +247,15 @@ class ClosedPublisherTests(unittest.TestCase):
                 self.assertFalse(effects)
                 self.assertIs(core._loans[output.ticket], output)
 
-    def test_unknown_collector_or_copy_cannot_escape_after_export_swallows_it(self):
-        for mode in ('begin', 'copy', 'finish', 'malformed'):
-            with self.subTest(mode=mode):
-                core, binding, _, _, _, actions, _ = self.fixture()
-                output, _ = self.publisher(core, binding)
-                imports, failures = self.imports(core), []
-                def action(caller):
-                    self.assertEqual(imports['current'](output.ticket), 0)
-                    try:
-                        if mode == 'begin':
-                            imports['begin'](output.ticket, _PUBLISHER_LIMIT + 1)
-                        else:
-                            self.assertEqual(imports['begin'](output.ticket, 3), 0)
-                            if mode == 'copy':
-                                imports['copy'](caller, output.ticket, 1, 64, 3)
-                            elif mode == 'finish':
-                                imports['finish'](output.ticket)
-                            else:
-                                core._exports['memory'].write(core._store, b'bad', 64)
-                                self.assertEqual(imports['copy'](caller, output.ticket, 0, 64, 3), 3)
-                                imports['finish'](output.ticket)
-                    except ValueError as error:
-                        failures.append(error)
-                    return 7
-                with self.assertRaises(ValueError) as caught:
-                    self.run_export(core, binding, actions, action)
-                self.assertIs(caught.exception, failures[0])
-                self.assertIs(core._loans[output.ticket], output)
-
     def test_current_adapter_cannot_swallow_original_failure_or_reentry(self):
         for mode in ('failure', 'reentry'):
             with self.subTest(mode=mode):
                 core, binding, _, _, _, actions, _ = self.fixture()
                 output, port = self.publisher(core, binding)
-                imports, failures = self.imports(core), []
+                current, failures = self.import_current(core), []
                 error = ValueError('original publisher failure')
                 def action(caller):
-                    self.assertEqual(imports['current'](output.ticket), 0)
+                    self.assertEqual(current(output.ticket), 0)
                     if mode == 'failure':
                         port.failure = error
                     else:
@@ -360,11 +281,11 @@ class ClosedPublisherTests(unittest.TestCase):
         before = len(reservations)
         with self.assertRaises(ValueError):
             _OriginalPublisherPort(copy.copy(binding))
-        for original, current, authorize in (
-                (copy.copy(port), port.current_callback, port.authorize_callback),
-                (_OriginalPublisherPort(binding), lambda: True, lambda _: True)):
+        for original, current in (
+                (copy.copy(port), port.current_callback),
+                (_OriginalPublisherPort(binding), lambda: True)):
             with self.assertRaises(ValueError):
-                core.reserve_publisher(preflight, request, current=current, authorize=authorize,
+                core.reserve_publisher(preflight, request, current=current,
                                        cleanup=lambda: True, original=original)
         self.assertEqual(len(reservations), before)
         self.assertIs(core._loans[output.ticket], output)
@@ -372,10 +293,10 @@ class ClosedPublisherTests(unittest.TestCase):
     def test_metadata_is_charged_and_failed_bind_keeps_issued_output_and_input(self):
         core, binding, _, _, _, _, reservations = self.fixture()
         output, port = self.publisher(core, binding)
-        base = (128 * _PUBLISHER_LIMIT + 4096 + sys.getsizeof(port.callbacks)
+        base = (core._output_copy_bytes(1) + sys.getsizeof(port.callbacks)
                 + sys.getsizeof(port.physical))
         self.assertEqual(reservations[-1][-1], base + sys.getsizeof(port)
-            + sys.getsizeof(port.current_callback) + sys.getsizeof(port.authorize_callback))
+            + sys.getsizeof(port.current_callback))
         self.assertGreaterEqual(sys.getsizeof(object.__new__(_InvocationObservation)),
                                 len(_InvocationObservation.__slots__) * 8)
         bind = _OriginalPublisherPort._bind
