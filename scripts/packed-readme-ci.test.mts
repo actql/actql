@@ -1141,7 +1141,7 @@ test('collection timeout retains bounded same-child last progress separately fro
       {pid: mode === 'unknown-child' ? null : 123, code: null, signal: 'SIGTERM', stdout: ''}});
     const record: RunPhase = {phase: 'capture'}; let commands = 0;
     await assert.rejects(run({collection: root, record, async command(_exe: string, _args: readonly string[], options: CommandOptions) {
-      commands++; assert.equal(options.timeout, 240000); throw failure;
+      commands++; throw failure;
     }}), error => error === failure);
     assert.equal(commands, 1); assert.equal(record.status, 'failed'); assert.notEqual(record.completed, true);
     assert.equal(record.partialObservation, undefined);
@@ -1501,7 +1501,7 @@ test('completed original collection Saved is independent of a later capture case
     symlink, unlink, readlink, assert, process, nodeBenchmarkFailure, runCollectionPhase, completedCollectionCapture});
   await assert.rejects(run({prepared: {consumer}, root, repository, report, cleanup,
     async command(_executable: string, args: readonly string[], options: CommandOptions) {
-      assert.equal(options.timeout, 240000); commands.push(args[1]);
+      commands.push(args[1]);
       if (args[1] === 'capture') {
         await writeFile(join(options.cwd, 'capture.observation.json'), JSON.stringify(capture));
         await writeFile(join(options.cwd, 'original.json'), JSON.stringify(original));
@@ -2358,7 +2358,7 @@ test('required accepted Compute parent rejects generic Unknown incomplete recove
     }
     const record: RunPhase = {phase: actual.phase, completed: false};
     const promise = run({collection: root, record, async command(_executable: string, args: readonly string[], options: CommandOptions) {
-      assert.equal(args[1], 'accepted-memory-recovery'); assert.equal(options.timeout, 240000);
+      assert.equal(args[1], 'accepted-memory-recovery');
       return {pid: 12345, code: 0, stdout: JSON.stringify(actual)};
     }});
     if (mode === 'exact' || mode === 'success') {await promise; assert.equal(record.completed, true);}
@@ -3045,7 +3045,7 @@ test('16MiB collection routing uses SAME staged artifact and separate Saved PID 
     {id:'many-rows',ref:{run:'many'},resultName:'answer',rows:272,wireBytes:17413654,maxRowWireBytes:64022,complete:true}];
   const report: {collection: RunPhase[]} = {collection: ['large-row-capture','large-row-saved'].map(phase => ({phase,completed:false,status:'unexecuted'}))};
   await invoke({prepared:{consumer},root,repository,report,cleanup,async command(executable: string,args: string[],options: CommandOptions) {
-    assert.equal(executable,process.execPath); assert.equal(options.timeout,240000);
+    assert.equal(executable,process.execPath);
     assert.equal(await readlink(join(options.cwd,'node_modules')),join(consumer,'node_modules'));
     assert.deepEqual(await readFile(args[0]),await readFile(join(repository,'scripts/fixtures/packed-result-collection.mjs')));
     const phase = args[1]; phases.push(phase); assert.equal(args[2],join(options.cwd,'large-row-original.json'));

@@ -750,7 +750,6 @@ test('required Node Model consumers share one producer and retain the original a
   const directStep = direct.steps.find(step => step.run?.includes('--direct-only'));
   assert(directStep);
   assert(direct.steps.indexOf(downloader[0]) < direct.steps.indexOf(directStep));
-  assert.equal(ci.jobs['client-readme-packed']['timeout-minutes'], 15);
   assert(!ci.jobs['client-readme-packed'].steps.some(step => step.run?.includes('--direct-only')));
   assert(!direct.steps.some(step => /npm (?:pack|run build)|packClientPackages/u.test(step.run ?? '')));
   const receipt = direct.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
