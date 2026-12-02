@@ -223,9 +223,9 @@ pub fn[I] finish_request_checked_debug_plan(
   input : I,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   guard owner.phase == ProgramCheck &&
     owner.submitted_intent is None &&
@@ -241,18 +241,17 @@ pub fn[I] finish_request_checked_debug_plan(
         )
       )
     ) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
-  let _ = finish_request_checked_computation_owned(
-    owner,
-    input,
-    environment,
-    publication,
-    debug_plan_read=true,
-  ) catch {
-    issue => return Err(issue)
-  }
-  Ok(())
+  ignore(
+    finish_request_checked_computation_owned(
+      owner,
+      input,
+      environment,
+      publication,
+      debug_plan_read=true,
+    ),
+  )
 }
 
 ///|

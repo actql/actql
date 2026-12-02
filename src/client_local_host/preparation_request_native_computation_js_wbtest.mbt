@@ -252,7 +252,7 @@ test "normal Query driver retains native SQL AQL originals through one compiler 
         @publication_host.client_standard_effect_computation_limits(),
         supplied=Some(supplied),
         declarations=Some(declarations),
-      ).unwrap(),
+      ),
       Pure,
     )
     let syntax = parent.query_syntax.unwrap()
@@ -275,7 +275,7 @@ test "normal Query driver retains native SQL AQL originals through one compiler 
     let before_reads = reads.val
     let before = @resources.ledger_usage(parent.ledger)
     assert_true(
-      prepare_request_native_query_computation(
+      (Ok(prepare_request_native_query_computation(
         parent,
         input,
         document,
@@ -288,7 +288,7 @@ test "normal Query driver retains native SQL AQL originals through one compiler 
         @publication_host.client_standard_effect_computation_limits(),
         supplied=Some(supplied),
         declarations=Some(declarations),
-      )
+      )) catch { issue => Err(issue) })
       is Err(Preparation(WrongPhase)),
     )
     assert_eq(reads.val, before_reads)
@@ -923,11 +923,11 @@ test "static Debug Plan uses the checked Request without admitting execution" {
     @publication_host.client_standard_effect_computation_limits(),
   )
   assert_true(
-    finish_request_checked_debug_plan(parent, [1], environment, publication)
+    (Ok(finish_request_checked_debug_plan(parent, [1], environment, publication)) catch { issue => Err(issue) })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_false(parent.debug_plan_read)
-  finish_request_checked_debug_plan(parent, input, environment, publication).unwrap()
+  finish_request_checked_debug_plan(parent, input, environment, publication)
   let prepared = parent.compiled_program.unwrap()
   let graph = @publication_host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_task_count(graph), 2)

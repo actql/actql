@@ -169,7 +169,7 @@ pub fn[I, T] prepare_request_native_query_computation(
   supplied? : T? = None,
   declarations? : T? = None,
   public_primary? : Bool = true,
-) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue] {
+) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
   prepare_request_native_query_computation_input(
     owner,
     input,
@@ -183,16 +183,10 @@ pub fn[I, T] prepare_request_native_query_computation(
     public_primary~,
     supplied~,
     declarations~,
-  ) catch {
-    issue => return Err(issue)
-  }
-  Ok(
-    finish_request_original_computation(
-      owner, input, environment, publication, evidence, program_limits, effect_limits,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+  )
+  finish_request_original_computation(
+    owner, input, environment, publication, evidence, program_limits, effect_limits,
+  )
 }
 
 ///|

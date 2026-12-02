@@ -48,7 +48,7 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
         [],
         @publication_host.client_standard_program_preparation_limits(),
         @publication_host.client_standard_effect_computation_limits(),
-      ).unwrap(),
+      ),
       Pure,
     )
     let prepared = parent.compiled_program.unwrap()
