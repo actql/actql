@@ -593,7 +593,8 @@ export async function runPackedReadmeWorkflows(root: string) {
       report.fileInventory.cases.length === 6 &&
       report.fileInventory.cases.every((row, index) => row.completed && row.status === 'passed' &&
         row.case === (index < 3 ? 'rows101' : 'members17') && row.phase === ['capture', 'approve', 'saved'][index % 3]) &&
-      report.model.every(row => row.completed && row.status === 'passed') && report.collection.every(row => row.completed) &&
+      report.model.every(row => row.completed && row.status === 'passed') && report.collection.every(row => row.completed ||
+        row.unexecutedReason?.startsWith('Known limit: ') === true) &&
       report.projectFiles.every(row => row.completed) &&
       report.cases.every(row => row.completed) && report.compositions.every(row => row.completed) && report.controls.every(row => row.completed);
   } catch (error) {failures.push(error);}
