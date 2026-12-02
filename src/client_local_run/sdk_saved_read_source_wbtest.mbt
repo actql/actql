@@ -449,36 +449,20 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
   let fixture = sdk_read_fixture(bound_scope=true)
   defer (fixture.cleanup)()
   let source = sdk_saved_source(fixture).unwrap()
-  let (key, packet) = sdk_delivery_evidence(fixture)
-  let first : LocalSDKReadDeliveryPreparation = prepare_local_sdk_read_delivery_for_source(
-    source,
-    fixture.account,
-    fixture.original,
-    fixture.selection,
-    "sha256:" + "a".repeat(64),
-    fixture.owner,
-    fixture.view,
-    "answer",
-    "jsonl",
-    "sdk-read-original",
-    "2026-10-13T00:00:04.000Z",
-    16,
-    (table, _) => {
-      let result : Result[@host.ClientJournalPhysicalRow?, String] = if table ==
-        "client_local_read_evidence" {
-        Ok(Some({ key, revision: 0L, body: packet, }))
-      } else {
-        Ok(None)
-      }
-      result
-    },
-    () => Ok(()),
-  ).unwrap()
+  let first = sdk_payload_committed_first_fixture(fixture, source)
   let rows = sdk_payload_codec_rows(fixture)
   let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String] = (
     table,
     key,
   ) => Ok(rows.get(table + "|" + key))
+  let database : @host.ClientJournalPhysicalDatabaseIdentity = {
+    device: 11UL,
+    inode: 17UL,
+  }
+  let connection = @host.bind_client_journal_physical_connection(database)
+  let generation = @host.bind_client_journal_fact_generation(connection)
+  let mark = connection.observe_read_stamp(database, 3U).unwrap()
+  let observed = generation.admit_read(mark).unwrap()
   let encoding = prepare_local_sdk_payload_encoding_for_source(
     source,
     fixture.account,
@@ -497,7 +481,53 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
     65536,
     read,
     () => Ok(()),
+    saved_read=Some((4L, observed)),
   ).unwrap()
+  let next = generation.admit_read(mark).unwrap()
+  let refuse_read : (String, String) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    String,
+  ] = (_, _) => Err("physical read required")
+  let check = (stamp, returned, at) => {
+    validate_local_sdk_payload_encoding_source_current(
+      source,
+      fixture.account,
+      fixture.original,
+      fixture.selection,
+      "sha256:" + "a".repeat(64),
+      fixture.owner,
+      fixture.view,
+      first,
+      "answer",
+      "jsonl",
+      "sdk-read-original",
+      at,
+      16,
+      refuse_read,
+      () => Ok(()),
+      saved_read=Some((encoding, 5L, stamp, returned)),
+    )
+  }
+  assert_true(check(next, 4L, "2026-10-13T00:00:05.000Z") is Ok(_))
+  assert_true(
+    check(next, 0L, "2026-10-13T00:00:05.000Z")
+    is Err(Original(Observation("physical read required"))),
+  )
+  assert_true(
+    check(
+      next,
+      4L,
+      @host.client_local_run_policy_original_read_expires_at(fixture.original),
+    )
+    is Err(Store(Preparation(Expired))),
+  )
+  let changed = generation
+    .admit_read(connection.observe_read_stamp(database, 4U).unwrap())
+    .unwrap()
+  assert_true(
+    check(changed, 4L, "2026-10-13T00:00:05.000Z")
+    is Err(Original(Observation("physical read required"))),
+  )
   let (ordinal, binding) = encoding
     .stored_payload_ordinals(fixture.owner, fixture.view, "answer", 16, 256)
     .unwrap()
@@ -574,7 +604,43 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
       () => Ok(()),
     )
     .unwrap()
-  assert_true(terminal.storage_from_store(read, () => Ok(())) is Ok(_))
+  let terminal_targets = [
+    (
+      "publication_contract",
+      @publication.publication_contract_identity(terminal.receipt.unwrap()),
+      0,
+    ),
+    (
+      "publication_contract",
+      @publication.publication_contract_identity(terminal.record),
+      0,
+    ),
+    ("delivery_record_head", terminal.head_key, terminal.original_head.length()),
+  ]
+  assert_eq(terminal.storage_targets(), terminal_targets)
+  let terminal_reads = []
+  let proposal = terminal.storage_from_store(
+    (table, key) => {
+      terminal_reads.push((table, key))
+      read(table, key)
+    },
+    () => Ok(()),
+  )
+  assert_true(proposal is Ok(_))
+  assert_eq(
+    terminal_reads,
+    terminal_targets.map(target => (target.0, target.1)),
+  )
+  terminal_reads.clear()
+  let conflicting : Result[String, LocalSDKDeliveryTerminalIssue[Unit]] = terminal.storage_from_store(
+    (table, key) => {
+      terminal_reads.push((table, key))
+      Ok(Some({ key, revision: 0L, body: b"", }))
+    },
+    () => Ok(()),
+  )
+  assert_true(conflicting is Err(UnresolvedOriginal))
+  assert_eq(terminal_reads, [(terminal_targets[0].0, terminal_targets[0].1)])
   assert_true(
     terminal.observe_for_source(
       source,

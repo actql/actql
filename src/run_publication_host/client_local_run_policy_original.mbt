@@ -43,10 +43,8 @@ fn local_run_policy_original_intervals(
   definition : @publication.PublicationContract,
   issued_at : String,
 ) -> Bool {
-  guard @values.timestamp_epoch_milliseconds(issued_at) is Some(now) &&
-    @values.epoch_milliseconds_timestamp(now + 86400000L) is Some(available) &&
-    @values.epoch_milliseconds_timestamp(now + 172800000L) is Some(deletion) &&
-    @values.epoch_milliseconds_timestamp(now + 604800000L) is Some(metadata) &&
+  guard client_local_run_policy_retention_deadlines(issued_at)
+    is Some((available, deletion, metadata)) &&
     @publication.publication_contract_name(retention) ==
     "result_retention_policy" &&
     @publication.result_retention_intervals_valid(retention) &&

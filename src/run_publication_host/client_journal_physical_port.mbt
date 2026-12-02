@@ -13,6 +13,23 @@ pub(all) enum ClientJournalPhysicalReadTarget {
 }
 
 ///|
+/// One physical CAS row selected by the Common operation.
+pub(all) struct ClientJournalPhysicalMutation {
+  target : ClientJournalPhysicalKey
+  expected_revision : Int64?
+  body : Bytes
+}
+
+///|
+/// Physical application of the original offered mutation. A retained row
+/// means the physical owner observed exact bytes and left them unchanged.
+/// Neither result is a COMMIT acknowledgement.
+pub(all) enum ClientJournalPhysicalStagedMutation {
+  AppliedMutation(Int64)
+  RetainedExactMutation(Int64)
+}
+
+///|
 /// Header-only observation. The key is material for a later exact copy.
 pub(all) struct ClientJournalPhysicalHeader {
   key : String
@@ -44,8 +61,11 @@ pub(all) struct ClientJournalPhysicalBodyBatch {
 }
 
 ///|
-/// Per-target outcomes are positional. An outer failure has no certified
-/// ordered observation. An insufficient response contains geometry alone.
+/// The successful observations and an optional first row refusal form one
+/// prefix in target order. No suffix is returned after that refusal. A full
+/// successful response includes every target, including each confirmed miss.
+/// An outer failure has no certified ordered observation. On a short
+/// response or changed guard, only the separately funded control returns.
 pub(all) enum ClientJournalPhysicalBodyBatchResult[E] {
   BodyRows(Array[Result[ClientJournalPhysicalRow?, E]])
   ResponseTooSmall(Int64)
@@ -223,4 +243,37 @@ pub fn client_journal_physical_join_word64(
   words : ClientJournalPhysicalWord64,
 ) -> UInt64 {
   words.low.to_uint64() | (words.high.to_uint64() << 32)
+}
+
+///|
+/// Byte widths of the fixed response control and one positional slot.
+/// Adapters use the same geometry for pre-copy admission.
+pub fn client_journal_physical_body_response_layout() -> (Int64, Int64) {
+  (16L, 32L)
+}
+
+///|
+/// Extent of one exact physical body response. The fixed control has a tag,
+/// returned count and extent. Each observed position has ordinal, status,
+/// revision, key extent and body extent. Present rows append their UTF-8 key
+/// and original BLOB; absence and refusal contribute the fixed slot only.
+pub fn client_journal_physical_body_response_extent(
+  positions : Int,
+  key_bytes : Int64,
+  body_bytes : Int64,
+) -> Int64? {
+  if positions < 0 ||
+    key_bytes < 0L ||
+    body_bytes < 0L ||
+    (positions == 0 && (key_bytes != 0L || body_bytes != 0L)) {
+    return None
+  }
+  let (control, position) = client_journal_physical_body_response_layout()
+  let fixed = control + position * positions.to_int64()
+  let remaining = 9223372036854775807L - fixed
+  if key_bytes > remaining || body_bytes > remaining - key_bytes {
+    None
+  } else {
+    Some(fixed + key_bytes + body_bytes)
+  }
 }

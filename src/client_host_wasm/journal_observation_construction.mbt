@@ -70,7 +70,7 @@ fn journal_observation_construction_capacity(wire : String) -> (Int64, Int64)? {
       // Escaping paired metadata and the cell's Some; its new reference
       // slot is separately present even on the ordinary outer-only path.
       record_headers: 2L,
-      reference_slots: 3L,
+      reference_slots: 4L,
       scalar_words: 1L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -88,7 +88,132 @@ fn journal_observation_construction_capacity(wire : String) -> (Int64, Int64)? {
     is Some(total) else {
     return None
   }
+  let extra = match @host.client_run_observation_plan_source_span(wire) {
+    None => (0L, 0L)
+    Some(span) => {
+      // A Unicode code unit costs at most three UTF-8 bytes. Unescaping the
+      // selected JSON String cannot increase this actual original extent.
+      guard journal_observation_plan_capacity(Int::min(bytes, 3 * span))
+        is Some(value) else {
+        return None
+      }
+      value
+    }
+  }
+  guard @execution.checked_preparation_add_product(retention, extra.0, 1L)
+    is Some(retention) &&
+    @execution.checked_preparation_add_product(total, extra.1, 1L)
+    is Some(total) else {
+    return None
+  }
   Some((retention, total))
+}
+
+///|
+fn journal_observation_plan_capacity(bytes : Int) -> (Int64, Int64)? {
+  let nodes = Int::min(bytes, 8192)
+  guard @publication.run_evidence_admission_construction_inventory(
+      bytes, nodes, 64,
+    )
+    is Some(codec) &&
+    @decode.preserving_json_admission_construction_inventory(bytes, 8, 1)
+    is Some(envelope) &&
+    @encode.text_writer_construction_inventory(bytes, 8, 1) is Some(writer) &&
+    @publication.saved_compiled_plan_validation_construction(nodes)
+    is Some(plan) &&
+    @publication.cold_static_plan_validation_construction(
+      "plan_view",
+      true,
+      nodes,
+      bytes.to_int64(),
+      bytes,
+      nodes,
+      64,
+    )
+    is Some(view) &&
+    @publication.cold_static_plan_validation_construction(
+      "logical_map",
+      true,
+      nodes,
+      bytes.to_int64(),
+      bytes,
+      nodes,
+      64,
+    )
+    is Some(map) &&
+    @execution.preparation_representation_cost({
+      record_headers: codec.retained.record_headers + 5L,
+      reference_slots: codec.retained.reference_slots + 7L,
+      scalar_words: codec.retained.scalar_words + 2L,
+      owned_utf16_units: codec.retained_utf16_units + bytes.to_int64(),
+      owned_wire_bytes: 0L,
+    })
+    is Some(retained) &&
+    @execution.preparation_representation_cost({
+      record_headers: envelope.record_headers +
+      writer.record_headers +
+      plan.record_headers +
+      view.owner.record_headers +
+      map.owner.record_headers +
+      64L,
+      reference_slots: envelope.reference_slots +
+      writer.reference_slots +
+      plan.reference_slots +
+      view.owner.reference_slots +
+      map.owner.reference_slots +
+      128L,
+      scalar_words: envelope.scalar_words +
+      writer.scalar_words +
+      plan.scalar_words +
+      view.owner.scalar_words +
+      map.owner.scalar_words +
+      64L,
+      owned_utf16_units: envelope.owned_utf16_units +
+      writer.owned_utf16_units +
+      view.owned_utf16_units +
+      map.owned_utf16_units,
+      owned_wire_bytes: view.owned_wire_bytes +
+      map.owned_wire_bytes +
+      bytes.to_int64(),
+    })
+    is Some(envelope_peak) &&
+    @execution.preparation_representation_cost({
+      record_headers: codec.record_headers,
+      reference_slots: codec.reference_slots,
+      scalar_words: codec.scalar_words,
+      owned_utf16_units: codec.owned_utf16_units,
+      owned_wire_bytes: codec.owned_wire_bytes,
+    })
+    is Some(child_peak) &&
+    @execution.checked_preparation_add_product(envelope_peak, child_peak, 3L)
+    is Some(execution) else {
+    return None
+  }
+  // The admitted Plan, view and logical-map binding share one physical Read.
+  // All borrowed and temporary parser/identity data are covered until return.
+  Some((retained, execution))
+}
+
+///|
+fn journal_retained_observation_plan(
+  plan : @host.ClientRunObservationPlan,
+) -> Int64? {
+  guard @publication.publication_contract_representation_extent(
+      plan.plan,
+      8192,
+      64,
+      2147483647,
+    )
+    is Ok(extent) else {
+    return None
+  }
+  @execution.canonical_preparation_retained_bytes(
+    extent.canonical,
+    3L * extent.contract_records + extent.contract_strings + 3L,
+    7L * extent.contract_records + 4L,
+    5L * extent.contract_records + 2L,
+    extent.contract_text_utf16_units + plan.view.length().to_int64(),
+  )
 }
 
 ///|
@@ -121,10 +246,10 @@ fn journal_observation_retention(
     journal_observation_evidence_retention(original.authorization())
     is Some(authorization) &&
     @execution.preparation_representation_cost({
-      // Existing ClientRunObservationOriginals1H/2R + resident Some1H/1R/1W.
+      // ClientRunObservationOriginals1H/3R + resident Some1H/1R/1W.
       // Each evidence's H6/R7/W5 includes its own wire_usage Some/tuple.
       record_headers: 2L,
-      reference_slots: 3L,
+      reference_slots: 4L,
       scalar_words: 1L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -136,5 +261,11 @@ fn journal_observation_retention(
     is Some(total) else {
     return None
   }
-  Some(total)
+  match original.plan() {
+    None => Some(total)
+    Some(plan) =>
+      journal_retained_observation_plan(plan).bind(value => {
+        @execution.checked_preparation_add_product(total, value, 1L)
+      })
+  }
 }

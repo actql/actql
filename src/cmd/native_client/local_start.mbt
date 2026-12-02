@@ -752,7 +752,9 @@ fn local_submission_start(
         business~,
       )
     }
-    if settings.read_file is Some(file) {
+    if !(business is Some(original) &&
+      original.configuration.adopted_sdk() is Some(_)) &&
+      settings.read_file is Some(file) {
       let read = local_read_installation_or_stop(
         @utf8.decode(
           local_host_result(

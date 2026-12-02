@@ -4,12 +4,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import RLock
 from types import SimpleNamespace
-import json
 import unittest
 
-from actql_sdk._local_core import LocalCore, LocalCoreError, _Output, _PhysicalInput, _PublisherCallbacks
+from actql_sdk._local_core import LocalCore, LocalCoreError, _Output, _PhysicalInput
 from actql_sdk._local_journal_port import _JournalCallbacks
-from actql_sdk._local_storage import ByteFence, LocalByteStore
+from actql_sdk._local_storage import ByteFence, LocalByteStore, _BODY_BUNDLE_WORKSPACE
 
 
 class Memory:
@@ -152,7 +151,7 @@ class OriginalBulkTransferTests(unittest.TestCase):
                     self.assertEqual(list(map(len, pieces)), [16384, 16384, 4])
                     self.assertEqual(b''.join(pieces), payload)
                     self.assertEqual(callbacks.row_copy(0, 0, len(right)), right)
-                    self.assertEqual(callbacks.revision(), 0)
+                    self.assertEqual(original[1].generation, 0)
                     self.assertIs(callbacks.row, original)
                     self.assertEqual(callbacks.release(), 0)
                 finally:
@@ -201,7 +200,7 @@ class OriginalBulkTransferTests(unittest.TestCase):
         self.assertIs(core._loans[18], output)
         self.assertEqual(core._inputs[18].payload, b'')
 
-    def test_saved_payload_reserves_selection_on_both_paths(self):
+    def test_saved_paths_reserve_their_own_transfer_and_selection(self):
         import sys
         core, _, _ = self.bridge()
         core._next_ticket = 17
@@ -211,15 +210,17 @@ class OriginalBulkTransferTests(unittest.TestCase):
             return 101 if family == 'buffer' else args[3] + 100
         core._call = call
         source = core.reserve_input(b'original', cleanup=lambda: True, stopped=lambda _: True)
-        limit = 1048576
         selection_bytes = sys.getsizeof((None, None, None, None, None, None))
-        for kind, extra in ((5, 0), (6, selection_bytes), (13, selection_bytes)):
+        for kind, limit, extra in ((5, 4096, _BODY_BUNDLE_WORKSPACE), (7, 65536, 0),
+                                   (13, 1, selection_bytes + _BODY_BUNDLE_WORKSPACE)):
             with self.subTest(kind=kind):
                 output = core.reserve_submission_projection(77, source, kind, cleanup=lambda: True)
-                base = 2 * limit + sys.getsizeof(bytearray()) + sys.getsizeof(b'') + sys.getsizeof(output)
+                base = core._output_copy_bytes(limit) + sys.getsizeof(output)
                 self.assertEqual(output.limit, limit)
                 self.assertEqual(calls[-1], ('submission', 'reserve', (77, 101, kind, output.ticket, base + extra)))
                 self.assertIs(core._loans[output.ticket], output)
+        with self.assertRaisesRegex(ValueError, 'Invalid Local Submission projection'):
+            core.reserve_submission_projection(77, source, 6, cleanup=lambda: True)
 
     def test_journal_current_change_cannot_replace_original_query_or_row(self):
         from actql_sdk._local_storage import StoredBytes
@@ -246,43 +247,3 @@ class OriginalBulkTransferTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         callbacks.row_copy(1, 0, 8)
                     self.assertIs(callbacks.row, replacement)
-
-    def test_publisher_memory_callback_cannot_replace_original_collector_or_authorize(self):
-        payload = b'original'
-        core, memory, _ = self.bridge(payload)
-        authorized = []
-        callbacks = _PublisherCallbacks(lambda: True, lambda value: authorized.append(value) or True)
-        core._inputs[9] = _PhysicalInput(b'', lambda: True, lambda _: True, publisher=callbacks)
-        self.assertEqual(core._publisher_begin(9, len(payload)), 0)
-        original = callbacks.buffer
-        read = memory.read
-        def replace(*args):
-            raw = read(*args)
-            callbacks.buffer = bytearray(len(payload))
-            return raw
-        memory.read = replace
-        self.assertEqual(core._publisher_copy(SimpleNamespace(get=lambda _: memory),
-                                              9, 0, 64, len(payload)), -2)
-        self.assertEqual(original, bytearray(len(payload)))
-        self.assertEqual(callbacks.received, 0)
-        self.assertEqual(authorized, [])
-        self.assertEqual(core._publisher_finish(9), -2)
-
-    def test_publisher_block_keeps_original_six_facts_and_authorizes_only_complete_once(self):
-        fact = {'stage': 'request', 'namespace_id': 'ns', 'authority_scope_cid': 'scope',
-                'run_definition_cid': 'definition', 'publication_request_cid': 'request',
-                'public_index_entry_cid': None}
-        payload = json.dumps(fact, separators=(',', ':')).encode()
-        core, memory, _ = self.bridge(payload)
-        authorized = []
-        callbacks = _PublisherCallbacks(lambda: True, lambda value: authorized.append(value) or True)
-        core._inputs[9] = _PhysicalInput(b'', lambda: True, lambda _: True, publisher=callbacks)
-        caller = SimpleNamespace(get=lambda _: memory)
-        self.assertEqual(core._publisher_begin(9, len(payload)), 0)
-        self.assertEqual(core._publisher_copy(caller, 9, 0, 64, len(payload)), len(payload))
-        self.assertEqual(authorized, [])
-        self.assertEqual(core._publisher_finish(9), 0)
-        self.assertEqual(len(authorized), 1)
-        self.assertEqual({k: getattr(authorized[0], k) for k in fact}, fact)
-        self.assertIsNone(callbacks.buffer)
-        self.assertEqual(core._publisher_finish(9), -2)

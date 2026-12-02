@@ -67,9 +67,9 @@ const stores = nodes.filter((node): node is AssignmentExpression => node.type ==
   node.right.consequent.type === 'AwaitExpression' &&
   ((node.right.consequent.argument as CallExpression).callee as Identifier | undefined)?.name === 'openLocalPublicationStore'));
 assert.equal(stores.length, 1);
-const storeTry = nodes.find((node): node is Extract<AnyNode, {type: 'TryStatement'}> => node.type === 'TryStatement' &&
-  node.block.body.some(statement => statement.type === 'ExpressionStatement' &&
-    statement.expression === stores[0]));
+const storeTry = nodes.findLast((node): node is Extract<AnyNode, {type: 'TryStatement'}> =>
+  node.type === 'TryStatement' && node.handler !== null &&
+  node.block.start <= stores[0].start && stores[0].end <= node.block.end);
 assert(storeTry?.handler);
 const storeOptionsDeclaration = storeTry.block.body.find((statement): statement is Extract<AnyNode, {type: 'VariableDeclaration'}> =>
   statement.type === 'VariableDeclaration' &&
@@ -132,7 +132,7 @@ async function fixture({openStore = openLocalPublicationStore}: {openStore?: Ope
 }
 
 test('an unselected same-root Host refuses the live Store owner before native Journal work', async () => {
-  const {scratch, host} = await fixture();
+  const {scratch, host, directory} = await fixture();
   const store = await openLocalPublicationStore(storeOptions(join(scratch.path, 'publication')),
     createPublicationContractControlFixture());
   const original = DatabaseSync.prototype.open;
@@ -144,6 +144,7 @@ test('an unselected same-root Host refuses the live Store owner before native Jo
   try {
     await assert.rejects(host.open({}));
     assert.equal(opens, 0);
+    assert.equal(existsSync(directory), false);
   } finally {
     DatabaseSync.prototype.open = original;
     await host.closeJournal();

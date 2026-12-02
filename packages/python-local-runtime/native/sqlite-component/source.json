@@ -36,12 +36,12 @@
   ],
   "local": {
     "component.c": {
-      "bytes": 15974,
-      "sha256": "56dd5da102e495f588e6922c381ed5ebb6eb473f740308c795be35819bbffb8d"
+      "bytes": 25886,
+      "sha256": "abc580bdb6ddac56c119d69380314cf6df2b31808780f375a20b4e114af02dc8"
     },
     "component.h": {
-      "bytes": 2331,
-      "sha256": "1e525d67d9ce4f3b4884b24808b1a2fb5e365ee498a9ae96ce2f226e417a83f2"
+      "bytes": 2764,
+      "sha256": "ae544977708a9c41bff1658ace01323f435f41809f924f58ee6d8a856354092e"
     },
     "NOTICE": {
       "bytes": 545,

@@ -1,0 +1,375 @@
+///|
+/// The original Submission and any internally accepted Run from one scoped
+/// physical observation. The locator is part of the same Run evidence.
+struct ClientLocalNodeValuesSubmission {
+  snapshot : ClientSavedSubmissionSnapshot
+  locator : ClientJournalPhysicalRow?
+  authority : ClientJournalPhysicalRow
+  clock : ClientNodeSubmissionEpochClock
+}
+
+///|
+struct ClientLocalNodeValuesReadyWrite {
+  original : ClientLocalNodeValuesSubmission
+  successor : ClientSavedSubmissionSnapshot
+  next_authority : Bytes?
+  lookup_deadline : ClientJournalPhysicalMutation?
+}
+
+///|
+pub(all) enum ClientLocalNodeValuesReadyIssue {
+  ChangedOriginal
+  ChangedOutcome
+  Encoding(ClientJournalEncodingIssue)
+}
+
+///|
+/// Observe through the current, authenticated reference and one original
+/// Read or Write loan. A Preparing row can have an internal Run; observing it
+/// leaves the external submission phase and existing execution owner intact.
+pub fn[E] read_client_local_node_values_submission(
+  namespace_id : String,
+  reference : ClientSubmissionReferenceRecord,
+  clock : ClientNodeSubmissionEpochClock,
+  authority : ClientJournalPhysicalRow,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  fund_submission : (ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  fund_run : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  custody_lost : E,
+) -> Result[ClientLocalNodeValuesSubmission?, E] {
+  let epoch = client_submission_reference_record_epoch(reference)
+  if client_submission_epoch_token_wire(epoch) !=
+    client_submission_epoch_token_wire(clock.epoch) ||
+    !client_node_submission_epoch_clock_custody_matches(clock, authority) {
+    return Err(custody_lost)
+  }
+  let (target, bound) = client_local_node_values_preparing_point(reference)
+  let submission = match read(target.namespace_name, target.key, bound) {
+    Ok(None) => return Ok(None)
+    Ok(Some(row)) if row.key == target.key &&
+      row.revision >= 0L &&
+      row.body.length().to_int64() <= bound => row
+    Err(issue) => return Err(issue)
+    _ => return Err(custody_lost)
+  }
+  guard clock.validity is (Admissible | Expired) &&
+    decode_client_submitted_journal_row(
+      submission.body,
+      before_construction=Some(fund_submission),
+    )
+    is Ok(record) &&
+    client_submission_reference_record_wire(record.reference) ==
+    client_submission_reference_record_wire(reference) else {
+    return Err(custody_lost)
+  }
+  let empty : ClientSavedSubmissionSnapshot = {
+    record,
+    submission,
+    run: None,
+    inspection: None,
+    state_original: None,
+    task_materials: None,
+  }
+  if record.preparation_problem is Some(_) {
+    return Ok(Some({ snapshot: empty, locator: None, authority, clock, }))
+  }
+  let scope_cid = client_submission_epoch_token_authority_scope_cid(epoch)
+  guard @request_scope.prepare_logical_request_scope(scope_cid, target.key, 256)
+    is Ok(scope) else {
+    return Err(custody_lost)
+  }
+  let run_key = @request_scope.logical_request_scope_cid(scope)
+  let run = match
+    read("client_runs", run_key, CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()) {
+    Ok(None) if record.run_admission is None =>
+      return Ok(Some({ snapshot: empty, locator: None, authority, clock, }))
+    Ok(Some(row)) if row.key == run_key => row
+    Err(issue) => return Err(issue)
+    _ => return Err(custody_lost)
+  }
+  let inspection = match
+    inspect_client_saved_source_free_run(reference, run, fund_run, custody_lost) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if record.run_admission is Some(admission) &&
+    validate_client_submitted_retained_run(
+      reference,
+      admission,
+      inspection.request,
+      inspection.definition,
+      run.revision,
+    )
+    is Err(_) {
+    return Err(custody_lost)
+  }
+  guard client_submission_reference_matches_request(
+      reference,
+      inspection.request,
+    ) &&
+    @publication.run_definition_namespace(inspection.definition) ==
+    Some(namespace_id) &&
+    client_saved_run_reference_locator(
+      reference,
+      inspection.request,
+      inspection.definition,
+    )
+    is Ok((locator_key, locator_body)) else {
+    return Err(custody_lost)
+  }
+  match
+    read(
+      "client_run_reference_index",
+      locator_key,
+      locator_body.length().to_int64(),
+    ) {
+    Ok(Some(locator)) if locator.key == locator_key &&
+      locator.revision == 0L &&
+      locator.body == locator_body =>
+      Ok(
+        Some({
+          snapshot: { ..empty, run: Some(run), inspection: Some(inspection), },
+          locator: Some(locator),
+          authority,
+          clock,
+        }),
+      )
+    Err(issue) => Err(issue)
+    _ => Err(custody_lost)
+  }
+}
+
+///|
+/// The observed outer record and the accepted Run's current control revision.
+/// Only the durable outer admission may be rendered by the Saved wire view.
+pub fn client_local_node_values_submission_originals(
+  value : ClientLocalNodeValuesSubmission,
+) -> (ClientSavedSubmissionSnapshot, (String, Int64)?) {
+  let snapshot = value.snapshot
+  let run = match (snapshot.run, snapshot.inspection) {
+    (Some(row), Some(original)) =>
+      Some(
+        (
+          @publication.publication_contract_identity(original.definition),
+          row.revision,
+        ),
+      )
+    _ => None
+  }
+  (snapshot, run)
+}
+
+///|
+/// Select the Ready CAS after the ordinary submit/refresh reply and current
+/// authorization. The caller reobserves under the original Write after those
+/// awaits. The reply's admission revision is retained, even if Run advanced.
+pub fn prepare_client_local_node_values_ready_write(
+  observed : ClientLocalNodeValuesSubmission,
+  expected_preparing : ClientJournalPhysicalRow,
+  intent_cid : String,
+  definition_cid : String,
+  admission_revision : Int64,
+  before_construction : (Int, Int, Int) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+  request_observed_at? : String? = None,
+) -> Result[ClientLocalNodeValuesReadyWrite?, ClientLocalNodeValuesReadyIssue] {
+  let current = observed.snapshot
+  let record = current.record
+  guard current.run is Some(run) &&
+    current.inspection is Some(inspection) &&
+    observed.locator is Some(_) &&
+    client_submitted_intent_cid(record.intent) == intent_cid &&
+    admission_revision <= 9007199254740991L &&
+    validate_client_submitted_retained_run(
+      record.reference,
+      (inspection.request, definition_cid, admission_revision),
+      inspection.request,
+      inspection.definition,
+      run.revision,
+    )
+    is Ok(_) else {
+    return Err(ChangedOutcome)
+  }
+  if record.run_admission is Some(_) {
+    return Ok(None)
+  }
+  if current.submission.key != expected_preparing.key ||
+    current.submission.revision != expected_preparing.revision ||
+    current.submission.body != expected_preparing.body ||
+    expected_preparing.revision == 9223372036854775807L ||
+    !client_submitted_intent_transition("preparing", "ready") {
+    return Err(ChangedOriginal)
+  }
+  guard client_node_submission_epoch_floor_body(
+      observed.clock,
+      observed.authority.revision,
+    )
+    is Ok(next_authority) else {
+    return Err(ChangedOriginal)
+  }
+  let admission = Some((inspection.request, definition_cid, admission_revision))
+  // Only this original Preparing-to-Ready CAS issues the initial observation
+  // sequence. Merely reading a retained historical Ready row issues nothing.
+  let run_state_observation : (Int64, String?)? = Some((0L, None))
+  let body = match
+    client_submitted_intent_journal_row_body(
+      client_submission_reference_record_wire(record.reference),
+      record.intent,
+      run_admission=admission,
+      run_state_observation~,
+      before_construction=Some(before_construction),
+    ) {
+    Ok(body) if body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES => body
+    Ok(_) => return Err(Encoding(CapacityExceeded))
+    Err(issue) => return Err(Encoding(issue))
+  }
+  let lookup_deadline = match request_observed_at {
+    None => None
+    Some(observed_at) =>
+      match
+        prepare_client_request_lookup_deadline(
+          record.reference,
+          inspection.request,
+          definition_cid,
+          observed_at,
+          before_construction,
+        ) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(Encoding(issue))
+      }
+  }
+  let successor = {
+    ..current,
+    record: { ..record, run_admission: admission, run_state_observation, },
+    submission: {
+      ..current.submission,
+      revision: expected_preparing.revision + 1L,
+      body,
+    },
+  }
+  Ok(Some({ original: observed, successor, next_authority, lookup_deadline, }))
+}
+
+///|
+pub fn client_local_node_values_ready_write_guards(
+  value : ClientLocalNodeValuesReadyWrite,
+) -> Array[ClientJournalPhysicalExactRow] {
+  let current = value.original.snapshot
+  let (authority, _, _) = client_node_submission_preparing_points()
+  let (target, _) = client_local_node_values_preparing_point(
+    current.record.reference,
+  )
+  [
+    { namespace_name: authority.namespace_name, row: value.original.authority, },
+    { namespace_name: target.namespace_name, row: current.submission, },
+    { namespace_name: "client_runs", row: current.run.unwrap(), },
+    {
+      namespace_name: "client_run_reference_index",
+      row: value.original.locator.unwrap(),
+    },
+  ]
+}
+
+///|
+/// Visit the optional epoch floor and lookup deadline ahead of the Ready
+/// CAS. Every mutation belongs to the same guarded physical transaction.
+pub fn visit_client_local_node_values_ready_writes(
+  value : ClientLocalNodeValuesReadyWrite,
+  write : (String, String, Int64?, Bytes) -> Bool,
+) -> Bool {
+  let current = value.original.snapshot
+  let (authority, _, _) = client_node_submission_preparing_points()
+  if value.next_authority is Some(body) &&
+    !write(
+      authority.namespace_name,
+      authority.key,
+      Some(value.original.authority.revision),
+      body,
+    ) {
+    return false
+  }
+  if value.lookup_deadline is Some(original) &&
+    !write(
+      original.target.namespace_name,
+      original.target.key,
+      original.expected_revision,
+      original.body,
+    ) {
+    return false
+  }
+  let (target, _) = client_local_node_values_preparing_point(
+    current.record.reference,
+  )
+  write(
+    target.namespace_name,
+    target.key,
+    Some(current.submission.revision),
+    value.successor.submission.body,
+  )
+}
+
+///|
+/// The original Write owner transfers this successor only after the exact
+/// CAS, physical COMMIT and scope return have all been acknowledged.
+pub fn client_local_node_values_ready_write_successor(
+  value : ClientLocalNodeValuesReadyWrite,
+) -> ClientSavedSubmissionSnapshot {
+  value.successor
+}
+
+///|
+pub fn client_local_node_values_ready_write_matches_reference(
+  value : ClientLocalNodeValuesReadyWrite,
+  reference : ClientSubmissionReferenceRecord,
+) -> Bool {
+  client_submission_reference_record_wire(
+    value.original.snapshot.record.reference,
+  ) ==
+  client_submission_reference_record_wire(reference)
+}
+
+///|
+/// On an ambiguous return, compare the exact successor against a fresh
+/// authorized observation. It can include a later revision of the same Run.
+pub fn confirm_client_local_node_values_ready_write(
+  value : ClientLocalNodeValuesReadyWrite,
+  observed : ClientLocalNodeValuesSubmission,
+  read_deadline? : ((String, String, Int64) -> ClientJournalPhysicalRow?)? = None,
+) -> ClientSavedSubmissionSnapshot? {
+  let actual = observed.snapshot
+  let expected = value.successor.submission
+  if actual.submission.key == expected.key &&
+    actual.submission.revision == expected.revision &&
+    actual.submission.body == expected.body &&
+    client_node_submission_epoch_floor_acknowledged(
+      value.original.authority,
+      value.next_authority,
+      observed.authority,
+    ) {
+    if value.lookup_deadline is Some(expected) {
+      guard read_deadline is Some(read) &&
+        read(
+          expected.target.namespace_name,
+          expected.target.key,
+          expected.body.length().to_int64(),
+        )
+        is Some(row) &&
+        row.key == expected.target.key &&
+        row.revision == 0L &&
+        row.body == expected.body else {
+        return None
+      }
+    }
+    Some(actual)
+  } else {
+    None
+  }
+}

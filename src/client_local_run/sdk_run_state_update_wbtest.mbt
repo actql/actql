@@ -120,13 +120,32 @@ test "SDK state uses explicitly issued original counter and exact committed row"
     .unwrap()
   assert_true(!raw.contains("\"revision\""))
   let before = sdk_state_snapshot(fixture, sdk_state_initial_body(fixture), 6L)
+  let database : @host.ClientJournalPhysicalDatabaseIdentity = {
+    device: 42UL,
+    inode: 19UL,
+  }
+  let connection = @host.bind_client_journal_physical_connection(database)
+  let facts = @host.bind_client_journal_fact_generation(connection)
+  let physical = connection.observe_read_stamp(database, 7U).unwrap()
+  let mark = facts.admit_read(physical).unwrap()
   let update = @host.prepare_client_saved_run_state_update(
     before,
     plan.request,
     plan.definition,
     materials.manifest,
     raw,
+    original_read=Some((mark, 5L)),
   ).unwrap()
+  assert_true(update.matches_original_read(mark, 5L))
+  assert_false(update.matches_original_read(mark, 6L))
+  let foreign = @host.bind_client_journal_fact_generation(connection)
+  assert_false(
+    update.matches_original_read(foreign.admit_read(physical).unwrap(), 5L),
+  )
+  facts.invalidate()
+  assert_false(
+    update.matches_original_read(facts.admit_read(physical).unwrap(), 5L),
+  )
   let (_, prior, revision, body) = @host.client_saved_run_state_update_row(
     update,
   )

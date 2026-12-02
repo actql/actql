@@ -5,6 +5,7 @@
 // neither the admitted grant nor this view creates that authority.
 struct NativeLocalPreparationRawLookup {
   database : @sqlite.Database
+  access : @trusted_clock.NativeTrustedClockJournalAccess?
   raw : NativeLocalPreparationRawStore
   grant : @credential.LocalPreparationCredentialGrant
   scope : @credential.LocalPreparationCredentialScope
@@ -41,6 +42,7 @@ pub fn bind_native_local_preparation_raw_lookup(
   scope : @credential.LocalPreparationCredentialScope,
   authorize : (NativeLocalPreparationCredentialAuthorization) -> Bool,
   current : () -> Bool,
+  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[NativeLocalPreparationRawLookup, NativeCredentialResourceIssue] {
   bind_native_local_preparation_raw_lookup_with_clock(
     database,
@@ -50,6 +52,7 @@ pub fn bind_native_local_preparation_raw_lookup(
     authorize,
     current,
     () => @env.now().reinterpret_as_int64(),
+    access~,
   )
 }
 
@@ -62,11 +65,15 @@ fn bind_native_local_preparation_raw_lookup_with_clock(
   authorize : (NativeLocalPreparationCredentialAuthorization) -> Bool,
   current : () -> Bool,
   clock : () -> Int64,
+  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[NativeLocalPreparationRawLookup, NativeCredentialResourceIssue] {
   if !local_preparation_raw_lookup_scope_matches(grant, scope) {
     return Err(Credential(@credential.CredentialGrantInactive))
   }
-  Ok({ database, raw, grant, scope, authorize, current, clock, })
+  if access is Some(original) && !physical_equal(database, original.database) {
+    return Err(Journal(@sqlite.Collision))
+  }
+  Ok({ database, access, raw, grant, scope, authorize, current, clock, })
 }
 
 ///|
@@ -96,7 +103,11 @@ fn NativeLocalPreparationRawLookup::require_current_read(
     request,
   })
   let now = match
-    observe_credential_journal_clock(self.database, (self.clock)()) {
+    observe_credential_journal_clock(
+      self.database,
+      (self.clock)(),
+      access=self.access,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -104,7 +115,11 @@ fn NativeLocalPreparationRawLookup::require_current_read(
   // Read durable revocation last, after every authorization/clock/Host callback.
   // Failure leaves the original response and cleanup responsibility intact.
   let revoked = match
-    read_credential_grant_revocation(self.database, grant_cid) {
+    read_credential_grant_revocation(
+      self.database,
+      grant_cid,
+      access=self.access,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -156,6 +171,7 @@ pub fn NativeLocalPreparationRawLookup::lookup(
       self.database,
       PreparationGrant(self.grant),
       use_id,
+      access=self.access,
     ) {
     Ok(PreparationUse(value)) => value
     Ok(_) => return Err(Credential(@credential.CredentialUseCollision))
@@ -171,6 +187,7 @@ pub fn NativeLocalPreparationRawLookup::lookup(
       @credential.local_preparation_credential_grant_cid(self.grant),
       use_id,
       @credential.local_preparation_credential_use_cid(original),
+      access=self.access,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -211,6 +228,7 @@ pub fn NativeLocalPreparationRawLookup::authorize_return(
       self.database,
       PreparationGrant(self.grant),
       use_id,
+      access=self.access,
     ) {
     Ok(PreparationUse(value)) => value
     Ok(_) => return Err(Credential(@credential.CredentialUseCollision))

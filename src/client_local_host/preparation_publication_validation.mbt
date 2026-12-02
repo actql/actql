@@ -591,6 +591,30 @@ fn finish_program_validation_funded(
 }
 
 ///|
+/// Loan only the completed checker's original Program reservation to a
+/// synchronous Store operation; the caller retires any view inside the loan.
+pub fn[T] with_program_commit_checker(
+  value : ClientProgramValidation,
+  consume : (@publication.PublicationCommitPreparation) -> Result[
+    T,
+    @publication.PublicationCommitIssue,
+  ],
+) -> Result[T, ClientProgramValidationIssue] {
+  if !validation_original(value) {
+    return Err(Owner(ForeignOriginal))
+  }
+  match refresh_publication_original(value.capture.publication) {
+    Err(issue) => return Err(Owner(issue))
+    Ok(_) => ()
+  }
+  guard validation_original(value) else { return Err(Owner(ForeignOriginal)) }
+  guard value.commit is Some(checker) else { return Err(Owner(WrongPhase)) }
+  let result = consume(checker).map_err(issue => Commit(issue))
+  cancel_program_validation(value)
+  result
+}
+
+///|
 /// Synchronous imported caller of the SAME reserved validation continuation.
 /// All original contract associations and current callbacks remain checked;
 /// failure always retires its own checker before returning the typed cause.

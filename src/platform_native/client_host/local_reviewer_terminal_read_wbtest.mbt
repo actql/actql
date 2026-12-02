@@ -74,8 +74,7 @@ test "terminal saved registration refuses foreign and expired Read metadata with
     8388608L,
   )
   capture.opening = JournalAcquired(host)
-  capture.read_callback_active = true
-  capture.read_facts_valid = true
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   capture.read_material = Some(material)
   let copied = { ..original, original_read: Some((capture, material)), }
   let selected = { ..installed, initial_original: Some(copied), }
@@ -88,8 +87,7 @@ test "terminal saved registration refuses foreign and expired Read metadata with
     selected.terminal_saved_host_current(host, capture)
     is Err(OriginalResourceScopePending),
   )
-  capture.read_callback_active = false
-  capture.read_facts_valid = false
+  capture.read_operation = @host.client_journal_read_operation_idle()
   capture.clear_read_operation_facts()
   assert_true(
     selected.terminal_saved_host_current(host, capture)

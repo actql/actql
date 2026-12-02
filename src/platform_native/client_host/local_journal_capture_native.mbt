@@ -23,6 +23,12 @@ pub(all) enum NativeLocalJournalCaptureIssue {
 }
 
 ///|
+priv struct NativeLocalInitialPublication {
+  ownership : @filesystem.NativeFileOwnership
+  mut retained_wal_bytes : Int64?
+}
+
+///|
 /// Private installed caller transport of its original Session and Libraries.
 /// Preparation performs no I/O and supplies no read capacity or authority. The
 /// caller transfers operational use of that same Session; it must retain and
@@ -36,8 +42,7 @@ struct NativeLocalJournalCapture {
     NativeLocalInitialSigningMaterial,
     @host.ClientLocalSigningBootstrapPolicy,
   )?
-  mut read_callback_active : Bool
-  mut read_facts_valid : Bool
+  mut read_operation : @host.ClientJournalReadOperation
   mut read_material : @host.ClientLocalAdoptedHostMaterial[
     @sqlite.Database,
     NativeLocalAdoptionIssue,
@@ -54,6 +59,7 @@ struct NativeLocalJournalCapture {
   mut opening_database : @sqlite.Database?
   mut opening_physical_failure : @sqlite.NativeSqliteOpenFailure?
   mut opening_inspection : @journal.CoordinatorInitializationCleanup?
+  mut initial_publication : NativeLocalInitialPublication?
   crypto : @crypto.Library
   ttl_ms : Double
   max_records : Int
@@ -92,8 +98,7 @@ pub fn prepare_native_local_journal_capture(
     original_resources: None,
     command_preparation_journal: false,
     initial_signing: None,
-    read_callback_active: false,
-    read_facts_valid: false,
+    read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,
     read_scopes: [],
     read_decisions: [],
@@ -105,6 +110,7 @@ pub fn prepare_native_local_journal_capture(
     opening_database: None,
     opening_physical_failure: None,
     opening_inspection: None,
+    initial_publication: None,
     crypto,
     ttl_ms,
     max_records,
@@ -194,7 +200,7 @@ pub fn NativeLocalJournalCapture::check_current(
         let current = match self.original_resources {
           None => host.check_binding()
           Some(_) =>
-            if self.read_callback_active &&
+            if self.read_operation.is_entered() &&
               self.original_resources is Some(original) &&
               original.active_phase is Some(@arena.HostRead) {
               self.check_current_in_original_read()

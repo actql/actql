@@ -46,7 +46,6 @@ type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'negotiate' | 'm
   'bindOwnedRequest' | 'performInstalledRequest' | 'captureResultObservation' | 'captureResultOperation'> & Readonly<{
   authenticate(authorization: string | undefined): unknown;
   negotiate?: Handler<'connect'>;
-  deliveryAttempt?: Handler<'delivery-attempt'>;
   maxRequestBytes?: number;
   loopbackHttp?: boolean;
   prepareRequest(operation: ClientHostOperation, request: RequestFields):
@@ -282,7 +281,7 @@ function observationAttempt(response: ServerResponse) {
 }
 
 export function createClientHttpHandler({
-  authenticate, authorizeConnection, workspaceForPrincipal, stateService, runStateObservation, resultService,
+  authenticate, authorizeConnection, workspaceForPrincipal, stateService, runStateObservation, resultService, deliverResult,
   negotiate, submit, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun, observeOwners, wait, cancel, lookupCancellation,
   reconcile, deliveryAttempt, prepareSubmit, checkpoints, checkpointReview,
   resolve, cancelRequest, resources, inspectResource, peekResource,
@@ -393,7 +392,7 @@ export function createClientHttpHandler({
           typeof requestLifetime.bindRequest !== 'function' ||
           typeof requestLifetime.finish !== 'function') invalid('InvalidClientHostPreparation');
       const admittedRequest = requestLifetime.body;
-      const invoke = async (handler: HandlerPorts[keyof HandlerPorts] | Handler<'delivery-attempt'>,
+      const invoke = async (handler: HandlerPorts[keyof HandlerPorts],
         signal?: AbortSignal, preparedProgram?: unknown, consume?: ReplyConsumer) => {
         if (typeof handler !== 'function') invalid('ClientOperationUnavailable');
         const original = Object.freeze({...admittedRequest,
@@ -707,10 +706,12 @@ export function createClientHttpHandler({
             attemptId: body.attemptId,
           };
           requestLifetime.bindRequest(resultRequest);
-          await deliverAuthorizedResult(resultService!, resultRequest, {
+          const sink: Delivery[2] = {
             write: bytes => { begin(); return write(response, bytes); },
             finish: () => { begin(); return finish(response, body.format as DeliveryFormat); },
-          }, observer.signal);
+          };
+          if (deliverResult === undefined) await deliverAuthorizedResult(resultService!, resultRequest, sink, observer.signal);
+          else await deliverResult(resultRequest, sink, observer.signal);
           // The shared owner confirms sink completion before issuing and
           // persisting its receipt and succeeded record. Only their successful
           // return authorizes HTTP EOF; failure destroys the partial response.
