@@ -1057,6 +1057,8 @@ pub fn prepare_effect_preview_dispatch_completion(AuthoredEffectPreview, Array[A
 
 pub fn prepare_existing_delivery_attempt(PublicationContract?) -> ExistingDeliveryAttemptAction
 
+pub fn prepare_fixed_original_effect_free_commit_validation(PublicationContract, PublicationContract, FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract) -> PublicationValidationPlan?
+
 pub fn prepare_generated_content_reference(ContentByteEncoder, GeneratedContentBinding, @value_admission.ReferenceLimits) -> Result[GeneratedContentReference, GeneratedContentReferenceIssue]
 
 pub fn prepare_generated_content_reference_from_binding(ContentByteEncoder, String, @value_admission.ReferenceLimits) -> Result[GeneratedContentReference, GeneratedContentReferenceIssue]

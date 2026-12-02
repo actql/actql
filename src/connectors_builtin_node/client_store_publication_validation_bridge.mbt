@@ -51,12 +51,12 @@ pub fn client_store_begin_original_chain_validation(
 pub fn client_store_begin_original_commit_validation(
   definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  derivations : Array[@publication.PublicationContract],
-  orderings : Array[@publication.PublicationContract],
-  retentions : Array[@publication.PublicationContract],
-  bindings : Array[@publication.PublicationContract],
+  definitions : FixedArray[@publication.PublicationContract],
+  artifacts : FixedArray[@publication.PublicationContract],
+  derivations : FixedArray[@publication.PublicationContract],
+  orderings : FixedArray[@publication.PublicationContract],
+  retentions : FixedArray[@publication.PublicationContract],
+  bindings : FixedArray[@publication.PublicationContract],
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   captured_run : @publication.PublicationContract,
@@ -67,7 +67,7 @@ pub fn client_store_begin_original_commit_validation(
   ClientStorePublicationValidation,
   ClientStorePublicationValidationIssue,
 ] {
-  guard @publication.prepare_original_effect_free_commit_validation(
+  guard @publication.prepare_fixed_original_effect_free_commit_validation(
       definition, invocation, definitions, artifacts, derivations, orderings, retentions,
       bindings, manifest, receipt, captured_run, request, attempt, index,
     )

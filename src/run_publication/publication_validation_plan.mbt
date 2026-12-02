@@ -181,12 +181,80 @@ pub fn prepare_original_effect_free_commit_validation(
   index_entry : PublicationContract,
   retained~ : CapturedRunIssuancePreparation? = None,
 ) -> PublicationValidationPlan? {
-  let definitions = definitions.copy()
-  let artifacts = artifacts.copy()
-  let derivations = derivations.copy()
-  let orderings = orderings.copy()
-  let retentions = retentions.copy()
-  let bindings = bindings.copy()
+  prepare_owned_original_effect_free_commit_validation(
+    run_definition,
+    invocation,
+    definitions.copy(),
+    artifacts.copy(),
+    derivations.copy(),
+    orderings.copy(),
+    retentions.copy(),
+    bindings.copy(),
+    manifest,
+    receipt,
+    captured_run,
+    request,
+    attempt,
+    index_entry,
+    retained,
+  )
+}
+
+///|
+/// Copy the raw JavaScript inventories into the same owned validation plan.
+pub fn prepare_fixed_original_effect_free_commit_validation(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : FixedArray[PublicationContract],
+  artifacts : FixedArray[PublicationContract],
+  derivations : FixedArray[PublicationContract],
+  orderings : FixedArray[PublicationContract],
+  retentions : FixedArray[PublicationContract],
+  bindings : FixedArray[PublicationContract],
+  manifest : PublicationContract,
+  receipt : PublicationContract,
+  captured_run : PublicationContract,
+  request : PublicationContract,
+  attempt : PublicationContract,
+  index_entry : PublicationContract,
+) -> PublicationValidationPlan? {
+  prepare_owned_original_effect_free_commit_validation(
+    run_definition,
+    invocation,
+    Array::from_fixed_array(definitions),
+    Array::from_fixed_array(artifacts),
+    Array::from_fixed_array(derivations),
+    Array::from_fixed_array(orderings),
+    Array::from_fixed_array(retentions),
+    Array::from_fixed_array(bindings),
+    manifest,
+    receipt,
+    captured_run,
+    request,
+    attempt,
+    index_entry,
+    None,
+  )
+}
+
+///|
+fn prepare_owned_original_effect_free_commit_validation(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : Array[PublicationContract],
+  artifacts : Array[PublicationContract],
+  derivations : Array[PublicationContract],
+  orderings : Array[PublicationContract],
+  retentions : Array[PublicationContract],
+  bindings : Array[PublicationContract],
+  manifest : PublicationContract,
+  receipt : PublicationContract,
+  captured_run : PublicationContract,
+  request : PublicationContract,
+  attempt : PublicationContract,
+  index_entry : PublicationContract,
+  retained : CapturedRunIssuancePreparation?,
+) -> PublicationValidationPlan? {
   let usage = {
     bytes: 0,
     nodes: 0,

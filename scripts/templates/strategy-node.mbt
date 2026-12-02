@@ -981,19 +981,19 @@ pub fn strategy_admit_effect_computation_preview(
 pub fn strategy_issue_effectful_captured_run(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
+  definitions : FixedArray[@publication.PublicationContract],
+  artifacts : FixedArray[@publication.PublicationContract],
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
-  snapshots : Array[@publication.CapturedResultSnapshot],
-  sources : Array[@publication.CapturedEffectSourceArtifact],
-  local_sources : Array[@publication.CapturedLocalEffectSourceEvidence],
-  advances : Array[@publication.PendingSourceStateAdvance],
+  snapshots : FixedArray[@publication.CapturedResultSnapshot],
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+  local_sources : FixedArray[@publication.CapturedLocalEffectSourceEvidence],
+  advances : FixedArray[@publication.PendingSourceStateAdvance],
   authoring : @publication.RunEvidenceValue,
-  models : Array[@publication.RunEvidenceValue],
+  models : FixedArray[@publication.RunEvidenceValue],
   preview : @publication.EffectPreviewIdentity,
-  plan_names : Array[String],
-  plan_wires : Array[String],
+  plan_names : FixedArray[String],
+  plan_wires : FixedArray[String],
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
@@ -1006,6 +1006,7 @@ pub fn strategy_issue_effectful_captured_run(
   for index in 0..<plan_names.length() {
     plans.push((plan_names[index], plan_wires[index]))
   }
+  let local_sources = Array::from_fixed_array(local_sources)
   let dependency_inventory = match dependency_wire {
     None => None
     Some(wire) =>
@@ -1021,16 +1022,16 @@ pub fn strategy_issue_effectful_captured_run(
     @publication.issue_effectful_captured_run(
       run_definition,
       invocation,
-      definitions,
-      artifacts,
+      Array::from_fixed_array(definitions),
+      Array::from_fixed_array(artifacts),
       manifest,
       receipt,
-      snapshots,
-      sources,
+      Array::from_fixed_array(snapshots),
+      Array::from_fixed_array(sources),
       local_sources,
-      advances,
+      Array::from_fixed_array(advances),
       authoring,
-      models,
+      Array::from_fixed_array(models),
       preview,
       plans,
       max_wire_bytes,
