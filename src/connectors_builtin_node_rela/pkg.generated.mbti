@@ -3034,7 +3034,7 @@ pub fn reference_compute_dispatch(@connectors_builtin.ConfiguredComputeHost[@phy
 
 pub fn reference_compute_managed_capacity(@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]) -> (Int64, Int64)?
 
-pub fn reference_compute_managed_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Array[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]? raise NodeHostFailure
+pub fn reference_compute_managed_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], FixedArray[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]? raise NodeHostFailure
 
 pub fn reference_compute_managed_duration(@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]) -> Int64?
 
@@ -3470,7 +3470,7 @@ pub fn strategy_host_registration(@physical_host_dispatch.PreparedTaskDispatch) 
 
 pub fn strategy_host_registration_selection_key(@connector_sdk.CapabilityRegistration) -> String
 
-pub fn strategy_host_releasable_managed_producers(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Array[Int32]
+pub fn strategy_host_releasable_managed_producers(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> StrategyHostReleasableProducerIds
 
 pub fn strategy_host_require_activation(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Unit
 
@@ -4770,6 +4770,8 @@ type NativeJsonValue
 type StrategyHostManagedResultImport
 
 type StrategyHostOutputExport
+
+type StrategyHostReleasableProducerIds
 
 type StrategyHostResultTransformation
 

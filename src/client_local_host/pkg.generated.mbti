@@ -524,7 +524,7 @@ pub fn command_installed_effect_debug_control(ClientInstalledManagedRun, @run_pu
 
 pub fn[I, P] compile_effect_program_check_preparation(ClientProgramCheckPreparation[I, P], update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?, source_input? : @run_publication_host.ClientSourceInput?, execution_profile? : @run_publication_host.ClientExecutionProfile) -> @run_publication_host.PreparedClientEffectComputation raise ClientProgramCheckPreparationIssue
 
-pub fn[I, P] compile_program_check_preparation(ClientProgramCheckPreparation[I, P], @run_publication_host.ClientProgramPreparationLimits, execution_profile? : @run_publication_host.ClientExecutionProfile) -> Result[@run_publication_host.PreparedClientProgram, ClientProgramCheckPreparationIssue]
+pub fn[I, P] compile_program_check_preparation(ClientProgramCheckPreparation[I, P], @run_publication_host.ClientProgramPreparationLimits, execution_profile? : @run_publication_host.ClientExecutionProfile) -> @run_publication_host.PreparedClientProgram raise ClientProgramCheckPreparationIssue
 
 pub fn complete_client_broad_query_residual(ClientQueryResidual, @acquisition.DuckDBQueryIssuer, @acquisition.DuckDBBroadAttempt, @acquisition.DuckDBBroadCompletionLimits) -> Result[@acquisition.DuckDBBroadObservation, @acquisition.DuckDBEvidenceIssue]
 
@@ -1322,13 +1322,13 @@ pub fn[I, P] prepare_program_check_contents(ClientProgramCheckPreparation[I, P])
 
 pub fn[I, P] prepare_program_check_input(ClientProgramCheckPreparation[I, P]) -> Unit raise ClientProgramCheckPreparationIssue
 
-pub fn[I, P] prepare_program_check_policies(ClientProgramCheckPreparation[I, P]) -> Result[@program_check.ParsedCheckRegistry, ClientProgramCheckPreparationIssue]
+pub fn[I, P] prepare_program_check_policies(ClientProgramCheckPreparation[I, P]) -> @program_check.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue
 
-pub fn[I, P] prepare_program_check_prelude(ClientProgramCheckPreparation[I, P]) -> Result[@program_check.ParsedCheckPrelude, ClientProgramCheckPreparationIssue]
+pub fn[I, P] prepare_program_check_prelude(ClientProgramCheckPreparation[I, P]) -> @program_check.ParsedCheckPrelude raise ClientProgramCheckPreparationIssue
 
 pub fn[I, P] prepare_program_check_references(ClientProgramCheckPreparation[I, P]) -> Result[@program_check.ParsedCheckRegistry, ClientProgramCheckPreparationIssue]
 
-pub fn[I, P] prepare_program_check_registry(ClientProgramCheckPreparation[I, P]) -> Result[@program_check.ParsedCheckRegistry, ClientProgramCheckPreparationIssue]
+pub fn[I, P] prepare_program_check_registry(ClientProgramCheckPreparation[I, P]) -> @program_check.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue
 
 pub fn[I, P] prepare_program_check_requests(ClientProgramCheckPreparation[I, P]) -> Result[@program_check.ParsedCheckRegistry, ClientProgramCheckPreparationIssue]
 
@@ -1386,7 +1386,7 @@ pub fn[I] prepare_request_file_source_inputs(ClientRequestPreparation[I], I, @ru
 
 pub fn[I] prepare_request_http_json(ClientRequestPreparation[I], I, String) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] prepare_request_keyed_content_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientKeyedAcquisition, @client_row_source_host.RowDeclaration, @client_row_source_host.RowDeclaration, @client_row_source_host.RowKeyedLimits, String, String, Array[Int64], Array[Int64], Int32, Int32, ClientInstalledSequenceContracts, Int32, Int32, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.ExecutionCapacity?) -> Result[ClientInstalledManagedKeyedPreparation, ClientRequestProgramPlanIssue]
+pub fn[I] prepare_request_keyed_content_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientKeyedAcquisition, @client_row_source_host.RowDeclaration, @client_row_source_host.RowDeclaration, @client_row_source_host.RowKeyedLimits, String, String, Array[Int64], Array[Int64], Int32, Int32, ClientInstalledSequenceContracts, Int32, Int32, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.ExecutionCapacity?) -> ClientInstalledManagedKeyedPreparation raise ClientRequestProgramPlanIssue
 
 pub fn[I] prepare_request_keyed_serialization_compilation(ClientRequestPreparation[I], I, ClientInstalledManagedKeyedPreparation, @run_publication_host.ClientSerializationPlanGraph, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> Result[@run_publication_host.ClientTaskCompilation, ClientRequestProgramPlanIssue]
 

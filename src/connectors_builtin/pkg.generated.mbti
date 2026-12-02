@@ -41,7 +41,7 @@ pub fn[E] dispatch_managed_local(ConfiguredComputeModules[E], Array[@execution_r
 
 pub fn[E] dispatch_managed_local_outputs(ConfiguredComputeModules[E], ArrayView[@actql/actql/connectors/local/driver.LocalManagedAvailableOutput[Int32]], @execution_relation.ManagedObligations, Int64) -> Result[@actql/actql/connectors/local/driver.LocalManagedDispatchConfiguration[Int32]?, ConfiguredDispatchIssue[E]]
 
-pub fn[E] dispatch_managed_reference_compute(ConfiguredComputeModules[E], Array[@execution_relation.ManagedCompletedOutput[Int32]], @execution_relation.ManagedObligations, Int64) -> Result[@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]?, ConfiguredDispatchIssue[E]]
+pub fn[E] dispatch_managed_reference_compute(ConfiguredComputeModules[E], ArrayView[@execution_relation.ManagedCompletedOutput[Int32]], @execution_relation.ManagedObligations, Int64) -> Result[@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]?, ConfiguredDispatchIssue[E]]
 
 pub fn[C, E] dispatch_reference_compute(ConfiguredComputeModules[E], @physical_host_dispatch.DispatchHost[C, E], @physical_host_dispatch.PreparedTaskDispatch) -> Result[Unit, ConfiguredDispatchIssue[E]]
 

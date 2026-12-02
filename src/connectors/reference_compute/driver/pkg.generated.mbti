@@ -41,7 +41,7 @@ pub fn prepare_numeric_dispatch(NumericDispatchModule, Int32, @physical_strategy
 
 pub fn prepare_numeric_dispatch_module(@physical_host_dispatch.DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, Array[@execution_relation.CompletionPreparation], @reference_compute.NumericExecutionLimits, @lowering_relation.ExpressionLimits) -> Result[NumericDispatchModule, @reference_compute.PlanIssue]
 
-pub fn[T] prepare_numeric_managed_dispatch(NumericComputeContribution, Array[@execution_relation.ManagedCompletedOutput[T]], @execution_relation.ManagedObligations, Int64) -> Result[NumericManagedDispatchConfiguration[T]?, @physical_strategy_host.RunIssue]
+pub fn[T] prepare_numeric_managed_dispatch(NumericComputeContribution, ArrayView[@execution_relation.ManagedCompletedOutput[T]], @execution_relation.ManagedObligations, Int64) -> Result[NumericManagedDispatchConfiguration[T]?, @physical_strategy_host.RunIssue]
 
 pub fn settle_async_numeric(AsyncNumericExecution) -> Result[Unit, @physical_strategy_host.RunIssue]
 

@@ -35,7 +35,7 @@ pub fn reference_compute_dispatch(@connectors_workers_async.ConfiguredComputeHos
 
 pub fn reference_compute_managed_capacity(@driver.NumericManagedDispatchConfiguration[Int32]) -> (Int64, Int64)?
 
-pub fn reference_compute_managed_dispatch(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Array[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @driver.NumericManagedDispatchConfiguration[Int32]? raise NodeHostFailure
+pub fn reference_compute_managed_dispatch(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue], FixedArray[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @driver.NumericManagedDispatchConfiguration[Int32]? raise NodeHostFailure
 
 pub fn reference_compute_managed_duration(@driver.NumericManagedDispatchConfiguration[Int32]) -> Int64?
 
@@ -465,7 +465,7 @@ pub fn strategy_host_registration(@physical_host_dispatch.PreparedTaskDispatch) 
 
 pub fn strategy_host_registration_selection_key(@connector_sdk.CapabilityRegistration) -> String
 
-pub fn strategy_host_releasable_managed_producers(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Array[Int32]
+pub fn strategy_host_releasable_managed_producers(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> StrategyHostReleasableProducerIds
 
 pub fn strategy_host_require_activation(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Unit
 
@@ -1541,6 +1541,8 @@ pub(all) suberror NodeHostFailure {
 type StrategyHostManagedResultImport
 
 type StrategyHostOutputExport
+
+type StrategyHostReleasableProducerIds
 
 type StrategyHostResultTransformation
 

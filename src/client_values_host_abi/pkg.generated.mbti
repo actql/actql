@@ -583,7 +583,7 @@ pub fn client_values_host_task_progress_scopes(@run_publication_host.ClientRemot
 
 pub fn client_values_host_task_result_definitions(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientTaskCompilation) -> Result[Array[String], @run_publication.PublicationInventoryIssue]
 
-pub fn client_values_host_task_result_names(@run_publication_host.ClientTaskCompilation) -> Array[String]
+pub fn client_values_host_task_result_names(@run_publication_host.ClientTaskCompilation) -> FixedArray[String]
 
 pub fn client_values_host_task_result_schema(@run_publication_host.PreparedClientProgram, Int32) -> Result[Array[String], ClientValuesHostTaskResultSchemaIssue]
 

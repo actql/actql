@@ -408,6 +408,8 @@ pub fn captured_relation_sample_start_selected(CapturedDAG) -> Bool
 
 pub fn captured_releasable_managed_producers(CapturedDAG) -> Array[Int32]
 
+pub fn[T] captured_releasable_managed_producers_into(CapturedDAG, () -> T, (T, Int32) -> Unit) -> T
+
 pub fn captured_resident_output_available(CapturedDAG, TaskExecution) -> Bool
 
 pub fn captured_resident_result_borrow_available(CapturedResidentResultBorrow) -> Bool

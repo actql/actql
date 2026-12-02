@@ -490,7 +490,7 @@ pub fn strategy_host_registration(@physical_host_dispatch.PreparedTaskDispatch) 
 
 pub fn strategy_host_registration_selection_key(@connector_sdk.CapabilityRegistration) -> String
 
-pub fn strategy_host_releasable_managed_producers(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Array[Int32]
+pub fn strategy_host_releasable_managed_producers(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> StrategyHostReleasableProducerIds
 
 pub fn strategy_host_require_activation(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Unit
 
@@ -1615,6 +1615,8 @@ type AuthorizationRequest
 type StrategyHostManagedResultImport
 
 type StrategyHostOutputExport
+
+type StrategyHostReleasableProducerIds
 
 type StrategyHostResultTransformation
 
