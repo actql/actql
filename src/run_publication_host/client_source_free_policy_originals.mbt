@@ -8,6 +8,7 @@
 /// this finite source-free alternative.
 pub fn encode_client_source_free_policy_originals(
   policy : @publication.CapturedEffectDependencyBody,
+  before_wire? : ((Int, Int, Int) -> Bool)? = None,
 ) -> Result[String, ClientRunPolicyOriginalsIssue] {
   let cid = @publication.captured_effect_dependency_body_cid(policy)
   let wire = @publication.captured_effect_dependency_body_json(policy)
@@ -15,5 +16,5 @@ pub fn encode_client_source_free_policy_originals(
     admit_source_free_result_policy_body(cid, wire, 65536, 8192, 64) is Err(_) {
     return Err(PublicationPolicy(@checked.ForeignBody))
   }
-  encode_client_run_policy_originals([("data_policy", cid, wire)])
+  encode_client_run_policy_originals([("data_policy", cid, wire)], before_wire~)
 }

@@ -3,27 +3,39 @@ import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
 import test from 'node:test';
 import {parse} from 'acorn';
+import {selectLocalNodeReadClock} from '../host-common/runtime-result-delivery-control.mjs';
 import {createResultFactory} from '../../packages/sdk/internal/result-read.mjs';
 import {localResourceResultReadLimits} from './installed-host-policy.mjs';
 
-// Execute the installed Host's actual policy and authority callbacks without
-// importing a compiled Host. The reader below is an explicit delivery double;
-// this is SDK/Host policy coverage, not Store, Core grant or physical evidence.
+// Keep this delivery fixture on the retained Host authority and its enclosing
+// negotiation. The canonical Host has its own authority and delivery path.
 const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
 const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
+const openInstalledHost = ast.body.find(node =>
+  node.type === 'FunctionDeclaration' && node.id.name === 'openInstalledHost');
+assert(openInstalledHost);
 const declarations = new Map();
-function visit(node) {
+function visit(node, scopes = []) {
   if (node === null || typeof node !== 'object') return;
-  if (node.type === 'VariableDeclarator' && ['negotiate', 'resultAuthority', 'resultReadLimits'].includes(node.id.name)) {
-    assert.equal(declarations.has(node.id.name), false);
-    declarations.set(node.id.name, node.init);
+  if (node.type === 'BlockStatement') scopes = [node, ...scopes];
+  if (node.type === 'VariableDeclarator' && node.id.name === 'resultAuthority') {
+    assert.equal(declarations.size, 0, 'The retained Result authority is ambiguous');
+    assert.equal(node.init.callee?.name, 'installResultAccessAuthority');
+    declarations.set('resultAuthority', node.init);
+    const bindings = scopes.flatMap(scope => scope.body.flatMap(statement =>
+      statement.type === 'VariableDeclaration' ? statement.declarations : []));
+    for (const name of ['negotiate', 'resultReadLimits']) {
+      const binding = bindings.find(declaration => declaration.id.name === name);
+      assert(binding, `Missing retained Result binding ${name}`);
+      declarations.set(name, binding.init);
+    }
   }
   for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(visit);
-    else if (value !== null && typeof value === 'object') visit(value);
+    if (Array.isArray(value)) value.forEach(child => visit(child, scopes));
+    else if (value !== null && typeof value === 'object') visit(value, scopes);
   }
 }
-visit(ast);
+visit(openInstalledHost);
 function original(name, bindings) {
   const node = declarations.get(name);
   assert(node, `Missing installed ${name}`);
@@ -31,9 +43,21 @@ function original(name, bindings) {
     ...Object.values(bindings));
 }
 
+const authorizedAt = '2026-11-09T00:00:00.000Z';
+const expiresAt = '2026-11-09T01:00:00.000Z';
+const clockModule = process.env.ACTQL_RESULT_READ_COMMON_MODULE;
+// Lint uses the fixture Common ports. Focused runtime checks can lend the
+// existing compiled selector through the same port used by the READ tests.
+const readClock = clockModule === undefined ? value => {
+  assert.equal(value, authorizedAt);
+  return {$tag: 1, _0: {_0: Object.freeze({}), _1: expiresAt}};
+} : (await import(clockModule)).clientSelectLocalNodeReadClock;
+assert.equal(typeof readClock, 'function');
+
 async function fixture(lengths, {deny = false, revokeAt, cleanupFails = false, requestMemory, transfer = 100000000000n} = {}) {
   const policy = Object.freeze({});
   const moon = {
+    clientSelectLocalNodeReadClock: readClock,
     clientLocalResourcePolicyOriginal: () => policy,
     clientLocalPreparationResourceLimits(value, selectedRetained, selectedExecution) {
       assert.equal(value, policy);
@@ -51,7 +75,8 @@ async function fixture(lengths, {deny = false, revokeAt, cleanupFails = false, r
   const authority = original('resultAuthority', {
     installResultAccessAuthority: value => value,
     authorizeLocalResult: async () => allowed,
-    cid: () => `sha256:${'a'.repeat(64)}`, now: () => '2026-11-09T00:00:00.000Z',
+    cid: () => `sha256:${'a'.repeat(64)}`, now: () => authorizedAt,
+    moon, selectLocalNodeReadClock,
     plus: value => value,
     // The old publication default is intentionally independent of read policy.
     localOutputLimits: {maxWireBytes: 10000000},
@@ -122,6 +147,7 @@ test('installed read grant covers the negotiated stream beyond the publication d
   assert.equal(f.counts().bytes, 10400000);
   assert.equal(f.grant().maxBytes, f.limits.maxReadWireBytes);
   assert.equal(f.grant().maxUses, 1);
+  assert.equal(f.grant().expiresAt, expiresAt);
   assert.equal(f.limits.maxReadWireBytes, 2147483646);
   assert.equal(f.limits.maxRowWireBytes, 2147483646);
   retired(f);

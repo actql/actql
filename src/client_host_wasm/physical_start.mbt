@@ -168,7 +168,17 @@ pub fn confirm_physical_start(nonce : Int64, handle : Int) -> Int {
     return -2
   }
   if record.sdk_step is Some(step) {
-    return validate_sdk_start_claim(value, step, plan)
+    let code = validate_sdk_start_claim(value, step, plan)
+    if code != 0 {
+      return code
+    }
+    guard value.materials.get(step)
+      is Some({ sdk_start: Some({ start: Some(original), .. }), .. }) else {
+      return -35
+    }
+    record.outcome = Some(Ok(original))
+    record.invoked = true
+    return 0
   }
   if record.outcome is Some(_) {
     return 0

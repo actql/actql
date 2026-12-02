@@ -11,6 +11,7 @@ priv struct StoredMaterial {
   mut closing : Bool
   mut submission : StoredSubmittedMaterial?
   mut sdk_start : StoredSDKStartStep?
+  mut sdk_start_transport : @resources.CapacityReservation?
   mut mock_start : StoredMockEffectSDKStart?
   mut sdk_publication : StoredSDKPublicationBinding?
   mut file_publication : StoredSDKFilePublication?
@@ -146,6 +147,7 @@ fn reserve_material_record(
     closing: false,
     submission: None,
     sdk_start: None,
+    sdk_start_transport: None,
     mock_start: None,
     sdk_publication: None,
     file_publication: None,
@@ -494,18 +496,46 @@ fn submitted_rows_material_wire(
   }
   // The same original tuple supplies subordinate locator DATA. It is saved
   // with these ready rows, not reconstructed by the physical Python caller.
-  let reference_locator = if issued is Some(_) {
-    match
-      @host.client_saved_run_reference_locator(
-        reference,
-        @local_run.local_run_request(plan),
-        @local_run.local_run_definition(plan),
-      ) {
-      Ok(value) => Some(value)
+  let (reference_locator, run_id_locator) = if issued is Some(_) {
+    let request = @local_run.local_run_request(plan)
+    let definition = @local_run.local_run_definition(plan)
+    let typed = match
+      @host.client_saved_run_reference_locator(reference, request, definition) {
+      Ok(value) => value
       Err(_) => return Err(-31)
     }
+    let by_id = match
+      @host.prepare_client_saved_run_id_locator(
+        reference,
+        request,
+        definition,
+        point => {
+          sdk_run_journal_port(
+            value,
+            current,
+            1,
+            point.key.namespace_name,
+            point.key.key,
+            maximum_body_length=Some(point.max_body_bytes.to_int()),
+          )
+        },
+        // This SDK Run has an internally generated ID. An occupied ID with a
+        // different Reference requires authentication of that other original
+        // before any ambiguity may be written.
+        _ => Err(-35),
+      ) {
+      Ok(value) => value
+      Err(@host.Observation(code)) => return Err(code)
+      Err(_) => return Err(-31)
+    }
+    if !@host.client_saved_run_id_locator_matches_candidate(
+        by_id, reference, request, definition,
+      ) {
+      return Err(-31)
+    }
+    (Some(typed), Some(by_id))
   } else {
-    None
+    (None, None)
   }
   // Preserve any existing nominal row Owner held by an observation child.
   if submission.rows is None {
@@ -515,6 +545,7 @@ fn submitted_rows_material_wire(
     fields,
     issued~,
     reference_locator~,
+    run_id_locator~,
     task_materials~,
     preparing_revision=0L,
   ).map_err(_ => -34)
@@ -778,15 +809,11 @@ pub fn produce_material(nonce : Int64, handle : Int) -> Int {
       value, handle, material, submission, record, preparation,
     )
   }
-  if (material.kind == 7 || material.kind == 8) &&
-    mock_effect_start_run(value, record) {
-    return produce_mock_effect_sdk_start(value, handle, material, record)
-  }
   if material.file_publication is Some(binding) {
     return produce_sdk_file_publication(value, handle, material, binding)
   }
-  if material.file_start is Some(start) {
-    return produce_sdk_file_start(value, handle, material, start)
+  if material.kind == 7 || material.kind == 8 {
+    return -3
   }
   guard record.outcome is Some(Ok(plan)) &&
     preparation.outcome is Some(Ok(input)) else {
@@ -797,13 +824,7 @@ pub fn produce_material(nonce : Int64, handle : Int) -> Int {
     // Portable Model owns a checked Project instead of a conventional
     // Environment buffer. All five projections borrow the same Run and
     // original Submission; Environment export still needs its real input.
-    guard (
-        material.kind == 5 ||
-        material.kind == 6 ||
-        material.kind == 7 ||
-        material.kind == 8 ||
-        material.kind == 9
-      ) &&
+    guard (material.kind == 5 || material.kind == 6 || material.kind == 9) &&
       record.sdk_submission is Some(submission) &&
       value.run_configurations.get(record.configuration) is Some(current) &&
       retained_sdk_portable_request(
@@ -827,9 +848,6 @@ pub fn produce_material(nonce : Int64, handle : Int) -> Int {
   if material.produced {
     if material.sdk_publication is Some(_) {
       return validate_sdk_publication_material(nonce, handle)
-    }
-    if material.sdk_start is Some(_) {
-      return validate_sdk_start_material(nonce, handle)
     }
     if material.submission is Some({ sdk_wire: Some(_), .. }) {
       return validate_submitted_rows_material(nonce, handle)
@@ -895,11 +913,6 @@ pub fn produce_material(nonce : Int64, handle : Int) -> Int {
         Ok(value) => value
         Err(issue) => return issue
       }
-    7 | 8 =>
-      match sdk_start_material_wire(value, material, record, plan) {
-        Ok(wire) => wire
-        Err(code) => return code
-      }
     9 =>
       match sdk_publication_material_wire(value, material, plan) {
         Ok(wire) => wire
@@ -928,14 +941,6 @@ pub fn material_length(nonce : Int64, handle : Int) -> Int {
   }
   if material.sdk_publication is Some(_) || material.file_publication is Some(_) {
     let code = validate_sdk_publication_material(nonce, handle)
-    if code != 0 {
-      return code
-    }
-  }
-  if material.sdk_start is Some(_) ||
-    material.mock_start is Some(_) ||
-    material.file_start is Some(_) {
-    let code = validate_sdk_start_material(nonce, handle)
     if code != 0 {
       return code
     }
@@ -1010,6 +1015,12 @@ pub fn close_material(nonce : Int64, handle : Int) -> Int {
   // Transport retirement preserves the original rows/input borrow. Full
   // close does not: once its cleanup starts no new observation may borrow it.
   material.closing = true
+  if material.sdk_start_transport is Some(capacity) {
+    if @resources.settle_capacity(value.root, capacity) is Err(_) {
+      return -4
+    }
+    material.sdk_start_transport = None
+  }
   if material.file_start is Some(start) {
     let closed = close_sdk_file_start(value, start)
     if closed != 0 {

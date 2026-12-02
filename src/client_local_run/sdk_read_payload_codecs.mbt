@@ -11,20 +11,6 @@ pub(all) enum LocalSDKReadPayloadCodecIssue[E] {
 }
 
 ///|
-fn sdk_read_payload_original_matches(
-  first : LocalSDKReadDeliveryPreparation,
-  saved : LocalSDKReadDeliveryObservation,
-) -> Bool {
-  @publication.publication_contract_json(first.grant) ==
-  @publication.publication_contract_json(saved.grant) &&
-  @publication.publication_contract_json(first.attempt) ==
-  @publication.publication_contract_json(saved.attempt) &&
-  saved.record.map(@publication.publication_contract_json) ==
-  Some(@publication.publication_contract_json(first.streaming)) &&
-  saved.receipt is None
-}
-
-///|
 /// Select the existing row-framing and serialization Owners for the original
 /// first delivery. This does not open a payload, confirm a sink, renew a grant,
 /// acknowledge a Store write or permit replay. The caller must retain the
@@ -61,32 +47,64 @@ pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(
     input_chunk_bytes > max_bytes {
     return Err(InvalidLimits)
   }
-  let saved = match
-    observe_local_sdk_read_delivery_for_source(
-      source, account, finite, selection, host_adoption_cid, owner, view, result_name,
-      format, attempt_id, max_results, read, current,
+  match current() {
+    Err(issue) => return Err(Store(Observation(issue)))
+    Ok(_) => ()
+  }
+  match
+    check_sdk_payload_binding(
+      source, account, finite, selection, host_adoption_cid, view, first, result_name,
+      format, attempt_id,
     ) {
-    Ok(value) => value
-    Err(issue) => return Err(Original(issue))
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
-  // Retained metadata alone never chooses a fresh delivery. Match the genuine
-  // original first-installation preparation, including its initial record.
-  if !sdk_read_payload_original_matches(first, saved) {
-    return Err(ChangedOriginal)
+  match source.validate_view(owner, view) {
+    Err(issue) => return Err(Store(Preparation(issue)))
+    Ok(_) => ()
   }
-  let materials = match
-    owner.observed_result_read_materials(view, result_name, max_results) {
-    Ok(value) => value
-    Err(issue) => return Err(Store(Preparation(StoredChain(issue))))
-  }
-  let original = materials.read
+  prepare_sdk_payload_codecs_with_current(
+    first.materials.read,
+    format,
+    max_row_bytes,
+    input_chunk_bytes,
+    read,
+    () => {
+      validate_local_sdk_payload_encoding_source_current(
+        source, account, finite, selection, host_adoption_cid, owner, view, first,
+        result_name, format, attempt_id, observed_at, max_results, read, current,
+      )
+    },
+  )
+}
+
+///|
+/// Read and validate the original schema, then check the selected delivery
+/// again before constructing either conversion owner.
+fn[E] prepare_sdk_payload_codecs_with_current(
+  original : @publication.CommittedResultRead,
+  format : String,
+  max_row_bytes : Int,
+  input_chunk_bytes : Int,
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
+  check_current : () -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]],
+  reserve? : ((Int, Int, String, Array[String]) -> Int?)? = None,
+  retain_serializer? : ((@publication.ResultDeliverySerializer) -> Bool)? = None,
+) -> Result[
+  (@publication.DurableResultRowFrames, @publication.ResultDeliverySerializer),
+  LocalSDKReadPayloadCodecIssue[E],
+] {
   if original.byte_count < 0L ||
     original.byte_count > 2147483647L ||
     original.row_count < 0L ||
     original.row_count > 2147483647L {
     return Err(InvalidLimits)
   }
-  let schema = match read("result_schema", original.result_schema_cid) {
+  let schema = match
+    read(
+      @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE,
+      original.result_schema_cid,
+    ) {
     Err(issue) => return Err(Observation(issue))
     Ok(None) => return Err(ChangedOriginal)
     Ok(Some(row)) => {
@@ -111,41 +129,26 @@ pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(
     Ok(_) => ()
     Err(issue) => return Err(Schema(issue))
   }
-  // Byte availability and the original grant's expiry are current conditions,
-  // unlike historical metadata lookup. The same existing issuer checks them.
-  let grant = match
-    issue_local_sdk_read_grant_for_source(
-      source, account, finite, selection, host_adoption_cid, owner, view, result_name,
-      format, attempt_id, observed_at, max_results, read, current,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Store(issue))
+  // Schema observation can change current authority or the streaming head.
+  // Recheck the live phase once before allocating the connected codecs.
+  match check_current() {
+    Ok(_) => ()
+    Err(Original(Observation(issue))) => return Err(Store(Observation(issue)))
+    Err(issue) => return Err(issue)
   }
-  if @publication.publication_contract_json(grant) !=
-    @publication.publication_contract_json(first.grant) {
-    return Err(ChangedOriginal)
-  }
-  // Schema/current callbacks can change the attempt or its usage/head. Reuse
-  // the same original observation before constructing even these codecs.
-  let final_saved = match
-    observe_local_sdk_read_delivery_for_source(
-      source, account, finite, selection, host_adoption_cid, owner, view, result_name,
-      format, attempt_id, max_results, read, current,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Original(issue))
-  }
-  if !sdk_read_payload_original_matches(first, final_saved) {
-    return Err(ChangedOriginal)
-  }
-  let final_materials = match
-    owner.observed_result_read_materials(view, result_name, max_results) {
-    Ok(value) => value
-    Err(issue) => return Err(Store(Preparation(StoredChain(issue))))
-  }
-  if @publication.publication_contract_json(final_materials.index) !=
-    @publication.publication_contract_json(materials.index) {
-    return Err(ChangedOriginal)
+  let window = match reserve {
+    Some(fund) =>
+      match
+        fund(
+          original.byte_count.to_int(),
+          original.row_count.to_int(),
+          schema,
+          original.result_fields,
+        ) {
+        Some(window) if window > 0 && window <= input_chunk_bytes => window
+        _ => return Err(InvalidLimits)
+      }
+    None => input_chunk_bytes
   }
   let serializer = match
     @publication.prepare_result_delivery_serializer(
@@ -153,19 +156,33 @@ pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(
       schema,
       original.result_fields,
       max_row_bytes,
-      8192,
+      // The canonical READ reserves the same row's observed node count before
+      // encoding. The schema above still uses its separate 8192-node limit.
+      if reserve is Some(_) {
+        max_row_bytes
+      } else {
+        8192
+      },
       64,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Serialization(issue))
   }
+  if retain_serializer is Some(retain) && !retain(serializer) {
+    return Err(InvalidLimits)
+  }
+  let build = if reserve is Some(_) {
+    @publication.prepare_growing_durable_result_row_frames
+  } else {
+    @publication.prepare_durable_result_row_frames
+  }
   let frames = match
-    @publication.prepare_durable_result_row_frames(
+    build(
       original.byte_count.to_int(),
       original.row_count.to_int(),
       max_row_bytes,
       64,
-      input_chunk_bytes,
+      window,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Frames(issue))

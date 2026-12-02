@@ -164,7 +164,7 @@ class AsyncQueryReader(_OriginalQueryHandle):
                 row = await self._advance
             except StopAsyncIteration:
                 if self._reader is not None:
-                    self._reader._verify_terminal()
+                    await self._reader._verify_terminal()
                 raise
             if self._closed:
                 raise StopAsyncIteration

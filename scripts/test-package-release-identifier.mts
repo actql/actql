@@ -13,7 +13,7 @@ import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {releaseIdentifierFixturePaths, releaseIdentifierEnvironment,
   selectReleaseIdentifierCases} from './release-identifier-fixtures.mjs';
 import {createTransportOwner, transportModes} from './fixtures/packed-query-transport-owner.mjs';
-import {auditIdentifierTransport} from '../reviews/2026-10-14-identifier-release-matrix/public-audit.mjs';
+import {auditIdentifierTransport} from './release-identifier-public-audit.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const [input, receiptPath, ...extra] = process.argv.slice(2);

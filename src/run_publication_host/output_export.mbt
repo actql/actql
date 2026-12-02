@@ -596,13 +596,14 @@ pub fn PublicationOutputExport::replay(
 ///|
 pub fn PublicationOutputReplay::next(
   self : PublicationOutputReplay,
+  batch? : Bool = false,
 ) -> Result[String?, PublicationOutputExportIssue] {
   if self.finished {
     return Err(InvalidState)
   }
   match self.origin {
     Completed(stream, _, _) =>
-      @execution.next_completed_output_export(stream).map_err(issue => {
+      @execution.next_completed_output_export(stream, batch~).map_err(issue => {
         Output(issue)
       })
     Captured(stream) => {

@@ -59,6 +59,7 @@ fn saved_lookup_validation_dispatch_case(kind : Int) -> (Int, Int) raise {
     slot,
     saved_result: None,
     saved_snapshot: None,
+    lookup_capacity: None,
     append_plan: Idle,
     append_reader_serial: 0L,
     failure_preparation: None,

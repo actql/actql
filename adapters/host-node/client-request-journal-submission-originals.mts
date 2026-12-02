@@ -14,6 +14,14 @@ import type {createJournalAttempts} from './client-request-journal-attempts.mjs'
 import {cid, text} from './client-request-journal-records.mjs';
 import {fail, type JournalSqlConnection} from './client-request-journal-sql.mjs';
 
+function signEpoch(key: Uint8Array, wire: string) {
+  return createHmac('sha256', key).update(wire, 'utf8').digest();
+}
+
+function matchesEpochTag(key: Uint8Array, wire: string, tag: Uint8Array) {
+  return timingSafeEqual(signEpoch(key, wire), tag);
+}
+
 // Common ABI method views. The handle is forwarded to its original receiver;
 // a structural type alone cannot establish an admitted original.
 type CommonOriginal = Exclude<SynchronousRuntimeData, void>;
@@ -92,16 +100,13 @@ export function createJournalSubmissionOriginals(epochAuthority: Pick<JournalSta
     if (operation?.control === control) operation.original = original;
     return original;
   };
-  const authenticateEpoch = (key: string, wire: string) => createHmac('sha256',
-    Buffer.from(key, 'hex')).update(wire, 'utf8').digest('hex');
   const authenticateOriginalEpoch = (epoch: unknown, control: EpochControl,
     authority: Readonly<{authentication_key: string}>, code: string) => {
     const original = epochHandle(epoch, control);
     const operation = submissionOperations.get(epoch as object);
     if (operation?.control !== control || operation.authenticationKey !== authority.authentication_key) {
-      const authenticated = authenticateEpoch(authority.authentication_key,
-        control.clientSubmissionEpochWire(original.handle));
-      if (!timingSafeEqual(Buffer.from(authenticated, 'hex'),
+      if (!matchesEpochTag(Buffer.from(authority.authentication_key, 'hex'),
+        control.clientSubmissionEpochWire(original.handle),
         Buffer.from(original.captured.authenticator, 'hex'))) fail(code);
       if (operation?.control === control) operation.authenticationKey = authority.authentication_key;
     }
@@ -198,7 +203,7 @@ export function createJournalSubmissionOriginals(epochAuthority: Pick<JournalSta
     return operation?.control === control &&
       operation.wire === row.epoch_wire ? originalEpoch : JSON.parse(row.epoch_wire as string);
   };
-  return {epochClock, epochHandle, authenticateEpoch, authenticateOriginalEpoch, verifyEpochLocked, verifyEpoch,
+  return {epochClock, epochHandle, authenticateOriginalEpoch, verifyEpochLocked, verifyEpoch,
     admitIntentOriginal, originalIntent, restoreStoredEpoch, retainSubmissionOperation};
 }
 
@@ -264,7 +269,7 @@ export function createJournalSubmissionRows(database: JournalSqlConnection, sele
   {rejectSubmission, submissionTransaction, rejectSubmissionEpoch}: SubmissionAttempts,
   {inspectionBytes, maxRecords, submissionEpochTtlMs}: Pick<ReturnType<typeof snapshotJournalConfiguration>,
     'inspectionBytes' | 'maxRecords' | 'submissionEpochTtlMs'>) {
-  const {authenticateEpoch, authenticateOriginalEpoch, epochClock, epochHandle, verifyEpochLocked, verifyEpoch,
+  const {authenticateOriginalEpoch, epochClock, epochHandle, verifyEpochLocked, verifyEpoch,
     admitIntentOriginal, originalIntent, restoreStoredEpoch} = originals;
   const checkSubmissionBinding = (fields: Readonly<{authorityScopeCid: string; requestId: string}>,
     submission: BoundSubmission | undefined, control: RetainedSubmissionControl, locked = false) => {
@@ -405,7 +410,8 @@ export function createJournalSubmissionRows(database: JournalSqlConnection, sele
       const {handle} = epochHandle(ref.epoch, control);
       const authority = epochAuthority.get();
       if (!validEpochAuthority(authority) ||
-          authenticateEpoch(authority.authentication_key, control.clientSubmissionEpochWire(handle)) !== ref.epoch.authenticator) {
+          !matchesEpochTag(Buffer.from(authority.authentication_key, 'hex'),
+            control.clientSubmissionEpochWire(handle), Buffer.from(ref.epoch.authenticator, 'hex'))) {
         fail('ClientSubmissionRestartCorrupt');
       }
       return control.clientSubmissionRequestId(handle, ref.nonce);
@@ -682,8 +688,8 @@ export function createJournalSubmissionRows(database: JournalSqlConnection, sele
         const handle = control.clientSubmissionEpoch(authorityScopeCid,
           epoch.epochNonce, epoch.notBefore, epoch.expiresAt);
         if (handle === undefined) fail('InvalidClientSubmissionEpochOperation');
-        return Object.freeze({...epoch, authenticator: authenticateEpoch(
-          clock.authentication_key, control.clientSubmissionEpochWire(handle))});
+        return Object.freeze({...epoch, authenticator: signEpoch(Buffer.from(clock.authentication_key, 'hex'),
+          control.clientSubmissionEpochWire(handle)).toString('hex')});
       });
     },
     verifySubmissionEpoch(epoch: unknown, fields: EpochFields, control: EpochControl) {

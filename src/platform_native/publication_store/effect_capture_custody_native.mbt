@@ -829,6 +829,12 @@ struct EffectCheckpointCustody {
   continuation : PrivateEffectEvidenceCustody
   checkpoint : PrivateEffectEvidenceCustody
   sealed_checkpoint : @checkpoint.SealedCheckpoint
+  mut saved_observation : SavedEffectCheckpointObservation?
+}
+
+///|
+priv struct SavedEffectCheckpointObservation {
+  stamp : @run_host.ClientJournalOriginalDataStamp?
 }
 
 ///|
@@ -914,6 +920,7 @@ fn Store::prepare_effect_checkpoint_custody_in_scope(
     continuation,
     checkpoint: physical_checkpoint,
     sealed_checkpoint: checkpoint,
+    saved_observation: None,
   })
 }
 
@@ -963,6 +970,16 @@ fn EffectCheckpointCustody::confirm_in_scope(
     Ok((_, true)) => return Err(RecoveryRequired)
     Err(issue) => return Err(issue)
   }
+  self.confirm_checkpoint_in_scope()
+}
+
+///|
+fn EffectCheckpointCustody::confirm_checkpoint_in_scope(
+  self : EffectCheckpointCustody,
+) -> Result[
+  (@checkpoint.PersistedCheckpoint, String),
+  NativePublicationStoreIssue,
+] {
   match self.checkpoint.read() {
     Ok((_, false)) => ()
     Ok((_, true)) => return Err(RecoveryRequired)
@@ -1126,20 +1143,151 @@ pub fn Store::restore_confirmed_effect_checkpoint_custody(
       store_authority,
       crypto,
       key,
+      (custody, _) => custody,
       continuation_extent~,
     )
   })
 }
 
 ///|
-fn Store::restore_confirmed_effect_checkpoint_custody_in_scope(
+/// Return the material of the confirmed pair only after its physical
+/// snapshot and original Store scope have both returned.
+pub fn Store::observe_restored_effect_checkpoint(
   self : Store,
   checkpoint : @checkpoint.SealedCheckpoint,
   store_authority : String,
   crypto : @signature.Library,
   key : Bytes,
+  continuation_extent : @sqlite.NativeJournalHeader,
+) -> Result[
+  (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
+  NativePublicationStoreIssue,
+] {
+  if !self.canonical_publication {
+    return self
+      .restore_confirmed_effect_checkpoint_custody(
+        checkpoint,
+        store_authority,
+        crypto,
+        key,
+        continuation_extent=Some(continuation_extent),
+      )
+      .bind(custody => custody.confirm().map(pair => (custody, pair.0, pair.1)))
+  }
+  guard self.operation_original is Some(_) else {
+    return Err(InvalidConfiguration)
+  }
+  let restored = self.with_original_read(false, false, fn() {
+    self.with_canonical_publication_snapshot(() => {
+      let stamp = match self.observe_publication_read_stamp() {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      self.restore_confirmed_effect_checkpoint_custody_in_scope(
+        checkpoint,
+        store_authority,
+        crypto,
+        key,
+        (custody, pair) => (stamp, custody, pair.0, pair.1),
+        continuation_extent=Some(continuation_extent),
+        fixed_snapshot=true,
+      )
+    })
+  })
+  match restored {
+    Ok((stamp, custody, persisted, continuation)) => {
+      custody.saved_observation = Some({ stamp, })
+      Ok((custody, persisted, continuation))
+    }
+    Err(issue) => {
+      self.invalidate_publication_read_generation()
+      Err(issue)
+    }
+  }
+}
+
+///|
+/// Refresh only this original encrypted pair. Comparison and any exact
+/// fallback reads run inside the same physical snapshot. A declined
+/// transaction stop or Store return cannot refresh the held observation.
+pub fn EffectCheckpointCustody::reobserve_saved_pair(
+  self : EffectCheckpointCustody,
+  retained_bytes : Int64,
+  workspace_bytes : Int64,
+  contiguous_bytes : Int64,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let store = self.checkpoint.store
+  guard store.canonical_publication &&
+    store.operation_original is Some(original) &&
+    self.saved_observation is Some(prior) &&
+    retained_bytes >= 0L &&
+    workspace_bytes >= 0L &&
+    contiguous_bytes > 0L &&
+    @execution.checked_preparation_add_product(
+      retained_bytes, workspace_bytes, 1L,
+    )
+    is Some(fallback_execution) else {
+    return Err(InvalidConfiguration)
+  }
+  self.saved_observation = None
+  let observed = store.with_original_read(false, false, fn() {
+    store.with_canonical_publication_snapshot(() => {
+      self.reobserve_saved_pair_in_snapshot(prior.stamp, () => {
+        original
+        .prepare_publication_construction(
+          retained_bytes, fallback_execution, contiguous_bytes, false,
+        )
+        .map_err(issue => Database(issue))
+      })
+    })
+  })
+  match observed {
+    Ok(stamp) => {
+      self.saved_observation = Some({ stamp, })
+      Ok(())
+    }
+    Err(issue) => {
+      store.invalidate_publication_read_generation()
+      Err(issue)
+    }
+  }
+}
+
+///|
+fn EffectCheckpointCustody::reobserve_saved_pair_in_snapshot(
+  self : EffectCheckpointCustody,
+  previous : @run_host.ClientJournalOriginalDataStamp?,
+  fund_fallback : () -> Result[Unit, NativePublicationStoreIssue],
+) -> Result[
+  @run_host.ClientJournalOriginalDataStamp?,
+  NativePublicationStoreIssue,
+] {
+  let stamp = match self.checkpoint.store.observe_publication_read_stamp() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if stamp is Some(current) &&
+    previous is Some(previous) &&
+    previous.same_original_data(current) {
+    return Ok(stamp)
+  }
+  fund_fallback().bind(_ => self.confirm_in_scope().map(_ => stamp))
+}
+
+///|
+fn[T] Store::restore_confirmed_effect_checkpoint_custody_in_scope(
+  self : Store,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  store_authority : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  confirmed : (
+    EffectCheckpointCustody,
+    (@checkpoint.PersistedCheckpoint, String),
+  ) -> T,
   continuation_extent? : @sqlite.NativeJournalHeader? = None,
-) -> Result[EffectCheckpointCustody, NativePublicationStoreIssue] {
+  fixed_snapshot? : Bool = false,
+) -> Result[T, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -1202,6 +1350,24 @@ fn Store::restore_confirmed_effect_checkpoint_custody_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  if fixed_snapshot {
+    let custody = match
+      self.prepare_effect_checkpoint_custody_in_scope(
+        checkpoint, original_wire, store_authority, crypto, key,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    // The continuation was already authenticated under the same snapshot.
+    // Keep the exact ciphertext extent and original wire checks of read().
+    if row.body.length().to_int64() != custody.continuation.reservation_bytes ||
+      plain != @utf8.encode(custody.continuation.wire) {
+      return Err(StateCollision)
+    }
+    return custody
+      .confirm_checkpoint_in_scope()
+      .map(pair => confirmed(custody, pair))
+  }
   let custody = match
     self.restore_effect_checkpoint_custody_in_scope(
       checkpoint, original_wire, store_authority, crypto, key,
@@ -1211,7 +1377,7 @@ fn Store::restore_confirmed_effect_checkpoint_custody_in_scope(
   }
   // Recheck both original records after decryption/preparation. Partial writes
   // and concurrent retirement stay unconfirmed; no replacement persist runs.
-  custody.confirm_in_scope().map(_ => custody)
+  custody.confirm_in_scope().map(pair => confirmed(custody, pair))
 }
 
 ///|

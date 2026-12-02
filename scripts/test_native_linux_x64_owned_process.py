@@ -61,11 +61,6 @@ class LinuxX64OwnedProcess(unittest.TestCase):
         status = cls.invoke('source-clean', ['git', 'status', '--porcelain'])
         if status.returncode or status.stdout:
             raise RuntimeError('Requires the same clean committed source')
-        recipe = json.loads((PROVIDER / 'linux-x64-process-source.json').read_bytes())
-        for item in recipe['inputs']:
-            data = (ROOT / item['path']).read_bytes()
-            if len(data) != item['bytes'] or hashlib.sha256(data).hexdigest() != item['sha256']:
-                raise RuntimeError('Changed process-provider source: ' + item['path'])
         cls.context['source'] = cls.source
         cls.context['recipe'] = hashlib.sha256(
             (PROVIDER / 'linux-x64-process-source.json').read_bytes()).hexdigest()

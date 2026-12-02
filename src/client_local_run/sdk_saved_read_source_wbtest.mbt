@@ -449,55 +449,241 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
   let fixture = sdk_read_fixture(bound_scope=true)
   defer (fixture.cleanup)()
   let source = sdk_saved_source(fixture).unwrap()
-  let (key, packet) = sdk_delivery_evidence(fixture)
-  let first : LocalSDKReadDeliveryPreparation = prepare_local_sdk_read_delivery_for_source(
-    source,
-    fixture.account,
-    fixture.original,
-    fixture.selection,
-    "sha256:" + "a".repeat(64),
-    fixture.owner,
-    fixture.view,
-    "answer",
-    "jsonl",
-    "sdk-read-original",
-    "2026-10-13T00:00:04.000Z",
-    16,
-    (table, _) => {
-      let result : Result[@host.ClientJournalPhysicalRow?, String] = if table ==
-        "client_local_read_evidence" {
-        Ok(Some({ key, revision: 0L, body: packet, }))
-      } else {
-        Ok(None)
-      }
-      result
-    },
-    () => Ok(()),
-  ).unwrap()
+  let first = sdk_payload_committed_first_fixture(fixture, source)
   let rows = sdk_payload_codec_rows(fixture)
   let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String] = (
     table,
     key,
   ) => Ok(rows.get(table + "|" + key))
-  let encoding = prepare_local_sdk_payload_encoding_for_source(
-    source,
-    fixture.account,
+  let database : @host.ClientJournalPhysicalDatabaseIdentity = {
+    device: 11UL,
+    inode: 17UL,
+  }
+  let connection = @host.bind_client_journal_physical_connection(database)
+  let generation = @host.bind_client_journal_fact_generation(connection)
+  let mark = connection.observe_read_stamp(database, 3U).unwrap()
+  let observed = generation.admit_read_with_return(mark, 4L, 0L).unwrap()
+  let publication_database : @host.ClientJournalPhysicalDatabaseIdentity = {
+    device: 11UL,
+    inode: 19UL,
+  }
+  let publication_connection = @host.bind_client_journal_physical_connection(
+    publication_database,
+  )
+  let publication_generation = @host.bind_client_journal_fact_generation(
+    publication_connection,
+  )
+  let publication_mark = publication_connection
+    .observe_read_stamp(publication_database, 3U)
+    .unwrap()
+  let publication_observed = publication_generation
+    .admit_read_with_return(publication_mark, 8L, 0L)
+    .unwrap()
+  let current_at = "2026-10-13T00:00:05.000Z"
+  let prepare = (read_frame : LocalSDKSavedRead) => {
+    prepare_local_sdk_payload_encoding_for_source(
+      source,
+      fixture.account,
+      fixture.original,
+      fixture.selection,
+      "sha256:" + "a".repeat(64),
+      fixture.owner,
+      fixture.view,
+      first,
+      "answer",
+      "jsonl",
+      "sdk-read-original",
+      current_at,
+      16,
+      65536,
+      65536,
+      read,
+      () => Ok(()),
+      saved_read=Some(read_frame),
+    ).unwrap()
+  }
+  let encoding = prepare({
+    journal: (4L, observed, 0L),
+    publication: (8L, publication_observed, 0L),
+  })
+  let journal_next = generation.admit_read_with_return(mark, 5L, 4L).unwrap()
+  let publication_next = publication_generation
+    .admit_read_with_return(publication_mark, 9L, 8L)
+    .unwrap()
+  let next : LocalSDKSavedRead = {
+    journal: (5L, journal_next, 4L),
+    publication: (9L, publication_next, 8L),
+  }
+  let refuse_read : (String, String) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    String,
+  ] = (_, _) => Err("physical read required")
+  let validate = (encoder, read_frame, at, observe) => {
+    validate_local_sdk_payload_encoding_source_current(
+      source,
+      fixture.account,
+      fixture.original,
+      fixture.selection,
+      "sha256:" + "a".repeat(64),
+      fixture.owner,
+      fixture.view,
+      first,
+      "answer",
+      "jsonl",
+      "sdk-read-original",
+      at,
+      16,
+      observe,
+      () => Ok(()),
+      saved_read=Some((encoder, read_frame)),
+    )
+  }
+  let check = (read, at) => validate(encoding, read, at, refuse_read)
+  assert_true(check(next, current_at) is Ok(_))
+  assert_true(
+    check({ ..next, publication: (9L, publication_next, 0L), }, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  assert_true(
+    check({ ..next, journal: (5L, journal_next, 0L), }, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  assert_true(
+    check({ ..next, publication: next.journal, }, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  assert_true(
+    check(
+      next,
+      @host.client_local_run_policy_original_read_expires_at(fixture.original),
+    )
+    is Err(Store(Preparation(Expired))),
+  )
+  let reopened = @host.bind_client_journal_physical_connection(
+    publication_database,
+  )
+  let reopened_stamp = @host.bind_client_journal_fact_generation(reopened)
+    .admit_read_with_return(
+      reopened.observe_read_stamp(publication_database, 3U).unwrap(),
+      9L,
+      8L,
+    )
+    .unwrap()
+  assert_true(
+    check({ ..next, publication: (9L, reopened_stamp, 8L), }, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  let later : LocalSDKSavedRead = {
+    journal: (6L, generation.admit_read_with_return(mark, 6L, 5L).unwrap(), 5L),
+    publication: (
+      10L,
+      publication_generation
+      .admit_read_with_return(publication_mark, 10L, 9L)
+      .unwrap(),
+      9L,
+    ),
+  }
+  assert_true(check(later, current_at) is Ok(_))
+  // The Journal reader and mark are identical. Only the original
+  // Publication connection observes a different peer generation.
+  let publication_changed = publication_generation
+    .admit_read_with_return(
+      publication_connection
+      .observe_read_stamp(publication_database, 4U)
+      .unwrap(),
+      11L,
+      10L,
+    )
+    .unwrap()
+  let changed_publication = {
+    ..later,
+    publication: (11L, publication_changed, 10L),
+  }
+  assert_true(
+    check(changed_publication, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  let mut reobserved = 0
+  let counted = (table, key) => {
+    reobserved += 1
+    read(table, key)
+  }
+  assert_true(
+    validate(encoding, changed_publication, current_at, (table, key) => {
+      read(table, key).map(row => {
+        row.map(actual => { ..actual, revision: actual.revision + 1L, })
+      })
+    })
+    is Err(ChangedOriginal),
+  )
+  assert_true(!encoding.matches_saved_read(changed_publication))
+  assert_true(
+    validate(encoding, changed_publication, current_at, counted) is Ok(_),
+  )
+  assert_eq(reobserved, 4)
+
+  let new_publication_mark = publication_connection
+    .observe_read_stamp(publication_database, 4U)
+    .unwrap()
+  let next_after_publication_change = {
+    ..changed_publication,
+    publication: (
+      12L,
+      publication_generation
+      .admit_read_with_return(new_publication_mark, 12L, 11L)
+      .unwrap(),
+      11L,
+    ),
+  }
+  assert_true(check(next_after_publication_change, current_at) is Ok(_))
+
+  let new_journal_mark = connection.observe_read_stamp(database, 4U).unwrap()
+  let journal_changed = generation
+    .admit_read_with_return(new_journal_mark, 7L, 6L)
+    .unwrap()
+  let changed_journal = {
+    ..next_after_publication_change,
+    journal: (7L, journal_changed, 6L),
+  }
+  assert_true(
+    check(changed_journal, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  let expires = @host.client_local_run_policy_original_read_expires_at(
     fixture.original,
-    fixture.selection,
-    "sha256:" + "a".repeat(64),
-    fixture.owner,
-    fixture.view,
-    first,
-    "answer",
-    "jsonl",
-    "sdk-read-original",
-    "2026-10-13T00:00:05.000Z",
-    16,
-    65536,
-    65536,
-    read,
-    () => Ok(()),
-  ).unwrap()
+  )
+  assert_true(
+    validate(encoding, changed_journal, expires, read)
+    is Err(Store(Preparation(Expired))),
+  )
+  assert_true(!encoding.matches_saved_read(changed_journal))
+  assert_true(validate(encoding, changed_journal, current_at, counted) is Ok(_))
+  assert_eq(reobserved, 8)
+  let lost_journal_return = {
+    ..changed_journal,
+    journal: (
+      8L,
+      generation.admit_read_with_return(new_journal_mark, 8L, 0L).unwrap(),
+      0L,
+    ),
+  }
+  assert_true(
+    check(lost_journal_return, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  assert_true(
+    validate(encoding, lost_journal_return, current_at, counted) is Ok(_),
+  )
+  assert_eq(reobserved, 12)
+  let next_after_return_loss = {
+    ..lost_journal_return,
+    journal: (
+      9L,
+      generation.admit_read_with_return(new_journal_mark, 9L, 8L).unwrap(),
+      8L,
+    ),
+  }
+  assert_true(check(next_after_return_loss, current_at) is Ok(_))
   let (ordinal, binding) = encoding
     .stored_payload_ordinals(fixture.owner, fixture.view, "answer", 16, 256)
     .unwrap()
@@ -574,7 +760,109 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
       () => Ok(()),
     )
     .unwrap()
-  assert_true(terminal.storage_from_store(read, () => Ok(())) is Ok(_))
+  let terminal_targets = [
+    (
+      "publication_contract",
+      @publication.publication_contract_identity(
+        terminal.proposal.receipt.unwrap(),
+      ),
+      0,
+    ),
+    (
+      "publication_contract",
+      @publication.publication_contract_identity(terminal.proposal.record),
+      0,
+    ),
+    (
+      "delivery_record_head",
+      terminal.proposal.head_key,
+      terminal.proposal.streaming_head_bytes(),
+    ),
+  ]
+  let current = () => Ok(())
+  let direct = terminal.storage_read(false, None, current, -41).unwrap()
+  assert_eq(direct.targets(), terminal_targets)
+  assert_true(direct.is_head_position(2))
+  let (key, revision, body) = terminal.proposal.streaming_head()
+  let head : @host.ClientJournalPhysicalRow = { key, revision, body, }
+  for
+    candidate in [
+      None,
+      Some({ ..head, revision: revision + 1L, }),
+      Some({ ..head, body: b"changed", }),
+      Some({ ..head, key: "foreign", }),
+    ] {
+    assert_true(
+      terminal.storage_read(true, candidate, current, -41) is Err(-41),
+    )
+  }
+  let closed = terminal.storage_read(true, Some(head), current, -41).unwrap()
+  assert_eq(closed.targets(), [terminal_targets[0], terminal_targets[1]])
+  assert_false(closed.is_head_position(2))
+  let absent_contracts = []
+  let changes = closed
+    .mutations((table, key) => {
+      absent_contracts.push((table, key))
+      if table == "delivery_record_head" {
+        Err(-99)
+      } else {
+        Ok(None)
+      }
+    })
+    .unwrap()
+  assert_eq(absent_contracts, terminal_targets[:2].map(row => (row.0, row.1)))
+  assert_eq(changes.map(row => row.target.key), [
+    terminal_targets[0].1,
+    terminal_targets[1].1,
+    terminal_targets[2].1,
+  ])
+  assert_true(
+    closed.mutations((_, key) => {
+      Ok(Some({ key, revision: 0L, body: b"existing", }))
+    })
+    is Err(UnresolvedOriginal),
+  )
+  let mut current_checks = 0
+  let retired = terminal
+    .storage_read(
+      true,
+      Some(head),
+      () => {
+        current_checks += 1
+        if current_checks == 1 {
+          Ok(())
+        } else {
+          Err(-71)
+        }
+      },
+      -41,
+    )
+    .unwrap()
+  assert_true(retired.mutations((_, _) => Ok(None)) is Err(Query(-71)))
+  assert_eq(current_checks, 2)
+  let terminal_reads = []
+  let proposal = terminal.storage_mutations_from_store(
+    (table, key) => {
+      terminal_reads.push((table, key))
+      read(table, key)
+    },
+    () => Ok(()),
+  )
+  assert_true(proposal is Ok(_))
+  assert_eq(
+    terminal_reads,
+    terminal_targets.map(target => (target.0, target.1)),
+  )
+  terminal_reads.clear()
+  let conflicting = terminal.storage_mutations_from_store(
+    (table, key) => {
+      terminal_reads.push((table, key))
+      Ok(Some({ key, revision: 0L, body: b"", }))
+    },
+    () => (Ok(()) : Result[Unit, Unit]),
+  )
+  assert_true(conflicting is Err(UnresolvedOriginal))
+  assert_eq(terminal_reads, [(terminal_targets[0].0, terminal_targets[0].1)])
   assert_true(
     terminal.observe_for_source(
       source,
@@ -613,8 +901,92 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
     is Ok(_),
   )
   assert_true(
-    @publication.publication_contract_json(terminal.receipt.unwrap()).contains(
+    @publication.publication_contract_json(terminal.proposal.receipt.unwrap()).contains(
       sdk_payload_expected_delivery_hash,
     ),
   )
+}
+
+///|
+test "ordered SDK window budgets original UTF-8 and exact body limits" {
+  let (positions, request, response) = local_sdk_ordered_body_window([
+    ("é", "a", 0),
+    ("r", "雪", 9),
+  ]).unwrap()
+  assert_eq(request, 31)
+  assert_eq(response, 93)
+  assert_eq(positions[0].key.namespace_name, "é")
+  assert_eq(positions[1].key.key, "雪")
+  assert_eq(positions[1].max_body_bytes, 9L)
+  assert_true(
+    local_sdk_ordered_body_window([("r", "k", 524239)]) is Some((_, _, 524288)),
+  )
+  assert_true(local_sdk_ordered_body_window([("r", "k", 524240)]) is None)
+  assert_true(local_sdk_ordered_body_window([("r", "k", -1)]) is None)
+  assert_true(
+    local_sdk_ordered_body_window([("r", "é".repeat(4096), 1)]) is None,
+  )
+}
+
+///|
+test "ordered SDK body window admits only its current key and loads once" {
+  let (targets, _, _) = local_sdk_ordered_body_window([
+    ("contracts", "a", 32),
+    ("contracts", "b", 32),
+  ]).unwrap()
+  let loads = Ref(0)
+  let schemas = Ref(0)
+  let original : @host.ClientJournalPhysicalRow = {
+    key: "a",
+    revision: 4L,
+    body: b"original",
+  }
+  let read = local_sdk_ordered_body_reader(
+    targets,
+    () => {
+      loads.val += 1
+      Ok([Ok(Some(original)), Ok(None)])
+    },
+    "not the current position",
+    leading=Some(
+      (
+        "schema",
+        key => {
+          schemas.val += 1
+          Ok(Some({ key, revision: 0L, body: b"schema", }))
+        },
+      ),
+    ),
+  )
+  assert_true(read("contracts", "b") is Err("not the current position"))
+  assert_true(read("schema", "schema-id") is Ok(Some(_)))
+  assert_eq(loads.val, 0)
+  assert_true(
+    read("contracts", "a") is Ok(Some(row)) &&
+    row.key == original.key &&
+    row.revision == original.revision &&
+    row.body == original.body,
+  )
+  assert_true(read("schema", "schema-id") is Err("not the current position"))
+  assert_true(read("contracts", "b") is Ok(None))
+  assert_true(read("contracts", "b") is Err("not the current position"))
+  assert_eq(loads.val, 1)
+  assert_eq(schemas.val, 1)
+}
+
+///|
+test "a failed ordered SDK physical window stays failed" {
+  let (targets, _, _) = local_sdk_ordered_body_window([("contracts", "a", 32)]).unwrap()
+  let loads = Ref(0)
+  let read = local_sdk_ordered_body_reader(
+    targets,
+    () => {
+      loads.val += 1
+      Err("first physical refusal")
+    },
+    "not the current position",
+  )
+  assert_true(read("contracts", "a") is Err("first physical refusal"))
+  assert_true(read("contracts", "a") is Err("first physical refusal"))
+  assert_eq(loads.val, 1)
 }

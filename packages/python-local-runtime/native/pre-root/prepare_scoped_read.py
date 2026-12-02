@@ -26,7 +26,15 @@ def _relative(value: str) -> Path:
     return path
 
 
-def _read(root: Path, name: str, expected: dict[str, object]) -> bytes:
+MAXIMUM = 2 * 1024 * 1024
+
+
+def _entry(data: bytes) -> dict[str, object]:
+    return {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+
+
+def _read(root: Path, name: str, expected: dict[str, object] | None = None) -> bytes:
+    """Read one regular file. Only toolchain inputs and fresh copies carry an identity."""
     path = root
     for part in _relative(name).parts:
         path = path / part
@@ -35,8 +43,8 @@ def _read(root: Path, name: str, expected: dict[str, object]) -> bytes:
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         before = os.fstat(fd)
-        size = expected['bytes']
-        if (type(size) is not int or not 0 < size <= 2 * 1024 * 1024
+        size = before.st_size if expected is None else expected.get('bytes')
+        if (type(size) is not int or not 0 < size <= MAXIMUM
                 or not stat.S_ISREG(before.st_mode) or before.st_size != size):
             raise ValueError('Source closure size mismatch')
         data = bytearray()
@@ -47,7 +55,8 @@ def _read(root: Path, name: str, expected: dict[str, object]) -> bytes:
             data.extend(chunk)
         after = os.fstat(fd)
         if (_identity(before) != _identity(after) or len(data) != size
-                or hashlib.sha256(data).hexdigest() != expected['sha256']):
+                or (expected is not None
+                    and hashlib.sha256(data).hexdigest() != expected.get('sha256'))):
             raise ValueError('Source closure digest mismatch')
         return bytes(data)
     finally:
@@ -79,7 +88,6 @@ def _select_target(manifest: dict[str, object], target: str | None) -> dict[str,
             if set(expected) != {'bytes', 'sha256'}:
                 raise ValueError('Invalid selected binary identity')
             item.update(expected)
-            selected['outputs'][item['output']] = expected
             replaced.add(item['path'])
     if replaced != set(variant['binary_inputs']):
         raise ValueError('Incomplete selected binary inputs')
@@ -103,7 +111,13 @@ def prepare(moonbit: Path, destination: Path, *, provider: Path = HERE,
             or manifest['installed_supplier'] is not False):
         raise ValueError('Source closure is not a review-only recipe')
     manifest = _select_target(manifest, target)
-    patch = _read(provider, manifest['patch']['path'], manifest['patch'])
+    names = manifest['outputs']
+    if (type(names) is not list or any(type(name) is not str for name in names)
+            or len(set(names)) != len(names)):
+        raise ValueError('Invalid derived source closure members')
+    # Repository files are read as they are. Only MoonBit toolchain inputs,
+    # which this repository does not own, keep a pinned identity.
+    patch = _read(provider, manifest['patch']['path'])
     originals: dict[str, bytes] = {}
     for item in manifest['inputs']:
         if item['root'] not in {'provider', 'moonbit'}:
@@ -111,10 +125,10 @@ def prepare(moonbit: Path, destination: Path, *, provider: Path = HERE,
         output = str(_relative(item['output']))
         if len(Path(output).parts) != 1 or output in originals:
             raise ValueError('Duplicate or nested source closure output')
-        originals[output] = _read(provider if item['root'] == 'provider' else moonbit,
-                                  item['path'], item)
-    # Patch only disposable copies. Its independent output digests are checked
-    # before publishing; a syntactically applicable patch alone is insufficient.
+        originals[output] = (_read(provider, item['path']) if item['root'] == 'provider'
+                             else _read(moonbit, item['path'], item))
+    # Patch only disposable copies. The exact derived member set is checked
+    # before publishing.
     with tempfile.TemporaryDirectory(prefix='actql-scoped-read-') as temporary:
         stage = Path(temporary)
         for name, data in originals.items():
@@ -123,16 +137,16 @@ def prepare(moonbit: Path, destination: Path, *, provider: Path = HERE,
                                 cwd=stage, capture_output=True, timeout=10)
         if result.returncode:
             raise ValueError('Source closure patch does not apply: ' + result.stderr.decode())
-        if {p.name for p in stage.iterdir()} != set(manifest['outputs']):
+        if {p.name for p in stage.iterdir()} != set(names):
             raise ValueError('Unexpected derived source closure member')
-        outputs = {name: _read(stage, name, expected)
-                   for name, expected in manifest['outputs'].items()}
+        outputs = {name: _read(stage, name) for name in names}
+    identities = {name: _entry(data) for name, data in outputs.items()}
     record = {
         'status': 'review-source-only', 'target': manifest['target'],
         'deployment_target': manifest['deployment_target'],
         'recipe_sha256': hashlib.sha256(raw).hexdigest(),
-        'patch_sha256': manifest['patch']['sha256'],
-        'required_defines': manifest['required_defines'], 'outputs': manifest['outputs'],
+        'patch_sha256': hashlib.sha256(patch).hexdigest(),
+        'required_defines': manifest['required_defines'], 'outputs': identities,
         'normal_profile': None, 'installed_supplier': False,
         'compiled': 0, 'loaded': 0, 'public_e2e': 0,
     }
@@ -142,7 +156,7 @@ def prepare(moonbit: Path, destination: Path, *, provider: Path = HERE,
     for name, data in outputs.items():
         with (destination / name).open('xb') as stream:
             stream.write(data)
-    for name, expected in manifest['outputs'].items():
+    for name, expected in identities.items():
         _read(destination, name, expected)
     # Completion metadata is last. A partial I/O failure is not a usable stage.
     with (destination / 'scoped-read-stage.json').open('x') as stream:

@@ -456,6 +456,55 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
 }
 
 ///|
+// Each position owns the Common guard and row, the native bind descriptor,
+// and bounded key encoding. Original manifest and file bodies stay borrowed.
+// The largest individual native key is at most the existing SQLite 512-byte
+// key limit. No new material survives the scoped comparison.
+fn NativeLocalJournalReadQueries::fund_configuration_guards(
+  self : NativeLocalJournalReadQueries,
+  positions : Int,
+) -> Result[Unit, NativeLocalJournalPhysicalIssue] {
+  let count = positions.to_int64()
+  let (header, _, _, _, _) = @bootstrap.native_managed_value_layout()
+  guard header > 0L &&
+    @execution.preparation_representation_cost({
+      record_headers: 12L + 6L * count,
+      reference_slots: 32L + 12L * count,
+      scalar_words: 16L + 6L * count,
+      owned_utf16_units: 133L * count,
+      owned_wire_bytes: 544L * count,
+    })
+    is Some(execution) else {
+    return Err(PhysicalSqlite(@sqlite.Busy))
+  }
+  self
+  .prepare_metadata_construction(0L, execution, header + 512L)
+  .map_err(_ => PhysicalSqlite(@sqlite.Busy))
+}
+
+///|
+fn NativeLocalJournalReadQueries::check_retained_configuration(
+  self : NativeLocalJournalReadQueries,
+  config : NativeLocalConfigurationSelection,
+  manifest : Bytes?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  @host.check_client_journal_retained_configuration(
+    native_local_journal_physical_port.match_exact_rows,
+    self,
+    config,
+    manifest,
+    config.files.length(),
+    32,
+    (selected, index) => {
+      let original = selected.files[index]
+      (original.name, original.body)
+    },
+    NativeLocalJournalReadQueries::fund_configuration_guards,
+    PhysicalSqlite(@sqlite.Collision),
+  ).map_err(_ => CustodyLost)
+}
+
+///|
 // Only the original trusted initializer receives this private routing view.
 // Each physical SQL call leaves and reenters the same retained Read, just like
 // the startup audit. A failed exchange remains with the original capture.
@@ -510,10 +559,10 @@ fn[T] NativeLocalJournalOriginalResources::bootstrap_read_stage(
   self : NativeLocalJournalOriginalResources,
   database : @sqlite.Database,
   crypto : @crypto.Library,
-  initialize : (NativeClientJournalBootstrapAccess) -> Result[
-    T,
-    NativeLocalAdoptionIssue,
-  ],
+  initialize : (
+    NativeLocalJournalReadQueries,
+    NativeClientJournalBootstrapAccess,
+  ) -> Result[T, NativeLocalAdoptionIssue],
 ) -> Result[T, NativeLocalAdoptionIssue] {
   self.stage(@arena.HostRead, fn() {
     let queries : NativeLocalJournalReadQueries = {
@@ -526,7 +575,7 @@ fn[T] NativeLocalJournalOriginalResources::bootstrap_read_stage(
       failure: None,
       invalidate_snapshot: _ => (),
     }
-    let result = initialize(queries.bootstrap_access())
+    let result = initialize(queries, queries.bootstrap_access())
     match (queries.failure, result) {
       (
         _,
@@ -547,6 +596,11 @@ fn NativeLocalJournalReadQueries::operation_access(
 ) -> NativeClientJournalOperationAccess {
   {
     reads: self.access(),
+    lookup_claim: (namespace_name, key) => {
+      self
+      .query(() => self.database.lookup_claim_ordinal(namespace_name, key))
+      .bind(result => result)
+    },
     before_construction: Some((bytes, nodes, depth) => {
       self.prepare_row_construction(bytes, nodes, depth)
     }),
@@ -660,6 +714,21 @@ fn[T] NativeLocalJournalReadQueries::with_stamped_journal_rows(
     NativeLocalAdoptionIssue,
   ],
 ) -> Result[T, NativeLocalAdoptionIssue] {
+  self.with_original_journal_snapshot(reads, fn() {
+    match (native_local_journal_physical_port.observe_read_stamp)(self) {
+      Ok(stamp) => read(stamp)
+      Err(PhysicalScope(issue, _)) => Err(issue)
+      Err(issue) => Err(Physical(issue.sqlite_issue()))
+    }
+  })
+}
+
+///|
+fn[T] NativeLocalJournalReadQueries::with_original_journal_snapshot(
+  self : NativeLocalJournalReadQueries,
+  reads : NativeClientJournalReadAccess,
+  read : () -> Result[T, NativeLocalAdoptionIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
   match
     client_journal_transaction_operation(
       self.database,
@@ -674,12 +743,7 @@ fn[T] NativeLocalJournalReadQueries::with_stamped_journal_rows(
       return Err(JournalStepFailed(failure, None))
     }
   }
-  let result = match
-    (native_local_journal_physical_port.observe_read_stamp)(self) {
-    Ok(stamp) => read(stamp)
-    Err(PhysicalScope(issue, _)) => Err(issue)
-    Err(issue) => Err(Physical(issue.sqlite_issue()))
-  }
+  let result = read()
   let stopped : Result[Unit, NativeClientJournalStepFailure] = match
     self.observe_original_sqlite_step(@sqlite.Rollback, read_cleanup=true) {
     Ok(observed) => JournalRollback.check_observation(observed)
@@ -853,4 +917,113 @@ fn NativeLocalJournalReadQueries::begin_stamped_write(
   }
   self.stamped_write = Some(write)
   Ok(())
+}
+
+///|
+fn NativeLocalJournalReadQueries::check_stamped_installation_rows(
+  self : NativeLocalJournalReadQueries,
+  reads : NativeClientJournalReadAccess,
+  host : NativeLocalHostConnection,
+  installation : @host.ClientLocalJournalInstallationOriginal,
+) -> Result[@host.ClientJournalOriginalDataStamp?, NativeLocalAdoptionIssue] {
+  self.with_original_journal_snapshot(reads, fn() {
+    let stamp = match
+      (native_local_journal_physical_port.observe_read_stamp)(self) {
+      Ok(physical) => {
+        guard host.journal_stamp is Some(owner) &&
+          owner.generation.admit_read(physical) is Some(stamp) else {
+          return Err(Fenced)
+        }
+        if stamp.installation_rows_current(installation) {
+          return Ok(Some(stamp))
+        }
+        Some(stamp)
+      }
+      Err(PhysicalStampUnavailable(_)) => {
+        // We still own the entered Read for the same live DB. This result
+        // cannot cache any value; the exact checks below use this snapshot.
+        if host.journal_stamp is Some(owner) {
+          owner.generation.invalidate()
+          owner.manifest = None
+        }
+        None
+      }
+      Err(PhysicalScope(issue, _)) => return Err(issue)
+      Err(issue) => return Err(Physical(issue.sqlite_issue()))
+    }
+    let settings = host.session.settings
+    match self.check_retained_configuration(settings, Some(settings.manifest)) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+    match
+      self.physical_sql(() => {
+        self.database.match_local_journal_singleton(
+          "client_local_adoption",
+          "adoption",
+          0L,
+          host.adoption_body,
+        )
+      }) {
+      Ok(true) => Ok(stamp)
+      Ok(false) => Err(CustodyLost)
+      Err(PhysicalScope(issue, _)) => Err(issue)
+      Err(issue) => Err(Physical(issue.sqlite_issue()))
+    }
+  })
+}
+
+///|
+fn NativeLocalJournalReadQueries::read_canonical_adoption(
+  self : NativeLocalJournalReadQueries,
+  reads : NativeClientJournalReadAccess,
+  selection : @host.ClientLocalJournalAdoptionSelection,
+) -> Result[@sqlite.NativeJournalEntry, NativeLocalAdoptionIssue] {
+  let exact = native_journal_adoption_row(selection)
+  self.with_original_journal_snapshot(reads, fn() {
+    // Do not reuse an external mark. This connection already began the
+    // original Read; its next SQLite access samples main before any matches.
+    match
+      self.query(() => self.database.read_data_version()).bind(value => value) {
+      Err(issue) => return Err(Physical(issue))
+      Ok(_) => ()
+    }
+    match
+      self
+      .query(() => self.database.read_local_journal_catalog())
+      .bind(value => value) {
+      Err(issue) => return Err(Physical(issue))
+      Ok(_) => ()
+    }
+    self.match_canonical_adoption(exact)
+  })
+}
+
+///|
+fn NativeLocalJournalReadQueries::match_canonical_adoption(
+  self : NativeLocalJournalReadQueries,
+  exact : @host.ClientJournalPhysicalExactRow,
+) -> Result[@sqlite.NativeJournalEntry, NativeLocalAdoptionIssue] {
+  let observation = self
+    .query(() => {
+      self.database.match_local_journal_singleton(
+        exact.namespace_name,
+        exact.row.key,
+        exact.row.revision,
+        exact.row.body,
+      )
+    })
+    .bind(value => value)
+  match observation {
+    Err(issue) => Err(Physical(issue))
+    Ok(false) => Err(CustodyLost)
+    Ok(true) =>
+      // The original Read observed complete equality in SQLite and owns
+      // these exact bytes, including the namespace singleton check.
+      Ok({
+        key: exact.row.key,
+        revision: exact.row.revision,
+        body: exact.row.body,
+      })
+  }
 }

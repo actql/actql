@@ -10,7 +10,7 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
   operation : (NativeLocalHostConnection) -> T,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   if self.closing ||
-    self.read_callback_active ||
+    self.read_operation.is_entered() ||
     self.read_operation_issue is Some(_) {
     return Err(
       self.read_operation_issue.unwrap_or(OriginalResourceScopePending),
@@ -47,8 +47,10 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
       Ok(_) => ()
     }
   }
-  self.read_callback_active = true
-  self.read_facts_valid = true
+  guard self.read_operation.try_enter() is Some(entered) else {
+    return Err(OriginalResourceScopePending)
+  }
+  self.read_operation = entered
   host.journal.operation_active = true
   let result = original.stage(@arena.HostRead, fn() {
     host.epoch.begin_operation(opened_here)
@@ -61,8 +63,7 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
   if result is Err(issue) && self.read_operation_issue is None {
     self.read_operation_issue = Some(issue)
   }
-  self.read_callback_active = false
-  self.read_facts_valid = false
+  self.read_operation = @host.client_journal_read_operation_idle()
   host.journal.operation_active = false
   host.journal.admitted_publications.clear()
   self.clear_read_operation_facts()
@@ -89,7 +90,7 @@ pub fn NativeLocalJournalCapture::check_current_in_original_read(
       self.read_operation_issue.unwrap_or(OriginalResourceScopePending),
     )
   }
-  if self.read_callback_active && !self.read_facts_valid {
+  if self.read_operation.is_invalidated() {
     return Err(OriginalResourceScopePending)
   }
   guard self.opening is JournalAcquired(host) &&
@@ -98,7 +99,7 @@ pub fn NativeLocalJournalCapture::check_current_in_original_read(
     original.active_phase is Some(@arena.HostRead) else {
     return Err(OriginalResourceScopePending)
   }
-  if self.read_callback_active && self.read_facts_valid {
+  if self.read_operation.may_reuse() {
     return self.check_original_read_lifetime()
   }
   native_timing_count(32)
@@ -155,7 +156,7 @@ pub fn NativeLocalJournalCapture::selected_configuration_in_original_read(
   guard self.opening is JournalAcquired(host) else { return Err(InvalidInput) }
   // The command entry validated this retained original. Pure selection does
   // not restage configuration or inspect its filesystem generation again.
-  if self.read_callback_active && self.read_facts_valid {
+  if self.read_operation.may_reuse() {
     return match
       host.session.settings.files.iter().find_first(file => file.name == name) {
       Some(file) => Ok(file.body)
@@ -183,6 +184,25 @@ pub fn NativeLocalJournalCapture::configuration_in_original_read(
 }
 
 ///|
+/// Identify the adopted parent of this canonical Journal and Publication.
+/// The active capture retains the locked state descriptor through both closes.
+pub fn NativeLocalJournalCapture::publication_parent_in_original_read(
+  self : NativeLocalJournalCapture,
+) -> Result[@filesystem.NativeFileOwnership, NativeLocalAdoptionIssue] {
+  match self.check_current_in_original_read() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  guard self.opening is JournalAcquired(host) &&
+    host.session.canonical_journal is Some(_) &&
+    host.session.root.private_ownership() is Ok(current) &&
+    current == host.session.root_ownership else {
+    return Err(CustodyLost)
+  }
+  host.session.parent.private_ownership().map_err(issue => Filesystem(issue))
+}
+
+///|
 /// Stop this capture and finish only its own recorded pending phase exchange.
 /// This is not a Root/Reader/DB/Library/context/domain retirement ACK. Another
 /// Runtime's entered phase remains with that Runtime's original cleanup port.
@@ -207,8 +227,7 @@ pub fn NativeLocalJournalCapture::suspend_original_read_for_preparation(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard self.read_callback_active &&
-    self.read_facts_valid &&
+  guard self.read_operation.may_reuse() &&
     self.original_resources is Some(original) &&
     original.store_operation is None else {
     return Err(OriginalResourceScopePending)
@@ -235,8 +254,7 @@ pub fn NativeLocalJournalCapture::resume_original_read_after_preparation(
   self : NativeLocalJournalCapture,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.closing &&
-    self.read_callback_active &&
-    self.read_facts_valid &&
+    self.read_operation.may_reuse() &&
     self.read_operation_issue is None &&
     self.original_resources is Some(original) &&
     !original.interrupted &&
@@ -278,7 +296,7 @@ fn NativeLocalJournalCapture::check_original_read_lifetime(
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let result = if self.closing || self.read_operation_issue is Some(_) {
     Err(self.read_operation_issue.unwrap_or(OriginalResourceScopePending))
-  } else if self.read_callback_active && !self.read_facts_valid {
+  } else if self.read_operation.is_invalidated() {
     Err(OriginalResourceScopePending)
   } else if self.opening is JournalAcquired(host) &&
     !host.closed &&
@@ -298,7 +316,7 @@ fn NativeLocalJournalCapture::check_original_read_lifetime(
   } else {
     Err(OriginalResourceScopePending)
   }
-  if result is Err(issue) && self.read_callback_active {
+  if result is Err(issue) && self.read_operation.is_entered() {
     if self.read_operation_issue is None {
       self.read_operation_issue = Some(issue)
     }
@@ -332,11 +350,11 @@ fn NativeLocalJournalCapture::check_current_between_original_phases(
       Err(failure.issue())
     } else if host.journal.fenced {
       Err(Fenced)
-    } else if !self.read_callback_active {
+    } else if !self.read_operation.is_entered() {
       // A separate public observation must see current originals, including
       // Deny or changed configuration. Open success never admits that entry.
       original.check_journal_current(host)
-    } else if !self.read_facts_valid || !host.journal.operation_active {
+    } else if !self.read_operation.may_reuse() || !host.journal.operation_active {
       Err(OriginalResourceScopePending)
     } else {
       let lifetime = match
@@ -371,7 +389,7 @@ fn NativeLocalJournalCapture::check_current_between_original_phases(
   } else {
     Err(OriginalResourceScopePending)
   }
-  if current is Err(issue) && self.read_callback_active {
+  if current is Err(issue) && self.read_operation.is_entered() {
     if self.read_operation_issue is None {
       self.read_operation_issue = Some(issue)
     }

@@ -67,8 +67,6 @@ fn LocalCommandPreparationOriginal::execute_original_run_presentation(
   sqlite : @local_sqlite.Library,
   configuration_name : String,
   runtime : LocalPackagedRuntime,
-  input_root : String,
-  operation : String,
   child : @argparse.Matches,
   selection : LocalCommandBusinessPreparation,
 ) -> String raise ClientStop {
@@ -86,11 +84,8 @@ fn LocalCommandPreparationOriginal::execute_original_run_presentation(
     crypto,
     sqlite,
     selection.environment,
-    input_root,
-    operation,
     child,
-    public_run=true,
-    business=Some(selection),
+    selection,
   )
   if !local_run_presentation_requested(child) {
     return original
@@ -148,14 +143,7 @@ fn LocalCommandPreparationOriginal::execute_original_run_presentation(
       result,
       publication=Some(selection),
     )
-    let delivered = local_public_result(
-      host,
-      settings,
-      crypto,
-      sqlite,
-      result,
-      prepared=Some(selected),
-    )
+    let delivered = selected.deliver(settings, crypto, result)
     if delivery.json {
       delivered
     } else {
@@ -228,14 +216,7 @@ fn LocalCommandPreparationOriginal::present_retained_run(
       configuration=Some(configuration),
       retained=Some(retained),
     )
-    let delivered = local_public_result(
-      host,
-      configuration.settings,
-      crypto,
-      sqlite,
-      result,
-      prepared=Some(selected),
-    )
+    let delivered = selected.deliver(configuration.settings, crypto, result)
     if delivery.json {
       delivered
     } else {
@@ -243,5 +224,71 @@ fn LocalCommandPreparationOriginal::present_retained_run(
     }
   } catch {
     ClientStop(issue) => stop(issue + correlation)
+  }
+}
+
+///|
+// Both installation profiles submit and observe through the same Run caller.
+fn LocalCommandPreparationOriginal::execute_selected_run(
+  self : LocalCommandPreparationOriginal,
+  host : @local_host.NativeLocalHostConnection,
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  runtime : LocalPackagedRuntime,
+  crypto : @local_crypto.Library,
+  input_root : String,
+  operation : String,
+  child : @argparse.Matches,
+) -> String raise ClientStop {
+  let settings = configuration.settings
+  let preflight = local_explicit_submission_preflight(
+    host, capture, settings, crypto, input_root, operation, child,
+  )
+  let json = child.flags.get("json").unwrap_or(false)
+  if preflight is RetainedSubmissionRun(reply) {
+    let wire = self.present_retained_run(
+      host, capture, configuration, runtime, crypto, child, reply,
+    )
+    return if json {
+      wire
+    } else {
+      self.display_saved_waiting_run(capture, configuration, wire)
+    }
+  }
+  let original_input = match preflight {
+    ExplicitSubmissionInput(selection, intent) => Some((selection, intent))
+    _ => None
+  }
+  let selection = self.prepare_business_submission(
+    host,
+    capture,
+    configuration,
+    runtime,
+    input_root,
+    operation,
+    child,
+    original_input~,
+  )
+  guard self.host is Some(physical) && self.pair is Some(pair) else {
+    stop("LocalBusinessOriginalUnavailable")
+  }
+  let sqlite = physical
+    .borrow_local_host_sqlite(pair)
+    .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
+  let wire = self.execute_original_run_presentation(
+    host,
+    capture,
+    settings,
+    crypto,
+    sqlite,
+    configuration.configuration_name,
+    runtime,
+    child,
+    selection,
+  )
+  if json {
+    wire
+  } else {
+    self.display_fresh_waiting_run(settings, wire)
   }
 }

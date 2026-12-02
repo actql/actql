@@ -11,9 +11,7 @@ JSON objects. The other bodies and implementation files were read from the
 same fixed source. `manifest.json` records paths, pointers, raw SHA256 and byte
 sizes; the verifier fixes that manifest's hash before following any path.
 
-Historical source evidence lives in the workspace at
-`reviews/2026-10-10-d-native-local-cli/installed-cli-candidate-109564ef9a4f8241096292843b875d4c81fbb6f3/`.
-The receipt SHA256 is
+The receipt SHA256 of the source cohort is
 `7442fb6637fef2b797116c6d87d89d25351cef5dd686b3120910e528af1ef0d1`,
 and the runtime manifest SHA256 is
 `80731853b15f4d600ef391b3778c734bc40bfb6caed246c0c145916b419e49bd`.

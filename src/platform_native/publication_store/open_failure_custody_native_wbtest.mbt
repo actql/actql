@@ -27,6 +27,44 @@ extern "C" fn store_open_fail_close(
 extern "C" fn store_open_drop_capacity(database : @sqlite.Database) -> Bool = "actql_native_sqlite_test_drop_capacity"
 
 ///|
+test "publication root mismatch retains only descriptor cleanup before any database access" {
+  let (library, path) = store_open_custody_fixture("store-open-foreign-root")
+  let parents = @filesystem.open_root(
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap(),
+    diagnostic_ceiling=Some(256),
+  ).unwrap()
+  let foreign = parents.private_ownership().unwrap()
+  parents.close().unwrap()
+  let opened = open_store_owned_with_custody(
+    library,
+    path,
+    native_payload_cid("store-open-foreign-root"),
+    128L,
+    4L,
+    4096L,
+    false,
+    diagnostic_ceiling=Some(256),
+    root_ownership=Some(foreign),
+  )
+  guard opened is Err(CleanupRequired(failure)) else {
+    fail("foreign publication root did not preserve its cleanup")
+  }
+  assert_true(failure.issue() is StateCollision)
+  assert_true(failure.lock is None && failure.database is None)
+  let root = failure.root.unwrap()
+  assert_true(root.private_ownership().unwrap() != foreign)
+  assert_true(
+    root.inspect_generation(".actql-publication.lock").unwrap() is None,
+  )
+  assert_true(
+    root.inspect_generation(".actql-publication.sqlite3").unwrap() is None,
+  )
+  failure.retry_cleanup().unwrap()
+  assert_true(failure.root is None)
+  assert_true(root.private_ownership() is Err(@filesystem.RootOpen(_)))
+}
+
+///|
 test "Store preparation cleanup keeps original Root and lock while database close is pending" {
   let (library, path) = store_open_custody_fixture("store-open-pending")
   let original = open_store_with_custody(

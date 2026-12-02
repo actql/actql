@@ -137,7 +137,9 @@ type Control = Pick<CommonControl, 'adoptCheckedClientEffectInferRun' | 'admitRu
   }>;
 type Acquired = Omit<GroupInputs['acquired'], 'control' | 'selectRetention' | 'moon'> &
   Omit<PluralPublication['acquired'], 'control' | 'selectRetention' | 'moon'> &
-  Pick<KeyedOptions['acquired'], 'selectRetention'> & Readonly<{
+  Readonly<{
+    selectRetention(): ReturnType<SourceFreeContent['acquired']['selectRetention']> &
+      ReturnType<KeyedOptions['acquired']['selectRetention']>;
     moon: GroupInputs['acquired']['moon'] & PluralPublication['acquired']['moon'] & SourceFreeContent['acquired']['moon'];
   }> &
   Readonly<{control: Control; queryTimePreparation?: unknown;

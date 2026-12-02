@@ -1,0 +1,176 @@
+// Generated from scripts/local-sqlite-format.json.
+export const localSqliteFormat = {
+  "applicationId": 1095846978,
+  "ordinaryReservationLimit": 4096,
+  "storeLocation": {
+    "stateDirectory": "state",
+    "journalDatabaseFile": "client.sqlite3"
+  },
+  "connectionProfile": {
+    "journalMode": "wal",
+    "lockingMode": "normal",
+    "synchronous": 2
+  },
+  "keyColumns": {
+    "records": [
+      "namespace",
+      "record_key"
+    ],
+    "capacity": [
+      "namespace",
+      "reservation_key"
+    ],
+    "claims": [
+      "namespace",
+      "claim_key"
+    ],
+    "claimOrder": [
+      "namespace",
+      "ordinal"
+    ],
+    "capacityUsage": [
+      "namespace"
+    ],
+    "storeUsage": [
+      "singleton"
+    ]
+  },
+  "catalog": [
+    {
+      "kind": "table",
+      "name": "actql_records",
+      "table": "actql_records",
+      "ddl": "CREATE TABLE actql_records(namespace TEXT NOT NULL,record_key TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision >= 0),body BLOB NOT NULL,PRIMARY KEY(namespace, record_key)) STRICT"
+    },
+    {
+      "kind": "table",
+      "name": "actql_capacity",
+      "table": "actql_capacity",
+      "ddl": "CREATE TABLE actql_capacity(namespace TEXT NOT NULL,reservation_key TEXT NOT NULL,reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes >= 0),reserved_objects INTEGER NOT NULL CHECK(reserved_objects >= 0),PRIMARY KEY(namespace, reservation_key)) STRICT"
+    },
+    {
+      "kind": "table",
+      "name": "actql_claims",
+      "table": "actql_claims",
+      "ddl": "CREATE TABLE actql_claims(namespace TEXT NOT NULL,claim_key TEXT NOT NULL,ordinal INTEGER NOT NULL CHECK(ordinal > 0),PRIMARY KEY(namespace, claim_key),UNIQUE(namespace, ordinal)) STRICT"
+    },
+    {
+      "kind": "table",
+      "name": "actql_capacity_usage",
+      "table": "actql_capacity_usage",
+      "ddl": "CREATE TABLE actql_capacity_usage (\n    namespace TEXT PRIMARY KEY NOT NULL,\n    reservations INTEGER NOT NULL CHECK(reservations > 0),\n    reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes >= 0),\n    reserved_objects INTEGER NOT NULL CHECK(reserved_objects >= 0)\n) STRICT, WITHOUT ROWID"
+    },
+    {
+      "kind": "table",
+      "name": "actql_store_usage",
+      "table": "actql_store_usage",
+      "ddl": "CREATE TABLE actql_store_usage (\n    singleton INTEGER PRIMARY KEY CHECK(singleton = 1),\n    reservations INTEGER NOT NULL CHECK(reservations >= 0),\n    records INTEGER CHECK(records >= 0),\n    payload_bytes INTEGER CHECK(payload_bytes >= 0),\n    CHECK((records IS NULL) = (payload_bytes IS NULL))\n) STRICT"
+    },
+    {
+      "kind": "index",
+      "name": "actql_client_run_definition_unique",
+      "table": "actql_records",
+      "ddl": "CREATE UNIQUE INDEX actql_client_run_definition_unique ON actql_records(json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.run_definition_cid')) WHERE namespace='client_runs'"
+    },
+    {
+      "kind": "index",
+      "name": "actql_client_read_evidence_request",
+      "table": "actql_records",
+      "ddl": "CREATE INDEX actql_client_read_evidence_request ON actql_records(CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END) WHERE namespace='client_local_read_evidence'"
+    },
+    {
+      "kind": "trigger",
+      "name": "actql_submission_names_insert",
+      "table": "actql_records",
+      "ddl": "CREATE TRIGGER actql_submission_names_insert AFTER INSERT ON actql_records WHEN NEW.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)+1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>=0 AND CAST(body AS INTEGER)<1024 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
+    },
+    {
+      "kind": "trigger",
+      "name": "actql_submission_names_delete",
+      "table": "actql_records",
+      "ddl": "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records WHEN OLD.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)-1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>0 AND CAST(body AS INTEGER)<=1024 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
+    }
+  ],
+  "readCatalog": "SELECT type, CASE WHEN length(CAST(name AS BLOB)) <= 893 THEN name END, CASE WHEN length(CAST(tbl_name AS BLOB)) <= 893 THEN tbl_name END, CASE WHEN length(CAST(sql AS BLOB)) <= 893 THEN sql END FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name COLLATE BINARY LIMIT 10",
+  "readHeader": "SELECT revision, length(body) FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2",
+  "readBoundedBody": "SELECT revision, length(body), CASE WHEN length(body) <= ?3 THEN body END FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2",
+  "observeRecord": "SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2",
+  "observeSingletonRecord": "SELECT revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND NOT EXISTS (SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key <> ?2)",
+  "observeNextRecord": "SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1",
+  "copyExactRecord": "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4",
+  "copyExactSingletonRecord": "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4 AND NOT EXISTS (SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key <> ?2)",
+  "copyExactNextRecord": "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?3 AND revision = ?4 AND length(body) = ?5 AND record_key = (SELECT record_key FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1)",
+  "matchExactRecord": "SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = length(?4) AND body = ?4",
+  "removeExactRecord": "DELETE FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = length(?4) AND body = ?4",
+  "insertRecord": "INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?1, ?2, 0, ?3)",
+  "replaceRecord": "UPDATE main.actql_records SET revision = revision + 1, body = ?4 WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND revision < 9223372036854775807",
+  "readRunDefinitionOwner": "SELECT record_key, revision, length(body) FROM main.actql_records INDEXED BY actql_client_run_definition_unique WHERE namespace = 'client_runs' AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.run_definition_cid') = ?1",
+  "readEvidenceForRequest": "SELECT length(body) FROM main.actql_records INDEXED BY actql_client_read_evidence_request WHERE namespace = 'client_local_read_evidence' AND (CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END) = ?1 COLLATE BINARY LIMIT ?2",
+  "readReservation": "SELECT reserved_bytes, reserved_objects FROM main.actql_capacity WHERE namespace = ?1 AND reservation_key = ?2",
+  "readCapacityUsage": "SELECT reservations, reserved_bytes, reserved_objects FROM main.actql_capacity_usage WHERE namespace = ?1",
+  "readStoreUsage": "SELECT reservations, records, payload_bytes FROM main.actql_store_usage WHERE singleton = ?1",
+  "insertStoreUsage": "INSERT INTO main.actql_store_usage(singleton, reservations, records, payload_bytes) VALUES (?1, ?2, ?3, ?4)",
+  "insertReservation": "INSERT INTO main.actql_capacity(namespace, reservation_key, reserved_bytes, reserved_objects) VALUES (?1, ?2, ?3, ?4)",
+  "replaceReservation": "UPDATE main.actql_capacity SET reserved_bytes = ?5, reserved_objects = ?6 WHERE namespace = ?1 AND reservation_key = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4",
+  "deleteReservation": "DELETE FROM main.actql_capacity WHERE namespace = ?1 AND reservation_key = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4",
+  "insertCapacityUsage": "INSERT INTO main.actql_capacity_usage(namespace, reservations, reserved_bytes, reserved_objects) VALUES (?1, ?2, ?3, ?4)",
+  "replaceCapacityUsage": "UPDATE main.actql_capacity_usage SET reservations = ?5, reserved_bytes = ?6, reserved_objects = ?7 WHERE namespace = ?1 AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4",
+  "deleteCapacityUsage": "DELETE FROM main.actql_capacity_usage WHERE namespace = ?1 AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4",
+  "replaceStoreUsage": "UPDATE main.actql_store_usage SET reservations = ?5, records = ?6, payload_bytes = ?7 WHERE singleton = ?1 AND reservations = ?2 AND records IS ?3 AND payload_bytes IS ?4",
+  "readClaim": "SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 AND claim_key = ?2",
+  "readLastClaim": "SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 ORDER BY ordinal DESC LIMIT 1",
+  "insertClaim": "INSERT INTO main.actql_claims(namespace, claim_key, ordinal) VALUES (?1, ?2, ?3)"
+} as const;
+
+export const localSqlitePublicationFormat = {
+  "applicationId": 1095846992,
+  "storeLocation": {
+    "resultsDirectory": "results",
+    "publicationDatabaseFile": ".actql-publication.sqlite3"
+  },
+  "connectionProfile": {
+    "journalMode": "wal",
+    "lockingMode": "normal",
+    "synchronous": 2
+  },
+  "catalog": [
+    {
+      "kind": "table",
+      "name": "actql_records",
+      "table": "actql_records",
+      "ddl": "CREATE TABLE actql_records(namespace TEXT NOT NULL,record_key TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision >= 0),body BLOB NOT NULL,PRIMARY KEY(namespace, record_key)) STRICT"
+    },
+    {
+      "kind": "table",
+      "name": "actql_capacity",
+      "table": "actql_capacity",
+      "ddl": "CREATE TABLE actql_capacity(namespace TEXT NOT NULL,reservation_key TEXT NOT NULL,reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes >= 0),reserved_objects INTEGER NOT NULL CHECK(reserved_objects >= 0),PRIMARY KEY(namespace, reservation_key)) STRICT"
+    },
+    {
+      "kind": "table",
+      "name": "actql_claims",
+      "table": "actql_claims",
+      "ddl": "CREATE TABLE actql_claims(namespace TEXT NOT NULL,claim_key TEXT NOT NULL,ordinal INTEGER NOT NULL CHECK(ordinal > 0),PRIMARY KEY(namespace, claim_key),UNIQUE(namespace, ordinal)) STRICT"
+    },
+    {
+      "kind": "table",
+      "name": "actql_capacity_usage",
+      "table": "actql_capacity_usage",
+      "ddl": "CREATE TABLE actql_capacity_usage (\n    namespace TEXT PRIMARY KEY NOT NULL,\n    reservations INTEGER NOT NULL CHECK(reservations > 0),\n    reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes >= 0),\n    reserved_objects INTEGER NOT NULL CHECK(reserved_objects >= 0)\n) STRICT, WITHOUT ROWID"
+    },
+    {
+      "kind": "table",
+      "name": "actql_store_usage",
+      "table": "actql_store_usage",
+      "ddl": "CREATE TABLE actql_store_usage (\n    singleton INTEGER PRIMARY KEY CHECK(singleton = 1),\n    reservations INTEGER NOT NULL CHECK(reservations >= 0),\n    records INTEGER CHECK(records >= 0),\n    payload_bytes INTEGER CHECK(payload_bytes >= 0),\n    CHECK((records IS NULL) = (payload_bytes IS NULL))\n) STRICT"
+    },
+    {
+      "kind": "index",
+      "name": "actql_publication_read_evidence_scope",
+      "table": "actql_records",
+      "ddl": "CREATE INDEX actql_publication_read_evidence_scope ON actql_records((json_extract((CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END), '$.logical_request_scope_cid')) COLLATE BINARY) WHERE namespace='client_local_read_evidence'"
+    }
+  ],
+  "readCatalog": "SELECT type, CASE WHEN length(CAST(name AS BLOB)) <= 960 THEN name END, CASE WHEN length(CAST(tbl_name AS BLOB)) <= 960 THEN tbl_name END, CASE WHEN length(CAST(sql AS BLOB)) <= 960 THEN sql END FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name COLLATE BINARY LIMIT 7",
+  "readEvidenceForScope": "SELECT length(body) FROM main.actql_records INDEXED BY actql_publication_read_evidence_scope WHERE namespace = 'client_local_read_evidence' AND (json_extract((CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END), '$.logical_request_scope_cid')) = ?1 COLLATE BINARY LIMIT ?2"
+} as const;

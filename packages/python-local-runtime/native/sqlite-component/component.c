@@ -14,6 +14,7 @@
 #include "api.h"
 #include "owned_capacity.h"
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdalign.h>
 #include <stdatomic.h>
 #include <unistd.h>
@@ -55,6 +56,8 @@ typedef struct component_descriptor {
 static component_descriptor *component_descriptors;
 static sqlite3_mutex *component_descriptor_mutex;
 static int component_descriptor_unknown;
+static int component_close_descriptor(int fd);
+static int component_shared_wal_open_conflict(int fd);
 
 static int component_open_descriptor(const char *path, int flags, int mode) {
     component_descriptor *child = sqlite3_malloc(sizeof(*child));
@@ -66,12 +69,17 @@ static int component_open_descriptor(const char *path, int flags, int mode) {
     }
     int fd = posixOpen(path, flags, mode);
     int error = errno;
+    int conflict = fd >= 0 && component_shared_wal_open_conflict(fd);
     if (fd >= 0) {
         *child = (component_descriptor){component_descriptors, fd, 0, 0};
         component_descriptors = child;
     }
     sqlite3_mutex_leave(component_descriptor_mutex);
     if (fd < 0) sqlite3_free(child);
+    if (conflict) {
+        if (component_close_descriptor(fd) == 0) errno = EBUSY;
+        return -1;
+    }
     errno = error;
     return fd;
 }
@@ -104,6 +112,254 @@ static int component_current(void) {
     return component_context != NULL && component_process == getpid() &&
         actql_bootstrap_current_read_context() == component_context &&
         actql_native_owned_current() == component_lease;
+}
+
+typedef struct component_shared_wal component_shared_wal;
+typedef struct component_shared_map component_shared_map;
+struct component_shared_map {
+    component_shared_map *next;
+    component_shared_wal *owner;
+    void *address;
+    size_t bytes;
+    int unmap_unknown;
+};
+
+struct component_shared_wal {
+    /* Leading method table, retained until checked physical close. */
+    sqlite3_io_methods methods;
+    const sqlite3_io_methods *original_methods;
+    component_shared_wal *next;
+    unixFile *file;
+    uint64_t device;
+    uint64_t inode;
+    size_t bytes;
+    size_t mapped;
+    pthread_t map_thread;
+    int map_active;
+};
+
+static component_shared_wal *component_shared_wals;
+static component_shared_map *component_shared_maps;
+/* The descriptor mutex protects the live xShmMap loan on each original WAL.
+ * The VFS opens and extends SHM inside that call, so only its thread may
+ * associate the resulting mmap with the selected database. */
+static component_shared_wal *component_map_owner_locked(pthread_t thread) {
+    for (component_shared_wal *owner = component_shared_wals; owner != NULL; owner = owner->next) {
+        if (owner->map_active && pthread_equal(owner->map_thread, thread)) return owner;
+    }
+    return NULL;
+}
+
+/* Called with the descriptor mutex held. A second connection in this same
+ * component must not share an inode and map under an unselected method table. */
+static int component_shared_wal_open_conflict(int fd) {
+    if (component_shared_wals == NULL) return 0;
+    struct stat info;
+    if (fstat(fd, &info) != 0) return 1;
+    for (component_shared_wal *owner = component_shared_wals; owner != NULL; owner = owner->next) {
+        if (owner->device == (uint64_t)info.st_dev && owner->inode == (uint64_t)info.st_ino)
+            return 1;
+    }
+    return 0;
+}
+
+static void *component_map_shared_wal(void *address, size_t length, int protection,
+                                      int flags, int fd, off_t offset) {
+    sqlite3_mutex_enter(component_descriptor_mutex);
+    component_shared_wal *owner = component_map_owner_locked(pthread_self());
+    if (owner == NULL) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        return mmap(address, length, protection, flags, fd, offset);
+    }
+    if (owner->file->pShm == NULL || owner->file->pShm->pShmNode->hShm != fd || fd < 0) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        errno = EIO;
+        return MAP_FAILED;
+    }
+
+    if (offset < 0 || (uint64_t)offset > owner->bytes ||
+        length == 0 || length > owner->bytes - (size_t)offset ||
+        length > owner->bytes - owner->mapped) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        errno = ENOMEM;
+        return MAP_FAILED;
+    }
+    sqlite3_mutex_leave(component_descriptor_mutex);
+    component_shared_map *child = sqlite3_malloc(sizeof(*child));
+    if (child == NULL) {
+        errno = ENOMEM;
+        return MAP_FAILED;
+    }
+    void *result = mmap(address, length, protection, flags, fd, offset);
+    int error = errno;
+    if (result == MAP_FAILED) {
+        sqlite3_free(child);
+    } else {
+        sqlite3_mutex_enter(component_descriptor_mutex);
+        *child = (component_shared_map){component_shared_maps, owner, result, length, 0};
+        component_shared_maps = child;
+        owner->mapped += length;
+        sqlite3_mutex_leave(component_descriptor_mutex);
+    }
+    errno = error;
+    return result;
+}
+
+static int component_unmap_shared_wal(void *address, size_t length) {
+    sqlite3_mutex_enter(component_descriptor_mutex);
+    component_shared_map **slot = &component_shared_maps;
+    while (*slot != NULL && (*slot)->address != address) slot = &(*slot)->next;
+    component_shared_map *child = *slot;
+    if (child == NULL) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        return munmap(address, length);
+    }
+    /* SQLite passes one WAL-index region to munmap, even when one native
+     * mapping spans multiple regions. The tracked extent is page-aligned. */
+    if (child->unmap_unknown || length != 32768) {
+        child->unmap_unknown = 1;
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        errno = EIO;
+        return -1;
+    }
+    int result = munmap(address, child->bytes);
+    int error = errno;
+    if (result == 0) {
+        *slot = child->next;
+        child->owner->mapped -= child->bytes;
+    } else {
+        child->unmap_unknown = 1;
+    }
+    sqlite3_mutex_leave(component_descriptor_mutex);
+    if (result == 0) sqlite3_free(child);
+    errno = error;
+    return result;
+}
+
+static int component_admit_shared_wal_map(sqlite3_file *file, int index, int size,
+                                         int extend, void volatile **output) {
+    *output = NULL;
+    component_shared_wal *owner = (component_shared_wal *)file->pMethods;
+    if (index < 0 || size != 32768) return SQLITE_IOERR_SHMMAP;
+    sqlite3_int64 regions = unixShmRegionPerMap();
+    sqlite3_int64 required = (((sqlite3_int64)index + regions) / regions) * regions * size;
+    pthread_t thread = pthread_self();
+    sqlite3_mutex_enter(component_descriptor_mutex);
+    if (owner->file != (unixFile *)file || owner->map_active ||
+        component_map_owner_locked(thread) != NULL) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        return SQLITE_IOERR_SHMMAP;
+    }
+    /* The original function can grow the sidecar before mmap. Reject here,
+     * including SQLite's ordinary read probe requesting a mapping. */
+    if (required > INT_MAX || (size_t)required > owner->bytes) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        return SQLITE_FULL;
+    }
+    owner->map_thread = thread;
+    owner->map_active = 1;
+    sqlite3_mutex_leave(component_descriptor_mutex);
+
+    int result = owner->original_methods->xShmMap(file, index, size, extend, output);
+
+    sqlite3_mutex_enter(component_descriptor_mutex);
+    owner->map_active = 0;
+    sqlite3_mutex_leave(component_descriptor_mutex);
+    return result;
+}
+
+static int component_close_shared_wal_file(sqlite3_file *file) {
+    component_shared_wal *owner = (component_shared_wal *)file->pMethods;
+    int result = owner->original_methods->xClose(file);
+    if (result == SQLITE_OK) {
+        sqlite3_mutex_enter(component_descriptor_mutex);
+        owner->file = NULL;
+        sqlite3_mutex_leave(component_descriptor_mutex);
+    }
+    return result;
+}
+
+static int component_bind_shared_wal_impl(void *original, uint64_t device,
+                                          uint64_t inode, size_t bytes,
+                                          void **selected) {
+    if (!component_ready || !component_current() || original == NULL || selected == NULL ||
+        *selected != NULL || bytes == 0 || bytes > INT_MAX)
+        return ACTQL_SQLITE_COMPONENT_INVALID;
+    component_shared_wal *owner = sqlite3_malloc(sizeof(*owner));
+    if (owner == NULL) return ACTQL_SQLITE_COMPONENT_FAILED;
+
+    sqlite3 *database = original;
+    sqlite3_file *io = NULL;
+    sqlite3_mutex *mutex = sqlite3_db_mutex(database);
+    if (mutex == NULL) {
+        sqlite3_free(owner);
+        return ACTQL_SQLITE_COMPONENT_INVALID;
+    }
+    sqlite3_mutex_enter(mutex);
+    int result = sqlite3_file_control(database, "main", SQLITE_FCNTL_FILE_POINTER, &io);
+    if (result == SQLITE_OK && (io == NULL || io->pMethods == NULL ||
+        io->pMethods->xShmMap != unixShmMap || io->pMethods->xShmUnmap != unixShmUnmap))
+        result = SQLITE_CANTOPEN;
+    if (result == SQLITE_OK) {
+        unixFile *file = (unixFile *)io;
+        struct stat physical;
+        unixEnterMutex();
+        int separate = file->pInode != NULL && file->pInode->nRef == 1 &&
+            file->pInode->pShmNode == NULL && file->pInode->pUnused == NULL;
+        if (!separate || (file->ctrlFlags & UNIXFILE_EXCL) != 0 ||
+            fstat(file->h, &physical) != 0 || !S_ISREG(physical.st_mode) ||
+            (uint64_t)physical.st_dev != device || (uint64_t)physical.st_ino != inode) {
+            result = SQLITE_CANTOPEN;
+        } else {
+            *owner = (component_shared_wal){.methods = *io->pMethods,
+                .original_methods = io->pMethods, .file = file,
+                .device = device, .inode = inode, .bytes = bytes};
+            owner->methods.xClose = component_close_shared_wal_file;
+            owner->methods.xShmMap = component_admit_shared_wal_map;
+            sqlite3_mutex_enter(component_descriptor_mutex);
+            for (component_descriptor *child = component_descriptors; child != NULL; child = child->next) {
+                struct stat peer;
+                if (child->descriptor != file->h && fstat(child->descriptor, &peer) == 0 &&
+                    peer.st_dev == physical.st_dev && peer.st_ino == physical.st_ino) {
+                    result = SQLITE_BUSY;
+                    break;
+                }
+            }
+            if (result == SQLITE_OK) {
+                owner->next = component_shared_wals;
+                component_shared_wals = owner;
+                io->pMethods = &owner->methods;
+                *selected = owner;
+            }
+            sqlite3_mutex_leave(component_descriptor_mutex);
+        }
+        unixLeaveMutex();
+    }
+    sqlite3_mutex_leave(mutex);
+    if (result != SQLITE_OK) sqlite3_free(owner);
+    return result == SQLITE_OK ? ACTQL_SQLITE_COMPONENT_OK : ACTQL_SQLITE_COMPONENT_FAILED;
+}
+
+static int component_retire_shared_wal_impl(void **selected) {
+    if (!component_ready || !component_current() || selected == NULL || *selected == NULL)
+        return ACTQL_SQLITE_COMPONENT_INVALID;
+    sqlite3_mutex_enter(component_descriptor_mutex);
+    component_shared_wal **slot = &component_shared_wals;
+    while (*slot != NULL && *slot != *selected) slot = &(*slot)->next;
+    component_shared_wal *owner = *slot;
+    if (owner == NULL) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        return ACTQL_SQLITE_COMPONENT_INVALID;
+    }
+    if (owner->file != NULL || owner->map_active || owner->mapped != 0 || component_descriptor_unknown) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        return ACTQL_SQLITE_COMPONENT_BUSY;
+    }
+    *slot = owner->next;
+    *selected = NULL;
+    sqlite3_mutex_leave(component_descriptor_mutex);
+    sqlite3_free(owner);
+    return ACTQL_SQLITE_COMPONENT_OK;
 }
 
 static int component_provider_origin(void) {
@@ -148,7 +404,9 @@ static int component_bind_impl(actql_read_context *original, size_t heap_bytes) 
     component_descriptor_mutex = sqlite3_mutex_alloc(SQLITE_MUTEX_STATIC_VFS3);
     if (component_descriptor_mutex == NULL ||
         unixSetSystemCall(NULL, "open", (sqlite3_syscall_ptr)component_open_descriptor) != SQLITE_OK ||
-        unixSetSystemCall(NULL, "close", (sqlite3_syscall_ptr)component_close_descriptor) != SQLITE_OK)
+        unixSetSystemCall(NULL, "close", (sqlite3_syscall_ptr)component_close_descriptor) != SQLITE_OK ||
+        unixSetSystemCall(NULL, "mmap", (sqlite3_syscall_ptr)component_map_shared_wal) != SQLITE_OK ||
+        unixSetSystemCall(NULL, "munmap", (sqlite3_syscall_ptr)component_unmap_shared_wal) != SQLITE_OK)
         return ACTQL_SQLITE_COMPONENT_FAILED;
     component_ready = 1;
     return ACTQL_SQLITE_COMPONENT_OK;
@@ -184,7 +442,7 @@ static int component_close_impl(void) {
     if (!component_retained || !component_current())
         return ACTQL_SQLITE_COMPONENT_INVALID;
     if (component_api_borrowed) return ACTQL_SQLITE_COMPONENT_BUSY;
-    if (component_descriptors != NULL || component_descriptor_unknown)
+    if (component_descriptors != NULL || component_descriptor_unknown || component_shared_wals != NULL)
         return ACTQL_SQLITE_COMPONENT_BUSY;
     /* Engine initialization may itself hold allocations. SQLite shutdown frees
      * those, but only after all caller buffers are gone (memory_used includes
@@ -303,6 +561,10 @@ COMPONENT_INT_ENTRY(bind, (actql_read_context *original, size_t heap_bytes), (or
 COMPONENT_INT_ENTRY(free, (void *original), (original))
 COMPONENT_INT_ENTRY(close, (void), ())
 COMPONENT_INT_ENTRY(descriptor_ack, (void *unused), (unused))
+COMPONENT_INT_ENTRY(bind_shared_wal,
+    (void *database, uint64_t device, uint64_t inode, size_t bytes, void **selected),
+    (database, device, inode, bytes, selected))
+COMPONENT_INT_ENTRY(retire_shared_wal, (void **selected), (selected))
 COMPONENT_INT_ENTRY(heap_wal, (void *database), (database))
 COMPONENT_INT_ENTRY(readonly_heap_wal, (void *database), (database))
 COMPONENT_VALUE_ENTRY(allocate, void *, (size_t bytes), (bytes), NULL)

@@ -1,5 +1,10 @@
 # Common acceptance for typed Relation pipelines
 
+> The evidence-custody layer (source bindings, claim graphs, recorded reports
+> and artifact authentication) was removed. The Lean checks, MoonBit tests and
+> mutation runners remain as ordinary tests. Passages below that describe
+> recorded evidence reports are historical design notes.
+
 This foundation accepts existing operations on the registered serial Relation
 route. It extends the #128 pilot; it does not deliver a new product operation,
 retire the four Host tests kept by #131, or prove the whole implementation.
@@ -18,15 +23,15 @@ retire the four Host tests kept by #131, or prove the whole implementation.
 3. Register small production-site mutants, their admitted search domains and
    same-defect anchors in `mutation-registry.mjs`. Keep fixed reproductions in
    `regressions.json`; include primitive-specific and connection defects.
-4. Run `node --test proofs/relation-pipeline/*.test.mjs`, then the existing
-   `node scripts/local-checks.mjs run pipeline-evidence` job with the pinned
-   MoonBit and audited Lean tools. Submit the marginal operation rules, actual
-   connection evidence, mutation/shrink receipts and remaining obligations.
+4. Run `node --test proofs/relation-pipeline/*.test.mjs`, then
+   `node proofs/relation-pipeline/run.mjs all` with the pinned MoonBit
+   toolchain. Run `node proofs/relation-pipeline/mutations.mjs verify` for the
+   mutation campaign.
 
-Each campaign validates its current source snapshot, tested commit, pinned toolchain,
-independent semantic observations and exact artifact/receipt identities. Changes do
-not require declarations about earlier commits. Historical comparison experiments
-are available in Git history, not part of current acceptance.
+Each run compares the real harness observations with the independent oracle.
+The executor refuses a source or toolchain change during a run and an
+unrestored mutation.
+
 
 ## Supported route and independent observations
 
@@ -86,86 +91,33 @@ Child/runtime capacity bounds, the 256-byte allowance and delayed-stop work rema
 unproved/separate. Reservation, resource-boundary, cancellation, retained Host,
 fan-out, Store and physical backend tests are maintained.
 
-## Fixed verification, fresh exploration and audit
+## Differential run and mutation campaign
 
-CI always executes fixed corpus, concrete obligation checks, known-site mutant
-and restored-success reproductions on JS/Wasm/native, and whole-report target
-substitution rejection. Fresh JS exploration and shrinking are additionally
-required by `exploration-impact.mjs` for kernel, adapter, Session/chain, typing,
-specification, build dependency, CI and unknown-path changes. Invalid/missing
-base, empty diff or diff failure also require exploration. Only a small reviewed
-presentation-only allowlist can skip it. The required check prints and retains
-its source-bound decision; the audit independently recomputes it.
+CI executes the fixed corpus and the concrete obligation checks on
+JS/Wasm/native in the `pipeline-differential` job. Known-site mutants, fresh JS
+exploration with shrinking, and restored-success reproductions on every target
+run in the scheduled `proof-mutations` job, not on pull requests.
 
-Exploration retains source SHA, toolchain, seed, reviewed domain, same-defect
-anchor, each shrink attempt and every final one-step reduction. Minimality is
-local to those reductions. Fixed replay never claims fresh search or minimality.
-Exact minima are replayed under mutated/restored source on all targets; a JS
-search result is not a backend-wide detection guarantee. Source restoration is
-byte-for-byte, including failure paths. Timings separate search, shrink, mutated
-and restored target replays, and normal fixed target verification.
+Exploration retains seed, reviewed domain, same-defect anchor, each shrink
+attempt and every final one-step reduction. Minimality is local to those
+reductions. Fixed replay never claims fresh search or minimality. Exact minima
+are replayed under mutated/restored source on all targets; a JS search result
+is not a backend-wide detection guarantee. Source restoration is byte-for-byte,
+including failure paths.
 
 ```sh
 node --test proofs/relation-pipeline/*.test.mjs
 node proofs/relation-pipeline/run.mjs js base
-node proofs/relation-pipeline/mutations.mjs fixed
-node proofs/relation-pipeline/mutations.mjs auto
 node proofs/relation-pipeline/run.mjs all
-node proofs/relation-pipeline/audit.mjs
-node proofs/relation-pipeline/audit-target-regression.mjs
+node proofs/relation-pipeline/mutations.mjs fixed
+node proofs/relation-pipeline/mutations.mjs verify
+node proofs/relation-pipeline/mutations.mjs verify 1/4
 ```
 
-`.artifacts/relation-pipeline/` retains actual inputs, programs, source snapshots,
-fixture/log/receipt hashes, compiler, model logs, normal binaries and mutation
-receipts. Audit binds the requested target to report, receipt, command, artifact
-path and archived normal binary. Unchanged native reports in JS, Wasm or baseline
-slots are rejected. Hashes fix evidence identity; scope is checked independently.
-The runner, compiler and environment remain trusted assumptions.
-
-## Current source and retained model baseline
-
-Current evidence must match the tracked tested commit, including proof inputs
-that Git ignore rules would otherwise hide. No per-commit historical declaration
-or declaration archive is required.
-
-The separate bounded-model baseline remains: it checks reviewed model/checker
-bytes against fixed Git revisions and verifies the current model inputs. These
-specific historical Git objects are still required by the full proof audit;
-shallow-checkout support for the current-source guard does not imply that the
-entire proof suite runs without those objects.
-
-### Eight-part hosted evidence
-
-The full workflow uses the source-bound plan authored in `proof-parts.mts` with exactly eight
-fresh producers. `L-C2` keeps the entire 28-case normal/boundary tuple on all
-three targets and the final 114-case corpus in the same checkout after boundary
-restoration. `L-C3` owns backing/model evidence and custody followed by
-native-parent evidence. Its actual independent support receipts do not become
-generic pipeline executions. `L-C4` and `L-C5` own the first three and final two
-capacity mutations, respectively, with unchanged fresh search, shrinking,
-mutated minima and independent instrumented healthy replays. `L-M2` through
-`L-M5` each own two registry mutations; fixed and required fresh modes remain
-together in each independent mutable/pristine pair. Local logical `L-M0` and
-`L-M1` aliases retain their original complete four-variant groups.
-
-Each mutated root is restored byte-for-byte. Its old executor closes before a
-new owner executes its assigned recovered minima on the same restored root, on
-all three targets. These fresh recovery observations remain separate from the
-original pristine/instrumented healthy replays and are not another execution of
-the 114-case corpus. The new owner closes before the part is sealed. Existing
-local consistency and custody checks remain mandatory before sealing.
-
-`ci-parts.mjs` seals a PART envelope, never a full scientific success. Receipts
-and observation IDs receive their part namespace at production. The aggregate
-requires all eight successful exact artifact IDs from one workflow/run/attempt,
-identical tested source, toolchain and plan, and successful same-source
-synthetic validation (executed once in parallel). Missing or duplicate parts,
-observations, changed receipts, foreign owners and incomplete local obligations
-fail admission. Original part reports and receipts are retained unchanged; a
-new derived union binds them by digest and retains their actual owner maps.
-Only that complete union undergoes the full scientific and whole-report negative
-audits and can satisfy `pipeline-evidence`. No build tree or completed proof
-result is cached or shared between producers.
+The optional `index/count` argument selects one shard of the registered
+mutations. `.artifacts/relation-pipeline/` keeps inputs, generated fixtures and
+logs for diagnosis only. The runner, compiler and environment remain trusted
+assumptions.
 
 ### Numeric derive extension
 
@@ -207,7 +159,7 @@ For another operation, retain those explicit arrays, register the operation's
 local premises/independent oracle/contract/argument reductions and connection
 obligations, then append its descriptor stage and select that stage as the
 current registry. Update the independently reviewed final corpus count in
-`proof-parts.mts` to the actual complete union; preserve its three targets and
+`derive.test.mts` to the actual complete union; preserve its three targets and
 all unrelated campaigns. Do not replace an old stage with a regenerated latest
 registry or retire inputs solely because the new random stream has coverage.
 Any changed generator, oracle, contract or descriptor still invalidates its

@@ -19,9 +19,9 @@ function recipe() {
 const options = directory => ({directory, storeAuthorityCid: 'sha256:' + 'a'.repeat(64),
   capacityBytes: 536870912, maxObjectBytes: 10000000, maxObjects: 10000,
   maxContractNodes: 10000, maxContractDepth: 64});
-const controlFixture = () => Object.fromEntries(['admit', 'recordTransition', 'deliveryTransition',
+const controlFixture = () => ({...Object.fromEntries(['admit', 'recordTransition', 'deliveryTransition',
   'deliverySuccessValid', 'trustedClockNotBefore', 'recordAllowsCommit', 'effectFreeCommitValid']
-  .map(name => [name, () => assert.fail(name + ' unused')]));
+  .map(name => [name, () => assert.fail(name + ' unused')])), publicationCapacityFits: () => true});
 
 test('Result recipe retains original shared declarations without a backed amount or refill', () => {
   const f = recipe(), r = f.value;
@@ -171,8 +171,10 @@ test('same original Result service admits later bounded operations without a lif
   const names = ['prepareResult', 'resultOriginal', 'resultCurrent',
     'beforeResultOperation', 'beforeResultRead'];
   const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'script'});
+  const installation = ast.body.find(node => node.type === 'BlockStatement');
+  assert(installation);
   const bodies = names.map(name => {
-    const nodes = ast.body.filter(node => node.type === 'FunctionDeclaration' && node.id.name === name);
+    const nodes = installation.body.filter(node => node.type === 'FunctionDeclaration' && node.id.name === name);
     assert.equal(nodes.length, 1);return source.slice(nodes[0].start, nodes[0].end);
   }).join('\n');
   const make = compileFunction(`

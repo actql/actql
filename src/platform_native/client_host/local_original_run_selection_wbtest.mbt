@@ -388,7 +388,9 @@ test "adopted Host explicitly indexes pre-index arbitrary Run IDs without changi
     .read("client_runs", @host.client_request_scope_cid(request))
     .unwrap()
   let table = @utf8.encode("client_run_id_index")
-  let key = @utf8.encode(run_id_index_key(scope, "legacy-arbitrary-id"))
+  let key = @utf8.encode(
+    @host.client_saved_run_id_locator_point(scope, "legacy-arbitrary-id").key.key,
+  )
   assert_true(
     submitted_test_remove_record(
       host.database,

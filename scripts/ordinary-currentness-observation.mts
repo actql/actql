@@ -177,8 +177,12 @@ export function summarizeCurrentness(
       }
       case 'invalidated':
         assert(['unknown-commit','file-replaced','marker-unavailable'].includes(event.reason), 'Invalid currentness loss reason');
-        connection.seen.clear();
-        connection.dataVersion = undefined;
+        // An unresolved Write fences reads. Keep only the earlier proved
+        // observations so exact rollback can still account for repeated I/O.
+        if (event.reason !== 'unknown-commit' || connection.read !== undefined) {
+          connection.seen.clear();
+          connection.dataVersion = undefined;
+        }
         if (connection.read) {
           connection.read.marked = false;
           connection.read.accessed = true;
@@ -202,9 +206,11 @@ export function summarizeCurrentness(
             'Reconciliation does not bind a known original commit');
           connection.invalidated = undefined;
         }
-        connection.ownCommit = confirmed;
-        connection.seen.clear();
-        connection.dataVersion = undefined;
+        if (confirmed !== connection.ownCommit) {
+          connection.ownCommit = confirmed;
+          connection.seen.clear();
+          connection.dataVersion = undefined;
+        }
         break;
       }
       default:

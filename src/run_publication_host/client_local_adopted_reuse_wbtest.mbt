@@ -6,7 +6,7 @@ test "one original material keeps independent scope run and result current obser
     calls.val += 1
     adopted_current_test_ok(adopted_current_test_observation(store))
   }).unwrap()
-  client_local_adopted_authority_scope_body(
+  client_local_adopted_authority_scope_cid(
     material, store, "operator", "local-files",
   ).unwrap()
   |> ignore
@@ -38,7 +38,7 @@ test "retained material never carries an earlier Allow across a failed current o
         adopted_current_test_ok(adopted_current_test_observation(store))
       }
     }).unwrap()
-    let scope = client_local_adopted_authority_scope_body(
+    let scope = client_local_adopted_authority_scope_cid(
       material, store, "operator", "local-files",
     )
     if refuse_at == 2 {

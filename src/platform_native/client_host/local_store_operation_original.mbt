@@ -715,7 +715,7 @@ fn NativeLocalStoreOperationReceiver::begin_cleanup(
   self.return_acknowledged = false
   // A borrowed parent callback must return before its Read can be retired.
   // Only that same pending owner may acknowledge an interrupted leave.
-  if self.capture.read_callback_active {
+  if self.capture.read_operation.is_entered() {
     return Err(StoreOperationUnavailable)
   }
   let (_, original) = match self.originals(library, true) {
@@ -923,7 +923,7 @@ fn NativeLocalStoreOperationReceiver::acknowledge_return(
 pub fn NativeLocalStoreOperation::retry_scope_cleanup(
   self : NativeLocalStoreOperation,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
-  if self.receiver.capture.read_callback_active {
+  if self.receiver.capture.read_operation.is_entered() {
     return Err(StoreOperationUnavailable)
   }
   guard self.bridge is Some(bridge) else {
@@ -999,6 +999,42 @@ pub fn NativeLocalStoreOperation::sqlite_original(
 }
 
 ///|
+/// Hand the same activated operation its pre-reserved Publication SHM before
+/// its first directory or SQLite acquisition. No SQLite scope is opened here.
+pub fn NativeLocalStoreOperation::select_publication_shared_wal(
+  self : NativeLocalStoreOperation,
+) -> Result[Int64, NativeLocalStoreOperationIssue] {
+  guard self.bridge is Some(_) &&
+    self.receiver.ready &&
+    self.receiver.phase == StoreRouteIdle else {
+    return Err(StoreOperationUnavailable)
+  }
+  let (_, original) = match
+    self.receiver.originals(self.receiver.library, false) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if self.receiver.capture.initial_publication is Some(publication) {
+    guard publication.retained_wal_bytes is Some(bytes) else {
+      return Err(StoreOperationUnavailable)
+    }
+    publication.retained_wal_bytes = None
+    return Ok(bytes)
+  }
+  original.host
+  .select_local_host_publication_shared_wal(original.pair)
+  .map_err(issue => StoreOperationResources(issue))
+}
+
+///|
+/// The first-use opener must still observe the original bootstrapped file.
+pub fn NativeLocalStoreOperation::initial_publication_ownership(
+  self : NativeLocalStoreOperation,
+) -> @filesystem.NativeFileOwnership? {
+  self.receiver.capture.initial_publication.map(value => value.ownership)
+}
+
+///|
 /// Observe this same routing original's outstanding scope duty. An idle result
 /// does not acknowledge Store, Database, Library, domain or Host retirement.
 pub fn NativeLocalStoreOperation::pending_scope(
@@ -1063,8 +1099,7 @@ pub fn NativeLocalStoreOperation::begin_captured_journal_read(
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
   let receiver = self.receiver
   guard receiver.domain is StoreRunObservationDomain &&
-    receiver.capture.read_callback_active &&
-    receiver.capture.read_facts_valid &&
+    receiver.capture.read_operation.may_reuse() &&
     !receiver.capture.closing &&
     !receiver.closing &&
     !receiver.closed else {
@@ -1112,7 +1147,7 @@ pub fn NativeLocalStoreOperation::finish_captured_journal_read(
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
   let receiver = self.receiver
   guard receiver.domain is StoreRunObservationDomain &&
-    receiver.capture.read_callback_active &&
+    receiver.capture.read_operation.is_entered() &&
     receiver.capture.opening is JournalAcquired(host) &&
     self.bridge is Some(bridge) &&
     host.database.matches_original_store_operation(bridge) else {
@@ -1137,7 +1172,7 @@ pub fn NativeLocalStoreOperation::close_captured_journal_database(
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
   let receiver = self.receiver
   guard receiver.domain is StoreRunObservationDomain &&
-    !receiver.capture.read_callback_active else {
+    !receiver.capture.read_operation.is_entered() else {
     return Err(StoreOperationUnavailable)
   }
   guard self.bridge is Some(bridge) else { return Ok(()) }

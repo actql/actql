@@ -14,25 +14,30 @@ before(async()=>{
 });
 const program = n => ({version:'actql/0.1',id:'prepared-journal-failure',stages:[{id:'main',inputs:{},steps:[{as:'v',values:{schema:{x:{type:'number',nullable:false}},rows:[{x:n}]}}],results:{rows:{from:'v',fields:['x']}}}],results:{answer:{from:{stage:'main',result:'rows'}}}});
 
-// The ordinary submission owner adopts the prepared Run immediately before
-// recordSubmittedIntent. A disposable SQLite trigger fails that exact write;
-// no production hook, foreign preparation, fabricated cleanup ACK or user data.
+// The ordinary submission owner prepares the Run before inserting its
+// Journal row and reserving physical START. Fail that insert on the
+// disposable Journal to exercise the original cleanup path.
 test('funded adopted but undispatched preparations retire after journal write failure', {timeout:30000}, async()=>{
  const stateDir=await mkdtemp(join(tmpdir(),'actql-prepared-journal-failure-'));
  let db=await open({stateDir}), storage, successful=false;
  try {
-  storage=new DatabaseSync(join(stateDir,'requests','client-requests.sqlite3'));
-  storage.exec("CREATE TRIGGER test_prepared_journal_failure BEFORE INSERT ON client_submitted_intents BEGIN SELECT RAISE(ABORT, 'test_after_prepared_adoption'); END");
+  storage=new DatabaseSync(join(stateDir,'state','client.sqlite3'));
+  storage.exec(`CREATE TRIGGER test_prepared_journal_failure BEFORE INSERT ON actql_records
+    WHEN NEW.namespace = 'client_runs' BEGIN SELECT RAISE(ABORT, 'test_after_prepared_adoption'); END`);
   const outcomes=await Promise.allSettled([db.start(program(1)),db.start(program(2))]);
   assert.deepEqual(outcomes.map(result=>result.status),['rejected','rejected']);
   const callerSnapshots=outcomes.map(result=>getSubmissionInput(result.reason));
   assert.deepEqual(callerSnapshots.map(value=>value.input.stages[0].steps[0].values.rows[0].x),[1,2]);
   assert.ok(callerSnapshots.every(Object.isFrozen));
-  assert.equal(storage.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get().n,0);
+  assert.equal(storage.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get().n,0);
   storage.exec('DROP TRIGGER test_prepared_journal_failure');storage.close();storage=undefined;
   // Handler finally is complete but dispatch never began. Only the fixed
   // registry close path may return these original manager/handler holders.
   await db.close();db=undefined;
+  const publication=new DatabaseSync(join(stateDir,'results','.actql-publication.sqlite3'),{readOnly:true});
+  try {
+   assert.equal(publication.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace = 'public_index'").get().n,0);
+  } finally { publication.close(); }
   for(let i=0;i<outcomes.length;i++) assert.equal(getSubmissionInput(outcomes[i].reason),callerSnapshots[i]);
   db=await open({stateDir});
   const run=await db.start(program(9));

@@ -48,6 +48,114 @@ test "installed sequence contracts are directly admitted independent originals" 
 }
 
 ///|
+test "shared Compute checks the exact original wires before reusing the installed token" {
+  let assets = @publication_host.client_local_product_assets()
+  let installed = prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let wire = @publication_host.client_local_product_compute_original(
+    assets.registry,
+    assets.values,
+    assets.fragment,
+    assets.ordered,
+  ).unwrap()
+  let original = admit_client_local_shared_compute_original(
+    @utf8.encode(wire),
+    assets.registry,
+    assets.values,
+    assets.fragment,
+    assets.ordered,
+    Some(installed),
+  ).unwrap()
+  assert_true(physical_equal(original, installed))
+  assert_true(
+    admit_client_local_shared_compute_original(
+      @utf8.encode(wire + " "),
+      assets.registry,
+      assets.values,
+      assets.fragment,
+      assets.ordered,
+      Some(installed),
+    )
+    is Err(Unsupported),
+  )
+  assert_true(
+    admit_client_local_shared_compute_original(
+      @utf8.encode(wire),
+      assets.registry + " ",
+      assets.values,
+      assets.fragment,
+      assets.ordered,
+      Some(installed),
+    )
+    is Err(Unsupported),
+  )
+  let narrower = prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    None,
+    None,
+  ).unwrap()
+  let checked = admit_client_local_shared_compute_original(
+    @utf8.encode(wire),
+    assets.registry,
+    assets.values,
+    assets.fragment,
+    assets.ordered,
+    Some(narrower),
+  ).unwrap()
+  assert_false(physical_equal(checked, narrower))
+}
+
+///|
+test "shared Run consumes the existing Native document and exact SDK Compute original" {
+  let assets = @publication_host.client_local_product_assets()
+  let root = "/private/local"
+  let at = "2026-10-12T00:00:00.000Z"
+  let originals = @publication_host.client_local_product_finite_originals(
+    root, "/private/lib/sqlite.dylib", "/private/lib/crypto.dylib", at, assets,
+  ).unwrap()
+  let run = originals.iter().find_first(entry => entry.0 == "run.json").unwrap().1
+  let node = @source.parse_json_bytes_preserving(run, {
+    max_input_bytes: 65536,
+    max_nodes: 8192,
+    max_depth: 64,
+  }).unwrap()
+  let cursor = @decode.admit(node, {
+    max_nodes: 8192,
+    max_depth: 64,
+    max_string_bytes: 65536,
+    max_total_string_bytes: 65536,
+  }).unwrap()
+  let sdk = @publication_host.client_local_product_sdk_bootstrap_originals(
+    root, at,
+  ).unwrap()
+  let legacy = admit_client_local_run_installation_data(cursor).unwrap()
+  let token = legacy.source_free.unwrap().installed_contracts
+  let shared = admit_client_local_shared_run_installation_data(
+    cursor,
+    @utf8.encode(sdk.original.compute),
+    Some(token),
+  ).unwrap()
+  assert_eq(shared.store_authority_cid, legacy.store_authority_cid)
+  assert_eq(shared.retention_policy_wire, legacy.retention_policy_wire)
+  assert_true(
+    physical_equal(shared.source_free.unwrap().installed_contracts, token),
+  )
+  assert_true(
+    admit_client_local_shared_run_installation_data(
+      cursor,
+      @utf8.encode(sdk.original.compute + " "),
+      Some(token),
+    )
+    is Err(InvalidLocalValuesInstalledContracts),
+  )
+}
+
+///|
 test "required sequence preparation retains exact installed nominal owner" {
   let prepared = result_envelope_fixture()
   let assets = @publication_host.client_local_product_assets()

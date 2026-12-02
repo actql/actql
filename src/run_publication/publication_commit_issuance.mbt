@@ -398,7 +398,7 @@ pub fn publication_index_scope_storage_key(
     @encode.key(writer, "run_definition_cid")
     @encode.string_value(writer, run_definition_cid)
     @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-public-index-key/0.1")
+    @encode.string_value(writer, PUBLICATION_STORE_INDEX_KEY_VERSION)
     @encode.end_object(writer)
   } catch {
     _ => return Err(CommitIssuanceEncoding)
@@ -553,7 +553,7 @@ fn emit_public_index_entry_body(
   @encode.key(writer, "run_receipt_cid")
   @encode.string_value(writer, receipt_cid)
   @encode.key(writer, "version")
-  @encode.string_value(writer, "actql-public-index-entry/0.1")
+  @encode.string_value(writer, PUBLICATION_STORE_INDEX_CONTRACT_VERSION)
   @encode.end_object(writer)
 }
 

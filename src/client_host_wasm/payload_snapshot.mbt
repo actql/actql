@@ -1,20 +1,33 @@
 ///|
-/// Fresh trusted physical facts do not advance the original Sealed record.
-/// The Host retains the original reader/reservation and fences them again
-/// before Store commit; this bridge provides no publisher or durable ACK.
-pub fn validate_payload_record_snapshot(
-  nonce : Int64,
+const READER_EVIDENCE_BYTES : Int = 237
+
+///|
+/// Bind the exact validated physical observation to this original payload.
+fn bind_result_reader_evidence(
+  value : Instance,
+  record : StoredPayloadRecord,
   handle : Int,
-  input : Int,
   current_configuration : Int,
 ) -> Int {
-  validate_original_payload_record_snapshot(
-    nonce,
-    handle,
-    input,
-    current_configuration,
-    same_reader_census=false,
-  )
+  if record.source is SavedResult(parent, saved) &&
+    parent.kind == INCREMENTAL_SAVED_RESULT_KIND {
+    guard !record.closing &&
+      !parent.output_closed &&
+      parent.configuration == current_configuration &&
+      saved_result_export_parent(value, record.request)
+      is Some((actual, original)) &&
+      physical_equal(actual, parent) &&
+      physical_equal(original, saved) else {
+      return -32
+    }
+    if saved.reader_payload is Some(original) && original != handle {
+      return -32
+    }
+    // This handle selects the payload of this original read. The delivery
+    // owner must still observe the current Sealed rows before issuing a write.
+    saved.reader_payload = Some(handle)
+  }
+  0
 }
 
 ///|
@@ -24,6 +37,7 @@ fn validate_original_payload_record_snapshot(
   input : Int,
   current_configuration : Int,
   same_reader_census~ : Bool,
+  prepared_reader? : Int64 = 0L,
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(handle) is Some(record) &&
@@ -35,13 +49,54 @@ fn validate_original_payload_record_snapshot(
   if value.closing || value.runtime_closing || record.closing {
     return -5
   }
-  if record.source is SavedResult(_, _) {
-    if !saved_payload_record_current(
-        value,
-        record,
-        current_configuration,
-        same_reader_census~,
-      ) {
+  if record.source is SavedResult(parent, saved) {
+    // The paired entry checked both physical payload rows and their exact
+    // binding before reaching the sealed metadata. Only the uninterrupted
+    // original reader can carry those facts through this same invocation.
+    let binding_current = if same_reader_census || prepared_reader > 0L {
+      guard !record.pending &&
+        saved_result_export_parent(value, record.request)
+        is Some((actual, retained)) &&
+        physical_equal(parent, actual) &&
+        physical_equal(saved, retained) &&
+        parent.configuration == current_configuration &&
+        value.run_configurations.get(current_configuration) is Some(current) &&
+        current.host_current is Some(current_handle) &&
+        value.host_currents.get(current_handle) is Some(original_reader) else {
+        return -32
+      }
+      // A prepared input is valid only for the same fenced physical
+      // Read. Refresh authorization at handoff without reloading the rows
+      // already proved before the bounded transfer.
+      if prepared_reader > 0L {
+        match
+          saved_result_read_current(
+            value,
+            parent,
+            current,
+            saved.request.result_name,
+          ) {
+          Err(code) => return code
+          Ok(_) => ()
+        }
+      }
+      let expected = if prepared_reader > 0L { prepared_reader } else { 1L }
+      let actual = if prepared_reader > 0L {
+        saved_payload_evidence_reader(original_reader)
+      } else {
+        physical_journal_saved_reader(original_reader.physical)
+      }
+      match actual {
+        0L if prepared_reader == 0L => false
+        actual if actual == expected && !record.closing && !parent.output_closed =>
+          true
+        _ => return -32
+      }
+    } else {
+      false
+    }
+    if !binding_current &&
+      !saved_payload_record_current(value, record, current_configuration) {
       return -32
     }
   } else {
@@ -50,23 +105,28 @@ fn validate_original_payload_record_snapshot(
       Err(code) => return code
     }
   }
-  guard input_cursor(value, slot) is Some(cursor) &&
-    @decode.closed_object(cursor, [
-      "store_authority_cid", "material_generation_cid", "device", "inode", "size",
-      "physical_digest",
-    ])
-    is Ok(object) &&
-    required_text(object, "store_authority_cid") is Some(store) &&
-    required_text(object, "material_generation_cid") is Some(material) &&
-    required_text(object, "device") is Some(device_wire) &&
-    required_text(object, "inode") is Some(inode_wire) &&
-    required_text(object, "size") is Some(size_wire) &&
-    required_text(object, "physical_digest") is Some(digest) &&
-    payload_physical_uint64(device_wire) is Some(device) &&
-    payload_physical_uint64(inode_wire) is Some(inode) &&
-    payload_physical_size(size_wire) is Some(size) else {
+  validate_sealed_payload_snapshot_input(value, original, slot)
+}
+
+///|
+fn validate_sealed_payload_snapshot_input(
+  value : Instance,
+  original : @payload.PublicationPayloadRecord,
+  slot : @buffers.BufferSlot,
+) -> Int {
+  guard @buffers.buffer_wire(value.pool, slot) is Some(wire) &&
+    wire.length() == READER_EVIDENCE_BYTES else {
     return -31
   }
+  let device = reader_evidence_word(wire, 0)
+  let inode = reader_evidence_word(wire, 8)
+  let size = reader_evidence_word(wire, 16).reinterpret_as_int64()
+  if size < 0L {
+    return -31
+  }
+  let store = @utf8.decode(wire[24:95]) catch { _ => return -31 }
+  let material = @utf8.decode(wire[95:166]) catch { _ => return -31 }
+  let digest = @utf8.decode(wire[166:237]) catch { _ => return -31 }
   let request = @payload.publication_payload_record_request(original)
   if store != @payload.publication_payload_request_store_authority(request) ||
     material != @payload.publication_payload_material_identity(request) {
@@ -81,4 +141,12 @@ fn validate_original_payload_record_snapshot(
     Ok(_) => 0
     Err(_) => -32
   }
+}
+
+///|
+fn reader_evidence_word(wire : Bytes, offset : Int) -> UInt64 {
+  @host.client_journal_physical_join_word64({
+    low: bundle_get_u32(wire, offset).reinterpret_as_uint(),
+    high: bundle_get_u32(wire, offset + 4).reinterpret_as_uint(),
+  })
 }

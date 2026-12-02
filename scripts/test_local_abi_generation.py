@@ -46,6 +46,11 @@ class BindingMutationTests(unittest.TestCase):
         self.assertTrue(all(p['type'] == 'i32' and
                             'borrowed wasm32 byte-buffer payload offset' in p['unit']
                             for p in borrowed))
+        scope = imports['journal_read_scope']
+        self.assertEqual([(p['name'], p['type']) for p in scope['parameters']],
+                         [('ticket', 'i32'), ('mode', 'i32'), ('stamp', 'i32')])
+        self.assertEqual(scope['result'], 'i64')
+        self.assertIn('24 bytes on positive return', scope['parameters'][2]['unit'])
         self.assertEqual(WASM.CONTRACT_OUTPUT.read_text(), WASM.render_contract())
         self.assertEqual(WASM.OUTPUT.read_text(), WASM.render())
         self.assertEqual(WASM.COMPILER_OUTPUT.read_text(), WASM.render_compiler_header())

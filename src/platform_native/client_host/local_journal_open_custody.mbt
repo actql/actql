@@ -100,7 +100,8 @@ fn NativeLocalAdoptionSession::retain_journal_open_failure_with_resources(
     parent: Some(self.parent),
     root: Some(self.root),
     managed: self.settings.managed.map(original => original.root),
-    lock: Some(self.lock),
+    live_account_root: self.saved_account.map(original => original.root),
+    lock: self.lock,
     root_acquisition: None,
     lock_acquisition: None,
     original_read_cleaned: false,
@@ -138,6 +139,7 @@ fn NativeLocalJournalOpenFailure::cleanup_read_prefix(
     let cleaned = match self.retained_read {
       Some(ReadAcquisitionFailure(original)) => original.retry_cleanup()
       Some(ReadPending(reader, _)) => reader.close()
+      Some(WritePending(writer, _)) => writer.cancel()
       None => Ok(())
       Some(issue) => return Err(issue)
     }

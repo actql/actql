@@ -298,7 +298,7 @@ test "single-pass nominal saved reader keeps construction fences and fresh mater
   rows.push(
     ("client_task_run_materials", inventory_row(key + ":0", @utf8.encode(wire))),
   )
-  let stages = Ref(0)
+  let stages : Array[ClientSubmittedJournalConstruction] = []
   let chunk_reads = Ref(0)
   let changed = Ref(false)
   let read = (table, name) => {
@@ -315,8 +315,8 @@ test "single-pass nominal saved reader keeps construction fences and fresh mater
       read,
       _ => Ok(original),
       "custody",
-      before_construction=Some(_ => {
-        stages.val += 1
+      before_construction=Some(stage => {
+        stages.push(stage)
         Ok(())
       }),
     )
@@ -326,8 +326,9 @@ test "single-pass nominal saved reader keeps construction fences and fresh mater
     client_saved_submission_task_materials_original(snapshot),
     Some(wire),
   )
-  // Existing observed decoding admits Parse and Canonical once each.
-  assert_eq(stages.val, 2)
+  // Existing observed decoding admits Parse and Canonical once each, then
+  // hands the Canonical quote back as Retained.
+  assert_submitted_decode_handoffs(stages, 1)
   assert_eq(chunk_reads.val, 4)
   changed.val = true
   assert_true(
@@ -336,14 +337,14 @@ test "single-pass nominal saved reader keeps construction fences and fresh mater
       read,
       _ => Ok(original),
       "custody",
-      before_construction=Some(_ => {
-        stages.val += 1
+      before_construction=Some(stage => {
+        stages.push(stage)
         Ok(())
       }),
     )
     is Err("custody"),
   )
-  assert_eq(stages.val, 4)
+  assert_submitted_decode_handoffs(stages, 2)
   assert_eq(chunk_reads.val, 8)
   let before = chunk_reads.val
   assert_true(
@@ -357,6 +358,114 @@ test "single-pass nominal saved reader keeps construction fences and fresh mater
     is Err("custody"),
   )
   assert_eq(chunk_reads.val, before)
+}
+
+///|
+test "complete saved submission facts match the held bodies and bounded Task closure" {
+  let wire = "original task materials"
+  let run = saved_snapshot_run()
+  let key = client_request_scope_cid(run.request)
+  let original = capture_client_task_materials_original(
+    (),
+    key,
+    wire,
+    () => Ok("policy"),
+    _ => "encoding",
+  ).unwrap()
+  let cid = client_task_materials_original_cid(original)
+  let inspected = { ..run, task_materials_cid: Some(cid), }
+  let rows = saved_snapshot_rows(saved_submission_ready)
+  rows.push(
+    ("client_task_run_materials", inventory_row(key + ":0", @utf8.encode(wire))),
+  )
+  let reads = Ref(0)
+  let snapshot = read_client_saved_submission_with_task_original(
+      saved_snapshot_reference(),
+      (table, name) => {
+        reads.val += 1
+        inventory_read(rows, table, name)
+      },
+      _ => Ok(inspected),
+      "custody",
+      Some(original),
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(reads.val, 6)
+  let expected = client_saved_submission_run_row(snapshot).unwrap()
+  let submission = client_saved_submission_row(snapshot)
+  let identity : ClientJournalPhysicalDatabaseIdentity = {
+    device: 1,
+    inode: 2,
+  }
+  let connection = bind_client_journal_physical_connection(identity)
+  let facts = bind_client_journal_fact_generation(connection)
+  let mark = connection.observe_read_stamp(identity, 1).unwrap()
+  let stamp = facts.admit_read(mark).unwrap()
+  let prepared = prepare_client_saved_submission_point_facts(
+    stamp,
+    snapshot,
+    expected,
+    submission.key,
+    submission.body,
+    Some(original),
+  ).unwrap()
+  let current = facts.admit_read(mark).unwrap()
+  assert_eq(
+    prepared.submission_revision(
+      current,
+      expected.key,
+      expected.revision,
+      submission.key,
+      Some(cid),
+    ),
+    Some(submission.revision),
+  )
+  assert_true(
+    prepared.submission_revision(
+      current,
+      expected.key,
+      expected.revision + 1L,
+      submission.key,
+      Some(cid),
+    )
+    is None,
+  )
+  assert_true(
+    prepared.submission_revision(
+      current,
+      expected.key,
+      expected.revision,
+      submission.key,
+      None,
+    )
+    is None,
+  )
+  assert_true(
+    prepare_client_saved_submission_point_facts(
+      stamp,
+      snapshot,
+      expected,
+      submission.key,
+      b"changed",
+      Some(original),
+    )
+    is None,
+  )
+  let different = facts
+    .admit_read(connection.observe_read_stamp(identity, 2).unwrap())
+    .unwrap()
+  assert_true(
+    prepared.submission_revision(
+      different,
+      expected.key,
+      expected.revision,
+      submission.key,
+      Some(cid),
+    )
+    is None,
+  )
+  assert_eq(reads.val, 6)
 }
 
 ///|
@@ -380,7 +489,7 @@ test "retained material saved reader retains original construction and physical 
     ("client_task_run_materials", inventory_row(key + ":0", @utf8.encode(wire))),
   )
   let chunks = Ref(0)
-  let constructors = Ref(0)
+  let constructors : Array[ClientSubmittedJournalConstruction] = []
   let validators = Ref(0)
   let changed = Ref(false)
   let read = (table, name) => {
@@ -402,8 +511,8 @@ test "retained material saved reader retains original construction and physical 
       validate,
       "custody",
       Some(original),
-      before_construction=Some(_ => {
-        constructors.val += 1
+      before_construction=Some(stage => {
+        constructors.push(stage)
         Ok(())
       }),
     )
@@ -414,7 +523,7 @@ test "retained material saved reader retains original construction and physical 
     Some(wire),
   )
   assert_eq(chunks.val, 4)
-  assert_eq(constructors.val, 2)
+  assert_submitted_decode_handoffs(constructors, 1)
   assert_eq(validators.val, 1)
   changed.val = true
   assert_true(
@@ -424,15 +533,15 @@ test "retained material saved reader retains original construction and physical 
       validate,
       "custody",
       Some(original),
-      before_construction=Some(_ => {
-        constructors.val += 1
+      before_construction=Some(stage => {
+        constructors.push(stage)
         Ok(())
       }),
     )
     is Err("custody"),
   )
   assert_eq(chunks.val, 8)
-  assert_eq(constructors.val, 4)
+  assert_submitted_decode_handoffs(constructors, 2)
   assert_eq(validators.val, 2)
   assert_true(
     read_client_saved_submission_with_task_original(
@@ -473,5 +582,82 @@ test "target cancellation reads only a checked Run's accepted head" {
   assert_true(
     confirm_client_saved_submission_cancellation(preparing, read, "custody")
     is Ok(false),
+  )
+}
+
+///|
+test "attached Saved data requires an equal mark and the earlier physical Read return" {
+  let rows = saved_snapshot_rows(saved_submission_ready)
+  let inspected = saved_snapshot_run()
+  let row = rows[2].1
+  let wire = client_run_journal_row_body({
+    request: inspected.request,
+    definition: inspected.definition,
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+    cancellation_head: None,
+    publication_binding: None,
+    publication_policy_originals: None,
+    effect_material_originals: None,
+    task_materials_cid: None,
+    checkpoint: None,
+  }).unwrap()
+  rows[2] = ("client_runs", { ..row, body: wire, })
+  let snapshot = saved_snapshot_inspect(rows).unwrap().unwrap()
+  let identity : ClientJournalPhysicalDatabaseIdentity = {
+    device: 1,
+    inode: 2,
+  }
+  let connection = bind_client_journal_physical_connection(identity)
+  let generation = bind_client_journal_fact_generation(connection)
+  let physical = connection.observe_read_stamp(identity, 6U).unwrap()
+  let attached = generation.admit_read(physical).unwrap()
+  let observations = prepare_client_saved_attachment_facts(
+    attached, 11L, snapshot,
+  ).unwrap()
+  let namespace_id = @publication.run_definition_namespace(inspected.definition).unwrap()
+  let scope = client_request_authority_scope_cid(inspected.request)
+  let definition = @publication.publication_contract_identity(
+    inspected.definition,
+  )
+  let same = generation.admit_read(physical).unwrap()
+  let actual = observations
+    .select(same, 12L, 11L, namespace_id, scope, definition)
+    .unwrap()
+  assert_true(physical_equal(actual, snapshot))
+  assert_true(
+    observations.select(same, 12L, 0L, namespace_id, scope, definition) is None,
+  )
+  assert_true(
+    observations.select(same, 13L, 12L, namespace_id, scope, definition) is None,
+  )
+  assert_true(
+    observations.select(same, 12L, 11L, namespace_id, "foreign", definition)
+    is None,
+  )
+  assert_true(
+    observations.select(same, 12L, 11L, namespace_id, scope, "foreign") is None,
+  )
+  let peer = generation
+    .admit_read(connection.observe_read_stamp(identity, 7U).unwrap())
+    .unwrap()
+  assert_true(
+    observations.select(peer, 12L, 11L, namespace_id, scope, definition) is None,
+  )
+  let foreign = bind_client_journal_fact_generation(connection)
+  let reopened = foreign.admit_read(physical).unwrap()
+  assert_true(
+    observations.select(reopened, 12L, 11L, namespace_id, scope, definition)
+    is None,
+  )
+  let first = prepare_client_saved_attachment_facts(peer, 12L, snapshot).unwrap()
+  let self_write = generation
+    .begin_write(connection.observe_read_stamp(identity, 7U).unwrap())
+    .unwrap()
+  let committed = generation
+    .finish_write(self_write, Commit, TransactionAcknowledged)
+    .unwrap()
+  assert_true(
+    first.select(committed, 13L, 12L, namespace_id, scope, definition) is None,
   )
 }

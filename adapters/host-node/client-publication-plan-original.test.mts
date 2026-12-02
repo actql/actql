@@ -8,6 +8,8 @@ import {checkedLocalOutputLimits} from './local-publication-limit-projection.mjs
 import {acquiredMultiTaskPublicationPlan, acquiredKeyedTaskPublicationPlan} from './local-acquired-task-publication.mjs';
 import {localOutputLimits} from './local-publication-limits.mjs';
 import {resultOutputLimitFields} from '../host-common/result-output-limits.mjs';
+import * as clockRuntime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {runtimeCore} from '../host-common/runtime-core.mjs';
 
 type RunRecord = {
   runtime: object;
@@ -102,6 +104,7 @@ function capturedPublicationFixture(kind: 'multi' | 'keyed',
     },
   };
   const control = {
+    selectLocalNodePublicationClock: runtimeCore(clockRuntime).publicationControl.selectLocalNodePublicationClock,
     issueProgramInitialRetention(owner: unknown, program: unknown, actualRequest: unknown) {
       assert.strictEqual(owner, live); assert.strictEqual(program, prepared);
       assert.strictEqual(actualRequest, request); return {};

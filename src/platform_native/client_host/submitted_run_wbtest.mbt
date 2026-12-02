@@ -36,6 +36,7 @@ fn read_submitted_run_admission(
 fn submitted_run_test_input(
   reference : NativeClientSubmissionReference,
   run_id : String,
+  scope? : String = "sha256:" + "a".repeat(64),
 ) -> (
   @host.ClientSubmittedIntent,
   NativeClientSubmittedPreparation,
@@ -59,6 +60,7 @@ fn submitted_run_test_input(
     prepared,
     reference.request_id,
     run_id,
+    scope~,
   )
   (intent, preparation, request, compiled, definition)
 }
@@ -576,7 +578,7 @@ test "Native terminal Content accepts the original Run with its unrepresentable 
     definition,
     Some(@host.client_request_program_cid(request)),
   ).unwrap()
-  assert_true(original.plan is None)
+  assert_true(original.observation.plan() is None)
   assert_eq(
     @publication.run_evidence_value_identity(original.observation.prepared()),
     @publication.run_evidence_value_identity(

@@ -13,8 +13,9 @@ from unittest.mock import patch
 
 from actql_sdk._local_files import LocalFileRoot, LocalFileError
 from actql_sdk._local_journal_port import _JournalCallbacks
-from actql_sdk._local_storage import ByteFence, ByteWrite, LocalByteStore, LocalStorageError
-from actql_sdk._local_submission import LocalSubmissionAuthority, LocalSubmissionIdentityError
+from actql_sdk._local_storage import ByteFence, ByteWrite, LocalByteStore, LocalRunDefinitionConflict, LocalStorageError
+from actql_sdk._local_submission import LocalSubmissionIdentityError
+from test_local_submission import EPOCH_KEY, EPOCH_NAMESPACE, EPOCH_POINT, epoch_authority, epoch_body
 
 
 class LocalOwnedStoreInitializationTests(unittest.TestCase):
@@ -96,14 +97,16 @@ print('original physical phase complete', flush=True)
 
             def execute(self, sql, *args, **kwargs):
                 if sql.startswith('BEGIN') or sql.startswith('CREATE TABLE'):
-                    startup.append((sql.split()[0:2],
+                    startup.append((sql.partition('(')[0].split()[:3],
                         super().execute('PRAGMA main.journal_mode').fetchone(),
                         super().execute('PRAGMA main.synchronous').fetchone()))
                 return super().execute(sql, *args, **kwargs)
 
         def acquire(*args, **kwargs):
-            connections.append(kwargs)
-            return connect(*args, **(kwargs | {'factory': ObserveProfile}))
+            database = connect(*args, **(kwargs | {'factory': ObserveProfile}))
+            connections.append((os.fspath(args[0]), kwargs['isolation_level'],
+                                getattr(database, 'autocommit', None)))
+            return database
 
         path, root, original = self.fixture()
         filename = path / original.name
@@ -111,15 +114,18 @@ print('original physical phase complete', flush=True)
             store = self.open(filename, root, original)
             self.assertEqual(startup, [
                 (['BEGIN', 'IMMEDIATE'], ('delete',), (3,)),
-                (['CREATE', 'TABLE'], ('delete',), (3,)),
-                (['CREATE', 'TABLE'], ('delete',), (3,)),
+                (['CREATE', 'TABLE', 'actql_records'], ('delete',), (3,)),
+                (['CREATE', 'TABLE', 'actql_capacity'], ('delete',), (3,)),
+                (['CREATE', 'TABLE', 'actql_claims'], ('delete',), (3,)),
+                (['CREATE', 'TABLE', 'actql_capacity_usage'], ('delete',), (3,)),
+                (['CREATE', 'TABLE', 'actql_store_usage'], ('delete',), (3,)),
             ])
             self.assertEqual(store.compare_exchange('opaque', None, b'original'), 0)
             store.close()
             startup.clear()
             with LocalByteStore(filename, max_records=8, max_record_bytes=4096,
                                 max_payload_bytes=32768) as reopened:
-                self.assertEqual(startup, [(['BEGIN'], ('delete',), (0,))])
+                self.assertEqual(startup, [(['BEGIN'], ('delete',), (0,))] * 2)
                 self.assertEqual(reopened._connection.execute(
                     'PRAGMA main.journal_mode').fetchone(), ('delete',))
                 self.assertEqual(reopened._connection.execute(
@@ -129,11 +135,13 @@ print('original physical phase complete', flush=True)
                 self.assertEqual(version, sqlite3.sqlite_version)
                 self.assertTrue(source_id)
                 self.assertEqual(reopened.read('opaque').payload, b'original')
-        self.assertEqual(len(connections), 2)
-        for options in connections:
-            self.assertIsNone(options['isolation_level'])
+        self.assertEqual([address for address, _, _ in connections], [
+            str(filename), filename.as_uri() + '?mode=ro', filename.as_uri() + '?mode=rw',
+        ])
+        for _, isolation, autocommit in connections:
+            self.assertIsNone(isolation)
             if hasattr(sqlite3, 'LEGACY_TRANSACTION_CONTROL'):
-                self.assertEqual(options['autocommit'], sqlite3.LEGACY_TRANSACTION_CONTROL)
+                self.assertEqual(autocommit, sqlite3.LEGACY_TRANSACTION_CONTROL)
 
     def test_unavailable_profile_refuses_before_owned_schema_mutation(self):
         class ObserveDowngrade(sqlite3.Connection):
@@ -168,21 +176,22 @@ print('original physical phase complete', flush=True)
     def test_owned_journal_format_keeps_unique_definition_in_original_transaction(self):
         path, root, original = self.fixture()
         store = self.open(path / original.name, root, original)
-        expected = ("CREATE UNIQUE INDEX actql_client_run_definition_unique ON core_bytes("
-                    "json_extract(json_extract(CAST(payload AS TEXT),'$.run_definition'),"
-                    "'$.run_definition_cid')) WHERE key>='namespace:11:client_runs:' "
-                    "AND key<'namespace:11:client_runs;'")
+        expected = ("CREATE UNIQUE INDEX actql_client_run_definition_unique ON actql_records("
+                    "json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),"
+                    "'$.run_definition_cid')) WHERE namespace='client_runs'")
         self.assertEqual(store._connection.execute(
             "SELECT sql FROM sqlite_schema WHERE name='actql_client_run_definition_unique'").fetchone(),
             (expected,))
         # Physical index vectors only: these are not admitted Run originals.
-        body = json.dumps({'run_definition': json.dumps({'run_definition_cid': 'sha256:' + 'a' * 64})}).encode()
+        definition = 'sha256:' + 'a' * 64
+        body = json.dumps({'run_definition': json.dumps({'run_definition_cid': definition})}).encode()
         first = store.namespaced_key('client_runs', 'first')
         second = store.namespaced_key('client_runs', 'second')
         self.assertEqual(store.compare_exchange(first, None, body), 0)
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaises(LocalRunDefinitionConflict) as conflict:
             store.compare_exchange_many((ByteWrite('original-counter', None, b'1'),
                                          ByteWrite(second, None, body)))
+        self.assertEqual(conflict.exception.definition, definition)
         self.assertIsNone(store.read(second))
         self.assertIsNone(store.read('original-counter'))
         self.assertEqual(store.read(first).payload, body)
@@ -217,7 +226,8 @@ print('original physical phase complete', flush=True)
                 with sqlite3.connect(filename) as physical:
                     physical.execute('DROP INDEX actql_client_run_definition_unique')
                     if colliding:
-                        physical.execute('CREATE UNIQUE INDEX actql_client_run_definition_unique ON core_bytes(key)')
+                        physical.execute(
+                            'CREATE UNIQUE INDEX actql_client_run_definition_unique ON actql_records(record_key)')
                     before = physical.execute('SELECT name, sql FROM sqlite_schema ORDER BY name').fetchall()
                 before_bytes = filename.read_bytes()
                 with self.assertRaisesRegex(LocalStorageError, 'physical storage format'):
@@ -279,9 +289,17 @@ print('original physical phase complete', flush=True)
                 self.assertEqual(store.compare_exchange('opaque', None, b'original'), 0)
                 rows = store._connection.execute(
                     "SELECT type, name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
-                self.assertEqual(len(rows), 3)
-                self.assertTrue(any(kind == 'index' and name == 'actql_client_run_definition_unique'
-                                    for kind, name, _ in rows))
+                self.assertEqual({(kind, name) for kind, name, _ in rows}, {
+                    ('table', 'actql_records'),
+                    ('table', 'actql_capacity'),
+                    ('table', 'actql_claims'),
+                    ('table', 'actql_capacity_usage'),
+                    ('table', 'actql_store_usage'),
+                    ('index', 'actql_client_run_definition_unique'),
+                    ('index', 'actql_client_read_evidence_request'),
+                    ('trigger', 'actql_submission_names_insert'),
+                    ('trigger', 'actql_submission_names_delete'),
+                })
             before = filename.read_bytes()
             with LocalByteStore(filename, **options) as reopened:
                 self.assertEqual(reopened.read('opaque').payload, b'original')
@@ -327,7 +345,7 @@ print('original physical phase complete', flush=True)
     def test_actual_catalog_refuses_shadowing_and_changed_format_with_no_cache(self):
         path, root, original = self.fixture()
         store = self.open(path / original.name, root, original)
-        for change in ('CREATE TEMP VIEW core_bytes AS SELECT * FROM main.core_bytes',
+        for change in ('CREATE TEMP VIEW actql_records AS SELECT * FROM main.actql_records',
                        'PRAGMA main.application_id=4'):
             with self.subTest(change=change):
                 store._physical.begin_read()
@@ -528,11 +546,13 @@ print('original physical phase complete', flush=True)
 
     def test_new_owned_file_supplies_original_epoch_key_but_reopen_never_recreates_it(self):
         path, root, value = self.fixture()
-        store = self.open(path / value.name, root, value)
+        store = LocalByteStore.initialize_owned_file(path / value.name, root, value,
+            max_records=8, max_record_bytes=4096, max_payload_bytes=32768,
+            initial_writes=(ByteWrite(EPOCH_KEY, None, epoch_body()),))
         projected = []
-        authority = LocalSubmissionAuthority(store, lambda *args: projected.append(args), now=lambda: 0)
+        authority = epoch_authority(store, lambda *args: projected.append(args), now=lambda: 0)
         self.assertIsNone(authority.observe_custody())
-        original = store.read('submission-epoch-authority')
+        original = store.read(EPOCH_KEY)
         self.assertEqual(original.generation, 0)
         store.close()
         self.assertTrue(root.close_writer(value))
@@ -540,13 +560,13 @@ print('original physical phase complete', flush=True)
             max_record_bytes=4096, max_payload_bytes=32768)
         self.addCleanup(reopened.close)
         self.assertFalse(reopened.claim_creation())
-        current = LocalSubmissionAuthority(reopened, lambda *args: projected.append(args), now=lambda: 0)
+        current = epoch_authority(reopened, lambda *args: projected.append(args), now=lambda: 0)
         self.assertEqual(current.custody_fence().payload, original.payload)
-        reopened._connection.execute('DELETE FROM core_bytes WHERE key=?', ('submission-epoch-authority',))
+        reopened._connection.execute('DELETE FROM actql_records WHERE namespace=? AND record_key=?', (EPOCH_NAMESPACE, EPOCH_POINT))
         with self.assertRaises(LocalSubmissionIdentityError):
-            LocalSubmissionAuthority(reopened, lambda *args: projected.append(args), now=lambda: 0)
+            epoch_authority(reopened, lambda *args: projected.append(args), now=lambda: 0)
         self.assertEqual(projected, [])
-        self.assertIsNone(reopened.read('submission-epoch-authority'))
+        self.assertIsNone(reopened.read(EPOCH_KEY))
 
     def test_claimed_writer_cannot_resume_payload_work_and_failure_keeps_same_descriptor(self):
         path, root, value = self.fixture()

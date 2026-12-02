@@ -106,6 +106,14 @@ pub fn call_scope_snapshot(Execution) -> Result[String, @run_publication_host.Cl
 
 pub fn call_settlement(Execution) -> @model_execution.ModelCallSettlement?
 
+pub fn call_settlement_journal_capacity_successor(ModelCallSettlementJournalWrite, (Int64, Int64)?, (Int64, Int64, Int64), Int64, Int64, Int64) -> Result[@model_execution.ModelCallEntryJournalCapacity, @model_execution.ModelCallEntryJournalIssue]
+
+pub fn call_settlement_journal_capacity_target(ModelCallSettlementJournalWrite) -> @run_publication_host.ClientJournalPhysicalKey
+
+pub fn call_settlement_journal_matches_saved(ModelCallSettlementJournalWrite, @run_publication_host.ClientJournalPhysicalRow) -> Bool
+
+pub fn call_settlement_journal_write_rows(ModelCallSettlementJournalWrite) -> (Array[@run_publication_host.ClientJournalPhysicalExactRow], @run_publication_host.ClientJournalPhysicalMutation)
+
 pub fn cancel(Execution) -> Bool
 
 pub fn cancel_observation_issuance(ObservationIssuance) -> Bool
@@ -281,6 +289,8 @@ pub fn preconsumer_model_unit_dependency_bodies(PreconsumerModelUnitEvidence) ->
 pub fn preconsumer_model_unit_identity_start_capacity(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, retain_body? : Bool) -> @execution_relation.ExecutionCapacity?
 
 pub fn preconsumer_model_unit_observation_capacity(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @execution_relation.CompletedRelationExportReceipt, Int) -> @execution_relation.ExecutionCapacity?
+
+pub fn prepare_call_settlement_journal_write(Execution, ModelCallSettlementOriginal, @model_execution.ModelCallEntryJournalWrite, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (Int) -> Bool, (@run_publication_host.ClientJournalPhysicalKey) -> Bool) -> Result[ModelCallSettlementJournalWrite?, @model_execution.ModelCallEntryJournalIssue]
 
 pub fn prepare_call_settlement_original(Execution, @model_execution.ModelPreparedCallSet, @run_publication.BoundModelInvocationScope) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue]
 
@@ -506,6 +516,8 @@ pub struct LocalModelObservation {
   issued : ObservationIssuance
   body : @run_publication.CapturedEffectDependencyBody
 }
+
+type ModelCallSettlementJournalWrite
 
 pub struct ModelCallSettlementOriginal {
   settlement : @model_execution.ModelCallSettlement

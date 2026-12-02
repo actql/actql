@@ -133,6 +133,7 @@ priv struct LocalCommandPreparationOriginal {
   mut product : @local_host.NativeLocalProductConfigurationCapture?
   mut initial_product_selected : Bool
   mut adoption : @local_host.NativeLocalAdoptionCapture?
+  mut retained_product : @local_host.NativeLocalRetainedProductOpening?
   mut product_parent : @local_filesystem.Root?
   mut product_parent_failure : @local_filesystem.NativeRootOpenFailure?
   mut selected_root : @local_filesystem.Root?
@@ -166,7 +167,6 @@ fn prepare_local_command_preparation_original(
     profile.read_domain_bytes > profile.arena_bytes ||
     profile.sqlite_domain_bytes >
     profile.arena_bytes - profile.read_domain_bytes ||
-    profile.host_limits.execution_bytes != profile.arena_bytes ||
     profile.read_domain_limits.execution_bytes > profile.read_domain_bytes ||
     profile.sqlite_domain_limits.execution_bytes > profile.sqlite_domain_bytes ||
     profile.consumer_retained_bytes <= 0L ||
@@ -307,6 +307,7 @@ fn prepare_local_command_preparation_original(
     product: None,
     initial_product_selected: false,
     adoption: None,
+    retained_product: None,
     product_parent: None,
     product_parent_failure: None,
     selected_root: None,
@@ -426,6 +427,16 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
           selected_control_bytes
         } else {
           profile.control_bytes
+        },
+        journal_shared_wal_bytes=if remote_budget is Some(_) {
+          0L
+        } else {
+          self.native_storage.journal_shared_wal_bytes
+        },
+        publication_shared_wal_bytes=if remote_budget is Some(_) {
+          0L
+        } else {
+          self.native_storage.publication_shared_wal_bytes
         },
       ).map_err(issue => CommandHost(issue)),
     )
@@ -849,6 +860,13 @@ fn LocalCommandPreparationOriginal::close_checked(
   try {
     self.cleanup_stage = "leave-command-read"
     command_preparation_value(self.leave())
+    if self.retained_product is Some(original) {
+      self.cleanup_stage = "retained-installation"
+      command_preparation_value(
+        original.close().map_err(issue => CommandAdoption(issue)),
+      )
+      self.retained_product = None
+    }
     if self.remote_http is Some(remote) {
       self.cleanup_stage = "remote-http"
       command_preparation_value(remote.close(self))
@@ -1233,50 +1251,32 @@ fn command_preparation_read_return_issue(
 }
 
 ///|
-// The trusted command snapshots selection inside its actual Read. The same
-// captured Product originals are rechecked; this never synthesizes a missing
-// installation marker, creates a replacement selection, or skips its claim.
-fn LocalCommandPreparationOriginal::stage_product(
+fn LocalCommandPreparationOriginal::stage_installation(
   self : LocalCommandPreparationOriginal,
-  parent : String,
-  name : String,
-  originals : Array[(String, Bytes)]?,
+  location : LocalProductLocation,
+  originals : Array[(String, Bytes)],
 ) -> Result[Unit, LocalCommandPreparationIssue] {
-  native_timing_begin(13)
-  defer native_timing_end(13)
-  if !self.phase_open || self.closing || self.closed || self.primary is Some(_) {
+  guard self.phase_open &&
+    !self.closing &&
+    !self.closed &&
+    self.primary is None &&
+    self.product is None else {
     return Err(CommandUnavailable)
   }
   try {
-    let product = match self.product {
-      Some(original) => original
-      None => {
-        let crypto = command_preparation_value(self.library(false))
-        let original = command_preparation_value(
-          @local_host.prepare_native_local_product_configuration_capture_in_current_read_context(
-            parent,
-            name,
-            crypto,
-            self.profile.diagnostic_ceiling,
-            originals~,
-          ).map_err(issue => CommandAdoption(issue)),
-        )
-        self.product = Some(original)
-        original
-      }
-    }
-    command_preparation_value(
-      product.open().map_err(issue => CommandAdoption(issue)),
+    let product = command_preparation_value(
+      @local_host.prepare_native_local_product_configuration_capture_in_current_read_context(
+        location.parent_path,
+        location.directory_name,
+        self.profile.diagnostic_ceiling,
+      ).map_err(issue => CommandAdoption(issue)),
     )
-    |> ignore
-    // Restore already validates and stages the selected originals while
-    // holding this same Product Lock. Only an explicit initial selection
-    // reaches the constructor before its first staging attempt.
-    if originals is Some(_) {
-      command_preparation_value(
-        product.stage_configuration().map_err(issue => CommandAdoption(issue)),
-      )
-    }
+    self.product = Some(product)
+    command_preparation_value(
+      product
+      .stage_installation_configuration(originals)
+      .map_err(issue => CommandAdoption(issue)),
+    )
     Ok(())
   } catch {
     LocalCommandPreparationStop(issue) => {
@@ -1364,6 +1364,8 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
   model_configurations? : Array[
     @local_host.NativeLocalModelConfigurationSelection,
   ]? = None,
+  retained_sdk_read? : Bool = false,
+  initialization~ : @local_host.NativeLocalJournalInitialization,
 ) -> Result[
   @local_host.NativeLocalAdoptionSession,
   LocalCommandPreparationIssue,
@@ -1374,13 +1376,14 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
     self.closing ||
     self.closed ||
     self.primary is Some(_) ||
-    self.adoption is Some(_) {
+    self.adoption is Some(_) ||
+    self.native_storage.journal_shared_wal_bytes <= 0L {
     return Err(CommandUnavailable)
   }
   try {
     let crypto = command_preparation_value(self.library(true))
     let construction = Some(value => self.prepare_account_construction(value))
-    let selected = if initialize {
+    let selected = if initialize && self.retained_product is None {
       @local_host.prepare_native_local_initial_adoption_capture_in_current_read_context(
         input,
         crypto,
@@ -1410,7 +1413,17 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         )
       None => None
     }
-    if capture.open(product=self.product, operator_host~, construction~).issue()
+    if capture
+      .open(
+        product=self.product,
+        operator_host~,
+        construction~,
+        canonical_journal=true,
+        retained_sdk_read~,
+        retained_product=self.retained_product,
+        initialization~,
+      )
+      .issue()
       is Some(issue) {
       self.retain_primary(CommandCapture(issue))
       return Err(self.primary.unwrap_or(CommandCapture(issue)))
@@ -1433,7 +1446,6 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
 // restoring a path or reissuing a key after failure/Unknown.
 fn LocalCommandPreparationOriginal::prepare_adopted_journal(
   self : LocalCommandPreparationOriginal,
-  initialize_signing : Bool,
   options : LocalInitialSigningAdoptionOptions,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   if !self.phase_open ||
@@ -1459,7 +1471,7 @@ fn LocalCommandPreparationOriginal::prepare_adopted_journal(
     return Err(CommandUnavailable)
   }
   try {
-    let journal = if initialize_signing {
+    let journal = if options.initialize_signing {
       let session = adoption.original_session().unwrap()
       let crypto = command_preparation_value(self.library(true))
       let material = command_preparation_value(

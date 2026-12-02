@@ -28,19 +28,18 @@ RUST_COPIES = {
 def verify_provider_recipe(record: dict[str, object], candidate: Path) -> None:
     """Bind one external provider; copied C sources must not create another."""
     provider = record['provider_source_inputs']
-    if (type(provider) is not list or any(type(item) is not dict for item in provider)
-            or [item.get('source') for item in provider] != list(PROVIDER_SOURCES)
-            or any(set(item) != {'source', 'sha256'} for item in provider)):
+    if provider != list(PROVIDER_SOURCES):
         raise ValueError('Invalid same-provider source closure')
     copies = record['copy_before_patch']
     if (type(copies) is not list or any(type(item) is not dict for item in copies)
             or len(copies) != len(RUST_COPIES)
-            or any(set(item) != {'source', 'target', 'sha256'} for item in copies)
+            or any(set(item) != {'source', 'target'} for item in copies)
             or {item['source']: item['target'] for item in copies} != RUST_COPIES):
         raise ValueError('Only original Rust wrapper/forwarder/build sources may be copied')
-    for item in provider + copies:
-        if hashlib.sha256((candidate / item['source']).read_bytes()).hexdigest() != item['sha256']:
-            raise ValueError('Original provider/copy source digest mismatch')
+    # Repository sources are used as they are; each must be a present file.
+    for name in [*provider, *(item['source'] for item in copies)]:
+        if (candidate / name).is_symlink() or not (candidate / name).is_file():
+            raise ValueError('Missing original provider/copy source: ' + name)
     if record['native_provider_link'] != {
         'kind': 'dynamic-original-provider', 'file': 'libactql_native_control.dylib',
         'build_directory_env': 'ACTQL_OWNED_PROVIDER_DIR',
@@ -73,12 +72,9 @@ def verify_linked_workspace(root: Path, original: dict[str, bytes]) -> None:
 def verify_thread_patch(root: Path, originals: dict[str, bytes], candidate: Path) -> None:
     """Exact source preparation, never handler startup or retirement evidence."""
     workspace = json.loads((candidate / 'workspace-build-inputs.json').read_bytes())
-    raw = (candidate / 'thread-source.json').read_bytes()
-    if workspace['thread_preparation'] != {
-        'source': 'thread-source.json', 'sha256': hashlib.sha256(raw).hexdigest(),
-    }:
-        raise ValueError('Original thread recipe digest mismatch')
-    record = json.loads(raw)
+    if workspace['thread_preparation'] != {'source': 'thread-source.json'}:
+        raise ValueError('Original thread recipe selection mismatch')
+    record = json.loads((candidate / 'thread-source.json').read_bytes())
     if (record['status'] != 'source-preparation-only' or record['normal_profile'] is not None
             or record['Engine_executed'] is not False or record['runtime_build_executed'] is not False
             or record['upstream_git_commit'] != workspace['upstream_git_commit']
@@ -91,6 +87,7 @@ def verify_thread_patch(root: Path, originals: dict[str, bytes], candidate: Path
     }
     if (len(record['inputs']) != len(expected)
             or {item['path'] for item in record['inputs']} != expected
+            or type(record['outputs']) is not list or len(record['outputs']) != len(expected)
             or set(record['outputs']) != expected):
         raise ValueError('Original thread source closure mismatch')
     for item in record['inputs']:
@@ -100,15 +97,13 @@ def verify_thread_patch(root: Path, originals: dict[str, bytes], candidate: Path
     copied = record['copy']
     data = (candidate / 'owned_handler_thread.rs').read_bytes()
     if copied != {'source': 'owned_handler_thread.rs',
-                  'target': RUST_COPIES['owned_handler_thread.rs'],
-                  'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}:
+                  'target': RUST_COPIES['owned_handler_thread.rs']}:
         raise ValueError('Original thread wrapper copy mismatch')
     if (root / copied['target']).read_bytes() != data:
         raise ValueError('Changed original thread wrapper')
     patch = (candidate / 'wasmtime-owned-thread-review.patch').read_bytes()
-    if record['patch'] != {'path': 'wasmtime-owned-thread-review.patch',
-                           'bytes': len(patch), 'sha256': hashlib.sha256(patch).hexdigest()}:
-        raise ValueError('Original thread patch digest mismatch')
+    if record['patch'] != {'path': 'wasmtime-owned-thread-review.patch'}:
+        raise ValueError('Original thread patch selection mismatch')
     members = {str(path.relative_to(root)) for path in root.rglob('*') if path.is_file()}
     result = subprocess.run(['git', 'apply', '--no-index', '-'], input=patch,
                             cwd=root, capture_output=True, timeout=10)
@@ -116,10 +111,9 @@ def verify_thread_patch(root: Path, originals: dict[str, bytes], candidate: Path
         raise ValueError('Original thread patch does not apply: ' + result.stderr.decode())
     if {str(path.relative_to(root)) for path in root.rglob('*') if path.is_file()} != members:
         raise ValueError('Unexpected original thread patch member')
-    for name, expected in record['outputs'].items():
-        data = (root / name).read_bytes()
-        if len(data) != expected['bytes'] or hashlib.sha256(data).hexdigest() != expected['sha256']:
-            raise ValueError('Derived original thread digest mismatch')
+    for name in record['outputs']:
+        if (root / name).read_bytes() == originals[name]:
+            raise ValueError('Original thread patch left a selected input unchanged')
 
 
 def verify(workspace: Path, wasmtime_crate: Path, c_api_crate: Path) -> dict[str, object]:
@@ -168,8 +162,6 @@ def verify(workspace: Path, wasmtime_crate: Path, c_api_crate: Path) -> dict[str
             target.write_bytes(source)
         for item in record['copy_before_patch']:
             source = (candidate / item['source']).read_bytes()
-            if hashlib.sha256(source).hexdigest() != item['sha256']:
-                raise ValueError('Native copied source digest mismatch')
             target = root / item['target']
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(source)

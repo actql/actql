@@ -13,6 +13,10 @@ script, which performs strict checking and emits executable JavaScript at the
 existing command/import paths. After editing TypeScript, run
 `npm run build:typescript` before executing those commands. If dependency setup
 explicitly uses `--ignore-scripts`, run that build as a separate prerequisite.
+Hosted CI jobs offer `prepare` an archive of this emit that is keyed by the Git
+identity of every tracked compiler input (`scripts/typescript-emit-cache.mts`).
+A job restores an archive for exactly its inputs and compiles in every other
+case. Release candidates and local installations always compile.
 Fresh source-only package producers retain their original input/index checks,
 link their compiler dependencies, and run the same build in the copied root
 before any prepack entry. They do not copy a prior ignored emit or continue
@@ -27,10 +31,6 @@ MoonBit formatter. Complete the MoonBit setup below before running `check:spec`.
 
 ### Tracked JavaScript exceptions for the TypeScript cutover
 
-- The `focused-tests` job installs the pinned MoonBit toolchain before
-  `npm ci`. Its checkout bootstrap runs `scripts/setup-moonbit.mjs` and
-  imports `scripts/moonbit-installation.mjs` using Node built-ins.
-  [CI workflow](../.github/workflows/ci.yml)
 - The compiler binding generator emits the six
   `compiler-binding.generated.mjs` copies in its target list. The copies let
   independently installed packages use the same binding without resolving
@@ -66,7 +66,7 @@ Ubuntu 24.04. Git, curl and tar are required. Install the exact stable toolchain
 and matching core from [toolchain.json](../toolchain.json):
 
 ```sh
-node scripts/setup-moonbit.mjs
+node --experimental-strip-types scripts/setup-moonbit.mts
 export MOON_HOME="$PWD/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
 export PATH="$MOON_HOME/bin:$PATH"
 moon version --all
@@ -961,16 +961,13 @@ The first unit does not intercept npm aliases, direct proof campaigns, arbitrary
 shell commands, raw Node suites, or processes started outside this wrapper.
 Hosted CI commands, coverage, gates and results remain authoritative.
 
-The split `pipeline-mutations`, `pipeline-capacity` and final `pipeline-evidence`
-job wrappers are explicitly CI-only. Producer begin/stage/seal requires real
-GitHub source SHA, run, attempt and output metadata; the final join requires
-sealed exact-artifact producer inputs from the same run and attempt. These
-wrappers refuse local execution before creating locks or evidence, even with
-`--allow-heavy` and supplied GitHub environment variables. `list` and `changed`
-label them CI-only; `run <job> --dry-run` prints their literal workflow commands
-without constructing fake CI context. Raw underlying proof campaigns remain
-ordinary heavy work outside this wrapper's guard. They are not an alternate
-local acceptance route for the hosted producer/join boundary.
+Job wrappers that need hosted Actions context, such as
+`client-supported-versions`, `client-direct-model` and `main-performance`, are
+explicitly CI-only. They refuse local execution even with `--allow-heavy` and
+supplied GitHub environment variables. `list` and `changed` label them CI-only;
+`run <job> --dry-run` prints their literal workflow commands without
+constructing fake CI context. The proof jobs (`proof-checks`,
+`pipeline-differential`, `proof-mutations`) are ordinary heavy jobs.
 
 ### Budgets and output
 
@@ -1502,12 +1499,15 @@ Mac TLS/HTTP component build. Existing time windows, compiler flags, cleanup and
 deployment settings stay intact. Local measurements do not establish CI speedup;
 runtime resource limits and the component lifetime profile are unchanged.
 
-Session input/origin rejection tests run in the independent `session-controls`
-job, with the same pinned toolchain, Lean and complete test-file inventory.
-Every selected file must report executed tests, with no failure, cancellation,
-skip or todo. The `session-evidence` collector, mutation/final campaigns and
-artifact identities remain unchanged. Both jobs are required for deep proof
-coverage; local `run session-evidence` retains both sequences serially.
+Lean model checks and the proof tooling unit tests run in `proof-checks`. The
+differential pipeline run and the structural capacity observations run in
+`pipeline-differential`. A pull request runs that job only when it changes an
+input of the run's workspace: `src`, `vendor`, `proofs`, the files of the
+harness source snapshot, the modules the runners import from `scripts`, the
+compiler configuration, the CI workflow, its actions or the selector. Scheduled
+and manual runs always run it. Mutation campaigns (`proof-mutations`,
+`client-distribution-mutations`) run only on schedule and manual dispatch;
+pull requests and the aggregate `check` do not wait for them.
 
 ### Full integration and release evidence
 

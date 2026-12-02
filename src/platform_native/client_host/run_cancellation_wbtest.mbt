@@ -685,9 +685,7 @@ test "Native original cancellation refuses missing altered or lost witness custo
     let reopened_journal = open_native_client_run_journal(reopened, 8).unwrap()
     assert_true(run_journal_custody(reopened, 8) is Err(CustodyLost))
     assert_true(
-      reopened_journal.transaction(() => {
-        initialize_native_client_run_journal_rows(reopened)
-      })
+      reopened_journal.transaction(() => reject_nonempty_test_journal(reopened))
       is Err(CustodyLost),
     )
     match (corrupt, reopened.read(table, selected_key)) {

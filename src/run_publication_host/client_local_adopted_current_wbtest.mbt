@@ -24,7 +24,7 @@ fn adopted_current_test_observation(
 }
 
 ///|
-test "adopted current material uses actual original custody and the existing scope body" {
+test "adopted current material uses actual original custody and the existing scope CID" {
   let store = Ref(0)
   let calls = Ref(0)
   let material = bind_client_local_adopted_host_material(store, () => {
@@ -32,27 +32,24 @@ test "adopted current material uses actual original custody and the existing sco
     adopted_current_test_ok(adopted_current_test_observation(store))
   }).unwrap()
   assert_eq(calls.val, 1)
-  let body = client_local_adopted_authority_scope_body(
+  let scope = client_local_adopted_authority_scope_cid(
     material, store, "operator", "local",
   ).unwrap()
   assert_eq(calls.val, 2)
-  assert_eq(
-    body,
-    client_local_authority_scope_body(
-      local_scope_test_account(),
-      "sha256:" + @sha.hex(adopted_current_test_body),
-      "operator",
-      "local",
-    ).unwrap(),
-  )
+  let preimage = client_local_authority_scope_body(
+    local_scope_test_account(),
+    "sha256:" + @sha.hex(adopted_current_test_body),
+    "operator",
+    "local",
+  ).unwrap()
+  assert_eq(scope, "sha256:" + @sha.hex(preimage))
   // Independent literal-preimage digest, never copied from the product encoder.
   assert_eq(
     @sha.hex(adopted_current_test_body),
     "7bc883aee393aff6c01d3929a296a5b9da3e16c69451d2de88dd78d2b054e456",
   )
   assert_eq(
-    @sha.hex(body),
-    "2403f9f91c600a51db56159017ac9512ac7bf590127aaa032eb993a285561568",
+    scope, "sha256:2403f9f91c600a51db56159017ac9512ac7bf590127aaa032eb993a285561568",
   )
 }
 
@@ -89,7 +86,7 @@ test "original material rejects another Store before invoking its current port" 
     adopted_current_test_ok(adopted_current_test_observation(store))
   }).unwrap()
   assert_true(
-    client_local_adopted_authority_scope_body(
+    client_local_adopted_authority_scope_cid(
       material, foreign, "operator", "local",
     )
     is Err(ForeignStore),
@@ -159,7 +156,7 @@ test "current checks retain original material and reject changed account or adop
 }
 
 ///|
-test "current loss at the next scope boundary does not return retained bytes" {
+test "current loss at the next scope boundary does not return a retained CID" {
   let store = Ref(0)
   let calls = Ref(0)
   let material = bind_client_local_adopted_host_material(store, () => {
@@ -172,12 +169,10 @@ test "current loss at the next scope boundary does not return retained bytes" {
       },
     )
   }).unwrap()
-  client_local_adopted_authority_scope_body(
-    material, store, "operator", "local",
-  ).unwrap()
+  client_local_adopted_authority_scope_cid(material, store, "operator", "local").unwrap()
   |> ignore
   assert_true(
-    client_local_adopted_authority_scope_body(
+    client_local_adopted_authority_scope_cid(
       material, store, "operator", "local",
     )
     is Err(CommitUnknown),
@@ -252,22 +247,22 @@ test "scope retains one immutable projection but each new operation checks curre
     calls.val += 1
     adopted_current_test_ok(current.val)
   }).unwrap()
-  let first = client_local_adopted_authority_scope_body(
+  let first = client_local_adopted_authority_scope_cid(
     material, store, "operator", "local-files",
   ).unwrap()
-  let again = client_local_adopted_authority_scope_body(
+  let again = client_local_adopted_authority_scope_cid(
     material, store, "operator", "local-files",
   ).unwrap()
   assert_eq(first, again)
   assert_eq(calls.val, 3)
-  let other = client_local_adopted_authority_scope_body(
+  let other = client_local_adopted_authority_scope_cid(
     material, store, "other", "local-files",
   ).unwrap()
   assert_true(first != other)
   assert_eq(calls.val, 4)
   current.val = adopted_current_test_observation(store, key="foreign")
   assert_true(
-    client_local_adopted_authority_scope_body(
+    client_local_adopted_authority_scope_cid(
       material, store, "other", "local-files",
     )
     is Err(ChangedCurrent),
@@ -276,35 +271,26 @@ test "scope retains one immutable projection but each new operation checks curre
 }
 
 ///|
-// Model the mutable byte view available to a Host/FFI consumer. This private
-// test intrinsic is the inverse of FixedArray::unsafe_reinterpret_as_bytes;
-// it changes the returned buffer, not a copied array used only by the test.
-fn adopted_current_test_buffer_view(value : Bytes) -> FixedArray[Byte] = "%identity"
-
-///|
-test "returned scope buffer mutation cannot change the retained canonical projection" {
+test "an unretained scope does not replace the adopted material's selected CID" {
   let store = Ref(0)
+  let calls = Ref(0)
   let material = bind_client_local_adopted_host_material(store, () => {
+    calls.val += 1
     adopted_current_test_ok(adopted_current_test_observation(store))
   }).unwrap()
-  let first = client_local_adopted_authority_scope_body(
+  let first = client_local_adopted_authority_scope_cid(
     material, store, "operator", "local-files",
   ).unwrap()
-  let expected = Bytes::makei(first.length(), index => first[index])
-  let exposed = adopted_current_test_buffer_view(first)
-  exposed[0] = b'!'
-  assert_true(first != expected)
-  let again = client_local_adopted_authority_scope_body(
-    material, store, "operator", "local-files",
+  let other = client_local_adopted_authority_scope_cid(
+    material,
+    store,
+    "other",
+    "local-files",
+    retain=false,
   ).unwrap()
-  assert_eq(again, expected)
-  adopted_current_test_buffer_view(again)[0] = b'?'
-  assert_eq(
-    client_local_adopted_authority_scope_body(
-      material, store, "operator", "local-files",
-    ).unwrap(),
-    expected,
-  )
+  assert_true(first != other)
+  assert_eq(material.scope_cache, Some(("operator", "local-files", first)))
+  assert_eq(calls.val, 3)
 }
 
 ///|

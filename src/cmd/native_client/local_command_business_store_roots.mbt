@@ -1,13 +1,73 @@
 ///|
+fn LocalCommandPreparationOriginal::canonical_publication_parent(
+  self : LocalCommandPreparationOriginal,
+  name : String,
+) -> @local_filesystem.NativeFileOwnership? raise ClientStop {
+  if self.native_storage.journal_shared_wal_bytes <= 0L {
+    return None
+  }
+  guard name == @run_host.client_local_publication_results_directory() &&
+    self.journal is Some(capture) else {
+    stop("LocalPublicationOriginalLocationChanged")
+  }
+  match capture.publication_parent_in_original_read() {
+    Ok(parent) => Some(parent)
+    Err(issue) => {
+      self.retain_primary(CommandAdoption(issue))
+      stop("LocalPublicationOriginalLocationChanged")
+    }
+  }
+}
+
+///|
+fn require_adopted_publication_parent(
+  parent : @local_filesystem.Root,
+  expected_parent : @local_filesystem.NativeFileOwnership?,
+) -> Unit raise ClientStop {
+  if expected_parent is Some(expected) &&
+    !(parent.private_ownership() is Ok(actual) && actual == expected) {
+    stop("LocalPublicationOriginalLocationChanged")
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::canonical_publication_storage(
+  self : LocalCommandPreparationOriginal,
+  operation : @local_host.NativeLocalStoreOperation,
+) -> @local_store.NativePublicationSharedStorage? raise ClientStop {
+  guard self.native_storage.publication_snapshot_bytes is Some(snapshot) else {
+    return None
+  }
+  let shared = match operation.select_publication_shared_wal() {
+    Ok(value) if value == self.native_storage.publication_shared_wal_bytes =>
+      value
+    Ok(_) => stop("LocalPublicationOriginalStorageUnavailable")
+    Err(issue) => {
+      self.retain_primary(CommandStoreOperation(issue))
+      stop("LocalPublicationOriginalStorageUnavailable")
+    }
+  }
+  match
+    @local_store.select_native_publication_shared_storage(snapshot, shared) {
+    Ok(storage) => Some(storage)
+    Err(issue) => {
+      self.retain_primary(CommandBusinessStore(issue))
+      stop("LocalPublicationOriginalStorageUnavailable")
+    }
+  }
+}
+
+///|
 fn LocalCommandPreparationOriginal::prepare_business_store_path(
   self : LocalCommandPreparationOriginal,
   managed : String,
   name : String,
-  existing? : Bool = false,
-) -> String raise ClientStop {
+  expected_managed? : @run_host.ClientLocalOriginalManagedRoot? = None,
+) -> (String, @local_filesystem.NativeFileOwnership?) raise ClientStop {
   let business = self.business.unwrap_or_else(() => {
     stop("LocalBusinessOriginalUnavailable")
   })
+  let expected_parent = self.canonical_publication_parent(name)
   let parent = match
     @local_filesystem.open_private_root_in_current_read_context_with_custody(
       managed,
@@ -22,17 +82,12 @@ fn LocalCommandPreparationOriginal::prepare_business_store_path(
       stop("LocalManagedRootCleanupPending")
     }
   }
+  require_adopted_publication_parent(parent, expected_parent)
   if parent
     .inspect_directory(name)
     .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
     is None {
-    if existing {
-      stop("LocalOriginalStoreUnavailable")
-    }
-    parent
-    .create_directory(name)
-    .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
-    |> ignore
+    stop("LocalOriginalStoreUnavailable")
   }
   let root = match parent.open_child_with_custody(name) {
     Ok(root) => {
@@ -44,11 +99,20 @@ fn LocalCommandPreparationOriginal::prepare_business_store_path(
       stop("LocalStoreRootCleanupPending")
     }
   }
-  root
-  .private_ownership()
-  .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
-  |> ignore
-  managed + "/" + name
+  let ownership = root
+    .private_ownership()
+    .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
+  let path = managed + "/" + name
+  if expected_managed is Some(original) &&
+    (
+      expected_parent is None ||
+      path != original.path ||
+      ownership.device != original.device ||
+      ownership.inode != original.inode
+    ) {
+    stop("LocalPublicationOriginalLocationChanged")
+  }
+  (path, expected_parent.map(_ => ownership))
 }
 
 ///|

@@ -255,3 +255,83 @@ test "legacy commit finish releases validation without yielding Store authority"
   assert_true(fixture.preparation.finish_view() is Err(CommitEncoding))
   assert_true(fixture.preparation.advance(1) is Err(CommitEncoding))
 }
+
+///|
+test "canonical Publication Store emits validated metadata and its exclusive index last" {
+  let fixture = commit_read_fixture()
+  let original = fixture.preparation
+  while !original.advance(32).unwrap().0 {
+    ()
+  }
+  let view = original.finish_view().unwrap()
+  let schema = "{\"value\":{\"nullable\":false,\"type\":\"integer\"}}"
+  let expected = original.view_count(view).unwrap()
+  let entries : Array[(String, String, Bytes, Bool)] = []
+  fn accept(namespace_name, key, body, exclusive) {
+    entries.push((namespace_name, key, body, exclusive))
+    true
+  }
+  assert_true(
+    original.prepare_store_commit_rows(view, [], 65536, 4096, 32)
+    is Err(CommitReferenceMismatch("store.schemas")),
+  )
+  assert_true(
+    original.prepare_store_commit_rows(view, ["{}"], 65536, 4096, 32)
+    is Err(CommitReferenceMismatch("store.schema")),
+  )
+  assert_true(
+    original.prepare_store_commit_rows(view, [schema], 65536, 1, 32)
+    is Err(CommitReferenceMismatch("store.schema")),
+  )
+  let schema_input = [schema]
+  let rows = original
+    .prepare_store_commit_rows(view, schema_input, 65536, 4096, 32)
+    .unwrap()
+  schema_input[0] = "{}"
+  rows.visit(accept).unwrap()
+  assert_eq(entries.length(), expected + 2)
+  for ordinal in 0..<expected {
+    let contract = original.view_contract(view, ordinal).unwrap()
+    assert_eq(
+      entries[ordinal],
+      (
+        PUBLICATION_STORE_CONTRACT_NAMESPACE,
+        publication_contract_identity(contract),
+        @utf8.encode(publication_contract_json(contract)),
+        false,
+      ),
+    )
+  }
+  assert_eq(entries[expected].0, PUBLICATION_STORE_SCHEMA_NAMESPACE)
+  assert_eq(entries[expected].2, @utf8.encode(schema))
+  assert_false(entries[expected].3)
+  let (key, body) = publication_store_index_row(
+    original.view_contract(view, 7).unwrap(),
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  assert_eq(
+    entries[expected + 1],
+    (PUBLICATION_STORE_INDEX_NAMESPACE, key, body, true),
+  )
+  let written = entries.copy()
+  entries.clear()
+  rows.visit(accept).unwrap()
+  assert_eq(entries, written)
+  entries.clear()
+  assert_true(
+    rows.visit((namespace_name, key, body, fresh) => {
+      if namespace_name == PUBLICATION_STORE_SCHEMA_NAMESPACE {
+        false
+      } else {
+        accept(namespace_name, key, body, fresh)
+      }
+    })
+    is Err(_),
+  )
+  assert_eq(entries.length(), expected)
+  original.release_view(view).unwrap()
+  assert_true(rows.visit(accept) is Err(_))
+  assert_eq(entries.length(), expected)
+}

@@ -8,6 +8,8 @@ import {join, relative, sep} from 'node:path';
 type CopiedCommand = (command: string, args: readonly string[], cwd: string,
   environment: NodeJS.ProcessEnv, timeout: number) => unknown | Promise<unknown>;
 
+export const typescriptPreparationTimeoutMs = 180_000;
+
 export async function prepareCopiedTypeScript({source, root, environment, run}: {
   source: string;
   root: string;
@@ -52,5 +54,5 @@ export async function prepareCopiedTypeScript({source, root, environment, run}: 
   if (existsSync(join(root, provider, 'package.json')) && existsSync(providerDependencies)) {
     await symlink(providerDependencies, join(root, provider, 'node_modules'), 'dir');
   }
-  await run('npm', ['run', 'build:typescript'], root, environment, 180_000);
+  await run('npm', ['run', 'build:typescript'], root, environment, typescriptPreparationTimeoutMs);
 }

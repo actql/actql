@@ -1,0 +1,84 @@
+{
+  "file/file_phase.py": {
+    "sha256": "4eb8c1bfdd16fb0297c4320e99c4476081aafba828e6ee97f17adb88facb16f4"
+  },
+  "file/fixture/fixture-index.json": {
+    "sha256": "818d003cc33e6514cb63f1e670f367fbeaa3aca4836c1b0a911d580fca0957e3"
+  },
+  "file/fixture/oracle.json": {
+    "sha256": "2ac1e3981e0da106a98218cac62b12d846e09faf81a57c49b5ddc5ccbc2ebeea"
+  },
+  "file/fixture/project/actql.config.json": {
+    "sha256": "a74d034f8f4b420540161cb1ab7b02441ad3107b223787c0417e3a3026385f27"
+  },
+  "file/fixture/project/connectors.json": {
+    "sha256": "5cb66288e3231caf51100dfbd207e056587911bc7c0e9bfabf384c58d3bd44d0"
+  },
+  "file/fixture/project/mock/catalog.json": {
+    "sha256": "1f4d2522370ef848a8275626467e9af5178bb4f308279a8b5b8d813ab85e7ee1"
+  },
+  "file/fixture/project/mock/data.json": {
+    "sha256": "5da59e60eb1b085f8dc45870d15445698473d9df88c81eb9c392bf2097114d59"
+  },
+  "file/fixture/project/model-tasks.json": {
+    "sha256": "2b410712d2430bb64439e15f7a0deda49da7a4593ac1eb214618fb572748108c"
+  },
+  "file/fixture/project/two-results.aql": {
+    "sha256": "bd49865a0031bdc07e6430f7c58f03ace376e863f1cd202309a1e63964f73fbf"
+  },
+  "fixture_signer.py": {
+    "sha256": "fd4bee8e37af880e99b8eb67089c87eb8f9d95f6c954f683ebf6244014faa7d3"
+  },
+  "run.py": {
+    "sha256": "67cbb9d7b21575a96da1cbc5af2b3b9edbf9851a2dfdcaaef789fefa55a8b016"
+  },
+  "signed-mock/ci-python-installed-audit.py": {
+    "sha256": "4b68c34600df2c91060feaca2ba7f5af7c5d4fa99abedaeb485e995af7fdee95",
+    "source": "scripts/fixtures/ci-python-installed-audit.py"
+  },
+  "signed-mock/fixture-index.json": {
+    "sha256": "6e48ec09ff8b5bfd056fb7ec08e2050c6de3ce032ddfbab8bc7d2e45b2d7b7c0"
+  },
+  "signed-mock/oracle.json": {
+    "sha256": "56d37d08924ec7f3a265e3021c8b6cc445738d64f57b7e6b8fc6850a82945c4e"
+  },
+  "signed-mock/ordinary_phase.py": {
+    "sha256": "32db2b15cdb5615aa16ea56c6634d5dc04a89f383ab35f1ce08f1e7046fe0bbc"
+  },
+  "signed-mock/original-two-effect-results-ordered-jsonl-oracle.json": {
+    "sha256": "9659c6b56e39583663beef93554b81c6b29eb09f8cede9b00188892c54662b18"
+  },
+  "signed-mock/physical-writes-oracle.json": {
+    "sha256": "d932a7ac464cfc0acf7772224970d8ac61665624a18536f0a0ba5b37c71cde89"
+  },
+  "signed-mock/project/actql.config.json": {
+    "sha256": "a74d034f8f4b420540161cb1ab7b02441ad3107b223787c0417e3a3026385f27",
+    "source": "scripts/fixtures/python-file-mock-acceptance/file/fixture/project/actql.config.json"
+  },
+  "signed-mock/project/connectors.json": {
+    "sha256": "5cb66288e3231caf51100dfbd207e056587911bc7c0e9bfabf384c58d3bd44d0",
+    "source": "scripts/fixtures/python-file-mock-acceptance/file/fixture/project/connectors.json"
+  },
+  "signed-mock/project/mock/catalog.json": {
+    "sha256": "1f4d2522370ef848a8275626467e9af5178bb4f308279a8b5b8d813ab85e7ee1",
+    "source": "scripts/fixtures/python-file-mock-acceptance/file/fixture/project/mock/catalog.json"
+  },
+  "signed-mock/project/mock/data.json": {
+    "sha256": "5da59e60eb1b085f8dc45870d15445698473d9df88c81eb9c392bf2097114d59",
+    "source": "scripts/fixtures/python-file-mock-acceptance/file/fixture/project/mock/data.json"
+  },
+  "signed-mock/project/model-tasks.json": {
+    "sha256": "2b410712d2430bb64439e15f7a0deda49da7a4593ac1eb214618fb572748108c",
+    "source": "scripts/fixtures/python-file-mock-acceptance/file/fixture/project/model-tasks.json"
+  },
+  "signed-mock/project/multiple-targets-two-results.program.json": {
+    "sha256": "3f5bb6cafc1a335dc0075449f7a788b73c5b73a94366dff37c82bae02be67df7"
+  },
+  "signed-mock/python_csv_publication.py": {
+    "sha256": "188a13139589ff7f8627eeb837af196f1041a8b75cb9e3ca3951c8bcf45ded35",
+    "source": "scripts/fixtures/python_csv_publication.py"
+  },
+  "signed-mock/verify_named_results.py": {
+    "sha256": "cbda992168e1ee3d76367fefd5022bf83fc695db4855f10dc7e9bc6698178f48"
+  }
+}

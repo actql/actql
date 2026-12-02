@@ -1,19 +1,13 @@
 """Bounded physical query transport; original Core Owners decide inventory facts."""
 from dataclasses import dataclass
-from collections.abc import Callable, Iterator
-from contextlib import ExitStack as _ExitStack
-from contextlib import contextmanager
+from collections.abc import Callable
 from typing import NamedTuple
 from ._local_storage import (_JOURNAL_NAME_AUTHENTICATE, _JOURNAL_NAME_KEY_SCAN, _JOURNAL_NAME_TABLE,
-                             _NamespaceReader, _TargetKey, _TargetRead, StoredBytes, LocalByteStore)
+                             _NamespaceReader, StoredBytes, LocalByteStore)
 
 _QUERY_BYTES = 8192
 _KEY_BYTES = 4096
 _ROW_BYTES = 262144
-# Cumulative copied bytes, with at most one Host row held at a time. Common
-# must still see the first invalid row after a valid 256 KiB material prefix.
-_TASK_MATERIAL_BATCH_COPY_BYTES = 2 * _ROW_BYTES
-_TASK_MATERIAL_NAMESPACE = 'client_task_run_materials'
 
 
 class _JournalRowTransfer(NamedTuple):
@@ -30,7 +24,6 @@ class _JournalRowTransfer(NamedTuple):
     key: bytes
     body: bytes
     generation: int
-    task_material_scope: object | None = None
 
 
 @dataclass(slots=True)
@@ -51,13 +44,6 @@ class _JournalCallbacks:
     transfer_ready: bool = False
     transfer_started: bool = False
     name_authenticate: Callable[[bytes], bytes] | None = None
-    task_material_scope: object | None = None
-    task_material_take: Callable[[int], int] | None = None
-    task_material_frame: _ExitStack | None = None
-    task_material_run_key: bytes | None = None
-    saved_identity_request: tuple[bytes, int, int] | None = None
-    saved_identity_child: _ExitStack | None = None
-    saved_identity_final_copy: bool = False
     physical_reader_serial: int = 0
 
     def _fail(self, error: BaseException) -> int:
@@ -140,19 +126,6 @@ class _JournalCallbacks:
         except BaseException as error:
             return self._fail(error)
 
-    def byte(self, index: int, byte: int) -> int:
-        try:
-            if (self.request is None or self.failure is not None or self.queried
-                    or type(index) is not int or index != self.received
-                    or not 0 <= index < len(self.request)
-                    or type(byte) is not int or not 0 <= byte <= 255):
-                raise ValueError('Invalid original Local journal query byte')
-            self.request[index] = byte
-            self.received += 1
-            return 0
-        except BaseException as error:
-            return self._fail(error)
-
     def query_copy(self, index: int, payload: bytes) -> int:
         try:
             original = self.request
@@ -221,109 +194,6 @@ class _JournalCallbacks:
         # Only a confirmed physical miss/end returns 1.
         return 1 if original is None else 0
 
-    @contextmanager
-    def task_material_rows(self, run_key: str, max_bytes: int) -> Iterator[Callable[[int], int]]:
-        """Borrow four exact task-material slots from the current physical reader."""
-        if (type(run_key) is not str or len(run_key) != 71 or not run_key.startswith('sha256:')
-                or any(ch not in '0123456789abcdef' for ch in run_key[7:])):
-            error = ValueError('Invalid original Local task-material loan')
-            self._fail(error)
-            assert self.failure is not None
-            raise self.failure
-        keys = tuple((_TASK_MATERIAL_NAMESPACE, f'{run_key}:{ordinal}') for ordinal in range(4))
-        with self._target_rows(keys, max_bytes) as take:
-            yield take
-
-    @contextmanager
-    def saved_identity_rows(self, submission: str, run: str,
-                            sizes: tuple[int, int], max_bytes: int) -> Iterator[Callable[[int], int]]:
-        """Use the same physical target port for the two retained identity rows."""
-        for key in (submission, run):
-            if (type(key) is not str or len(key) != 71 or not key.startswith('sha256:')
-                    or any(ch not in '0123456789abcdef' for ch in key[7:])):
-                error = ValueError('Invalid original Saved identity key')
-                self._fail(error)
-                assert self.failure is not None
-                raise self.failure
-        with self._target_rows((('client_submitted_intents', submission, sizes[0]),
-                                ('client_runs', run, sizes[1])), max_bytes) as take:
-            yield take
-
-    @contextmanager
-    def _target_rows(self, requests: tuple[_TargetKey, ...],
-                     max_bytes: int) -> Iterator[Callable[[int], int]]:
-        reader, current, store = self.reader, self.current, self.store
-        scope = object()
-
-        def require_scope(original_reader: _NamespaceReader, original_current: Callable[[], object],
-                          original_store: LocalByteStore) -> None:
-            if self.failure is not None:
-                raise self.failure
-            if (self.task_material_scope is not scope or self.reader is not original_reader
-                    or self.current is not original_current or self.store is not original_store):
-                raise ValueError('Original Local task-material loan expired or changed')
-
-        try:
-            if self.failure is not None:
-                raise self.failure
-            if (type(reader) is not _NamespaceReader or reader.owner is not store
-                    or reader.get_many is None or self.task_material_scope is not None
-                    or self.request is not None or self.queried or self.row is not None
-                    or self.transfer is not None
-                    or type(max_bytes) is not int or not 0 <= max_bytes <= _TASK_MATERIAL_BATCH_COPY_BYTES):
-                raise ValueError('Invalid original Local task-material loan')
-        except BaseException as error:
-            self._fail(error)
-            raise
-
-        self.task_material_scope = scope
-        active: tuple[_NamespaceReader, Callable[[], object], LocalByteStore, _TargetRead,
-                      tuple[str, ...]] | None = None
-        try:
-            try:
-                keys = tuple(request[1] for request in requests)
-                take_body = reader.get_many(reader, requests, max_bytes, current)
-                require_scope(reader, current, store)
-            except BaseException as error:
-                self._fail(error)
-                if self.failure is not None and self.failure is not error:
-                    raise self.failure from error
-                raise
-
-            active = (reader, current, store, take_body, keys)
-
-            def take(ordinal: int) -> int:
-                try:
-                    if active is None:
-                        raise ValueError('Original Local task-material loan expired or changed')
-                    physical_reader, observer, owner, take_original_body, original_keys = active
-                    require_scope(physical_reader, observer, owner)
-                    if (type(ordinal) is not int or not 0 <= ordinal < len(original_keys)
-                            or self.queried or self.row is not None or self.transfer is not None):
-                        raise ValueError('Invalid original Local task-material take')
-                    self.queried = True
-                    body = take_original_body(physical_reader, ordinal)
-                    require_scope(physical_reader, observer, owner)
-                    if self.queried is not True or self.row is not None or self.transfer is not None:
-                        raise ValueError('Original Local task-material row changed')
-                    changed = body is False
-                    self._retain_row(None if body is None or body is False else (original_keys[ordinal], body))
-                    result = self._check_returned_row(physical_reader, frame_only=True)
-                    require_scope(physical_reader, observer, owner)
-                    if self.queried is not True:
-                        raise ValueError('Original Local task-material row changed')
-                    # Code 2 is an observed original mismatch, not missing data.
-                    return 2 if changed and result == 1 else result
-                except BaseException as error:
-                    return self._fail(error)
-
-            self.task_material_take = take
-            yield take
-        finally:
-            active = None
-            self.task_material_take = None
-            self.task_material_scope = None
-
     def query(self) -> int:
         try:
             if (self.request is None or self.received != len(self.request)
@@ -366,26 +236,6 @@ class _JournalCallbacks:
             return self._check_returned_row(reader, frame_only=query_current is not None)
         except BaseException as error:
             return self._fail(error)
-
-    def length(self, field: int) -> int:
-        if self.failure is not None or not self.queried or self.row is None:
-            return -41
-        if field == 0:
-            return len(self.row[0])
-        if field == 1:
-            return len(self.row[1].payload)
-        return -41
-
-    def row_byte(self, field: int, index: int) -> int:
-        if (type(index) is not int or self.failure is not None
-                or self.row is None or not self.queried):
-            return -41
-        payload = self.row[0] if field == 0 else self.row[1].payload if field == 1 else b''
-        return payload[index] if 0 <= index < len(payload) else -41
-
-    def revision(self) -> int:
-        return (-1 if self.failure is not None or not self.queried or self.row is None
-                else self.row[1].generation)
 
     def release(self) -> int:
         # Release only the transient query copy. This is not transaction

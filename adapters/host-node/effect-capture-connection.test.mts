@@ -177,7 +177,8 @@ test('actual initial close keeps original Store open until capture cleanup, then
   const body = `let observedClose, sourceManaged, sourceManagedClose, computeManaged, computeManagedClose,
     computeManagedFlight, resultReadWorkspace, resultPublicationClose, resultPublicationFlight, hostJournal, hostJournalClose,
     hostJournalOpen, hostJournalOwnership, hostJournalAdmitRootFormat, hostJournalFlight,
-    hostInitialization, sourceInitializationServices, sourceInitializationSelection, duty, originals;
+    valuesInstallationFlight, closeSelectedValuesJournal, hostInitialization, sourceInitializationServices,
+    sourceInitializationSelection, duty, originals;
     let control = {}, controlClose = async () => {events.push('control'); return {pending:false};};
     const adopted = false;
     let resultPublication = {async close() {events.push('store'); return {pending:false};}};

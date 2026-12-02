@@ -1,0 +1,96 @@
+///|
+struct PublicationCommitStoreRows {
+  preparation : PublicationCommitPreparation
+  view : PublicationCommitReadView
+  schemas : Array[(String, Bytes)]
+}
+
+///|
+/// Check schema wires against the caller's admitted schema limits. Keep the
+/// authenticated rows with their live view for the Write and its read-back.
+pub fn PublicationCommitPreparation::prepare_store_commit_rows(
+  self : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+  schemas : Array[String],
+  max_wire_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+) -> Result[PublicationCommitStoreRows, PublicationCommitIssue] {
+  let inputs = match self.read_view_inputs(view) {
+    Ok(inputs) => inputs
+    Err(issue) => return Err(issue)
+  }
+  if schemas.length() != inputs.bindings.length() {
+    return Err(CommitReferenceMismatch("store.schemas"))
+  }
+  let rows = []
+  for ordinal, schema in schemas {
+    let binding = inputs.bindings[ordinal]
+    guard contract_string(binding, "result_schema_cid") is Some(cid) &&
+      validate_result_schema_wire(
+        cid, schema, max_wire_bytes, max_nodes, max_depth,
+      )
+      is Ok(_) else {
+      return Err(CommitReferenceMismatch("store.schema"))
+    }
+    rows.push((cid, @utf8.encode(schema)))
+  }
+  Ok({ preparation: self, view, schemas: rows, })
+}
+
+///|
+/// The trusted Store visits material and schemas before the sole no-overwrite
+/// visibility point, after checking payload, deletion, capacity and publisher.
+pub fn PublicationCommitStoreRows::visit(
+  self : PublicationCommitStoreRows,
+  visit : (String, String, Bytes, Bool) -> Bool,
+) -> Result[Unit, PublicationCommitIssue] {
+  let preparation = self.preparation
+  let view = self.view
+  let inputs = match preparation.read_view_inputs(view) {
+    Ok(inputs) => inputs
+    Err(issue) => return Err(issue)
+  }
+  let chain = inputs.computation
+  let (key, pointer) = match
+    publication_store_index_row(
+      inputs.index_entry,
+      chain.max_wire_bytes,
+      chain.max_nodes,
+      chain.max_depth,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(CommitEncoding)
+  }
+  let count = match preparation.view_count(view) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  for ordinal in 0..<count {
+    let contract = match preparation.view_contract(view, ordinal) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    if !visit(
+        PUBLICATION_STORE_CONTRACT_NAMESPACE,
+        contract.identity,
+        @utf8.encode(contract.wire),
+        false,
+      ) {
+      return Err(CommitReferenceMismatch("store.contract"))
+    }
+  }
+  for row in self.schemas {
+    let (cid, body) = row
+    if !visit(PUBLICATION_STORE_SCHEMA_NAMESPACE, cid, body, false) {
+      return Err(CommitReferenceMismatch("store.schema"))
+    }
+  }
+  if preparation.read_view_inputs(view) is Err(issue) {
+    return Err(issue)
+  }
+  if !visit(PUBLICATION_STORE_INDEX_NAMESPACE, key, pointer, true) {
+    return Err(CommitReferenceMismatch("store.index"))
+  }
+  Ok(())
+}

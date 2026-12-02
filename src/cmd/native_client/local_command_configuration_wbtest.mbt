@@ -3,6 +3,10 @@ test "Native saved operations do not prepare an installation Environment" {
   for
     argv in [
       ["result", "original-run"],
+      [
+        "read", "--ref-file", "original.json", "--result-name", "answer", "--attempt-id",
+        "original-attempt",
+      ],
       ["status", "original-run"],
       ["approve", "original-checkpoint"],
       ["reject", "original-checkpoint"],

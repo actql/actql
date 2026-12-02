@@ -40,11 +40,8 @@ class OriginalOperationCurrentTests(unittest.TestCase):
         def observe(current):
             reader = core._journal_callbacks(current.ticket).reader
             readers.append(reader)
-            core._invoking = True
-            try:
-                self.assertEqual(core._journal_current_operation(current.ticket), original_id)
-            finally:
-                core._invoking = False
+            self.assertEqual(core._host_operation_id, original_id)
+            binding._require_observation_frame(core, current, reader)
             counter[0] -= 5
             spent.append(counter[0])
 
@@ -182,24 +179,17 @@ class OriginalOperationCurrentTests(unittest.TestCase):
     def test_metadata_requires_same_verified_frame_and_cleanup_keeps_full_checks(self):
         _, core, _, binding, fuel = self.fixture()
         saved = []
-        def metadata(current):
-            core._invoking = True
-            try:
-                return core._journal_current_operation(current.ticket)
-            finally:
-                core._invoking = False
         def consume(current):
             operation = core._host_operation_id
             callbacks = core._journal_callbacks(current.ticket)
             reader = callbacks.reader
             self.assertIs(binding._observed_reader, reader)
-            self.assertEqual(metadata(current), operation)
-            self.assertEqual(core._journal_current_operation(current.ticket), -41)
+            binding._require_observation_frame(core, current, reader)
             with core._host_cleanup():
                 self.assertEqual(core._host_cleanup_depth, 1)
-                self.assertEqual(metadata(current), 0)
+                binding._require_observation_frame(core, current, reader)
             self.assertEqual(core._host_cleanup_depth, 0)
-            self.assertEqual(metadata(current), operation)
+            self.assertEqual(core._host_operation_id, operation)
             self.assertEqual(fuel, [_NORMAL_HOST_OPERATION_FUEL])
             saved.append(reader)
         with core._host_operation():
@@ -217,7 +207,8 @@ class OriginalOperationCurrentTests(unittest.TestCase):
             core._loans[current.ticket] = replace(current)
             core._invoking = True
             try:
-                self.assertEqual(core._journal_current_operation(current.ticket), -41)
+                binding._require_observation_frame(core, core._loans[current.ticket],
+                                                   binding._observed_reader)
             finally:
                 core._invoking = False
                 core._loans[current.ticket] = original
@@ -270,10 +261,18 @@ class OriginalOperationCurrentTests(unittest.TestCase):
             operation = core._host_operation_id
             for _ in range(3):
                 binding.inspect(consume)
-            selected = [name for family, name, _ in calls if family == 'current']
-            # No cached permission or reader: only this original completed
-            # binding is reused across its three actual physical transactions.
-            self.assertEqual(selected, ['bind', 'validate'])
+            selected = [(name, args) for family, name, args in calls if family == 'current']
+            # The completed binding is reused, with a fresh physical loan
+            # and its matching return for each transaction.
+            self.assertEqual([name for name, _ in selected], [
+                'enter_read', 'bind', 'validate', 'leave_read',
+                'enter_read', 'leave_read', 'enter_read', 'leave_read',
+            ])
+            entered = [args[4] for name, args in selected if name == 'enter_read']
+            returned = [args[2] for name, args in selected if name == 'leave_read']
+            self.assertEqual(entered, returned)
+            self.assertEqual(len(set(entered)), 3)
+            self.assertTrue(all(serial > 0 for serial in entered))
             self.assertGreater(operation, 0)
             self.assertIs(core._loans[original_input.ticket], original_input)
             self.assertIs(core._loans[original_current.ticket], original_current)
@@ -294,5 +293,5 @@ class OriginalOperationCurrentTests(unittest.TestCase):
             self.assertGreater(core._host_operation_id, operation)
             binding.inspect(consume)
         self.assertEqual([name for family, name, _ in calls if family == 'current'],
-                         ['bind', 'validate'])
+                         ['enter_read', 'bind', 'validate', 'leave_read'])
         self.assertEqual(fuel, [_NORMAL_HOST_OPERATION_FUEL] * 2)

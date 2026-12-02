@@ -7,10 +7,19 @@ test "cold Unit validation preserves every temporary peak without escaping reten
       prepared, compiled, definition,
     ).unwrap().original
   let working : Array[(Int64, Int64, Int64)] = []
-  native_cold_plan_view_working(original, (r, e, raw) => {
+  native_cold_plan_view_working_input(original.view, (r, e, raw) => {
     working.push((r, e, raw))
     Ok(())
-  }).unwrap()
+  })
+  .bind(input => {
+    @host.validate_client_run_observation_plan_view(
+      original,
+      input,
+      CustodyLost,
+      ForeignRun,
+    )
+  })
+  .unwrap()
   let forwarded : Array[(Int64, Int64, Int64)] = []
   native_cold_plan_view(original, (r, e, raw) => {
     forwarded.push((r, e, raw))
@@ -129,7 +138,7 @@ test "cold plan refuses noncanonical bytes and foreign compiled identity" {
     )
     is Err(CustodyLost),
   )
-  let altered : NativeClientRunPlanOriginal = {
+  let altered : @host.ClientRunObservationPlan = {
     plan: captured.original.plan,
     view: captured.original.view + " ",
   }
@@ -137,8 +146,8 @@ test "cold plan refuses noncanonical bytes and foreign compiled identity" {
     native_cold_plan_view(altered, (_, _, _) => Ok(())) is Err(CustodyLost),
   )
   assert_true(
-    validate_native_run_plan_original(
-      captured.original,
+    read_native_run_plan_original(
+      native_run_plan_original_wire(captured.original).unwrap(),
       definition,
       Some("sha256:" + "0".repeat(64)),
       before_construction=Some((_, _, _) => Ok(())),
@@ -217,11 +226,64 @@ test "cold plan rejects a valid resealed foreign logical map through binding" {
     )
     is Ok(_),
   )
-  let changed : NativeClientRunPlanOriginal = {
+  let changed : @host.ClientRunObservationPlan = {
     plan: captured.original.plan,
     view,
   }
   assert_true(
     native_cold_plan_view(changed, (_, _, _) => Ok(())) is Err(ForeignRun),
   )
+}
+
+///|
+fn native_run_plan_original_wire(
+  original : @host.ClientRunObservationPlan,
+) -> Result[String, NativeClientRunJournalIssue] {
+  @host.write_client_run_observation_plan(
+    original,
+    native_run_observation_codec(None),
+  )
+}
+
+///|
+fn read_native_run_plan_original(
+  wire : String,
+  definition : @publication.PublicationContract,
+  program : String?,
+  before_construction? : ((Int64, Int64, Int64) -> Result[
+    Unit,
+    NativeClientRunJournalIssue,
+  ])? = None,
+) -> Result[@host.ClientRunObservationPlan, NativeClientRunJournalIssue] {
+  @host.read_client_run_observation_plan(
+    wire,
+    definition,
+    program,
+    native_run_observation_codec(before_construction),
+  )
+}
+
+///|
+fn native_cold_compiled_plan(
+  wire : String,
+  reserve : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[@publication.PublicationContract, NativeClientRunJournalIssue] {
+  native_cold_run_plan_input("compiled_plan", wire, reserve).bind(input => {
+    @host.admit_client_run_observation_plan_input(wire, input, CustodyLost)
+  })
+}
+
+///|
+fn native_cold_plan_view(
+  original : @host.ClientRunObservationPlan,
+  reserve : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  native_cold_plan_view_input(original.view, reserve).bind(input => {
+    @host.validate_client_run_observation_plan_view(
+      original,
+      input,
+      CustodyLost,
+      ForeignRun,
+    )
+  })
 }

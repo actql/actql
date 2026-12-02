@@ -1,0 +1,255 @@
+///|
+/// Exact retained Run metadata from the same physical Saved Read. The
+/// publication chain, named Result authority and close still have their owners.
+struct ClientLocalSavedRunOriginal {
+  snapshot : ClientSavedSubmissionSnapshot
+  policy : ClientLocalRunPolicyOriginal
+  original : ClientSavedRunOriginal
+  run_policy_wire : String
+  run_observation_wire : String
+  owner_required : ClientLocalSavedRunSupport?
+}
+
+///|
+/// Original owners needed to use a verified saved Run. Project this only after
+/// authenticating and authorizing that Run.
+pub(all) enum ClientLocalSavedRunSupport {
+  SavedModelOwnerRequired
+  SavedCheckpointOwnerRequired
+  SavedEffectOwnerRequired
+  SavedSourceOwnerRequired
+}
+
+///|
+/// Qualify the already selected Run for the finite installed read policy. The
+/// selector supplies the original snapshot only after its scope, canonical
+/// Reference, Submission and any funded task materials match this Run.
+pub fn[E] inspect_client_local_saved_run_reference(
+  reference : ClientSubmissionReferenceRecord,
+  row : ClientJournalPhysicalRow,
+  intent : ClientSubmittedIntent,
+  selected_policy : (ClientLocalRunPolicyProfile, String, String),
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  fund_run : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  custody_lost : E,
+  fund_nested? : ((Int, Int, Int) -> Result[Unit, E])? = None,
+) -> Result[ClientSavedRunInspection[ClientLocalSavedRunOriginal, E], E] {
+  let (original, run_policy_wire, run_observation_wire) = match
+    inspect_client_saved_run_with_wires(
+      reference,
+      row,
+      custody_lost,
+      Some(fund_run),
+      None,
+      false,
+      None,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let run = original.run
+  let captured_task = run.checkpoint is None &&
+    run.effect_material_originals is None &&
+    client_request_input_cid(run.request) !=
+    source_free_caller_input_intent_cid()
+  let fund_captured_task = if captured_task {
+    guard run.task_materials_cid is Some(_) &&
+      fund_nested is Some(fund) &&
+      captured_task_input_matches_submission(run.request, intent) else {
+      return Err(custody_lost)
+    }
+    Some(fund)
+  } else {
+    None
+  }
+  let (profile, adoption_cid, read_selection_cid) = selected_policy
+  let policy = match
+    admit_client_saved_run_original_policy(
+      original.policy_evidence(),
+      profile,
+      adoption_cid,
+      read_selection_cid,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(custody_lost)
+  }
+  if run.checkpoint is Some(_) || run.effect_material_originals is Some(_) {
+    guard fund_nested is Some(fund) else { return Err(custody_lost) }
+    match
+      fund_client_run_nested_originals(
+        run.checkpoint,
+        run.effect_material_originals,
+        fund,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  let checkpoint = match run.checkpoint {
+    None => None
+    Some(wire) =>
+      match
+        decode_client_checkpoint_journal_row(
+          wire,
+          run.definition,
+          client_checkpoint_journal_limits(),
+        ) {
+        Ok(value) => Some(value)
+        Err(_) => return Err(custody_lost)
+      }
+  }
+  let materials = match run.effect_material_originals {
+    None => None
+    Some(wire) =>
+      match read_client_effect_material_journal_packet(wire) {
+        Ok(packet) if packet.matches_run(
+            row.key,
+            @publication.publication_contract_identity(run.definition),
+          ) => Some(packet)
+        Ok(_) | Err(_) => return Err(custody_lost)
+      }
+  }
+  let owner_required : ClientLocalSavedRunSupport? = if checkpoint is Some(_) {
+    Some(SavedCheckpointOwnerRequired)
+  } else if materials is Some(_) {
+    Some(SavedEffectOwnerRequired)
+  } else if captured_task {
+    Some(SavedSourceOwnerRequired)
+  } else {
+    None
+  }
+  let inspection = client_saved_source_free_run_inspection(original)
+  let complete = (snapshot : ClientSavedSubmissionSnapshot) => {
+    if fund_captured_task is Some(fund) {
+      guard snapshot.task_materials is Some(task) else {
+        return Err(custody_lost)
+      }
+      let funding_issue : Ref[E?] = Ref(None)
+      if !saved_captured_task_matches_run(
+          task,
+          run.definition,
+          original.evidence.observation,
+          (_, bytes, nodes, depth) => {
+            match fund(bytes, nodes, depth) {
+              Ok(_) => true
+              Err(issue) => {
+                funding_issue.val = Some(issue)
+                false
+              }
+            }
+          },
+        ) {
+        return Err(funding_issue.val.unwrap_or(custody_lost))
+      }
+    }
+    if materials is Some(packet) && !packet.matches_submission(snapshot.record) {
+      return Err(custody_lost)
+    }
+    match
+      confirm_client_saved_submission_cancellation(snapshot, read, custody_lost) {
+      Ok(true) =>
+        Ok({
+          snapshot,
+          policy,
+          original,
+          run_policy_wire,
+          run_observation_wire,
+          owner_required,
+        })
+      Ok(false) => Err(custody_lost)
+      Err(issue) => Err(issue)
+    }
+  }
+  Ok({
+    inspection: {
+      ..inspection,
+      checkpoint: checkpoint.map(value => value.effect_ledger),
+      task_materials_cid: run.task_materials_cid,
+    },
+    complete,
+  })
+}
+
+///|
+pub fn ClientLocalSavedRunOriginal::support(
+  self : ClientLocalSavedRunOriginal,
+) -> ClientLocalSavedRunSupport? {
+  if self.owner_required is Some(_) {
+    return self.owner_required
+  }
+  if self.snapshot.state_original is Some(state) && state.requires_model_proof() {
+    Some(SavedModelOwnerRequired)
+  } else {
+    None
+  }
+}
+
+///|
+pub fn ClientLocalSavedRunOriginal::originals(
+  self : ClientLocalSavedRunOriginal,
+) -> (
+  ClientSavedSubmissionSnapshot,
+  ClientLocalRunPolicyOriginal,
+  ClientRunObservationOriginals,
+) {
+  (self.snapshot, self.policy, self.original.evidence.observation)
+}
+
+///|
+/// Exact binding decoded from this same authenticated Run row. The selected
+/// publication namespace, authority and live physical Store remain separate.
+pub fn ClientLocalSavedRunOriginal::publication_binding(
+  self : ClientLocalSavedRunOriginal,
+) -> String? {
+  self.original.run.publication_binding
+}
+
+///|
+/// The retained Policy packet from the Run already decoded on this Saved Read.
+pub fn ClientLocalSavedRunOriginal::publication_policy_original(
+  self : ClientLocalSavedRunOriginal,
+) -> String? {
+  self.original.run.publication_policy_originals
+}
+
+///|
+/// The bounded original reader acquired this row and decoded it together.
+pub fn ClientLocalSavedRunOriginal::run(
+  self : ClientLocalSavedRunOriginal,
+) -> (ClientJournalPhysicalRow, ClientRunJournalEncoding) {
+  (self.snapshot.run.unwrap(), self.original.run)
+}
+
+///|
+/// Retain the same publication authority operand used by request cancellation.
+pub fn ClientLocalSavedRunOriginal::cancellation_run(
+  self : ClientLocalSavedRunOriginal,
+) -> ClientRequestCancellationRun {
+  { record: self.original.run, }
+}
+
+///|
+/// Restore the exact observed state while the original Read is active.
+/// Current operation authorization and any physical Model proof stay with
+/// the caller. The Run control revision and Submission observation stay distinct.
+pub fn[E] ClientLocalSavedRunOriginal::restore_state(
+  self : ClientLocalSavedRunOriginal,
+  model? : (
+    (String, String) -> Result[@publication.BoundModelHttpFailure, E],
+    (String, String) -> Result[Unit, E],
+  )? = None,
+) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]] {
+  let record = self.snapshot.record
+  restore_client_saved_run_state(
+    self.original.run.definition,
+    self.original.revision,
+    None,
+    record.run_state_original,
+    record.run_state_observation,
+    self.snapshot.state_original,
+    model~,
+  )
+}

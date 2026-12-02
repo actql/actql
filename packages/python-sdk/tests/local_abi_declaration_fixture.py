@@ -8,6 +8,7 @@ from functools import cache, wraps
 import importlib.util
 from pathlib import Path
 import re
+from struct import pack
 from unittest import TestCase
 
 
@@ -26,6 +27,18 @@ def current_owner_abi() -> int:
 
 def assert_current_local_abi(case: TestCase, actual: int) -> None:
     case.assertEqual(actual, current_owner_abi())
+
+
+SAVED_DESCRIPTOR_FIELDS = (b'payload-original', b'sha256:' + b'1' * 64, b'sha256:' + b'2' * 64,
+                           b'sha256:' + b'3' * 64, b'alloc-original')
+SAVED_DESCRIPTOR_U64 = (2**64 - 1, 2**63 + 2, 17, 5, 9)
+
+
+def saved_descriptor_fixture(raw, *, fields=SAVED_DESCRIPTOR_FIELDS, revision=23,
+                             result=2, binding=3, deadline=4000000, child=29):
+    return (pack('<qIBBq5Q5H', revision, len(raw), result, binding, deadline,
+                 *SAVED_DESCRIPTOR_U64, *map(len, fields))
+            + raw + b''.join(fields) + pack('<I', child))
 
 
 def original_byte_fixture_port(original):

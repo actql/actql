@@ -41,12 +41,16 @@ test "CLI Checkpoint metadata requires original files and is unavailable in Remo
 
 ///|
 test "CLI Checkpoint metadata compiles the original typed Host caller without Work or Store" {
-  let caller : (
-    @local_host.NativeLocalHostConnection,
-    LocalHostSettings,
-    @local_crypto.Library,
-    String,
-    @argparse.Matches,
-  ) -> String raise ClientStop = local_checkpoint_metadata_lookup
+  let caller = fn(
+    host : @local_host.NativeLocalHostConnection,
+    settings : LocalHostSettings,
+    crypto : @local_crypto.Library,
+    input : String,
+    child : @argparse.Matches,
+  ) raise ClientStop {
+    local_checkpoint_metadata_lookup_with_capture(
+      host, settings, crypto, input, child,
+    )
+  }
   caller |> ignore
 }

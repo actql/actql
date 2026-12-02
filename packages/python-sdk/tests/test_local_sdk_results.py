@@ -111,7 +111,7 @@ class SDKResultAssemblyTests(unittest.TestCase):
                     if name == 'reserve_from_compute':
                         self.assertEqual(args, (compute.core.handle, 0, host._configuration.handle))
                         self.assertEqual(completed, {5013, 5019})
-                        exports[6001] = {'feed': 0, 'advance': 0}
+                        exports[6001] = 0
                         return 6001
                     if name == 'reserve_chunk':
                         self.assertEqual(args[0], 6001)
@@ -121,11 +121,11 @@ class SDKResultAssemblyTests(unittest.TestCase):
                     if name == 'produce_chunk': next_chunk[0] += 1
                     elif name == 'chunk_final': return int(next_chunk[0] == 2)
                     elif name == 'close_chunk': return core._cleanup(chunks[args[0]])
-                    elif name == 'feed': exports[args[0]]['feed'] += 1
-                    elif name == 'inputs_ready': return 0 if exports[args[0]]['feed'] >= 2 else -7
-                    elif name == 'advance': exports[args[0]]['advance'] += 1
-                    elif name == 'progress': return (int(exports[args[0]]['advance'] >= 2), 1)[args[1]]
-                    elif name not in ('start', 'finish_preparation', 'close'):
+                    elif name == 'advance_wait':
+                        self.assertGreater(args[1], 0)
+                        exports[args[0]] += 1
+                        return int(exports[args[0]] >= 2)
+                    elif name != 'close':
                         self.fail('Unexpected Result operation ' + name)
                     return 0
                 if family == 'publication':
@@ -136,10 +136,11 @@ class SDKResultAssemblyTests(unittest.TestCase):
                         handle = 100 + args[2]
                         publications[handle] = [args[2], 0]
                         return handle
-                    if name == 'advance': publications[args[0]][1] += 1
-                    elif name == 'progress': return (int(publications[args[0]][1] >= 2), 1)[args[1]]
+                    if name == 'advance_wait_capture':
+                        publications[args[0]][1] += 1
+                        return 2 + int(publications[args[0]][1] >= 2)
                     elif name in ('retire_output', 'close'): return core._cleanup(publications[args[0]][0])
-                    elif name not in ('prepare', 'finish'): self.fail('Unexpected publication operation ' + name)
+                    else: self.fail('Unexpected publication operation ' + name)
                     return 0
             return previous(family, name, *args)
         core._call = original_byte_fixture_port(call)
@@ -190,7 +191,7 @@ class SDKResultAssemblyTests(unittest.TestCase):
         with TemporaryDirectory(prefix='actql-sdk-results-') as directory:
             host, core, compute, preflight, publisher, calls, failures = self.host(Path(directory))
             results = host._execute_original_tasks(compute, preflight, publisher)
-            failures['publication', 'advance'] = -32
+            failures['publication', 'advance_wait_capture'] = -32
             with self.assertRaises(LocalCoreError): host._capture_original_results(compute, preflight, results)
             self.assertIs(core._result_loans[results[0].handle], results[0])
             self.assertEqual(len(host._publications), 1)
@@ -355,11 +356,11 @@ class SDKResultAssemblyTests(unittest.TestCase):
             binding = host._installation.binding
             original = binding.inspect
             readers = []
-            def inspect(consume):
+            def inspect(consume, **options):
                 def entered(current):
                     readers.append(core._journal_callbacks(current.ticket).reader)
                     consume(current)
-                original(entered)
+                original(entered, **options)
             with patch.object(binding, 'inspect', side_effect=inspect):
                 results = host._execute_original_tasks(compute, preflight, publisher)
                 task_readers = len(readers)
@@ -398,8 +399,10 @@ class SDKResultAssemblyTests(unittest.TestCase):
             original = core.drive_task_step
             def mutate(task, quantum):
                 result = original(task, quantum)
-                store._connection.execute('INSERT INTO core_bytes(key,generation,payload) VALUES(?,0,?)',
-                    (store.namespaced_key('client_local_settings', 'unexpected'), b'{}'))
+                changed = store._connection.execute(
+                    'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?, ?, 0, ?)',
+                    ('client_local_settings', 'unexpected', b'{}'))
+                self.assertEqual(changed.rowcount, 1)
                 return result
             with patch.object(core, 'drive_task_step', side_effect=mutate), \
                     patch.object(core, 'close_task', return_value=False):

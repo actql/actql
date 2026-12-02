@@ -31,7 +31,7 @@ test "submitted append early Retained keeps the same material through the comple
   ).unwrap()
   let reads : Array[String] = []
   let validators = Ref(0)
-  let constructors = Ref(0)
+  let constructors : Array[ClientSubmittedJournalConstruction] = []
   let actual = prepare_client_submitted_journal_append_with_task_original(
     record.reference,
     record.intent,
@@ -49,8 +49,8 @@ test "submitted append early Retained keeps the same material through the comple
     },
     "custody",
     Some(original),
-    before_decode_construction=Some(_ => {
-      constructors.val += 1
+    before_decode_construction=Some(stage => {
+      constructors.push(stage)
       Ok(())
     }),
     before_construction=Some((_, _, _) => Err(CapacityExceeded)),
@@ -69,7 +69,7 @@ test "submitted append early Retained keeps the same material through the comple
     "client_task_run_materials",
   ])
   assert_eq(validators.val, 1)
-  assert_eq(constructors.val, 2)
+  assert_submitted_decode_handoffs(constructors, 1)
 }
 
 ///|

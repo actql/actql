@@ -44,7 +44,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
     !receiver.closing &&
     !receiver.borrowed_read &&
     receiver.primary is None &&
-    receiver.capture.read_callback_active &&
+    receiver.capture.read_operation.is_entered() &&
     bridge.pending_scope() is Ok(false) else {
     self.retain(OriginalOperation(None, StoreOperationUnavailable)) |> ignore
     return Err(@native_publication.CommitFenceUnavailable)

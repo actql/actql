@@ -161,7 +161,7 @@ class ObservationTransferTests(unittest.TestCase):
             self.assertEqual(sql.count('BEGIN'), 1)
             self.assertEqual(sql.count('ROLLBACK'), 1)
             self.assertFalse(any(q.startswith(('COMMIT', 'INSERT', 'UPDATE', 'DELETE')) for q in sql))
-            self.assertFalse(any(name in ('finish_commit', 'finish_observation', 'advance_observation') for _, name, _ in calls))
+            self.assertFalse(any(name in ('finish_commit', 'advance_wait_observation') for _, name, _ in calls))
             self.assertIs(core._loans[7], parent)
             state['borrow'] = False
             self.assertTrue(transfer.close())
@@ -177,7 +177,7 @@ class ObservationTransferTests(unittest.TestCase):
                     transfer.transfer_not_found()
                 self.assertEqual(packets, [expected])
                 self.assertEqual(calls[-1][1], 'prepare_observation')
-                self.assertFalse(any(name in ('finish_commit', 'finish_observation') for _, name, _ in calls))
+                self.assertFalse(any(name in ('finish_commit', 'advance_wait_observation') for _, name, _ in calls))
                 state['borrow'] = False
                 self.assertTrue(transfer.close())
 

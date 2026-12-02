@@ -12,7 +12,7 @@ import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {releaseNearestRequiredFixturePaths, releaseNearestRequiredEnvironment} from './release-nearest-required-fixtures.mjs';
 import {createTransportOwner, transportModes} from './fixtures/packed-query-transport-owner.mjs';
-import {auditNearestRequiredTransport} from '../reviews/2026-10-14-nearest-required-release-matrix/public-audit.mjs';
+import {auditNearestRequiredTransport} from './release-nearest-required-public-audit.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const [input, receiptPath, ...extra] = process.argv.slice(2);

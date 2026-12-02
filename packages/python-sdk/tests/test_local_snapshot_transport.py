@@ -5,6 +5,7 @@ from unittest.mock import patch
 import unittest
 from dataclasses import replace
 from threading import Thread
+from types import SimpleNamespace
 
 from actql_sdk._local_journal_port import _JournalCallbacks
 from actql_sdk._local_core import LocalCoreError
@@ -14,6 +15,12 @@ import test_local_submission_lookup as lookup_fixture
 
 
 class SnapshotTransportTests(unittest.TestCase):
+    def _change_epoch_revision(self, store, revision):
+        changed = store._connection.execute(
+            'UPDATE main.actql_records SET revision=? WHERE namespace=? AND record_key=?',
+            (revision, '', 'epoch'))
+        self.assertEqual(changed.rowcount, 1)
+
     def test_original_journal_row_transfer_has_only_query_entry_and_return_currents(self):
         with TemporaryDirectory(prefix='actql-direct-journal-row-') as directory:
             store = LocalByteStore(Path(directory) / 'original.sqlite', max_records=8,
@@ -108,7 +115,7 @@ class SnapshotTransportTests(unittest.TestCase):
                     if armed:
                         calls.append(True)
                         if len(calls) == stop:
-                            store._connection.execute('UPDATE core_bytes SET generation=1 WHERE key=?', ('epoch',))
+                            self._change_epoch_revision(store, 1)
                 def inspect(reader):
                     armed.append(True)
                     with self.assertRaises(LocalStorageError) as first:
@@ -140,7 +147,10 @@ class SnapshotTransportTests(unittest.TestCase):
                 observed = []
                 def consume(row):
                     observed.append(row[1].payload)
-                    store._connection.execute('UPDATE core_bytes SET payload=? WHERE key=?', (b'changed-row', key))
+                    changed = store._connection.execute(
+                        'UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                        (b'changed-row', 'original', 'one'))
+                    self.assertEqual(changed.rowcount, 1)
                 with patch.object(store, '_read_bytes_locked', wraps=store._read_bytes_locked) as reads:
                     consume(reader.query_current(reader, 1, 'original', 'one', current))
                     self.assertEqual(reads.call_count, 0)  # No arbitrary callback runs within the physical query
@@ -194,14 +204,14 @@ class SnapshotTransportTests(unittest.TestCase):
             mutate, original_failure = [], []
             def current():
                 if mutate:
-                    store._connection.execute('UPDATE core_bytes SET generation=1 WHERE key=?', ('epoch',))
+                    self._change_epoch_revision(store, 1)
             def inspect(reader):
                 reader.read('original', 'one', lambda _: None)
                 reader.check_fences(reader, (ByteFence('epoch', 0, b'original-epoch'),))
                 mutate.append(True)
                 with self.assertRaises(LocalStorageError) as caught: reader.current()
                 mutate.clear()
-                store._connection.execute('UPDATE core_bytes SET generation=0 WHERE key=?', ('epoch',))
+                self._change_epoch_revision(store, 0)
                 # Repairing fixture bytes does not unpoison an original reader.
                 with self.assertRaises(LocalStorageError) as second:
                     reader.current()
@@ -290,7 +300,8 @@ class SnapshotTransportTests(unittest.TestCase):
                 reader.check_fences(reader, (ByteFence('epoch', 0, b'original-epoch'),))
                 schema = store._connection.execute('PRAGMA schema_version').fetchone()[0]
                 changes = store._connection.total_changes
-                store._connection.execute('CREATE TEMP TABLE core_bytes(key TEXT, generation INTEGER, payload BLOB)')
+                store._connection.execute(
+                    'CREATE TEMP TABLE actql_records(namespace TEXT, record_key TEXT, revision INTEGER, body BLOB)')
                 self.assertEqual(store._connection.total_changes, changes)
                 self.assertEqual(store._connection.execute('PRAGMA schema_version').fetchone()[0], schema)
                 with self.assertRaises(LocalStorageError): reader.current()
@@ -352,7 +363,8 @@ class SnapshotTransportTests(unittest.TestCase):
             rows = []
             def consume(row):
                 rows.append(row)
-                store._connection.execute('CREATE TEMP TABLE core_bytes(key TEXT, generation INTEGER, payload BLOB)')
+                store._connection.execute(
+                    'CREATE TEMP TABLE actql_records(namespace TEXT, record_key TEXT, revision INTEGER, body BLOB)')
             original_failure = []
             def inspect(reader):
                 with self.assertRaises(LocalStorageError) as first:
@@ -409,7 +421,7 @@ class SnapshotTransportTests(unittest.TestCase):
                 reader.read('original', 'one', lambda _: None)
                 before = store._connection.total_changes
                 store._connection.execute('SAVEPOINT original_test')
-                store._connection.execute('UPDATE core_bytes SET generation=1 WHERE key=?', ('epoch',))
+                self._change_epoch_revision(store, 1)
                 store._connection.execute('ROLLBACK TO original_test')
                 store._connection.execute('RELEASE original_test')
                 self.assertGreater(store._connection.total_changes, before)
@@ -431,10 +443,12 @@ class SnapshotTransportTests(unittest.TestCase):
             store.compare_exchange('epoch', None, b'original-epoch')
             foreign = sqlite3.connect(':memory:', isolation_level=None)
             self.addCleanup(foreign.close)
-            foreign.execute('CREATE TABLE core_bytes(key TEXT, generation INTEGER, payload BLOB)')
-            foreign.execute('INSERT INTO core_bytes VALUES(?,?,?)', ('epoch', 0, b'original-epoch'))
+            foreign.execute(
+                'CREATE TABLE actql_records(namespace TEXT, record_key TEXT, revision INTEGER, body BLOB)')
+            foreign.execute('INSERT INTO actql_records VALUES(?,?,?,?)', ('', 'epoch', 0, b'original-epoch'))
             # The original Store's singleton usage row counts as one mutation.
-            foreign.execute('UPDATE core_bytes SET payload=payload WHERE key=?', ('epoch',))
+            foreign.execute('UPDATE actql_records SET body=body WHERE namespace=? AND record_key=?',
+                            ('', 'epoch'))
             for schema in ('main', 'temp'):
                 version, = store._connection.execute(f'PRAGMA {schema}.schema_version').fetchone()
                 foreign.execute(f'PRAGMA {schema}.schema_version={version}')
@@ -549,7 +563,7 @@ class SnapshotTransportTests(unittest.TestCase):
             armed = []
             def current():
                 if armed:
-                    store._connection.execute('UPDATE core_bytes SET generation=1 WHERE key=?', ('epoch',))
+                    self._change_epoch_revision(store, 1)
             def inspect(reader):
                 reader.read('original', 'absent', lambda row: self.assertIsNone(row))
                 armed.append(True)
@@ -657,7 +671,7 @@ class SnapshotTransportTests(unittest.TestCase):
             store.compare_exchange(store.namespaced_key('original', 'one'), None, b'original-row')
             callbacks = _JournalCallbacks(lambda: None, store)
             def changed():
-                store._connection.execute('UPDATE core_bytes SET generation=1 WHERE key=?', ('epoch',))
+                self._change_epoch_revision(store, 1)
             def inspect(reader):
                 callbacks.reader = reader
                 self.assertEqual(callbacks.begin(1, 8, 3), 0)
@@ -737,20 +751,81 @@ class SnapshotTransportTests(unittest.TestCase):
             with self.subTest(after_copy=after_copy), TemporaryDirectory(prefix='actql-lookup-fence-') as directory:
                 fixture = lookup_fixture.LocalSubmissionLookupTests()
                 self.addCleanup(fixture.doCleanups)
-                host, core, _, _, _ = fixture.fixture(directory,
+                host, core, _, _, submission = fixture.fixture(directory,
                     {'kind': 'ready', 'intentCid': 'sha256:' + 'e' * 64,
-                     'admission': json.dumps(admission)}, run_reference=reference)
+                     'admission': json.dumps(admission)})
                 failure = LocalCoreError('validate_submission_lookup', -32)
                 validations = [None, failure] if after_copy else [failure]
                 with patch.object(core, 'validate_submission_lookup', side_effect=validations):
                     with self.assertRaises(LocalCoreError) as failed:
-                        host._read_original_reference(reference, kind=5)
+                        host._read_original_reference(submission, kind=4)
                 self.assertIs(failed.exception, failure)
                 output = host._projections[-1]
                 self.assertIs(core._loans[output.ticket], output)
                 self.assertEqual(bool(core._inputs[output.ticket].payload), after_copy)
                 self.assertFalse(host._run_loans)
                 self.assertFalse(host._physical_work)
+                self.assertTrue(host.close())
+
+    def test_attachment_copy_keeps_the_original_reader_and_bounds(self):
+        import json
+        reference = {'namespaceId': 'local', 'authorityScopeCid': 'sha256:' + 'a' * 64,
+                     'runDefinitionCid': 'sha256:' + 'd' * 64}
+        wire = json.dumps({'ref': reference, 'durability': 'durable', 'revision': 7}).encode()
+        for mode in ('complete', 'out-of-memory', 'changed-reader'):
+            with self.subTest(mode=mode), TemporaryDirectory(prefix='actql-attachment-copy-') as directory:
+                fixture = lookup_fixture.LocalSubmissionLookupTests()
+                self.addCleanup(fixture.doCleanups)
+                host, core, _, _, _ = fixture.fixture(directory, wire, run_reference=reference)
+                installation = host._active()
+                source = host._copy(json.dumps(reference).encode())
+                value = core.reserve_submission_projection(host._configuration.handle, source, 5,
+                                                           cleanup=lambda: True)
+                host._projections.append(value)
+                host._append_sources[value.ticket] = source
+                calls, copies = [], []
+                original_call = core._call
+                offset = 32
+                connection = installation._store._connection
+
+                class Memory:
+                    def data_len(self, store):
+                        return offset + len(wire)
+
+                    def read(self, store, start, stop):
+                        copies.append((start, stop))
+                        return bytearray(wire)
+
+                def call(family, name, *args):
+                    if (family, name) != ('submission', 'read_saved_admission'):
+                        return original_call(family, name, *args)
+                    calls.append(args)
+                    self.assertTrue(connection.in_transaction)
+                    if mode == 'changed-reader':
+                        changed = connection.execute('UPDATE main.actql_records SET body = body')
+                        self.assertGreater(changed.rowcount, 0)
+                    return (len(wire) << 32) | (offset + (mode == 'out-of-memory'))
+
+                with (patch.object(core, '_call', side_effect=call),
+                      patch.object(core, '_read_closed_projection',
+                                   wraps=type(core)._read_closed_projection.__get__(core)),
+                      patch.object(core, '_closed_publisher_memory', return_value=True),
+                      patch.object(core, '_exports', {'memory': Memory()}, create=True),
+                      patch.object(core, '_store', object(), create=True)):
+                    copied = []
+                    def inspect(current):
+                        copied.append(core.read_saved_submission_admission(value, current))
+                    if mode == 'complete':
+                        installation.binding.inspect(inspect)
+                        self.assertEqual(copied, [wire])
+                    else:
+                        issue = LocalCoreError if mode == 'out-of-memory' else LocalStorageError
+                        with self.assertRaises(issue):
+                            installation.binding.inspect(inspect)
+                        self.assertEqual(copied, [])
+                        self.assertEqual(core._inputs[value.ticket].payload, b'')
+                self.assertEqual(calls, [(value.handle, installation.binding._current.handle)])
+                self.assertEqual(copies, [] if mode == 'out-of-memory' else [(offset, offset + len(wire))])
                 self.assertTrue(host.close())
 
     def test_original_transport_does_not_reobserve_semantics_between_query_fences(self):
@@ -826,14 +901,14 @@ class SnapshotTransportTests(unittest.TestCase):
             core._invoking = True
             try:
                 with patch.object(binding, '_physical_current', wraps=binding._physical_current) as physical:
-                    self.assertEqual(core._journal_current_operation(current.ticket), core._host_operation_id)
+                    binding._require_observation_frame(core, current, binding._observed_reader)
                     self.assertEqual(physical.call_count, 1)
             finally:
                 core._invoking = False
         with core._host_operation():
             binding.inspect(consume)
 
-    def test_reference_produce_and_copy_share_only_the_adjacent_validation(self):
+    def test_reference_attachment_returns_admission_from_the_same_read(self):
         fixture = lookup_fixture.LocalSubmissionLookupTests()
         self.addCleanup(fixture.doCleanups)
         reference = {'namespaceId': 'local', 'authorityScopeCid': 'sha256:' + 'a' * 64,
@@ -845,9 +920,41 @@ class SnapshotTransportTests(unittest.TestCase):
                 {'kind': 'ready', 'intentCid': 'sha256:' + 'e' * 64,
                  'admission': json.dumps(admission)}, run_reference=reference)
             self.assertEqual(json.loads(host._read_original_reference(reference, kind=5)), admission)
-            self.assertEqual(counts, {'produce': 1, 'validate': 2})
+            self.assertEqual(counts, {'produce': 1, 'validate': 0})
             self.assertFalse(host._run_loans)
             self.assertFalse(host._physical_work)
+            self.assertTrue(host.close())
+
+    def test_mock_saved_attachment_lends_the_distinct_publication_reader(self):
+        import json
+        fixture = lookup_fixture.LocalSubmissionLookupTests()
+        self.addCleanup(fixture.doCleanups)
+        reference = {'namespaceId': 'local', 'authorityScopeCid': 'sha256:' + 'a' * 64,
+                     'runDefinitionCid': 'sha256:' + 'd' * 64}
+        admission = {'ref': reference, 'durability': 'durable', 'revision': 7}
+        with TemporaryDirectory(prefix='actql-mock-saved-readers-') as directory:
+            host, core, _, counts, _ = fixture.fixture(directory, {
+                'kind': 'ready', 'intentCid': 'sha256:' + 'e' * 64,
+                'admission': json.dumps(admission)}, run_reference=reference)
+            binding = host._installation.binding
+            original = core.read_saved_submission_admission
+
+            def read(output, current):
+                physical = core._inputs[current.ticket]
+                journal = core._journal_callbacks(current.ticket)
+                publication = core._journal_callbacks(physical.publication_ticket)
+                self.assertIs(journal.reader.owner, binding._store)
+                self.assertIs(publication.reader.owner, binding._publication)
+                self.assertTrue(binding._store._connection.in_transaction)
+                self.assertTrue(binding._publication._connection.in_transaction)
+                return original(output, current)
+
+            with (patch.object(host, '_project_configuration', SimpleNamespace(_mock_inputs=object())),
+                  patch.object(core, 'read_saved_submission_admission', side_effect=read)):
+                self.assertEqual(json.loads(host._read_original_reference(reference, kind=5)), admission)
+            self.assertFalse(binding._store._connection.in_transaction)
+            self.assertFalse(binding._publication._connection.in_transaction)
+            self.assertEqual(counts, {'produce': 1, 'validate': 0})
             self.assertTrue(host.close())
 
 

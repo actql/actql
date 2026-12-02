@@ -16,8 +16,9 @@ from actql_sdk._local_storage import (
     _DurableStoreLimits,
 )
 
+from actql_sdk._local_sqlite_format_generated import APPLICATION_ID
 from actql_sdk._local_storage_physical import (
-    _APPLICATION_ID, _CAPACITY_SCHEMA, _RUN_DEFINITION_INDEX, _SCHEMA, _SQLiteByteDatabase,
+    _SQLiteByteDatabase,
     _PhysicalWriteNotApplied,
 )
 
@@ -234,8 +235,8 @@ class PhysicalCapacityTests(unittest.TestCase):
                 original_preserved()
 
                 store._connection.execute("""
-                    CREATE TEMP TRIGGER suppress_submit BEFORE UPDATE ON main.core_bytes
-                    WHEN OLD.key = 'namespace:24:client_submitted_intents:candidate'
+                    CREATE TEMP TRIGGER suppress_submit BEFORE UPDATE ON main.actql_records
+                    WHEN OLD.namespace = 'client_submitted_intents' AND OLD.record_key = 'candidate'
                     BEGIN SELECT RAISE(IGNORE); END
                 """)
                 with self.assertRaises(_PhysicalWriteNotApplied):
@@ -318,7 +319,7 @@ class PhysicalCapacityTests(unittest.TestCase):
 
                 def deny_entry(operation, table, column, database, source):
                     return (sqlite3.SQLITE_DENY if operation == sqlite3.SQLITE_INSERT
-                            and table == 'core_bytes' else sqlite3.SQLITE_OK)
+                            and table == 'actql_records' else sqlite3.SQLITE_OK)
 
                 store._connection.set_authorizer(deny_entry)
                 with self.assertRaises(sqlite3.DatabaseError):
@@ -507,9 +508,12 @@ print('original reservation retained')
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'old.sqlite'
             with sqlite3.connect(path, isolation_level=None) as old:
-                for sql in (_SCHEMA, _CAPACITY_SCHEMA, _RUN_DEFINITION_INDEX):
-                    old.execute(sql)
-                old.execute(f'PRAGMA application_id = {_APPLICATION_ID}')
+                old.execute("""CREATE TABLE core_bytes (
+                    key TEXT PRIMARY KEY COLLATE BINARY NOT NULL,
+                    generation INTEGER NOT NULL CHECK(generation >= 0),
+                    payload BLOB NOT NULL CHECK(typeof(payload) = 'blob')
+                ) STRICT, WITHOUT ROWID""")
+                old.execute(f'PRAGMA application_id = {APPLICATION_ID}')
                 old.execute('INSERT INTO core_bytes VALUES (?,0,?)', ('original', b'keep'))
                 path.chmod(0o600)
                 before = self.files(path)
@@ -592,7 +596,7 @@ print('original reservation retained')
                         with LocalByteStore(path, **options):
                             pass
                 self.assertEqual([call.args[0] for call in connect.call_args_list],
-                                 [path.as_uri() + '?mode=ro'])
+                                 [path.as_uri() + '?mode=ro&immutable=1'])
                 self.assertEqual(self.files(path), before)
 
     def test_missing_capacity_catalog_refuses_without_rewriting_original_bytes(self) -> None:
@@ -609,5 +613,5 @@ print('original reservation retained')
                 self.store(path)
             self.assertEqual(path.read_bytes(), original)
             connection = sqlite3.connect(path)
-            self.assertEqual(connection.execute('SELECT payload FROM core_bytes').fetchone()[0], b'original Core bytes')
+            self.assertEqual(connection.execute('SELECT body FROM actql_records').fetchone()[0], b'original Core bytes')
             connection.close()

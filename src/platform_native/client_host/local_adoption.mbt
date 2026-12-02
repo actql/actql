@@ -4,13 +4,16 @@
 /// execution Owner. Final journal adoption is required before protected work.
 struct NativeLocalAdoptionSession {
   parent : @filesystem.Root
+  parent_path : String
   root : @filesystem.Root
   source_root : @filesystem.Root
+  source_path : String
   source_ownership : @filesystem.NativeFileOwnership
-  lock : @filesystem.Lock
+  lock : @filesystem.Lock?
   source_name : String
   source_generation : @filesystem.NativeFileGeneration
   source_body : Bytes
+  saved_account : NativeLocalSavedAccountOriginal?
   configuration : @authorization.AdmittedAccountConfiguration
   settings : NativeLocalConfigurationSelection
   existing_only : Bool
@@ -22,6 +25,10 @@ struct NativeLocalAdoptionSession {
   intent_body : Bytes
   intent_generation : @filesystem.NativeFileGeneration
   intent_cid : String
+  journal_installation : @host.ClientLocalJournalInstallationOriginal
+  canonical_journal : @host.ClientLocalJournalInstallationOriginal?
+  retained_product : NativeLocalRetainedProductOpening?
+  initialization : NativeLocalJournalInitialization
   mut closed : Bool
   mut close_pending : Bool
   mut read_cleanup : NativeLocalAdoptionIssue?
@@ -41,6 +48,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   CustodyLost
   SourceChanged
   AmbiguousInitialization
+  InterruptedInitialization
   Closed
   Encoding
   Crypto(@crypto.NativeSignatureIssue)
@@ -49,6 +57,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   ReadPending(@filesystem.Reader, @filesystem.NativeFilesystemIssue)
   WritePending(@filesystem.Writer, @filesystem.NativeFilesystemIssue)
   Physical(@sqlite.NativeSqliteIssue)
+  PublicationBootstrap(@publication_store.NativePublicationStoreIssue)
   Epoch(NativeClientEpochIssue)
   Journal(NativeClientRunJournalIssue)
   Fenced
@@ -80,6 +89,8 @@ pub fn NativeLocalAdoptionIssue::requires_transaction_reconciliation(
 ) -> Bool {
   match self {
     TransactionUnknown => true
+    PublicationBootstrap(@publication_store.PublicationInitialization(failure)) =>
+      failure.outcome == @sqlite.CommitUnknown
     JournalStepFailed(step, _) => step.requires_reconciliation()
     Journal(issue) | InstallationReadTransactionFailure(_, issue) =>
       issue.requires_transaction_reconciliation()
@@ -345,7 +356,11 @@ fn NativeLocalAdoptionSession::check_original_after_read_custody(
     self.source_root.verify_generation(self.source_name, self.source_generation) else {
     return Err(SourceChanged)
   }
-  Ok(())
+  match self.saved_account {
+    Some(account) =>
+      account.check_current(self.parent, self.source_name, construction)
+    None => Ok(())
+  }
 }
 
 ///|
@@ -402,7 +417,9 @@ fn NativeLocalAdoptionSession::stage_configuration_after_read_custody(
       // account file, even if both its content and creation witness disappeared.
       for
         name in [
-          "client.sqlite3", "journal-custody.json", "journal-initializing.json",
+          self.journal_filename(),
+          "journal-custody.json",
+          "journal-initializing.json",
         ] {
         match self.root.inspect_generation(name) {
           Ok(None) => ()
@@ -515,7 +532,7 @@ pub fn NativeLocalAdoptionSession::close(
   // Fence reuse before releasing the exclusive physical claim, including a
   // failed/unknown close. A closed descriptor must never authorize another copy.
   self.lock_close_attempted = true
-  self.close_pending = !self.lock.close()
+  self.close_pending = self.lock is Some(lock) && !lock.close()
   !self.close_pending
 }
 
@@ -525,7 +542,7 @@ fn NativeLocalAdoptionSession::retain_read_issue(
   issue : NativeLocalAdoptionIssue,
 ) -> NativeLocalAdoptionIssue {
   match issue {
-    ReadAcquisitionFailure(_) | ReadPending(_, _) =>
+    ReadAcquisitionFailure(_) | ReadPending(_, _) | WritePending(_, _) =>
       match self.read_cleanup {
         Some(original) => original
         None => {
@@ -546,6 +563,7 @@ fn NativeLocalAdoptionSession::retry_read_cleanup(
   let cleaned = match original {
     ReadAcquisitionFailure(failure) => failure.retry_cleanup()
     ReadPending(reader, _) => reader.close()
+    WritePending(writer, _) => writer.cancel()
     _ => return Err(original)
   }
   match cleaned {

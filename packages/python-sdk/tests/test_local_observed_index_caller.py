@@ -22,9 +22,9 @@ class ObservedIndexCallerTests(unittest.TestCase):
         observed = {}
         state['observed_checked'] = False
         def call(family, name, *args):
-            if family == 'publication' and name == 'finish_observation':
+            if family == 'publication' and name == 'advance_wait_observation':
                 code = previous(family, name, *args)
-                state['observed_checked'] = code == 4
+                state['observed_checked'] = code >= 0 and code & 7 == 4
                 return code
             if family == 'publication_commit_export' and name == 'produce_observed_index':
                 calls.append((family, name, args))
@@ -53,7 +53,6 @@ class ObservedIndexCallerTests(unittest.TestCase):
         # model the real Core's distinct observation/output borrow tickets.
         state['borrow'] = False
         host = InstalledLocalHost.__new__(InstalledLocalHost)
-        host._sdk_read_evidence = {}
         host._sdk_deliveries = {}
         host._original, host._closing, host._core = host, False, core
         host._installation = SimpleNamespace()
@@ -61,8 +60,7 @@ class ObservedIndexCallerTests(unittest.TestCase):
         return values, host
 
     def ready(self, caller):
-        self.assertTrue(caller.advance(7).ready)
-        self.assertEqual(caller.finish(), 'adopt_committed_index')
+        self.assertEqual(caller.advance_wait(7)[1], 'adopt_committed_index')
 
     def cleanup(self, projection, facts, transfers):
         self.assertTrue(projection.retire_outputs())

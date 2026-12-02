@@ -255,9 +255,8 @@ test "initial Signing commit response loss preserves same original or missing re
       "initial-original-unknown-" + lost.to_string(),
     )
     let material = session.create_initial_signing_material(crypto).unwrap()
-    let (ownership, adoption) = session.prepare_journal_file(crypto).unwrap()
-    local_adoption_write(session.root, "journal-initializing.json", adoption).unwrap()
-    |> ignore
+    let (file, first) = local_journal_test_first_adoption(session, crypto)
+    let adoption = first.exact_row().row.body
     let capture = session
       .prepare_initial_signing_capture(
         material,
@@ -269,7 +268,7 @@ test "initial Signing commit response loss preserves same original or missing re
     let database = local_journal_test_library()
       .initialize_owned_database(
         session.state_path + "/client.sqlite3",
-        ownership,
+        file.ownership,
         131072L,
       )
       .unwrap()
@@ -282,8 +281,7 @@ test "initial Signing commit response loss preserves same original or missing re
       initialize_native_local_client_custody(
         database,
         crypto,
-        adoption,
-        settings=Some(session.settings),
+        first,
         initial_signing=Some(capture),
       )
       is Err(JournalStepFailed(step, None)) &&
@@ -294,7 +292,7 @@ test "initial Signing commit response loss preserves same original or missing re
       initialize_native_local_client_custody(
         database,
         crypto,
-        adoption,
+        first,
         initial_signing=Some(capture),
       )
       is Err(Fenced),

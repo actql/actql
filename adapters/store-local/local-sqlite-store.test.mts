@@ -1,0 +1,985 @@
+import assert from 'node:assert/strict';
+import fs, {copyFileSync, lstatSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync} from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {test} from 'node:test';
+import type {TestContext} from 'node:test';
+import {assertExistingLocalSqliteFormat} from './local-sqlite-format-inspection.mjs';
+import type {bindLocalSqliteRecordRows} from './local-sqlite-record-rows.mjs';
+import {boundJournalDatabaseExtent, boundedJournalWalFrames, createJournalPrimaryConnection} from '../host-node/client-request-journal-sql.mjs';
+import {localSqliteFormat as format} from './local-sqlite-format.generated.mjs';
+import {bindLocalSqliteStore, localSqliteReadStampSql} from './local-sqlite-store.mjs';
+
+type Rows = ReturnType<typeof bindLocalSqliteRecordRows>;
+const target = {namespace: 'client_test', key: 'issued'};
+const wire = new Uint8Array([42]);
+const profile = {maxReservations: 10n};
+
+function seedUsage(rows: Rows): undefined {
+  rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null});
+}
+
+function fixture(t: TestContext) {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-local-sqlite-store-'));
+  const path = join(directory, 'store.sqlite3');
+  const database = new DatabaseSync(path);
+  t.after(() => {
+    if (database.isOpen) database.close();
+    rmSync(directory, {recursive: true});
+  });
+  const before = lstatSync(path, {bigint: true});
+  const sameFile = () => {
+    const current = lstatSync(path, {bigint: true});
+    return current.dev === before.dev && current.ino === before.ino;
+  };
+  return {path, database, sameFile};
+}
+
+test('the fresh catalog and caller-selected seeds are durable on the original connection', t => {
+  const {path, database, sameFile} = fixture(t);
+  database.exec('PRAGMA journal_mode=WAL');
+  const current = () => {assert(sameFile()); return undefined;};
+  const original = bindLocalSqliteStore(database, current, {kind: 'fresh', profile, seed(rows) {
+    assert.equal(rows.insert(target, wire), 0n);
+    rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null});
+  }});
+  const stored = original.read(rows => {
+    const point = {kind: 'key', key: target} as const;
+    const header = rows.observe(point);
+    assert(header);
+    return rows.copyExact(point, header);
+  });
+  assert.deepEqual(stored, wire);
+  assert.throws(() => original.read(() => original.read(() => undefined)), /LocalSqliteStoreScopeActive/);
+  assert.throws(() => bindLocalSqliteStore(database, current, {kind: 'fresh', profile, seed() {
+    assert.fail('Existing seeds must never be replaced');
+  }}), {code: 'UnknownSqliteJournalFormat'});
+  assert.equal(database.close(), undefined);
+  assert.equal(database.isOpen, false);
+
+  assertExistingLocalSqliteFormat(path, {profile, maxSourceBytes: 4 * 1024 * 1024, validateSource: sameFile});
+  const reopened = new DatabaseSync(path, {readOnly: true});
+  try {
+    const saved = bindLocalSqliteStore(reopened, current, {kind: 'existing', profile});
+    assert(saved.read(rows => rows.matchExact([{key: target, revision: 0n, body: wire}])));
+    assert.deepEqual(saved.read(rows => rows.storeUsage(1n)), {reservations: 0n, records: null, payloadBytes: null});
+  } finally {
+    assert.equal(reopened.close(), undefined);
+    assert.equal(reopened.isOpen, false);
+  }
+});
+
+test('failed caller seeds roll back both the catalog and application identity', t => {
+  const {database, sameFile} = fixture(t);
+  const current = () => {assert(sameFile()); return undefined;};
+  const primary = new Error('Original seed refused');
+  assert.throws(() => bindLocalSqliteStore(database, current, {kind: 'fresh', profile, seed(rows) {
+    rows.insert(target, wire);
+    throw primary;
+  }}), error => error === primary);
+  assert.equal(database.isTransaction, false);
+  assert.equal(database.prepare('PRAGMA main.application_id').get()?.application_id, 0);
+  assert.equal(database.prepare('SELECT name FROM main.sqlite_schema').get(), undefined);
+  assert.throws(() => bindLocalSqliteStore(database, current, {kind: 'existing', profile}),
+    {code: 'UnknownSqliteJournalFormat'});
+});
+
+test('fresh seed mismatches roll back the complete format and keep the selected limits', t => {
+  const {database, sameFile} = fixture(t);
+  const selected = {maxReservations: 0n, retained: {maxRecords: 1n, maxPayloadBytes: 1n}};
+  const current = () => {assert(sameFile()); return undefined;};
+  const exec = database.exec;
+  let commits = 0, rollbacks = 0;
+  database.exec = function (sql) {
+    exec.call(database, sql);
+    if (sql === 'COMMIT') commits++;
+    if (sql === 'ROLLBACK') rollbacks++;
+  };
+  const refuse = (seed: (rows: Rows) => undefined) => {
+    assert.throws(() => bindLocalSqliteStore(database, current, {kind: 'fresh', profile: selected, seed}),
+      {code: 'UnknownSqliteJournalFormat'});
+    assert.equal(database.isTransaction, false);
+    assert.equal(database.prepare('PRAGMA main.application_id').get()?.application_id, 0);
+    assert.equal(database.prepare('SELECT name FROM main.sqlite_schema').get(), undefined);
+  };
+  refuse(rows => {rows.insert(target, wire);});
+  refuse(rows => {rows.insert(target, wire); seedUsage(rows);});
+  refuse(rows => {
+    rows.insert(target, wire);
+    rows.insertStoreUsage(1n, {reservations: 0n, records: 1n, payloadBytes: 2n});
+    selected.retained.maxPayloadBytes = 2n;
+  });
+  assert.deepEqual({commits, rollbacks}, {commits: 0, rollbacks: 3});
+  assert.equal(database.close(), undefined);
+  assert.equal(database.isOpen, false);
+});
+
+test('a fresh COMMIT reply lost after validation leaves the exact seed for an existing read', t => {
+  const {database, path, sameFile} = fixture(t);
+  database.exec('PRAGMA journal_mode=WAL');
+  const selected = {maxReservations: 0n, retained: {maxRecords: 1n, maxPayloadBytes: 1n}};
+  const totals = {reservations: 0n, records: 1n, payloadBytes: 1n};
+  const current = () => {assert(sameFile()); return undefined;};
+  const exec = database.exec;
+  let commits = 0, seeds = 0;
+  database.exec = function (sql) {
+    exec.call(database, sql);
+    if (sql === 'COMMIT') {
+      commits++;
+      throw new Error('Lost original bootstrap COMMIT reply');
+    }
+  };
+  assert.throws(() => bindLocalSqliteStore(database, current, {kind: 'fresh', profile: selected, seed(rows) {
+    seeds++;
+    rows.insert(target, wire);
+    rows.insertStoreUsage(1n, totals);
+  }}), {code: 'LocalSqliteStoreCommitOutcomeUnknown', operation: 'commit', outcome: 'unknown'});
+  assert.equal(database.isTransaction, false);
+  assert.equal(database.close(), undefined);
+  assert.equal(database.isOpen, false);
+
+  assertExistingLocalSqliteFormat(path, {profile: selected, maxSourceBytes: 4 * 1024 * 1024, validateSource: sameFile});
+  const reopened = new DatabaseSync(path, {readOnly: true});
+  try {
+    const store = bindLocalSqliteStore(reopened, current, {kind: 'existing', profile: selected});
+    store.read(rows => {
+      assert(rows.matchExact([{key: target, revision: 0n, body: wire}]));
+      assert.deepEqual(rows.storeUsage(1n), totals);
+    });
+  } finally {
+    assert.equal(reopened.close(), undefined);
+    assert.equal(reopened.isOpen, false);
+  }
+  assert.deepEqual({commits, seeds}, {commits: 1, seeds: 1});
+});
+
+test('losing the original scope before COMMIT leaves the original durable rows unchanged', t => {
+  const {database} = fixture(t);
+  let originalCurrent = true;
+  const currentLost = new Error('Physical owner is no longer current');
+  const store = bindLocalSqliteStore(database, () => {
+    if (!originalCurrent) throw currentLost;
+  }, {kind: 'fresh', profile, seed(rows) {rows.insert(target, wire); seedUsage(rows);}});
+  const succession = new Uint8Array([7]);
+  assert.throws(() => store.write(rows => {
+    rows.compareExchange(target, 0n, succession);
+    originalCurrent = false;
+  }), error => error === currentLost);
+  assert.equal(database.isTransaction, false);
+  originalCurrent = true;
+  assert(store.read(rows => rows.matchExact([{key: target, revision: 0n, body: wire}])));
+});
+
+test('an asynchronous seed rolls back and its leaked rows cannot use a later loan', async t => {
+  const {database} = fixture(t);
+  let expired: Rows | undefined, work: Promise<void> | undefined;
+  let finish: () => void = () => assert.fail('Missing deferred seed');
+  const later = new Promise<void>(resolve => {finish = resolve;});
+  const seed = (rows: Rows) => {
+    expired = rows;
+    rows.insert(target, wire);
+    work = later.then(() => {
+      assert.throws(() => rows.insert(target, wire), /LocalSqliteStoreScopeUnavailable/);
+    });
+    return work;
+  };
+  assert.throws(() => bindLocalSqliteStore(database, () => undefined, {
+    kind: 'fresh', profile,
+    // @ts-expect-error An untyped caller may still supply an async hook.
+    seed,
+  }), /LocalSqliteStoreSeedMustBeSynchronous/);
+  assert.equal(database.isTransaction, false);
+  assert.equal(database.prepare('PRAGMA main.application_id').get()?.application_id, 0);
+  assert.equal(database.prepare('SELECT name FROM main.sqlite_schema').get(), undefined);
+  const next = bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile, seed: seedUsage});
+  next.write(rows => {
+    assert(expired);
+    assert.throws(() => expired!.insert(target, wire), /LocalSqliteStoreScopeUnavailable/);
+    assert.equal(rows.insert(target, wire), 0n);
+  });
+  finish();
+  assert(work);
+  await work;
+});
+
+test('non-synchronous current and body returns refuse COMMIT without invoking then', t => {
+  const {database} = fixture(t);
+  const asynchronousCurrent = async () => {};
+  assert.throws(() => bindLocalSqliteStore(database,
+    // @ts-expect-error The current hook must complete in the current call.
+    asynchronousCurrent,
+    {kind: 'fresh', profile, seed() {assert.fail('A rejected current hook must not create rows');}},
+  ), /LocalSqliteStoreCurrentMustBeSynchronous/);
+  assert.equal(database.isTransaction, false);
+  assert.equal(database.prepare('PRAGMA main.application_id').get()?.application_id, 0);
+  let thenReads = 0, changed = false;
+  const thenable = Object.create({get then() {thenReads++; return () => {};}});
+  const successor = new Uint8Array([7]);
+  const current = () => changed ? thenable as undefined : undefined;
+  const store = bindLocalSqliteStore(database, current, {
+    kind: 'fresh', profile, seed(rows) {rows.insert(target, wire); seedUsage(rows);},
+  });
+  assert.throws(() => store.write(rows => {
+    rows.compareExchange(target, 0n, successor);
+    changed = true;
+  }), /LocalSqliteStoreCurrentMustBeSynchronous/);
+  changed = false;
+  assert.throws(() => store.write(rows => {
+    rows.compareExchange(target, 0n, successor);
+    return thenable as {then?: never};
+  }), /LocalSqliteStoreBodyMustBeSynchronous/);
+  assert.equal(thenReads, 0);
+  assert.equal(database.isTransaction, false);
+  assert(store.read(rows => rows.matchExact([{key: target, revision: 0n, body: wire}])));
+});
+
+test('a lost COMMIT reply leaves one committed write for a fresh exact observation', t => {
+  const {database} = fixture(t);
+  const store = bindLocalSqliteStore(database, () => undefined, {
+    kind: 'fresh', profile, seed(rows) {rows.insert(target, wire); seedUsage(rows);},
+  });
+  const exec = database.exec;
+  let lost = false, writes = 0;
+  database.exec = function (sql) {
+    exec.call(database, sql);
+    if (sql === 'COMMIT' && lost) throw new Error('Physical COMMIT reply lost');
+  };
+  const next = new Uint8Array([7]);
+  lost = true;
+  assert.throws(() => store.write(rows => {
+    writes++;
+    rows.compareExchange(target, 0n, next);
+  }), {code: 'LocalSqliteStoreCommitOutcomeUnknown', operation: 'commit', outcome: 'unknown'});
+  lost = false;
+  assert(store.read(rows => rows.matchExact([{key: target, revision: 1n, body: next}])));
+  assert.equal(writes, 1);
+});
+
+test('a read loan refuses every mutation with the original rows and capacity unchanged', t => {
+  const {database} = fixture(t);
+  const material = {namespace: target.namespace, key: 'reservation'};
+  const another = {namespace: target.namespace, key: 'another'};
+  const amount = {bytes: 4n, objects: 1n};
+  const more = {bytes: 6n, objects: 2n};
+  const usage = {...amount, reservations: 1n};
+  const totals = {reservations: 1n, records: null, payloadBytes: null};
+  const exact = {key: target, revision: 0n, body: wire};
+  const store = bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile, seed(rows) {
+    rows.insert(target, wire);
+    rows.insertReservation(material, amount);
+    rows.insertNamespaceUsage(material.namespace, usage);
+    rows.insertStoreUsage(1n, totals);
+    rows.insertClaim(target, 1n);
+  }});
+  const writer = store.write(rows => rows);
+  const totalChanges = database.prepare('SELECT total_changes() AS n');
+  const before = totalChanges.get()?.n;
+  const attempts: [keyof Rows, unknown[]][] = [
+    ['insert', [another, wire]],
+    ['compareExchange', [target, 0n, new Uint8Array([7])]],
+    ['removeExact', [exact]],
+    ['insertReservation', [another, amount]],
+    ['replaceReservation', [material, amount, more]],
+    ['removeReservation', [material, amount]],
+    ['insertNamespaceUsage', ['other', usage]],
+    ['replaceNamespaceUsage', [material.namespace, usage, {...more, reservations: 1n}]],
+    ['removeNamespaceUsage', [material.namespace, usage]],
+    ['insertStoreUsage', [1n, totals]],
+    ['replaceStoreUsage', [1n, totals, {...totals, reservations: 2n}]],
+    ['insertClaim', [another, 2n]],
+  ];
+  store.read(rows => {
+    assert.equal(database.isTransaction, true);
+    assert.throws(() => {
+      // @ts-expect-error Read loans do not expose writes.
+      rows.insert(another, wire);
+    }, TypeError);
+    for (const [method, args] of attempts) {
+      assert.equal(Reflect.get(rows, method), undefined);
+      assert.throws(() => Reflect.apply(writer[method], rows, args), /LocalSqliteStoreWriteScopeRequired/);
+    }
+    assert(rows.matchExact([exact]));
+    assert.equal(rows.observe({kind: 'key', key: another}), undefined);
+    assert.deepEqual(rows.reservation(material), amount);
+    assert.deepEqual(rows.namespaceUsage(material.namespace), usage);
+    assert.deepEqual(rows.storeUsage(1n), totals);
+    assert.equal(rows.lastClaimOrdinal(target.namespace), 1n);
+  });
+  assert.equal(totalChanges.get()?.n, before);
+  const body = new Uint8Array([7]);
+  store.write(rows => {assert.equal(rows.compareExchange(target, 0n, body), 1n);});
+  assert(store.read(rows => rows.matchExact([{...exact, revision: 1n, body}])));
+});
+
+
+test('the original bounded journal connection admits only generated BLOB slots and exact 64-bit reads', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-sqlite-selected-journal-'));
+  const path = join(directory, 'local.sqlite3');
+  const primary = createJournalPrimaryConnection(path, () => undefined);
+  let cold: ReturnType<typeof createJournalPrimaryConnection> | undefined;
+  t.after(() => {
+    primary.close();
+    cold?.close();
+    rmSync(directory, {recursive: true});
+  });
+  const maxDatabaseBytes = 1024 * 1024;
+  const execution = {maxParameters: 7, maxParameterBytes: 64, maxResultRows: 10};
+  const limits = {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000};
+  const wal = boundedJournalWalFrames(100000, 0, maxDatabaseBytes);
+  const database = primary.open(limits, execution, wal);
+  const {database: selected, prepareWalCheckpoint} = primary.selectedSql!;
+  boundJournalDatabaseExtent(database, maxDatabaseBytes, execution, wal, false, undefined, prepareWalCheckpoint);
+  assert.equal(database.prepare('PRAGMA journal_mode = WAL').get()?.journal_mode, 'wal');
+  database.exec('PRAGMA synchronous = FULL');
+  const key = {namespace: 'data', key: 'blob'};
+  const point = {kind: 'key', key} as const;
+  const ordinal = 2n ** 53n + 1n;
+  const original = new Uint8Array(48).fill(97);
+  const successor = new Uint8Array(48).fill(98);
+  const store = bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile, seed(rows) {
+    assert.equal(rows.insert(key, original), 0n);
+    rows.insertClaim(key, ordinal);
+    rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null});
+    return undefined;
+  }});
+  const before = database.prepare('SELECT total_changes() AS n').get()?.n;
+  const over = new Uint8Array(49);
+  Object.defineProperty(over, 'byteLength', {value: 0});
+  assert.throws(() => store.write(rows => rows.compareExchange(key, 0n, over)),
+    {code: 'ClientRequestJournalSqlUnavailable'});
+  assert.equal(database.prepare('SELECT total_changes() AS n').get()?.n, before);
+  store.read(rows => {
+    const header = rows.observe(point)!;
+    assert.deepEqual(header, {key: key.key, revision: 0n, bodyBytes: 48n});
+    assert.deepEqual(rows.copyExact(point, header), original);
+    assert.equal(rows.matchExact([{key, revision: 0n, body: original}]), true);
+    assert.equal(rows.claimOrdinal(key), ordinal);
+  });
+  const wrongSql = selected.prepare('SELECT ? AS unrelated');
+  assert.throws(() => wrongSql.get(original), {code: 'ClientRequestJournalSqlUnavailable'});
+  assert.throws(() => wrongSql.setReadBigInts(true), {code: 'ClientRequestJournalSqlUnavailable'});
+  assert.throws(() => selected.prepare(format.insertRecord).run(original, key.key, original),
+    {code: 'ClientRequestJournalSqlUnavailable'});
+  assert.equal(database.prepare('SELECT total_changes() AS n').get()?.n, before);
+  assert.equal(store.write(rows => rows.compareExchange(key, 0n, successor)), 1n);
+  const {dev, ino} = lstatSync(path, {bigint: true});
+  assert.equal(primary.close(), undefined);
+  assert.throws(() => store.read(() => undefined), (error: unknown) => {
+    assert(error instanceof Error);
+    assert.deepEqual(
+      Object.getOwnPropertyDescriptor(error.cause, 'code')?.value, 'ClientRequestJournalSqlUnavailable',
+    );
+    return true;
+  });
+
+  cold = createJournalPrimaryConnection(path, () => undefined);
+  const coldWal = boundedJournalWalFrames(100000, lstatSync(path).size, maxDatabaseBytes);
+  const coldDatabase = cold.open(limits, execution, coldWal);
+  boundJournalDatabaseExtent(coldDatabase, maxDatabaseBytes, execution, coldWal,
+    false, undefined, cold.selectedSql!.prepareWalCheckpoint);
+  const reopened = bindLocalSqliteStore(coldDatabase, () => undefined, {kind: 'existing', profile});
+  reopened.read(rows => {
+    assert.equal(rows.matchExact([{key, revision: 1n, body: successor}]), true);
+    assert.equal(rows.claimOrdinal(key), ordinal);
+  });
+  assert.equal(cold.close(), undefined);
+  const after = lstatSync(path, {bigint: true});
+  assert.equal(after.dev, dev);
+  assert.equal(after.ino, ino);
+});
+
+
+test('a stamped WAL Read binds the original connection to the same snapshot as its selected rows', t => {
+  const {path, database: peer} = fixture(t);
+  const current = () => undefined;
+  const {dev: device, ino: inode} = lstatSync(path, {bigint: true});
+  const physicalFile = {device, inode};
+  assert.equal(peer.prepare('PRAGMA journal_mode = WAL').get()?.journal_mode, 'wal');
+  const writer = bindLocalSqliteStore(peer, current, {kind: 'fresh', profile, seed(rows) {
+    rows.insert(target, wire);
+    seedUsage(rows);
+  }});
+  const opener = createJournalPrimaryConnection(path, current);
+  const cold = createJournalPrimaryConnection(path, current);
+  t.after(() => {cold.close(); opener.close();});
+  const limits = {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000};
+  const execution = {maxParameters: 7, maxParameterBytes: 64, maxResultRows: 10};
+  const wal = boundedJournalWalFrames(100000, lstatSync(path).size, 1024 * 1024);
+  const opened = opener.open(limits, execution, wal, physicalFile);
+  boundJournalDatabaseExtent(opened, 1024 * 1024, execution, wal, false, undefined,
+    opener.selectedSql!.prepareWalCheckpoint);
+  const original = opener.physicalOriginal!;
+  const store = bindLocalSqliteStore(opened, current, {kind: 'existing', profile, physicalOriginal: original});
+  const exact = {key: target, revision: 0n, body: wire};
+  const successor = Uint8Array.of(7);
+  const previous = store.readStamped((rows, stamp) => {
+    assert.equal(opened.isTransaction, true);
+    assert.equal(stamp.connection, store.physicalIdentity!.connection);
+    assert.deepEqual([stamp.device, stamp.inode], [device, inode]);
+    assert.equal(writer.write(rows => rows.compareExchange(target, 0n, successor)), 1n);
+    assert(rows.matchExact([exact]));
+    return stamp;
+  });
+  assert.equal(opened.isTransaction, false);
+  store.readStamped((rows, stamp) => {
+    assert.equal(stamp.connection, previous.connection);
+    assert.notEqual(stamp.dataVersionRaw, previous.dataVersionRaw);
+    assert(rows.matchExact([{key: target, revision: 1n, body: successor}]));
+  });
+  assert.equal(opener.close(), undefined);
+  assert.throws(() => store.readStamped(() => assert.fail('Closed original must never lend a Read')),
+    {code: 'LocalSqlitePhysicalConnectionUnavailable'});
+  const fresh = cold.open(undefined, undefined, undefined, physicalFile);
+  assert.throws(() => bindLocalSqliteStore(fresh, current, {kind: 'existing', profile, physicalOriginal: original}),
+    /ForeignLocalSqlitePhysicalOriginal/);
+  const reopened = bindLocalSqliteStore(fresh, current, {kind: 'existing', profile,
+    physicalOriginal: cold.physicalOriginal!});
+  reopened.readStamped((rows, stamp) => {
+    assert.notEqual(stamp.connection, previous.connection);
+    assert.deepEqual([stamp.device, stamp.inode], [device, inode]);
+    assert(rows.matchExact([{key: target, revision: 1n, body: successor}]));
+  });
+  assert.equal(cold.close(), undefined);
+});
+
+test('a replaced file refuses the original stamped Read and the old loan cannot disclose a row', t => {
+  const {path, database} = fixture(t);
+  const current = () => undefined;
+  bindLocalSqliteStore(database, current, {kind: 'fresh', profile, seed(rows) {
+    rows.insert(target, wire);
+    seedUsage(rows);
+  }});
+  database.close();
+  const {dev: device, ino: inode} = lstatSync(path, {bigint: true});
+  const replacement = path + '.replacement';
+  const retained = path + '.retained';
+  copyFileSync(path, replacement);
+  const expectedReplacement = readFileSync(replacement);
+  const opener = createJournalPrimaryConnection(path, current);
+  const refused = createJournalPrimaryConnection(path, current);
+  t.after(() => {refused.close(); opener.close();});
+  const opened = opener.open(undefined, undefined, undefined, {device, inode});
+  const store = bindLocalSqliteStore(opened, current, {kind: 'existing', profile,
+    physicalOriginal: opener.physicalOriginal!});
+  let callbacks = 0;
+  assert.throws(() => store.readStamped(rows => {
+    callbacks++;
+    renameSync(path, retained);
+    renameSync(replacement, path);
+    assert.notEqual(lstatSync(path, {bigint: true}).ino, inode);
+    return rows.observe({kind: 'key', key: target});
+  }), {code: 'LocalSqliteOriginalFileChanged'});
+  assert.equal(opened.isTransaction, false);
+  assert.throws(() => store.readStamped(() => {callbacks++;}), {code: 'LocalSqliteOriginalFileChanged'});
+  assert.equal(callbacks, 1);
+  assert.throws(() => refused.open(undefined, undefined, undefined, {device, inode}),
+    {code: 'LocalSqliteOriginalFileChanged'});
+  assert.equal(refused.physicalOriginal, undefined);
+  assert.equal(refused.close(), undefined);
+  assert.equal(opener.close(), undefined);
+  assert.deepEqual(readFileSync(path), expectedReplacement);
+  assert.equal(lstatSync(retained, {bigint: true}).ino, inode);
+});
+
+test('raw signed SQLite stamps admit negative markers and keep failed samples outside the Read callback', t => {
+  const {database} = fixture(t);
+  const current = () => undefined;
+  bindLocalSqliteStore(database, current, {kind: 'fresh', profile, seed: seedUsage});
+  const prepare = database.prepare;
+  const readFailure = new Error('The native stamp SQL failed');
+  let next: number | Error = -1;
+  database.prepare = function (sql) {
+    const statement = prepare.call(this, sql);
+    if (sql === localSqliteReadStampSql) {
+      const get = statement.get;
+      statement.get = function () {
+        const actual: ReturnType<typeof get> = Reflect.apply(get, this, []);
+        if (next instanceof Error) throw next;
+        return {...actual, data_version: next};
+      };
+    }
+    return statement;
+  };
+  const original = {database, identity: {connection: {}, device: 0n, inode: 0n}, assertCurrent: current};
+  const store = bindLocalSqliteStore(database, current, {kind: 'existing', profile, physicalOriginal: original});
+  assert.equal(store.readStamped((_, stamp) => stamp.dataVersionRaw), -1);
+  next = 0x8000_0000;
+  assert.throws(() => store.readStamped(() => assert.fail('Invalid stamp must never lend rows')),
+    /LocalSqliteReadStampUnavailable/);
+  assert.equal(database.isTransaction, false);
+  next = readFailure;
+  assert.throws(() => store.readStamped(() => assert.fail('Failed stamp must never lend rows')),
+    error => error === readFailure);
+  assert.equal(database.isTransaction, false);
+  next = -2147483648;
+  assert.equal(store.readStamped((_, stamp) => stamp.dataVersionRaw), -2147483648);
+  assert.equal(database.close(), undefined);
+});
+
+test('an admitted Write returns its pre-mutation stamp only after its original COMMIT is acknowledged', t => {
+  const {path, database: peer} = fixture(t);
+  const current = () => undefined;
+  assert.equal(peer.prepare('PRAGMA journal_mode = WAL').get()?.journal_mode, 'wal');
+  const peerStore = bindLocalSqliteStore(peer, current, {kind: 'fresh', profile, seed(rows) {
+    rows.insert(target, wire);
+    seedUsage(rows);
+  }});
+  const {dev: device, ino: inode} = lstatSync(path, {bigint: true});
+  const opener = createJournalPrimaryConnection(path, current);
+  t.after(() => opener.close());
+  const opened = opener.open(undefined, undefined, undefined, {device, inode}) as DatabaseSync;
+  const exec = opened.exec;
+  const prepare = opened.prepare;
+  const events: string[] = [];
+  let afterCommit: (() => void) | undefined;
+  opened.exec = function (sql) {
+    exec.call(this, sql);
+    events.push(sql);
+    if (sql === 'COMMIT' && afterCommit !== undefined) {
+      const observe = afterCommit;
+      afterCommit = undefined;
+      observe();
+    }
+  };
+  opened.prepare = function (sql) {
+    const statement = prepare.call(this, sql);
+    const get = statement.get;
+    statement.get = function (...args) {
+      events.push(sql);
+      return Reflect.apply(get, this, args);
+    };
+    return statement;
+  };
+  const store = bindLocalSqliteStore(opened, current, {kind: 'existing', profile,
+    physicalOriginal: opener.physicalOriginal!});
+  const shot = ['BEGIN IMMEDIATE', localSqliteReadStampSql];
+  let writes = 0;
+  const replace = (revision: bigint, bytes: Uint8Array) => {
+    events.length = 0;
+    return store.writeStamped((rows, stamp) => {
+      writes++;
+      assert.equal(opened.isTransaction, true);
+      assert.deepEqual(events, shot);
+      assert.deepEqual([stamp.device, stamp.inode], [device, inode]);
+      assert.equal(stamp.connection, store.physicalIdentity!.connection);
+      assert.equal(rows.compareExchange(target, revision, bytes), revision + 1n);
+      return stamp;
+    });
+  };
+
+  const own = replace(0n, Uint8Array.of(1));
+  assert.deepEqual(events, [...shot, 'COMMIT']);
+  assert.equal(store.readStamped((_, stamp) => stamp.dataVersionRaw), own.dataVersionRaw);
+
+  const peerBytes = Uint8Array.of(3);
+  afterCommit = () => {
+    assert.equal(opened.isTransaction, false);
+    assert.equal(peerStore.write(rows => rows.compareExchange(target, 2n, peerBytes)), 3n);
+    events.push('peer COMMIT');
+  };
+  const original = replace(1n, Uint8Array.of(2));
+  assert.deepEqual(events, [...shot, 'COMMIT', 'peer COMMIT']);
+  assert.equal(original.dataVersionRaw, own.dataVersionRaw);
+  store.readStamped((rows, stamp) => {
+    assert.notEqual(stamp.dataVersionRaw, original.dataVersionRaw);
+    assert(rows.matchExact([{key: target, revision: 3n, body: peerBytes}]));
+  });
+
+  const replyLost = new Error('Lost original COMMIT reply');
+  afterCommit = () => {throw replyLost;};
+  assert.throws(() => replace(3n, Uint8Array.of(4)), {
+    cause: replyLost, code: 'LocalSqliteStoreCommitOutcomeUnknown', operation: 'commit', outcome: 'unknown',
+  });
+  assert.deepEqual(events, [...shot, 'COMMIT']);
+  store.readStamped(rows => {
+    assert(rows.matchExact([{key: target, revision: 4n, body: Uint8Array.of(4)}]));
+  });
+  assert.equal(writes, 3);
+  assert.equal(opener.close(), undefined);
+  assert.equal(opened.isOpen, false);
+  assert.equal(peer.close(), undefined);
+  assert.equal(peer.isOpen, false);
+});
+
+test('the selected primary bootstraps and reopens the common Store at the same admitted file', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-sqlite-primary-'));
+  const path = join(directory, 'client-requests.sqlite3');
+  const original = createJournalPrimaryConnection(path, () => undefined);
+  const cold = createJournalPrimaryConnection(path, () => undefined);
+  const rejected = createJournalPrimaryConnection(path, () => undefined);
+  t.after(() => {rejected.close(); cold.close(); original.close(); rmSync(directory, {recursive: true});});
+  const {device, inode} = original.selectFreshFile();
+  const created = lstatSync(path, {bigint: true});
+  assert.deepEqual([created.dev, created.ino, created.size, created.mode & 0o777n], [device, inode, 0n, 0o600n]);
+  assert.throws(() => rejected.selectFreshFile(), {code: 'EEXIST'});
+  assert.equal(lstatSync(path, {bigint: true}).ino, inode);
+  const maxDatabaseBytes = 1024 * 1024;
+  const options = () => ({file: {device, inode}, maxDatabaseBytes,
+    limits: {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000},
+    executionLimits: {maxParameters: 7, maxParameterBytes: 64, maxResultRows: 10},
+    walFrames: boundedJournalWalFrames(100000, lstatSync(path).size, maxDatabaseBytes)!});
+  const admitModes = (owner: typeof original) => {
+    const selected = owner.physicalOriginal!.database;
+    assert.equal(selected.prepare('PRAGMA main.journal_mode').get()?.journal_mode, 'wal');
+    assert.equal(selected.prepare('PRAGMA main.locking_mode').get()?.locking_mode, 'normal');
+    assert.equal(selected.prepare('PRAGMA main.synchronous').get()?.synchronous, 2);
+  };
+  const first = original.openStore({...options(), selection: {kind: 'fresh', profile, seed(rows) {
+    admitModes(original);
+    seedUsage(rows);
+  }}});
+  const expected = Uint8Array.of(24);
+  const predecessor = first.writeStamped((rows, stamp) => {
+    assert.equal(rows.insert(target, expected), 0n);
+    return stamp;
+  });
+  original.close();
+  const bytes = readFileSync(path);
+  const inspection = {maxSourceBytes: maxDatabaseBytes, validateSource() {
+    const selected = lstatSync(path, {bigint: true});
+    return selected.dev === device && selected.ino === inode;
+  }};
+  assert.throws(() => rejected.openStore({...options(), inspection, selection: {kind: 'existing',
+    profile: {maxReservations: 10n, retained: {maxRecords: 10n, maxPayloadBytes: 64n}}}}),
+  {code: 'UnknownSqliteJournalFormat'});
+  assert.throws(() => rejected.openStore({...options(), selection: {kind: 'fresh', profile, seed() {
+    assert.fail('The existing original has no fresh seed authority');
+  }}}), {code: 'UnknownSqliteJournalFormat'});
+  assert.equal(rejected.physicalOriginal, undefined);
+  assert.equal(rejected.close(), undefined);
+  assert.deepEqual(readFileSync(path), bytes);
+  const saved = cold.openStore({...options(), inspection, selection: {kind: 'existing', profile}});
+  admitModes(cold);
+  saved.readStamped((rows, stamp) => {
+    assert.notEqual(stamp.connection, predecessor.connection);
+    assert.deepEqual([stamp.device, stamp.inode], [device, inode]);
+    assert(rows.matchExact([{key: target, revision: 0n, body: expected}]));
+  });
+  assert.equal(cold.close(), undefined);
+});
+
+const epochKey = {namespace: 'client_submission_epoch', key: 'authority'};
+const epochBody = Buffer.from(JSON.stringify({
+  authentication_key: Buffer.alloc(32, 37).toString('base64'),
+  observed_at: 123,
+  version: 'actql-native-submission-epoch-custody/0.1',
+}));
+const epochBodyBytes = BigInt(epochBody.byteLength);
+
+test('fresh selected authority admission is part of the seeded SQLite transaction', t => {
+  const {database} = fixture(t);
+  const prepare = database.prepare;
+  let authorityBodyReads = 0;
+  database.prepare = function (sql) {
+    if (sql === format.copyExactSingletonRecord) authorityBodyReads++;
+    return prepare.call(database, sql);
+  };
+  for (const fixture of [
+    {body: undefined, limit: epochBodyBytes, expectedCalls: 0},
+    {body: new Uint8Array(), limit: epochBodyBytes, expectedCalls: 0},
+    {body: epochBody, limit: epochBodyBytes - 1n, expectedCalls: 0},
+    {body: epochBody, limit: epochBodyBytes, expectedCalls: 0, sibling: ''},
+    {body: Uint8Array.of(1), limit: epochBodyBytes, expectedCalls: 1},
+    {body: epochBody, limit: epochBodyBytes, expectedCalls: 1, asyncResult: true},
+  ]) {
+    let calls = 0;
+    const previousBodyReads = authorityBodyReads;
+    const selected = {...profile, epochAuthority: {maxBodyBytes: fixture.limit, admit(body: Uint8Array) {
+      calls++;
+      assert(database.isTransaction);
+      if (fixture.asyncResult) return Promise.resolve(true) as unknown as boolean;
+      return epochBody.equals(body);
+    }}};
+    assert.throws(() => bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile: selected, seed(rows) {
+      seedUsage(rows);
+      if (fixture.body !== undefined) rows.insert(epochKey, fixture.body);
+      if (fixture.sibling !== undefined) rows.insert({...epochKey, key: fixture.sibling}, wire);
+    }}), {code: 'UnknownSqliteJournalFormat'});
+    assert.equal(calls, fixture.expectedCalls);
+    assert.equal(authorityBodyReads - previousBodyReads, fixture.expectedCalls);
+    assert.equal(database.isTransaction, false);
+    assert.equal(database.prepare('PRAGMA main.application_id').get()?.application_id, 0);
+    assert.deepEqual(database.prepare('SELECT name FROM main.sqlite_schema').all(), []);
+  }
+  let admitted = 0;
+  const selected = {...profile, epochAuthority: {maxBodyBytes: epochBodyBytes, admit(body: Uint8Array) {
+    admitted++;
+    return epochBody.equals(body);
+  }}};
+  const store = bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile: selected, seed(rows) {
+    seedUsage(rows);
+    rows.insert(epochKey, epochBody);
+  }});
+  assert.equal(admitted, 1);
+  assert(store.read(rows => rows.matchExact([{key: epochKey, revision: 0n, body: epochBody}])));
+  assert.equal(database.close(), undefined);
+});
+
+test('existing selected authority refuses before writable open and admits the same exact original on both reads', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-sqlite-epoch-admission-'));
+  const path = join(directory, 'client-requests.sqlite3');
+  const original = createJournalPrimaryConnection(path, () => undefined);
+  const cold = createJournalPrimaryConnection(path, () => undefined);
+  t.after(() => {cold.close(); original.close(); rmSync(directory, {recursive: true});});
+  const file = original.selectFreshFile();
+  const maxDatabaseBytes = 4 * 1024 * 1024;
+  const options = () => ({file, maxDatabaseBytes,
+    limits: {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000},
+    executionLimits: {maxParameters: 7, maxParameterBytes: 512, maxResultRows: 10},
+    walFrames: boundedJournalWalFrames(100000, lstatSync(path).size, maxDatabaseBytes)!});
+  const store = original.openStore({...options(), selection: {kind: 'fresh', profile, seed: seedUsage}});
+  const snapshot = () => readdirSync(directory).sort().map(name => {
+    const member = join(directory, name);
+    const {dev, ino} = lstatSync(member, {bigint: true});
+    return {name, dev, ino, bytes: readFileSync(member)};
+  });
+  let admitted = 0;
+  const selected = {...profile, epochAuthority: {maxBodyBytes: epochBodyBytes, admit(body: Uint8Array) {
+    admitted++;
+    return epochBody.equals(body);
+  }}};
+  const inspection = {maxSourceBytes: maxDatabaseBytes, validateSource: () => true};
+  const reject = (expectedCalls: number) => {
+    const before = snapshot();
+    assert.deepEqual(before.map(member => member.name), [
+      'client-requests.sqlite3', 'client-requests.sqlite3-shm', 'client-requests.sqlite3-wal',
+    ]);
+    assert.throws(() => cold.openStore({...options(), inspection, selection: {kind: 'existing', profile: selected}}),
+      {code: 'UnknownSqliteJournalFormat'});
+    assert.equal(admitted, expectedCalls);
+    assert.equal(cold.physicalOriginal, undefined);
+    assert.deepEqual(snapshot(), before);
+  };
+  reject(0);
+  store.write(rows => rows.insert(epochKey, new Uint8Array(epochBody.byteLength + 1)));
+  reject(0);
+  store.write(rows => rows.compareExchange(epochKey, 0n, Uint8Array.of(1)));
+  reject(1);
+  store.write(rows => {
+    rows.compareExchange(epochKey, 1n, epochBody);
+    rows.insert({...epochKey, key: ''}, wire);
+  });
+  reject(1);
+  store.write(rows => rows.removeExact({key: {...epochKey, key: ''}, revision: 0n, body: wire}));
+  assert.equal(original.close(), undefined);
+  const saved = cold.openStore({...options(), selection: {kind: 'existing', profile: selected},
+    inspection: {...inspection, validateSource() {
+      selected.epochAuthority.admit = () => assert.fail('The original selected decoder must remain bound');
+      return true;
+    }},
+  });
+  assert.equal(admitted, 3);
+  assert(saved.read(rows => rows.matchExact([{key: epochKey, revision: 2n, body: epochBody}])));
+  assert.equal(cold.close(), undefined);
+});
+
+test('a fresh file with an unacknowledged descriptor close cannot open the SQLite writer', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-sqlite-primary-close-'));
+  t.after(() => rmSync(directory, {recursive: true}));
+  const path = join(directory, 'client-requests.sqlite3');
+  const original = createJournalPrimaryConnection(path, () => undefined);
+  const actualClose = fs.closeSync;
+  const lostReply = new Error('Lost fresh descriptor close acknowledgement');
+  let closeAttempts = 0;
+  let retry: (() => {pending: boolean}) | undefined;
+  fs.closeSync = fd => {
+    closeAttempts++;
+    actualClose(fd);
+    throw lostReply;
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => original.selectFreshFile(), (cause: unknown) => {
+      assert(cause instanceof Error && 'cleanupHandle' in cause && 'primaryFailure' in cause);
+      assert.equal(cause.primaryFailure, lostReply);
+      retry = (cause.cleanupHandle as {retry(): {pending: boolean}}).retry;
+      return true;
+    });
+  } finally {
+    fs.closeSync = actualClose;
+    syncBuiltinESMExports();
+  }
+  assert.equal(retry!().pending, true);
+  assert.throws(() => original.open(undefined, undefined, undefined), {code: 'ClientRequestJournalFreshFileCleanupPending'});
+  assert.equal(original.physicalOriginal, undefined);
+  assert.throws(() => original.close(), cause => cause === lostReply);
+  assert.equal(closeAttempts, 1);
+  assert.equal(lstatSync(path, {bigint: true}).size, 0n);
+});
+
+test('stamped Write reports only an acknowledged original ROLLBACK after releasing its loan', t => {
+  const {path, database} = fixture(t);
+  bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile, seed: seedUsage});
+  database.close();
+  const {dev: device, ino: inode} = lstatSync(path, {bigint: true});
+  let current = true;
+  const opener = createJournalPrimaryConnection(path, () => {
+    if (!current) throw new Error('Original no longer current');
+    return undefined;
+  });
+  t.after(() => opener.close());
+  const selected = opener.open(undefined, undefined, undefined, {device, inode}) as DatabaseSync;
+  const actualExec = selected.exec;
+  const lostReply = new Error('Original SQLite response was lost');
+  let fault: 'lose-rollback' | 'lose-commit' | 'changed-after-rollback' | undefined;
+  let rollbacks = 0, commits = 0, acknowledgements = 0;
+  selected.exec = function (sql) {
+    actualExec.call(this, sql);
+    if (sql === 'ROLLBACK') {
+      rollbacks++;
+      if (fault === 'changed-after-rollback') current = false;
+      if (fault === 'lose-rollback') throw lostReply;
+    }
+    if (sql === 'COMMIT') {
+      commits++;
+      if (fault === 'lose-commit') throw lostReply;
+    }
+  };
+  const store = bindLocalSqliteStore(selected, () => undefined, {kind: 'existing', profile,
+    physicalOriginal: opener.physicalOriginal!});
+  const point = {kind: 'key', key: target} as const;
+  const primary = new Error('Refused after the original first insert');
+  let loan: Rows | undefined;
+  const acknowledged = () => {
+    assert.equal(selected.isTransaction, false);
+    assert.throws(() => loan!.observe(point), /LocalSqliteStoreScopeUnavailable/);
+    acknowledgements++;
+    return undefined;
+  };
+  const refuse = () => store.writeStamped(rows => {
+    loan = rows;
+    rows.insert(target, wire);
+    throw primary;
+  }, acknowledged);
+  const clean = () => store.readStamped(rows => assert.equal(rows.observe(point), undefined));
+
+  assert.throws(refuse, failure => failure === primary);
+  assert.equal(acknowledgements, 1);
+  clean();
+  fault = 'lose-rollback';
+  assert.throws(refuse, {cause: primary, code: 'LocalSqliteStoreRollbackFailed', rollbackCause: lostReply});
+  clean();
+  fault = 'changed-after-rollback';
+  assert.throws(refuse, failure => failure === primary);
+  current = true;
+  clean();
+  assert.equal(acknowledgements, 1);
+  assert.equal(rollbacks, 3);
+
+  fault = 'lose-commit';
+  const previous = commits;
+  assert.throws(() => store.writeStamped(rows => rows.insert(target, wire), acknowledged),
+    {cause: lostReply, code: 'LocalSqliteStoreCommitOutcomeUnknown'});
+  assert.equal(commits, previous + 1);
+  assert.equal(acknowledgements, 1);
+  fault = undefined;
+  assert(store.readStamped(rows => rows.matchExact([{key: target, revision: 0n, body: wire}])));
+  assert.equal(opener.close(), undefined);
+  assert.equal(selected.isOpen, false);
+});
+
+test('a direct Definition index collision retains the exact same Store owner for funded copy', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-sqlite-definition-owner-'));
+  const path = join(directory, 'client-requests.sqlite3');
+  const primary = createJournalPrimaryConnection(path, () => undefined);
+  const other = createJournalPrimaryConnection(path, () => undefined);
+  t.after(() => {other.close(); primary.close(); rmSync(directory, {recursive: true});});
+  const file = primary.selectFreshFile();
+  const maxDatabaseBytes = 1024 * 1024;
+  const limits = () => ({file, maxDatabaseBytes,
+    limits: {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000},
+    executionLimits: {maxParameters: 7, maxParameterBytes: 512, maxResultRows: 10},
+    walFrames: boundedJournalWalFrames(100000, lstatSync(path).size, maxDatabaseBytes)!});
+  const store = primary.openStore({...limits(), selection: {kind: 'fresh', profile, seed: seedUsage}});
+  const key = {namespace: 'client_runs', key: 'original'};
+  const point = {kind: 'key', key} as const;
+  const definitionCid = `sha256:${'1'.repeat(64)}`;
+  const body = Buffer.from(JSON.stringify({run_definition: JSON.stringify({run_definition_cid: definitionCid})}));
+  assert.equal(store.writeStamped(rows => rows.insert(key, body)), 0n);
+  let rollbacks = 0;
+  let collision: unknown;
+  assert.throws(() => store.writeStamped(rows => {
+    assert.equal(rows.insert(target, wire), 0n);
+    rows.insert({...key, key: 'duplicate'}, body);
+  }, () => {rollbacks++; return undefined;}), failure => {
+    collision = failure;
+    return store.isRunDefinitionConflict(failure);
+  });
+  assert.equal(rollbacks, 1);
+  assert.throws(() => store.writeStamped(rows => rows.insert(key, Buffer.from('{}'))), failure =>
+    !store.isRunDefinitionConflict(failure) && failure instanceof Error && 'errcode' in failure && failure.errcode === 1555);
+  assert(collision instanceof Error);
+  const foreignError = Object.assign(new Error(collision.message), {code: 'ERR_SQLITE_ERROR', errcode: 2067});
+  assert.throws(() => store.writeStamped(() => {throw foreignError;}), failure =>
+    failure === foreignError && !store.isRunDefinitionConflict(failure));
+  const old = store.readStamped(rows => {
+    assert.equal(rows.observe({kind: 'key', key: target}), undefined);
+    const header = rows.observeRunDefinitionOwner(definitionCid);
+    assert(header);
+    assert.deepEqual(header, {key: key.key, revision: 0n, bodyBytes: BigInt(body.length)});
+    assert.deepEqual(rows.copyExact(point, header), Uint8Array.from(body));
+    assert.throws(() => rows.copyExact({kind: 'key', key: target}, header), /LocalSqliteRecordChanged/);
+    assert.equal(rows.observeRunDefinitionOwner(`sha256:${'2'.repeat(64)}`), undefined);
+    return header;
+  });
+  assert.throws(() => store.readStamped(rows => rows.copyExact(point, old)), /LocalSqliteRecordChanged/);
+  const another = other.openStore({...limits(), selection: {kind: 'existing', profile},
+    inspection: {maxSourceBytes: maxDatabaseBytes, validateSource: () => true}});
+  assert.equal(another.isRunDefinitionConflict(collision), false);
+  assert.throws(() => another.readStamped(rows => rows.copyExact(point, old)), /LocalSqliteRecordChanged/);
+  assert.equal(other.close(), undefined);
+  assert.equal(primary.close(), undefined);
+});
+
+test('a singleton loan excludes empty and other sibling keys throughout exact copy', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-sqlite-singleton-'));
+  const path = join(directory, 'client-requests.sqlite3');
+  const primary = createJournalPrimaryConnection(path, () => undefined);
+  t.after(() => {primary.close(); rmSync(directory, {recursive: true});});
+  const file = primary.selectFreshFile();
+  const maxDatabaseBytes = 1024 * 1024;
+  const store = primary.openStore({file, maxDatabaseBytes,
+    limits: {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000},
+    executionLimits: {maxParameters: 7, maxParameterBytes: 512, maxResultRows: 10},
+    walFrames: boundedJournalWalFrames(100000, lstatSync(path).size, maxDatabaseBytes)!,
+    selection: {kind: 'fresh', profile, seed: seedUsage}});
+  const key = {namespace: 'client_submission_epoch', key: 'authority'};
+  const singleton = {kind: 'singleton', key} as const;
+  const point = {kind: 'key', key} as const;
+  assert.equal(store.readStamped(rows => rows.observe(singleton)), undefined);
+  store.writeStamped(rows => {
+    assert.equal(rows.insert(key, wire), 0n);
+    rows.insert({namespace: 'foreign_epoch', key: ''}, wire);
+    return undefined;
+  });
+  const stale = store.readStamped(rows => {
+    const header = rows.observe(singleton)!;
+    const ordinary = rows.observe(point)!;
+    assert.deepEqual(header, {key: key.key, revision: 0n, bodyBytes: 1n});
+    assert.throws(() => rows.copyExact(point, header), /LocalSqliteRecordChanged/);
+    assert.throws(() => rows.copyExact(singleton, ordinary), /LocalSqliteRecordChanged/);
+    assert.deepEqual(rows.copyExact(singleton, header), wire);
+    return header;
+  });
+  assert.throws(() => store.readStamped(rows => rows.copyExact(singleton, stale)), /LocalSqliteRecordChanged/);
+  store.writeStamped(rows => {
+    for (const name of ['', 'ancillary', 'z']) {
+      const sibling = {...key, key: name};
+      const header = rows.observe(singleton)!;
+      rows.insert(sibling, wire);
+      assert.equal(rows.observe(singleton), undefined);
+      assert.throws(() => rows.copyExact(singleton, header), /LocalSqliteRecordChanged/);
+      rows.removeExact({key: sibling, revision: 0n, body: wire});
+    }
+    const header = rows.observe(singleton)!;
+    rows.compareExchange(key, header.revision, Uint8Array.of(43));
+    assert.throws(() => rows.copyExact(singleton, header), /LocalSqliteRecordChanged/);
+    const next = rows.observe(singleton)!;
+    assert.equal(next.revision, 1n);
+    assert.deepEqual(rows.copyExact(singleton, next), Uint8Array.of(43));
+    return undefined;
+  });
+  assert.equal(primary.close(), undefined);
+});

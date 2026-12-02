@@ -5,7 +5,9 @@ import type {SemanticReader} from './publication-object-verifier.mjs';
 import type {createPublicationSemanticReader} from './publication-semantic-reader.mjs';
 import type {createOriginalStoreStorageBindings} from './publication-store-format.mjs';
 import {privateEvidenceWireLimitForObject} from './publication-store-private-evidence.mjs';
-import {exactKeys, fail, PublicationStoreError, quantity} from './publication-store-io.mjs';
+import {fail, PublicationStoreError} from './publication-store-io.mjs';
+import {originalPublicationCapacity} from './publication-store-inputs.mjs';
+import type {PublicationCapacityFits} from '../host-common/runtime-result-delivery-control.mjs';
 
 type Sized = Readonly<{size: number}>;
 type LifecycleState = {
@@ -38,6 +40,7 @@ type ClosePorts<Contract extends PublicationContract> =
     currentDeliveryIndex(): Readonly<{retainResultDeletionSeal(): unknown; close(): unknown}> | undefined;
     clearEffectCaptureCustodyObservation(): unknown;
     inspectEffectfulStoredEvidence: EvidenceInspection<Contract>;
+    publicationCapacityFits?: PublicationCapacityFits;
   }>;
 
 export function createPublicationStoreInterface<Contract extends PublicationContract>(
@@ -52,7 +55,7 @@ export function createPublicationStoreInterface<Contract extends PublicationCont
     pendingResultDeletions, pendingMetadataDeletions, pendingUncommittedMetadataCleanups, pendingPhysicalHoldingDeletions,
     activeResultReaders, activePhysicalHoldingReaders, activeSemanticReaders, activePhysicalRecordWriters}: Resources,
   {active, currentDeliveryIndex, clearEffectCaptureCustodyObservation, readContract, readSemanticOriginal,
-    inspectEffectfulStoredEvidence}: ClosePorts<Contract>,
+    inspectEffectfulStoredEvidence, publicationCapacityFits}: ClosePorts<Contract>,
 ) {
   return {
     // Read-only projection of this SAME immutable Store configuration. A
@@ -77,18 +80,12 @@ export function createPublicationStoreInterface<Contract extends PublicationCont
     },
     publicationCapacitySupports(requirement: unknown) {
       active();
-      if (!exactKeys(requirement, [
-        'requiredBytes', 'objectCount', 'maxObjectBytes',
-      ]) || !quantity(requirement.requiredBytes) ||
-          !quantity(requirement.objectCount) ||
-          !quantity(requirement.maxObjectBytes)) {
-        fail('InvalidPublicationCapacityRequirement');
-      }
-      return requirement.maxObjectBytes <= configuration.maxObjectBytes &&
-        writeState.storedBytes + writeState.reservedBytes + requirement.requiredBytes <=
-          configuration.capacityBytes &&
-        writeState.objectCount + writeState.reservedObjects + requirement.objectCount <=
-          configuration.maxObjects;
+      const requested = originalPublicationCapacity(requirement);
+      if (typeof publicationCapacityFits !== 'function') fail('PublicationCapacityCommonUnavailable');
+      return publicationCapacityFits({bytes: BigInt(writeState.storedBytes), objects: BigInt(writeState.objectCount)},
+        {bytes: BigInt(writeState.reservedBytes), objects: BigInt(writeState.reservedObjects)}, requested,
+        {bytes: BigInt(configuration.capacityBytes), objects: BigInt(configuration.maxObjects),
+          maxObjectBytes: configuration.maxObjectBytes});
     },
     status() {
       return Object.freeze({

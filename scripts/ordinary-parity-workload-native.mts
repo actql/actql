@@ -5,7 +5,7 @@ import {readFile, unlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import type {ClientHostOperation} from '../packages/client-wire/client-host.generated.js';
 import {nativeFirstClosePid, nativeLauncherEnvelope} from './native-cli-mock-scenario.mjs';
-import {compareOrdinaryReportedRows} from './ordinary-parity-cases.mjs';
+import {compareOrdinaryReportedRows, compareVerifiedLargeResult} from './ordinary-parity-cases.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
 import {currentnessSelectOne, currentnessSelectOneRow, requireOrdinaryCheckRefusal, type Workload, type WorkloadObservation}
   from './ordinary-parity-workloads.mjs';
@@ -149,7 +149,7 @@ export function selectNativeWorkloadSavedNames(availability: RunState['result_av
 
 export async function observeNativeOrdinaryWorkload(workload: Workload, launcher: string,
   env: NodeJS.ProcessEnv): Promise<WorkloadObservation> {
-  const {request, root, reportedRows} = workload;
+  const {request, root, reportedRows, largeResult} = workload;
   assert.equal(request.facade, 'native');
   const control = request.id === currentnessSelectOne;
   if (request.profile === 'explicit_large') return {kind: 'capability-unavailable', evidence: {
@@ -249,6 +249,11 @@ export async function observeNativeOrdinaryWorkload(workload: Workload, launcher
     saved: await compareOrdinaryReportedRows(reportedRows, results.length !== 1 || !results[0] ? undefined :
       {path: join(root, results[0].output), sha256: results[0].sha256}),
   };
+  const largeComparisons = largeResult === undefined ? undefined : {
+    fresh: compareVerifiedLargeResult(largeResult, fresh ?? undefined),
+    saved: compareVerifiedLargeResult(largeResult, results.length === 1 ? results[0] : undefined),
+  };
   return {kind: 'observed', evidence: {terminalOperation: 'saved', state, operations, fresh, results,
-    ...(comparisons === undefined ? {} : {reportedRows: comparisons})}};
+    ...(comparisons === undefined ? {} : {reportedRows: comparisons}),
+    ...(largeComparisons === undefined ? {} : {largeResult: largeComparisons})}};
 }

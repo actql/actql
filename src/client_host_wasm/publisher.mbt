@@ -2,20 +2,6 @@
 fn physical_publisher_current(ticket : Int) -> Int = "actql_host" "publisher_current"
 
 ///|
-fn physical_publisher_begin(ticket : Int, length : Int) -> Int = "actql_host" "publisher_begin"
-
-///|
-fn physical_publisher_copy(
-  ticket : Int,
-  index : Int,
-  offset : Int,
-  length : Int,
-) -> Int = "actql_host" "publisher_copy"
-
-///|
-fn physical_publisher_finish(ticket : Int) -> Int = "actql_host" "publisher_finish"
-
-///|
 /// Transport custody only. The original common port owns scope and authority.
 priv struct StoredPublisher {
   parent : Int
@@ -50,72 +36,6 @@ fn publisher_current(value : Instance, child : StoredPublisher) -> Bool {
     }
   }
   let code = physical_publisher_current(child.physical)
-  if code != 0 && code != -1 {
-    child.unknown = true
-  }
-  code == 0
-}
-
-///|
-/// Encode the six Owner facts with the existing bounded value encoder. No
-/// policy/target bodies or grant are manufactured in this physical bridge.
-fn publisher_authorize(
-  child : StoredPublisher,
-  fact : @publication.PublicationPublisherAuthorization,
-) -> Bool {
-  let writer = @encode.writer(8192, 7, 1) catch {
-    _ => {
-      child.unknown = true
-      return false
-    }
-  }
-  let wire = try {
-    @encode.begin_object(writer)
-    for
-      (name, text) in [
-        ("stage", fact.stage),
-        ("namespace_id", fact.namespace_id),
-        ("authority_scope_cid", fact.authority_scope_cid),
-        ("run_definition_cid", fact.run_definition_cid),
-        ("publication_request_cid", fact.publication_request_cid),
-      ] {
-      @encode.key(writer, name)
-      @encode.string_value(writer, text)
-    }
-    @encode.key(writer, "public_index_entry_cid")
-    match fact.public_index_entry_cid {
-      Some(cid) => @encode.string_value(writer, cid)
-      None => @encode.null_value(writer)
-    }
-    @encode.end_object(writer)
-    @encode.finish(writer)
-  } catch {
-    _ => {
-      child.unknown = true
-      return false
-    }
-  }
-  let bytes = @utf8.encode(wire)
-  if physical_publisher_begin(child.physical, bytes.length()) != 0 {
-    child.unknown = true
-    return false
-  }
-  let mut index = 0
-  while index < bytes.length() {
-    let length = (bytes.length() - index).min(16384)
-    if physical_publisher_copy(
-        child.physical,
-        index,
-        journal_bytes_offset(bytes) + index,
-        length,
-      ) !=
-      length {
-      child.unknown = true
-      return false
-    }
-    index += length
-  }
-  let code = physical_publisher_finish(child.physical)
   if code != 0 && code != -1 {
     child.unknown = true
   }
@@ -159,10 +79,9 @@ pub fn reserve_publisher(
     .any(child => child.physical_ticket == physical_ticket) {
     return -3
   }
-  // Hold bounded encoder text/UTF-8 and the physical collector together in the
-  // existing pool. No raw Wasm pointer or unreserved callback payload escapes.
+  // The physical current receiver keeps its existing close ownership.
   let slot = match
-    @buffers.reserve_output_buffer(value.pool, 16384, physical_copy_bytes, () => {
+    @buffers.reserve_output_buffer(value.pool, 1, physical_copy_bytes, () => {
       physical_input_cleanup(physical_ticket) == 0
     }) {
     Ok(slot) => slot
@@ -252,7 +171,7 @@ pub fn install_publisher(
       original.account,
       () => value.run_configurations.get(child.configuration).unwrap().account,
       () => publisher_current(value, child),
-      fact => publisher_authorize(child, fact),
+      @publication.authorize_local_publication_namespace,
     ) {
     Ok(port) => {
       // Installation is not an authorization grant.
@@ -293,10 +212,29 @@ pub fn authorize_publisher(
   if value.closing || value.runtime_closing || child.closing || parent.closing {
     return -5
   }
-  if parent.origin is SavedEffectPublicationPreflight(original) {
-    if child.configuration != current_configuration {
-      return -32
+  if parent.origin is SavedEffectPublicationPreflight(_) &&
+    child.configuration != current_configuration {
+    return -32
+  }
+  if stage == 2 {
+    guard value.publications.get(publication) is Some(captured) &&
+      captured.preflight == child.parent else {
+      return -2
     }
+    guard captured.observation_checked &&
+      captured.observation_publisher == Some(handle) &&
+      captured.observation_index is Some(index) else {
+      return -7
+    }
+    return publication_observation_publisher(
+      value,
+      captured,
+      handle,
+      current_configuration,
+      Some(index),
+    )
+  }
+  if parent.origin is SavedEffectPublicationPreflight(original) {
     if stage == 0 && publication == 0 {
       return authorize_saved_effect_preflight_request(
         value, handle, child, original, port, current,
@@ -313,25 +251,14 @@ pub fn authorize_publisher(
         return authorize_file_preflight_request(
           value, handle, child, parent, file, port, current_configuration, current,
         )
-      1 | 2 => {
+      1 => {
         guard value.publications.get(publication) is Some(captured) &&
           captured.preflight == child.parent else {
           return -2
         }
-        if stage == 1 {
-          return authorize_sdk_file_commit(
-            value, captured, handle, child, parent, file, port, current_configuration,
-            current,
-          )
-        }
-        guard captured.observation_checked &&
-          captured.observation_publisher == Some(handle) &&
-          captured.observation_index is Some(index) else {
-          return -7
-        }
-        return authorize_sdk_file_observed_index(
+        return authorize_sdk_file_commit(
           value, captured, handle, child, parent, file, port, current_configuration,
-          index,
+          current,
         )
       }
       _ => return -3
@@ -350,7 +277,7 @@ pub fn authorize_publisher(
   }
   let (selected_stage, index) = match stage {
     0 if publication == 0 => (@publication.Request, None)
-    1 | 2 => {
+    1 => {
       guard value.publications.get(publication)
         is Some(
           {
@@ -364,42 +291,13 @@ pub fn authorize_publisher(
         original_parent == child.parent else {
         return -2
       }
-      (
-        if stage == 1 {
-          @publication.Commit
-        } else {
-          @publication.ReturnCommitted
-        },
-        Some(index),
-      )
+      (@publication.Commit, Some(index))
     }
     _ => return -3
   }
-  if stage != 2 {
-    guard value.computes.get(compute) is Some(native_compute) &&
-      stored_compute_original_run(value, native_compute) is Some(original_run) &&
-      value.run_configurations.get(original_run.configuration)
-      is Some(original_configuration) else {
-      return -2
-    }
-    if original_configuration.sdk is Some(_) {
-      guard original_run.outcome is Some(Ok(plan)) &&
-        native_compute.origin is SourceFree(_, start) &&
-        value.physical_starts.get(start) is Some({ sdk_step: Some(step), .. }) else {
-        return -2
-      }
-      // Request and final Commit reobserve the SAME saved start claim. The
-      // physical Host invokes Commit within its original write transaction.
-      // ReturnCommitted and retained lookup cannot become a new write grant.
-      let code = if original_run.restoration is None {
-        validate_live_sdk_started_run_current(value, step, plan)
-      } else {
-        validate_sdk_start_claim(value, step, plan)
-      }
-      if code != 0 {
-        return code
-      }
-    }
+  let code = validate_compute_publisher_start(value, compute)
+  if code != 0 {
+    return code
   }
   child.configuration = current_configuration
   child.unknown = false
@@ -408,6 +306,37 @@ pub fn authorize_publisher(
   )
   let result = port.check(request, attempt, child.store, selected_stage, index)
   publisher_check_status(child, result)
+}
+
+///|
+/// Check the exact SDK start belonging to the preflight's Compute. Live Store
+/// transfer can share this check with Request; restored starts keep their
+/// separate original validation path.
+fn validate_compute_publisher_start(
+  value : Instance,
+  compute : Int,
+  live_only? : Bool = false,
+) -> Int {
+  guard value.computes.get(compute) is Some(native_compute) &&
+    stored_compute_original_run(value, native_compute) is Some(original_run) &&
+    value.run_configurations.get(original_run.configuration)
+    is Some(original_configuration) else {
+    return -2
+  }
+  if original_configuration.sdk is None ||
+    (live_only && original_run.restoration is Some(_)) {
+    return 0
+  }
+  guard original_run.outcome is Some(Ok(plan)) &&
+    native_compute.origin is SourceFree(_, start) &&
+    value.physical_starts.get(start) is Some({ sdk_step: Some(step), .. }) else {
+    return -2
+  }
+  if original_run.restoration is None {
+    validate_live_sdk_started_run_current(value, step, plan)
+  } else {
+    validate_sdk_start_claim(value, step, plan)
+  }
 }
 
 ///|

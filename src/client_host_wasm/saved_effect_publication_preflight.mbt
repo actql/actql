@@ -155,7 +155,7 @@ fn install_saved_effect_preflight_publisher(
       attempt,
       store,
       () => publisher_current(value, child),
-      fact => publisher_authorize(child, fact),
+      @publication.authorize_local_publication_namespace,
     ) {
     Ok(port) => {
       child.port = Some(port)
@@ -377,7 +377,7 @@ fn authorize_saved_effect_publication(
   stage : Int,
   publication : Int,
 ) -> Int {
-  guard stage == 1 || stage == 2 else { return -3 }
+  guard stage == 1 else { return -3 }
   guard origin.prepared is Some(prepared) &&
     origin.publisher == Some(handle) &&
     origin.request_allowed &&
@@ -399,29 +399,18 @@ fn authorize_saved_effect_publication(
   if code != 0 {
     return code
   }
-  let selection : @publication.PublicationPublisherStage = if stage == 1 {
-    guard record.commit is Some(commit) &&
-      record.commit_view is Some(view) &&
-      commit.view_contract(view, 7) is Ok(retained) &&
-      physical_equal(index, retained) else {
-      return -35
-    }
-    @publication.Commit
-  } else {
-    guard record.observation_checked &&
-      record.observation_publisher == Some(handle) &&
-      record.observation_index is Some(observed) &&
-      same_sdk_file_binding(index, observed) else {
-      return -35
-    }
-    @publication.ReturnCommitted
+  guard record.commit is Some(commit) &&
+    record.commit_view is Some(view) &&
+    commit.view_contract(view, 7) is Ok(retained) &&
+    physical_equal(index, retained) else {
+    return -35
   }
   let (request, attempt, store) = prepared.contracts()
   child.configuration = configuration
   child.unknown = false
   let code = publisher_check_status(
     child,
-    port.check(request, attempt, store, selection, Some(index)),
+    port.check(request, attempt, store, @publication.Commit, Some(index)),
   )
   if code != 0 {
     return code

@@ -217,3 +217,152 @@ pub fn encode_model_call_settlement_journal(
     _ => Err(Encoding)
   }
 }
+
+///|
+/// The current Run row, owned Entry projection and existing Store key selected
+/// for a first write. No state here acknowledges the write or permits send.
+struct ModelCallEntryJournalWrite {
+  original_run : @publication_host.ClientJournalPhysicalRow
+  target : @publication_host.ClientJournalPhysicalKey
+  meter_scope : String
+  slot : Int
+  count : Int
+  projection : ModelCallEntryJournalProjection
+}
+
+///|
+/// Select the same canonical AQLB point for immediate and resumed Entries.
+/// Resume and Account currentness still belong to the installed caller. The
+/// supplied Run came from the same live Write and is a predecessor guard.
+/// An existing point is left untouched and supplies no new acknowledgement.
+pub fn prepare_model_call_entry_journal_write(
+  entry : ModelCallEntry,
+  prepared : ModelPreparedCallSet,
+  compiled : @publication_host.ClientCompiledRun,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  original_run : @publication_host.ClientJournalPhysicalRow,
+  before_run : (@publication_host.ClientRunJournalConstruction) -> Result[
+    Unit,
+    @publication_host.ClientJournalDecodingIssue,
+  ],
+  absent : (@publication_host.ClientJournalPhysicalKey) -> Bool,
+  before_construction : (Int) -> Bool,
+) -> Result[ModelCallEntryJournalWrite?, ModelCallEntryJournalIssue] {
+  guard model_call_entry_current(entry, prepared) &&
+    @publication_host.client_infer_dispatch_matches_run(
+      entry.admission,
+      compiled,
+      definition,
+    ) &&
+    original_run.revision >= 0L &&
+    original_run.body.length() <=
+    @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES &&
+    original_run.key == @publication_host.client_request_scope_cid(request) &&
+    model_call_entry_persistence_originals(entry, prepared, entry.admission)
+    is Some((count, slot, call, attempt, authority, scope)) else {
+    return Err(ForeignOriginal)
+  }
+  guard @publication_host.decode_client_run_journal_row_with_retained_identity(
+      original_run.body,
+      request,
+      definition,
+      require_retained_identity=true,
+      before_construction=Some(before_run),
+    )
+    is Ok((actual, _, _)) &&
+    actual.dispatch_reserved &&
+    actual.physical_start_claimed &&
+    !actual.cancellation_requested() else {
+    return Err(ForeignOriginal)
+  }
+  let target : @publication_host.ClientJournalPhysicalKey = {
+    namespace_name: "client_model_call_originals",
+    key: @publication.run_evidence_value_identity(attempt),
+  }
+  if !absent(target) {
+    return Ok(None)
+  }
+  guard model_call_entry_journal_bound(
+      request, definition, call, attempt, authority, 65536L,
+    )
+    is Some(bound) &&
+    before_construction(bound) else {
+    return Err(Limit)
+  }
+  guard model_call_entry_current(entry, prepared) else {
+    return Err(ForeignOriginal)
+  }
+  project_model_call_entry_journal(
+    entry,
+    prepared,
+    entry.admission,
+    request,
+    definition,
+    bound,
+  ).map(projection => {
+    Some({
+      original_run,
+      target,
+      meter_scope: @publication.model_invocation_scope_cid(scope),
+      slot,
+      count,
+      projection,
+    })
+  })
+}
+
+///|
+/// The original Run is a guard. Only the pre-send Entry row is inserted.
+pub fn model_call_entry_journal_write_rows(
+  selected : ModelCallEntryJournalWrite,
+) -> (
+  @publication_host.ClientJournalPhysicalExactRow,
+  @publication_host.ClientJournalPhysicalMutation,
+) {
+  (
+    { namespace_name: "client_runs", row: selected.original_run, },
+    {
+      target: selected.target,
+      expected_revision: None,
+      body: selected.projection.body,
+    },
+  )
+}
+
+///|
+/// Same-Entry readback after the caller has returned from its original
+/// transaction. This is equally usable after a lost COMMIT reply, and it
+/// neither acknowledges the original save nor resumes a Model call.
+pub fn model_call_entry_journal_write_matches_saved(
+  selected : ModelCallEntryJournalWrite,
+  prepared : ModelPreparedCallSet,
+  row : @publication_host.ClientJournalPhysicalRow,
+) -> Bool {
+  model_call_entry_journal_matches_saved(
+    selected.projection,
+    selected.projection.entry,
+    prepared,
+    row,
+  )
+}
+
+///|
+/// The settled Call must still own the exact Entry saved by this Write.
+/// This checks lineage only and acknowledges neither record.
+pub fn model_call_entry_journal_matches_settlement(
+  selected : ModelCallEntryJournalWrite,
+  settlement : ModelCallSettlement,
+  scope_cid : String,
+  attempt_cid : String,
+) -> Bool {
+  let entry = selected.projection.entry
+  model_call_settlement_slot(settlement) == Some(selected.slot) &&
+  physical_equal(settlement.owner, entry.prepared.owner) &&
+  settlement.owner.state.attempts.get(entry.slot) is Some(trace) &&
+  physical_equal(trace, entry.trace) &&
+  entry.gate_issued &&
+  entry.send_started &&
+  selected.meter_scope == scope_cid &&
+  selected.target.key == attempt_cid
+}

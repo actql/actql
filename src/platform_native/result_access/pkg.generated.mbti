@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn install_native_result_access_authority((NativeResultAccessRequest) -> Bool, (NativeResultReadFacts) -> NativeResultReadAdmission?, (NativeResultDeliveryAuthorization) -> Bool, authorize_lookup? : ((@run_publication.DeliveryAttemptLookupScope) -> Bool)?) -> NativeResultAccessAuthority
+pub fn install_native_result_access_authority((NativeResultAccessRequest) -> Bool, (NativeResultReadFacts) -> NativeResultReadAdmission?, (NativeResultDeliveryAuthorization) -> Bool, authorize_lookup? : ((@run_publication.DeliveryAttemptLookupScope) -> Bool)?, prepare_first_delivery? : ((NativeResultReadFacts) -> (NativeResultReadAdmission, @publication_store.NativePublicationFirstDeliveryEvidence)?)?) -> NativeResultAccessAuthority
 
 pub fn install_native_result_access_service(@publication_store.Store, NativeResultAccessAuthority, () -> String, Int, Int, Int, Int, Int) -> Result[NativeResultAccessService, NativeResultAccessIssue]
 

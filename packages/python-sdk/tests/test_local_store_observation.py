@@ -17,15 +17,11 @@ class StoreObservationFacadeTests(unittest.TestCase):
         publisher = _Output(core._identity, 6, 17, 8192, 'publisher')
         output = _Output(core._identity, 9, 43, 1048576, 'publication_commit_export')
         core._loans = {6: publisher, 7: parent, 8: response, 9: output}
-        state = {'prepare': 0, 'advance': 0, 'ready': 1, 'work': 3,
-                 'finish': 4, 'retire': -9, 'produce': 0}
+        state = {'prepare': 0, 'advance': 24, 'retire': -9, 'produce': 0}
         calls = []
         def call(family, name, *args):
             calls.append((family, name, args))
-            if name == 'observation_progress':
-                return state['ready' if args[1] == 0 else 'work']
-            return state[{'prepare_observation': 'prepare', 'advance_observation': 'advance',
-                          'finish_observation': 'finish', 'retire_observation': 'retire',
+            return state[{'prepare_observation': 'prepare', 'advance_wait_observation': 'advance', 'retire_observation': 'retire',
                           'produce_observed_index': 'produce'}[name]]
         core._call = call
         return core, parent, response, publisher, output, calls, state
@@ -67,31 +63,31 @@ class StoreObservationFacadeTests(unittest.TestCase):
 
     def test_observation_progress_is_original_core_work_and_bad_scalars_are_rejected(self):
         core, parent, _, _, _, calls, state = self.bridge()
-        self.assertEqual(core.advance_publication_observation(parent, 31, 7).work, 3)
-        self.assertIn(('publication', 'advance_observation', (23, 31, 7)), calls)
-        for ready, work in ((True, 0), (1, True), (2, 0), (0, -1), (1, 8), (1.0, 0)):
-            state['ready'], state['work'] = ready, work
+        self.assertEqual(core.advance_wait_publication_observation(parent, 31, 7), (3, None))
+        self.assertEqual(calls, [('publication', 'advance_wait_observation', (23, 31, 7))])
+        for packed in (False, 1.0, 64, 65, 2**63-1):
+            state['advance'] = packed
             with self.assertRaises(LocalCoreError):
-                core.advance_publication_observation(parent, 31, 7)
-        for quantum in (True, 0, -1, 2**31):
+                core.advance_wait_publication_observation(parent, 31, 7)
+        for quantum in (True, 0, -1, 1025):
             with self.assertRaises(ValueError):
-                core.advance_publication_observation(parent, 31, quantum)
+                core.advance_wait_publication_observation(parent, 31, quantum)
 
     def test_owner_actions_distinguish_unknown_record_requirement_not_found_and_validated_stored_chain(self):
         core, parent, response, _, _, calls, state = self.bridge()
         for code, expected in ((1, 'append_unknown'), (3, 'confirm_uncommitted_failure'), (4, 'adopt_committed_index')):
-            state['finish'] = code
-            self.assertEqual(core.finish_publication_observation(parent, 31), expected)
-        self.assertEqual(calls, [('publication', 'finish_observation', (23, 31))] * 3)
+            state['advance'] = code
+            self.assertEqual(core.advance_wait_publication_observation(parent, 31, 7), (0, expected))
+        self.assertEqual(calls, [('publication', 'advance_wait_observation', (23, 31, 7))] * 3)
         self.assertIs(core._loans[8], response)
         self.assertFalse(any(name in ('finish_commit', 'prepare_commit', 'reserve') for _, name, _ in calls))
 
     def test_boolean_invalid_action_and_owner_failure_never_become_a_commit_ack(self):
         core, parent, response, _, _, _, state = self.bridge()
-        for code in (False, True, 0, 2, 5, 1.0, None, -35, -36, -32):
-            state['finish'] = code
+        for code in (False, True, 2, 5, 7, 1.0, None, -35, -36, -32):
+            state['advance'] = code
             with self.assertRaises(LocalCoreError) as error:
-                core.finish_publication_observation(parent, 31)
+                core.advance_wait_publication_observation(parent, 31, 7)
             self.assertEqual(error.exception.code, code if type(code) is int and code < 0 else -33)
             self.assertIs(core._loans[8], response)
 

@@ -34,7 +34,7 @@ class LocalHostCurrentTests(unittest.TestCase):
         source = _Input(core._identity, 1, 10, 8)
         core._loans[1] = source
         calls, statuses = [], {}
-        payload = b'{"authority_scope_cid":"original","account":"e\xcc\x81\\r\\n"}'
+        payload = b'sha256:' + b'a' * 64
 
         def call(family, name, *args):
             calls.append((family, name, args))
@@ -44,20 +44,26 @@ class LocalHostCurrentTests(unittest.TestCase):
                     raise result
                 return result
             if (family, name) == ('current', 'reserve'):
-                self.assertEqual(args[:2], (10, 2))
-                self.assertGreaterEqual(args[2], 2 * 262144 + 4096)
+                self.assertEqual(args[:3], (10, 2, 3))
+                self.assertGreaterEqual(args[3], 2 * 262144 + 4096)
                 return 20
             if (family, name) == ('current', 'close'):
                 return 0 if core._cleanup(2) == 0 else -9
             if family == 'current':
                 self.assertIsNotNone(core._journal_callbacks(2).reader)
-                return len(payload) if name == 'length' else 0
+                if name not in ('bind', 'validate', 'project_authority_scope'):
+                    raise AssertionError('Unexpected original current export')
+                return 0
             if (family, name) == ('buffer', 'byte'):
                 return payload[args[1]]
             raise AssertionError('Unexpected execution/adoption/COMMIT call')
 
         core._call = original_byte_fixture_port(call)
-        loan = core.reserve_host_current(source, store=store, current=current, cleanup=cleanup)
+        publication = LocalByteStore(Path(directory.name) / 'publication.sqlite3', max_records=16,
+                                     max_record_bytes=1024, max_payload_bytes=8192)
+        self.addCleanup(publication.close)
+        loan = core.reserve_host_current(source, store=store, publication=publication,
+                                         current=current, cleanup=cleanup)
         return core, source, loan, store, calls, statuses, payload
 
     def inside(self, store, action):
@@ -84,15 +90,14 @@ class LocalHostCurrentTests(unittest.TestCase):
             captured.append(reader)
             with core.host_current_frame(loan, reader):
                 core.bind_host_current(loan)
-                core.produce_host_current(loan)
-                self.assertEqual(core.read_host_current(loan), payload)
-                self.assertEqual(core.read_host_current(loan), payload)
+                self.assertEqual(core.read_host_authority_scope(loan), payload.decode())
+                self.assertEqual(core.read_host_authority_scope(loan), payload.decode())
                 self.assertIs(core._journal_callbacks(2).reader, reader)
             self.assertIsNone(core._journal_callbacks(2).reader)
 
         self.assertIsNone(self.inside(store, action))
         self.assertIs(core._loans[1], source)
-        self.assertEqual(sum(name == 'length' for _, name, _ in calls), 1)
+        self.assertFalse(any(family == 'current' and name == 'length' for family, name, _ in calls))
         with self.assertRaises(ValueError):
             core.validate_host_current(loan)
         with self.assertRaises(ValueError):
@@ -147,7 +152,7 @@ class LocalHostCurrentTests(unittest.TestCase):
             self.assertEqual(failure.exception.code, status)
             self.assertIs(core._loans[1], source)
             self.assertIs(core._loans[2], loan)
-            self.assertFalse(any(name == 'produce' for _, name, _ in calls))
+            self.assertFalse(any(name == 'project_authority_scope' for _, name, _ in calls))
             self.assertTrue(core.close_host_current(loan))
 
     def test_cleanup_failure_and_active_frame_retain_same_ticket_and_parent(self):
@@ -173,13 +178,12 @@ class LocalHostCurrentTests(unittest.TestCase):
         core, _, loan, store, calls, statuses, payload = self.bridge()
         def action(reader):
             with core.host_current_frame(loan, reader):
-                core.produce_host_current(loan)
-                self.assertEqual(core.read_host_current(loan), payload)
+                self.assertEqual(core.read_host_authority_scope(loan), payload.decode())
                 statuses['validate'] = -32
                 with self.assertRaises(LocalCoreError):
-                    core.read_host_current(loan)
+                    core.read_host_authority_scope(loan)
         self.inside(store, action)
-        self.assertEqual(sum(name == 'length' for _, name, _ in calls), 1)
+        self.assertFalse(any(family == 'current' and name == 'length' for family, name, _ in calls))
         self.assertTrue(core.close_host_current(loan))
 
     def test_callback_query_cause_is_latched_even_when_caller_catches_it(self):
@@ -217,9 +221,10 @@ class LocalHostCurrentTests(unittest.TestCase):
     def test_closed_scalar_loader_and_namespace_revision_width_remain_exact(self):
         assert_current_local_abi(self, LOCAL_CORE_ABI)
         self.assertEqual(_CURRENT_SIGNATURES, {
-            'reserve': ('i64 i32 i32 i64', 'i32'), 'bind': ('i64 i32', 'i32'),
-            'validate': ('i64 i32', 'i32'), 'produce': ('i64 i32', 'i32'),
-            'length': ('i64 i32', 'i32'), 'close': ('i64 i32', 'i32')})
+            'reserve': ('i64 i32 i32 i32 i64', 'i32'), 'bind': ('i64 i32', 'i32'),
+            'validate': ('i64 i32', 'i32'), 'project_authority_scope': ('i64 i32', 'i32'),
+            'enter_read': ('i64 i32 i32 i32 i32 i64 i64 i64 i64 i64 i64', 'i32'),
+            'leave_read': ('i64 i32 i32 i64', 'i32'), 'close': ('i64 i32', 'i32')})
 
 
 if __name__ == '__main__':

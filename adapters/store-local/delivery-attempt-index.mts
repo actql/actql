@@ -2,6 +2,7 @@
 // Rows locate admitted originals; they do not authorize Result access.
 import {DatabaseSync} from 'node:sqlite';
 import type {DatabaseSyncOptions, SQLInputValue, SQLOutputValue, StatementResultingChanges} from 'node:sqlite';
+import {lstatSync} from 'node:fs';
 import {chmod} from 'node:fs/promises';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
@@ -189,7 +190,15 @@ export async function openDeliveryAttemptIndex(path: string, {
     prepareOriginal = database.prepare;
     transactionState = Object.getOwnPropertyDescriptor(database,'isTransaction')?.get;
     if (typeof transactionState !== 'function') fail('DeliveryAttemptIndexUnavailable');
+    const selectedFile = lstatSync(path, {bigint: true, throwIfNoEntry: false});
+    if (selectedFile === undefined ? !create : !selectedFile.isFile()) fail('DeliveryAttemptIndexUnavailable');
     database.open();
+    const openedFile = lstatSync(path, {bigint: true, throwIfNoEntry: false});
+    if (openedFile?.isFile() !== true || (selectedFile !== undefined &&
+        (openedFile.dev !== selectedFile.dev || openedFile.ino !== selectedFile.ino))) {
+      fail('DeliveryAttemptIndexUnavailable');
+    }
+    const originalDatabase = Object.freeze({device: openedFile.dev, inode: openedFile.ino});
     const initialize = selectDeliveryIndexCreation(create, prepare, fail);
     if (initialize) await chmod(path, 0o600);
     // Match the Store's original durable synchronization boundary on Darwin;
@@ -1578,6 +1587,15 @@ export async function openDeliveryAttemptIndex(path: string, {
           if ((error as TransactionObservation)?.outcome === 'unknown') uncertainRemoval = runCid;
           throw error;
         }
+      },
+      originalDatabaseIdentity() {
+        requireOpen();
+        const file = lstatSync(path, {bigint: true, throwIfNoEntry: false});
+        if (Reflect.apply(isOpenOriginal!, database, []) !== true || file?.isFile() !== true ||
+            file.dev !== originalDatabase.device || file.ino !== originalDatabase.inode) {
+          fail('DeliveryAttemptIndexOriginalChanged');
+        }
+        return originalDatabase;
       },
       close, retainFailure,
     });

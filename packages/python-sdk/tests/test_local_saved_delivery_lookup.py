@@ -17,10 +17,9 @@ class SavedDeliveryLookupTests(unittest.TestCase):
     def host(self, directory):
         reference = {'namespaceId': 'local', 'authorityScopeCid': 'sha256:' + 'a' * 64,
                      'runDefinitionCid': 'sha256:' + 'd' * 64}
-        packet = fixture.saved_coordinates_wire(reference['runDefinitionCid'], 'answer')
         helper = fixture.LocalSubmissionLookupTests()
         helper.addCleanup = self.addCleanup
-        host, core, calls, counts, _ = helper.fixture(directory, packet,
+        host, core, calls, counts, _ = helper.fixture(directory, None,
             run_reference=reference, result_name='answer')
         @contextmanager
         def original_allowance():
@@ -56,7 +55,11 @@ class SavedDeliveryLookupTests(unittest.TestCase):
                     frame = core._journal_callbacks(host._installation.binding._current.ticket).reader
                     self.assertIs(frame.owner, host._installation._store)
                     self.assertTrue(host._installation._store._connection.in_transaction)
-                    self.assertEqual(args[2], host._saved_result_reads[-1]._source.handle)
+                    original = host._saved_result_reads[-1]._source
+                    request = host._append_sources[original.ticket]
+                    self.assertEqual(args[1:3], (request.handle, original.handle))
+                    self.assertEqual(json.loads(core._inputs[request.ticket].payload)['operation'],
+                                     'delivery-attempt')
                     return state['produce']
                 if name == 'length':
                     return len(wire)
@@ -110,9 +113,11 @@ class SavedDeliveryLookupTests(unittest.TestCase):
             allow_return = False
 
             def close_input(value):
-                if not allow_return and value is host._saved_result_reads[-1]._request:
-                    refused.append(value)
-                    return False
+                if not allow_return and host._saved_result_reads:
+                    parent = host._saved_result_reads[-1]._source
+                    if parent is not None and value is host._append_sources.get(parent.ticket):
+                        refused.append(value)
+                        return False
                 return original_close(value)
 
             with patch.object(core, 'close_input', side_effect=close_input):
@@ -122,12 +127,13 @@ class SavedDeliveryLookupTests(unittest.TestCase):
                 held, = host._saved_result_reads
                 stream, = host._response_streams
                 request, = refused
-                self.assertIs(held._request, request)
-                self.assertIsNone(held._clock)
+                source = held._source
+                self.assertIs(host._append_sources[source.ticket], request)
+                self.assertIn(request, host._inputs)
                 self.assertFalse(stream._attached)
                 self.assertIs(core._loans[stream._loan.ticket], stream._loan)
-                source = held._source
-                self.assertIs(host._projections[-1], source)
+                self.assertTrue(held._source_closed)
+                self.assertNotIn(source, host._projections)
                 self.assertFalse(host.close())
                 self.assertIs(host._saved_result_reads[0], held)
                 self.assertIs(held._source, source)

@@ -25,6 +25,16 @@ type ContractControlFields = Readonly<{
   effectFreeCommitValid?: unknown;
 }>;
 
+export function originalPublicationCapacity(requirement: unknown) {
+  if (!exactKeys(requirement, ['requiredBytes', 'objectCount', 'maxObjectBytes']) ||
+      !quantity(requirement.requiredBytes) || !quantity(requirement.objectCount) ||
+      !quantity(requirement.maxObjectBytes)) {
+    fail('InvalidPublicationCapacityRequirement');
+  }
+  return {requiredBytes: requirement.requiredBytes, objectCount: requirement.objectCount,
+    maxObjectBytes: requirement.maxObjectBytes};
+}
+
 export function validateConfiguration(options: unknown): StoreConfiguration {
   const fields = [
     'directory',

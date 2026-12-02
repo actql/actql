@@ -68,6 +68,18 @@ pub fn acknowledge_installed_original_explanation_capture(ClientOriginalExplanat
 
 pub fn acknowledge_installed_relation_sample_start(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG, Int) -> Result[Unit, InstalledRelationSampleStartIssue]
 
+pub fn admit_client_local_read_purpose_data(String) -> Result[ClientLocalReadPurposeData, ClientLocalReadDataIssue]
+
+pub fn admit_client_local_run_installation_data(@decode_core.Cursor) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue]
+
+pub fn admit_client_local_shared_compute_original(Bytes, String, String, String, String?, ClientInstalledSequenceContracts?) -> Result[ClientInstalledSequenceContracts, ClientInstalledManagedRunIssue]
+
+pub fn admit_client_local_shared_run_installation_data(@decode_core.Cursor, Bytes, ClientInstalledSequenceContracts?) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue]
+
+pub fn admit_client_local_standard_saved_store(String, String, Bytes, Bytes) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue]
+
+pub fn admit_client_local_values_installation_data(@decode_core.Cursor) -> Result[ClientLocalValuesInstallationData, ClientLocalRunInstallationDataIssue]
+
 pub fn admit_installed_debug_ledger_wire(String) -> Result[@physical_resources.LedgerContinuationState, @physical_resources.LedgerContinuationIssue]
 
 pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientInstalledManagedRunIssue]
@@ -232,7 +244,7 @@ pub fn[I] begin_request_program_managed_run(ClientRequestPreparation[I], @run_pu
 
 pub fn[I] begin_request_program_managed_run_with_explanation(ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity, ClientRequestOriginalExplanation[I]) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
 
-pub fn[I] begin_request_result_read_wire(ClientRequestPreparation[I], I, Int64, Int) -> Result[Unit, ClientRequestPreparationIssue]
+pub fn[I] begin_request_result_read_wire(ClientRequestPreparation[I], I, Int64, Int, preserve_window? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] begin_request_result_read_wire_row(ClientRequestPreparation[I], I, String) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -424,9 +436,19 @@ pub fn client_local_import_limits(@connector_sdk.FixedComputeCapacity, @executio
 
 pub fn client_local_materialized_row_ceiling(ClientLocalResourcePolicy, retained_bytes? : Int64?, execution_bytes? : Int64?) -> Int?
 
+pub fn client_local_operator_installation_files(@decode_core.Cursor?) -> Array[String]?
+
+pub fn client_local_operator_journal_record_limit(Int64) -> Int?
+
+pub fn client_local_operator_settings_keys() -> Array[String]
+
+pub fn client_local_operator_settings_text(@decode_core.ObjectView, String) -> String?
+
 pub fn client_local_preparation_initial_limits(ClientLocalResourcePolicy, retained_bytes? : Int64?, execution_bytes? : Int64?) -> @physical_resources.LedgerLimits?
 
 pub fn client_local_resource_policy() -> ClientLocalResourcePolicy
+
+pub fn client_local_run_installation_publication_target(@decode_core.Cursor) -> Result[(String, String), ClientLocalRunInstallationDataIssue]
 
 pub fn client_original_composed_keyed_prefix_execution(ClientOriginalComposedKeyedPrefix) -> ClientSerializationPrefix
 
@@ -624,7 +646,7 @@ pub fn[I] finish_request_computation_preparation(ClientRequestPreparation[I], I,
 
 pub fn[I] finish_request_native_intake_wire(ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] finish_request_result_metadata(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
+pub fn[I] finish_request_result_metadata(ClientRequestPreparation[I], I, retain? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] finish_request_submitted_intent(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -1018,7 +1040,7 @@ pub fn issue_program_whole_source_publication_invocation(ClientInstalledManagedR
 
 pub fn issue_program_whole_sources_publication_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Array[@client_row_source_host.RowSourceCapture], Array[@execution_query.CapturedSourceRelationIdentity], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int, Int, Int) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), ClientClosedValuesPreparationIssue]
 
-pub fn[I] issue_request_model_run_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Result[String, ClientRequestProgramPlanIssue]
+pub fn[I] issue_request_model_run_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Result[@run_publication_host.ClientCapturedInferRunMaterials, ClientRequestProgramPlanIssue]
 
 pub fn[I] issue_request_portable_model_run_metadata(ClientRequestPreparation[I], I, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Result[Unit, ClientRequestPortableModelMetadataIssue]
 
@@ -1254,6 +1276,10 @@ pub fn prepare_installed_mock_model_capture_plan_binding(ClientInstalledManagedC
 
 pub fn prepare_installed_mock_model_source_free_with_contracts(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientTaskCompilation, ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[ClientInstalledManagedSourceFreePreparation, ClientInstalledManagedRunIssue]
 
+pub fn prepare_installed_node_captured_task_journal_materials(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCapturedTaskRunMaterials, () -> Bool) -> Result[@run_publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials, @run_publication_host.ClientJournalEncodingIssue]
+
+pub fn prepare_installed_node_infer_journal_materials(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCapturedInferRunMaterials, () -> Bool) -> Result[@run_publication_host.ClientLocalNodeInferFirstWriteMaterials, @run_publication_host.ClientJournalEncodingIssue]
+
 pub fn prepare_installed_original_composed_keyed_host_input_left(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, Int, Int) -> Result[@run_publication_host.ClientKeyedLeftRead?, @run_publication_host.ClientKeyedRequestIssue]
 
 pub fn prepare_installed_sequence_contracts(String, String, String?, String?) -> Result[ClientInstalledSequenceContracts, ClientInstalledManagedRunIssue]
@@ -1458,7 +1484,7 @@ pub fn[I, T] prepare_request_submitted_intent(ClientRequestPreparation[I], I, T,
 
 pub fn[I] prepare_request_terminal_serialization_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Result[ClientInstalledManagedSerializationPreparation, ClientInstalledManagedRunIssue]
 
-pub fn[I, E] prepare_request_whole_file_first_journal_rows(ClientRequestPreparation[I], I, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientLocalRunPolicyOriginal, Double, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], () -> Result[Unit, E], E, (Int64, Int64) -> Result[Unit, E], @run_publication_host.ClientRunPolicyCollectionFunding, (Int64, Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64, Int64) -> Result[Unit, E], stage_wire? : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])?, definition_presence? : ((String) -> Result[Bool?, E])?, task_material_count? : ((Int) -> Result[Bool?, E])?, indexed_store? : Bool) -> Result[@run_publication_host.ClientCapturedTaskFirstRunRows, @run_publication_host.ClientRunJournalAppendIssue[E]]
+pub fn[I, E] prepare_request_whole_file_first_journal_rows(ClientRequestPreparation[I], I, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientLocalRunPolicyOriginal, Double, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalBodyTarget) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], () -> Result[Unit, E], E, (Int64, Int64) -> Result[Unit, E], @run_publication_host.ClientRunPolicyCollectionFunding, (Int64, Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64, Int64) -> Result[Unit, E], stage_wire? : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])?, definition_presence? : ((String) -> Result[Bool?, E])?, task_material_count? : ((Int) -> Result[Bool?, E])?, indexed_store? : Bool) -> Result[@run_publication_host.ClientCapturedTaskFirstRunRows, @run_publication_host.ClientRunJournalAppendIssue[E]]
 
 pub fn[I] prepare_request_whole_file_module(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, ClientRequestWholeFileInput[I], @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, Int64, Int64, manifests~ : @run_publication_host.ClientCompilationManifests, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> Result[ClientInstalledWholeSourceCapacity, ClientRequestWholeFileModuleIssue]
 
@@ -1726,6 +1752,8 @@ pub fn[I] reserve_request_explanation_read(ClientRequestPreparation[I], I, Int, 
 
 pub fn[I] reserve_request_http_input(ClientRequestPreparation[I], I, Int, Int, Int, Int) -> Result[Unit, ClientRequestPreparationIssue]
 
+pub fn[I] reserve_request_journal_row_construction(ClientRequestPreparation[I], I, Int, Int, Int) -> Result[Unit, ClientRequestPreparationIssue]
+
 pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]), ClientRequestProgramPlanIssue]
 
 pub fn[I] reserve_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int, (Int) -> String, Int) -> Result[Unit, ClientRequestPreparationIssue]
@@ -1754,7 +1782,11 @@ pub fn[I] reserve_request_retained_intent_source(ClientRequestPreparation[I], I)
 
 pub fn[I] reserve_request_retained_program_material(ClientRequestPreparation[I], I, String) -> Result[Unit, ClientRequestPreparationIssue]
 
+pub fn[I] reserve_request_run_journal_decode(ClientRequestPreparation[I], I, @run_publication_host.ClientRunJournalConstruction) -> Result[Unit, ClientRequestPreparationIssue]
+
 pub fn[I] reserve_request_snapshot(ClientRequestPreparation[I], I, Int64, Int64) -> Result[Unit, ClientRequestPreparationIssue]
+
+pub fn[I] reserve_request_submitted_journal_decode(ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedJournalConstruction) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_whole_file_provider_selection(ClientRequestPreparation[I], I, ClientRequestWholeFileInput[I], @execution_relation.PreparationRepresentationUnits) -> Result[Unit, ClientRequestProgramPlanIssue]
 
@@ -2004,7 +2036,13 @@ pub fn[T] with_installed_task_continuation_driver_output(ClientInstalledManagedR
 
 pub fn[T] with_installed_task_continuation_output(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedTaskContinuation, Int, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, () -> Bool, @physical_strategy_host.CapturedContinuationRelationLimits, (InstalledTaskContinuationOutput, () -> Bool) -> Bool) -> Result[Unit, InstalledTaskContinuationOutputIssue]
 
+pub fn[T] with_program_commit_checker(ClientProgramValidation, (@run_publication.PublicationCommitPreparation) -> Result[T, @run_publication.PublicationCommitIssue]) -> Result[T, ClientProgramValidationIssue]
+
 pub fn[T, E] with_program_commit_validation_view_in_read(ClientProgramCapture, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int, Int, Int, (ClientProgramValidationReadDemand) -> Result[Unit, ClientProgramValidationIssue], (ClientProgramValidation, @run_publication.PublicationCommitPreparation) -> Result[T, E]) -> Result[Result[T, E]?, ClientProgramValidationIssue]
+
+pub fn[I] with_request_captured_task_journal_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, (@run_publication_host.ClientRunCompilation, (@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int, Int, Int) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]) -> Bool) -> Result[Unit, @run_publication_host.ClientTaskRunMaterialsIssue]
+
+pub fn[I] with_request_result_capture_scratch(ClientRequestPreparation[I], I, ((Int) -> Bool) -> Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn yield_installed_effect_operation_construction_workspace(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -2322,6 +2360,57 @@ pub(all) enum ClientLocalQueryIssue {
   Requirement(@run_publication_host.ClientQueryRequirementIssue)
 }
 
+pub(all) enum ClientLocalReadDataIssue {
+  InvalidOriginal
+  InvalidLimits
+  UnsupportedSink
+  UnsupportedFormat
+  InvalidPolicyReference
+} derive(Eq, @debug.Debug)
+
+pub(all) enum ClientLocalReadExpiryData {
+  Absolute(String)
+  AcceptedRunProfile(ClientLocalReadRunRolesData)
+}
+
+pub(all) enum ClientLocalReadNameData {
+  FiniteResultNames(Array[String])
+  RequestedNamedResult
+  RequestedOriginalResult
+}
+
+pub(all) enum ClientLocalReadPolicyData {
+  ExplicitPolicyCids(Array[String])
+  AcceptedRunPolicy
+}
+
+pub(all) struct ClientLocalReadPurposeData {
+  enabled : Bool
+  principal : String
+  connection : String
+  names : ClientLocalReadNameData
+  formats : Array[String]
+  purpose : String
+  sink : ClientLocalReadSinkData
+  policy : ClientLocalReadPolicyData
+  max_bytes : Int
+  max_uses : Int
+  expiry : ClientLocalReadExpiryData
+}
+
+pub(all) struct ClientLocalReadRunRolesData {
+  profile_cid : String
+  run_file : String
+  retention_file : String
+  store_file : String
+}
+
+pub(all) enum ClientLocalReadSinkData {
+  Stdout
+  Material
+  File
+} derive(Eq, @debug.Debug)
+
 type ClientLocalRequirements
 pub fn ClientLocalRequirements::finalization_round_limit(Self, @run_publication_host.PreparedClientProgram) -> Int?
 pub fn ClientLocalRequirements::matches(Self, @run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?) -> Bool
@@ -2344,6 +2433,39 @@ pub(all) enum ClientLocalRequirementsIssue {
 }
 
 type ClientLocalResourcePolicy
+
+pub(all) struct ClientLocalRunInstallationData {
+  namespace_id : String
+  store_name : String
+  store_authority_cid : String
+  store_capacity_bytes : Int64
+  store_objects : Int64
+  store_record_bytes : Int64
+  result_payload_bytes : Int64
+  retention : @run_publication.PublicationContract
+  retention_policy_wire : String
+  source_free : ClientLocalValuesInstallationData?
+}
+
+pub(all) enum ClientLocalRunInstallationDataIssue {
+  InvalidLocalResultRetentionPolicy
+  InvalidLocalRunInstallation
+  InvalidLocalRunLimits
+  InvalidLocalRunLocation
+  InvalidLocalValuesInstallation
+  InvalidLocalValuesInstalledContracts
+  InvalidLocalValuesResultPolicyOriginal
+} derive(Eq, @debug.Debug)
+
+pub(all) struct ClientLocalValuesInstallationData {
+  _observed_registry_body : String
+  installed_contracts : ClientInstalledSequenceContracts
+  values_body : String
+  fragment_body : String?
+  ordered_body : String?
+  result_policy_cid : String
+  result_policy_wire : String
+}
 
 type ClientLogicalObservation
 

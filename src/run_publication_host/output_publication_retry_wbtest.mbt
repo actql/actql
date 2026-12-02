@@ -1,6 +1,7 @@
 ///|
 fn retry_export(
   document? : String = run_materials_document,
+  max_batch_bytes? : Int = 10000,
 ) -> PublicationOutputExport {
   let prepared = input_result_prepared(document)
   let contracts = @execution.admit_relation_registry(
@@ -68,7 +69,7 @@ fn retry_export(
       max_nodes: 1000,
       max_depth: 10,
     },
-    max_batch_bytes: 10000,
+    max_batch_bytes,
   }
   let selection = prepare_client_result_transformation(
     prepared, 0, 100000, 10000, 100,

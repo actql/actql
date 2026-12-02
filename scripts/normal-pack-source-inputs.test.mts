@@ -10,9 +10,9 @@ import {checkInterfaceOwners} from './check-interface-owners.mjs';
 import {repositoryFiles} from './distribution-interface-roots.mjs';
 import {checkoutState, initializeNormalPackSourceIndex, normalPackSourceInputs} from './packed-client-packages.mjs';
 
-const reviewAudit = 'reviews/2026-10-13-vector-scalar-installed-source/public-audit.mts';
-const reviewRunner = 'reviews/2026-10-14-time-series-release-matrix/prepared-release-public.mts';
-const unselectedReview = 'reviews/2026-10-14-time-series-release-matrix/other.mts';
+const exampleRunner = 'examples/retained-results/runner.mts';
+const unselectedExample = 'examples/retained-results/other.mts';
+const exampleReceipt = 'examples/retained-results/receipt.json';
 const proofInventory = 'proofs/relation-pipeline/inventory.mts';
 const proofExtension = 'proofs/relation-pipeline/proof-runner-extension.mts';
 const proofOutput = 'proofs/relation-pipeline/inventory.mjs';
@@ -20,6 +20,8 @@ const proofReceipt = 'proofs/relation-pipeline/receipt.json';
 const benchmarkSource = 'benchmarks/retained-results/fixture.mts';
 const benchmarkOutput = 'benchmarks/retained-results/fixture.mjs';
 const benchmarkReceipt = 'benchmarks/retained-results/timing.json';
+const typedReviewData = 'docs/reviews/coverage.json';
+const unrelatedReviewData = 'docs/reviews/other.json';
 
 const attributes = ['responsibility', 'inputsOutputs', 'identity', 'ownership',
   'synchronization', 'failure', 'cancellation', 'resources', 'extension', 'verification'];
@@ -49,8 +51,9 @@ function fixture(t: TestContext) {
   put('release/input.json', '{}\n');
   put('portability/corpus/generation.json', '{"original":true}\n');
   put('docs/spec/generation.md', 'Original normative generation input\n');
-  const configure = (...paths: string[]) => put('tsconfig.tooling.json', JSON.stringify({include: paths}));
-  configure('scripts/**/*.mts', reviewAudit, reviewRunner, proofInventory, proofExtension, benchmarkSource);
+  const configure = (...paths: string[]) => put('tsconfig.tooling.json',
+    JSON.stringify({include: paths, files: [typedReviewData]}));
+  configure('scripts/**/*.mts', exampleRunner, proofInventory, proofExtension, benchmarkSource);
   put(proofInventory, "export {identity} from './proof-runner-extension.mjs';\n");
   put(proofExtension, 'export const identity = true;\n');
   put(proofOutput, 'export const stale = true;\n');
@@ -58,10 +61,11 @@ function fixture(t: TestContext) {
   put(benchmarkSource, 'export {};\n');
   put(benchmarkOutput, 'export {};\n');
   put(benchmarkReceipt, '{}\n');
-  put(reviewAudit, 'export {};\n');
-  put(reviewRunner, 'export {};\n');
-  put('reviews/2026-10-13-vector-scalar-installed-source/receipt.json', '{}\n');
-  put(unselectedReview, 'export {};\n');
+  put(exampleRunner, 'export {};\n');
+  put(exampleReceipt, '{}\n');
+  put(unselectedExample, 'export {};\n');
+  put(typedReviewData, '{"classification":"partial"}\n');
+  put(unrelatedReviewData, '{}\n');
   put('.gitignore', '_build/\n');
   execFileSync('git', ['init', '-q'], {cwd: source});
   const listed = () => repositoryFiles(source);
@@ -79,8 +83,7 @@ test('normal pack copied sources satisfy the original required interface entranc
   assert(paths.includes('release/input.json'));
   assert(paths.includes('portability/corpus/generation.json'));
   assert(paths.includes('docs/spec/generation.md'));
-  assert(paths.includes(reviewAudit));
-  assert(paths.includes(reviewRunner));
+  assert(paths.includes(exampleRunner));
   assert(paths.includes(proofInventory));
   assert(paths.includes(proofExtension));
   assert(!paths.includes(proofOutput));
@@ -88,9 +91,13 @@ test('normal pack copied sources satisfy the original required interface entranc
   assert(paths.includes(benchmarkSource));
   assert(!paths.includes(benchmarkOutput));
   assert(!paths.includes(benchmarkReceipt));
-  assert(!paths.includes(unselectedReview));
-  assert(!paths.includes('reviews/2026-10-13-vector-scalar-installed-source/receipt.json'));
+  assert(!paths.includes(unselectedExample));
+  assert(!paths.includes(exampleReceipt));
   assert(!paths.includes('docs/not-an-input.md'));
+  assert(paths.includes(typedReviewData));
+  assert(!paths.includes(unrelatedReviewData));
+  await assert.rejects(normalPackSourceInputs(f.source, f.listed().filter(path => path !== typedReviewData)),
+    /UnlistedNormalPackSourceReference:docs\/reviews\/coverage\.json/u);
   f.copy(paths);
   const before = paths.map(path => readFileSync(join(f.producer, path)).toString('hex'));
   // CI places this unindexed copy under the checkout's ignored _build root.
@@ -111,7 +118,7 @@ test('normal pack copied sources satisfy the original required interface entranc
 
 test('normal package freshness includes new normative generation inputs without unrelated documentation', t => {
   const f = fixture(t);
-  rmSync(join(f.source, reviewRunner));
+  rmSync(join(f.source, exampleRunner));
   rmSync(join(f.source, proofInventory));
   rmSync(join(f.source, benchmarkSource));
   execFileSync('git', ['add', '.'], {cwd: f.source});
@@ -119,9 +126,9 @@ test('normal package freshness includes new normative generation inputs without 
     'commit', '-qm', 'Authored source fixture'], {cwd: f.source});
   assert.equal(checkoutState(f.source).clean, true);
   f.put('docs/unrelated-new.md', 'Unrelated documentation\n');
-  f.put(reviewRunner, 'export {};\n');
+  f.put(exampleRunner, 'export {};\n');
   assert.equal(checkoutState(f.source).clean, false);
-  rmSync(join(f.source, reviewRunner));
+  rmSync(join(f.source, exampleRunner));
   assert.equal(checkoutState(f.source).clean, true);
   f.put(proofOutput + '.receipt', '{}\n');
   assert.equal(checkoutState(f.source).clean, true);

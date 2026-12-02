@@ -119,14 +119,14 @@ fn project_mock_update_aliases(
       return Err(-4)
     }
     let scope = match
-      @host.client_local_adopted_authority_scope_body(
+      @host.client_local_adopted_authority_scope_cid(
         material,
         original.store,
         principal,
         source.connection,
         retain=false,
       ) {
-      Ok(scope) => "sha256:" + @sha.hex(scope)
+      Ok(scope) => scope
       Err(issue) => return Err(host_current_issue(issue))
     }
     guard @host.client_project_mock_declared_file_scope(

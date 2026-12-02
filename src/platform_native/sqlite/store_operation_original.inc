@@ -357,6 +357,32 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_store_operation_finish_open(
     actql_native_store_operation *value) {
   return actql_store_operation_leave_sql(value);
 }
+
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_store_operation_inspection_read_current(
+    actql_native_store_operation *value, actql_native_sqlite_library *library, int32_t cleanup) {
+  if (!actql_store_operation_thread(value) || value->library != library ||
+      value->closed || !value->activated || !value->flight || value->sql ||
+      value->calling || value->open_attempted || value->binding_attempted ||
+      (cleanup != 0 && cleanup != 1) || value->cleanup != (cleanup != 0) ||
+      (cleanup ? !value->cleanup_ready : value->failed || value->cleanup_only)) return -1;
+  return 0;
+}
+
+/* A preflight copy borrows the selected SQLite facility without binding a
+ * live Store Database or spending its one physical acquisition. */
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_store_operation_enter_inspection(
+    actql_native_store_operation *value, actql_native_sqlite_library *library, int32_t cleanup) {
+  if (actql_native_sqlite_store_operation_inspection_read_current(value, library, cleanup) != 0)
+    return -1;
+  return actql_store_operation_enter_sql(value, cleanup);
+}
+
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_store_operation_leave_inspection(
+    actql_native_store_operation *value) {
+  if (!actql_store_operation_thread(value) || value->open_attempted ||
+      value->binding_attempted) return -1;
+  return actql_store_operation_leave_sql(value);
+}
 MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_database_has_store_operation(
     actql_native_sqlite_database *database) {
   return database != NULL && database->store_operation != NULL;

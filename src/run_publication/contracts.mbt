@@ -609,7 +609,7 @@ fn contract_spec(name : String) -> ContractSpec? {
     "public_index_entry" =>
       Some({
         name,
-        version: "actql-public-index-entry/0.1",
+        version: PUBLICATION_STORE_INDEX_CONTRACT_VERSION,
         identity: "public_index_entry_cid",
         fields: [
           required("namespace_id", NonemptyText),

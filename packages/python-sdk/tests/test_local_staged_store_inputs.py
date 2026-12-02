@@ -57,7 +57,7 @@ class StagedStoreInputTests(unittest.TestCase):
         self.assertIs(handles[0].payload, index.payload)
         self.assertIsNot(handles[0], index)
         self.assertEqual(len(calls), before)
-        self.assertFalse(any(name in ('retire_lookup', 'finish_commit', 'finish_observation') for _, name, _ in calls))
+        self.assertFalse(any(name in ('retire_lookup', 'finish_commit', 'advance_wait_observation') for _, name, _ in calls))
         state['borrow'] = False
         self.assertTrue(second.close())
         self.assertTrue(first.close())

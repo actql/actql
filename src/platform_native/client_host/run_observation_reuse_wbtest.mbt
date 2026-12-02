@@ -55,7 +55,7 @@ test "unchanged Run compiler metadata is admitted once across unrelated row revi
     "observation-unrelated-cas",
   )
   let original = first.observation_original.unwrap()
-  let plan = original.plan.unwrap()
+  let plan = original.observation.plan().unwrap()
   let (updated, observed) = journal
     .transaction(() => {
       let updated = journal
@@ -85,7 +85,10 @@ test "unchanged Run compiler metadata is admitted once across unrelated row revi
   assert_eq(next.publication_policy_originals, Some(policies))
   assert_true(physical_equal(next.observation_original.unwrap(), original))
   assert_true(
-    physical_equal(next.observation_original.unwrap().plan.unwrap(), plan),
+    physical_equal(
+      next.observation_original.unwrap().observation.plan().unwrap(),
+      plan,
+    ),
   )
   assert_eq(next.run_observation_originals, first.run_observation_originals)
   journal.operation_active = false
@@ -94,7 +97,10 @@ test "unchanged Run compiler metadata is admitted once across unrelated row revi
     fail("missing committed original")
   }
   assert_false(physical_equal(fresh.observation_original.unwrap(), original))
-  assert_eq(fresh.observation_original.unwrap().plan.unwrap().view, plan.view)
+  assert_eq(
+    fresh.observation_original.unwrap().observation.plan().unwrap().view,
+    plan.view,
+  )
   database.close_checked().unwrap()
 }
 

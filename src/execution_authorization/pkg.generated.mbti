@@ -76,6 +76,8 @@ pub fn evaluate_account_state(AccountConfigurationState, AccessTuple) -> Account
 
 pub fn is_known_local_mock_profile(BootstrapProfile) -> Bool
 
+pub fn local_account_has_installed_original_result_read_role(AdmittedAccountConfiguration, String, String) -> Bool
+
 pub fn local_mock_account_configuration(LocalMockAccountSubjects) -> Result[String, LocalMockProfileIssue]
 
 pub fn local_mock_account_configuration_prepared(LocalMockAccountSubjects, Array[(String, String)], (AccountConfigurationConstruction) -> Bool, original_result_read? : Bool) -> Result[String, LocalMockProfileIssue]?
@@ -169,6 +171,7 @@ pub fn AdmittedAccountConfiguration::account_id(Self) -> String
 pub fn AdmittedAccountConfiguration::bootstrap_profile(Self) -> BootstrapProfile?
 pub fn AdmittedAccountConfiguration::configuration_cid(Self) -> String
 pub fn AdmittedAccountConfiguration::entry_count(Self) -> Int
+pub fn AdmittedAccountConfiguration::original_wire_was_prepared(Self) -> Bool
 pub fn AdmittedAccountConfiguration::representation_extent(Self) -> AccountConfigurationRepresentationExtent
 pub fn AdmittedAccountConfiguration::retains_original_bytes(Self, Bytes) -> Bool
 

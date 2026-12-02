@@ -1,4 +1,28 @@
 ///|
+test "first delivery reserves and returns its exact original execution allowance" {
+  let bytes = 16785408L
+  let root = capacity_boundary_root(0L, bytes)
+  let short = capacity_boundary_root(0L, bytes - 1L)
+  assert_true(
+    reserve_local_sdk_first_delivery_workspace(short) is Err(ExecutionLimit),
+  )
+  assert_eq(@resources.ledger_usage(short).live_reservations, 0)
+  let workspace = reserve_local_sdk_first_delivery_workspace(root).unwrap()
+  let usage = @resources.ledger_usage(root)
+  assert_eq(usage.reserved_execution_bytes, bytes)
+  assert_eq(usage.reserved_attempts, 1)
+  assert_eq(usage.live_reservations, 1)
+  assert_true(
+    reserve_local_sdk_first_delivery_workspace(root) is Err(ExecutionLimit),
+  )
+  settle_local_sdk_first_delivery_workspace(workspace).unwrap()
+  let settled = @resources.ledger_usage(root)
+  assert_eq(settled.reserved_execution_bytes, 0L)
+  assert_eq(settled.reserved_attempts, 0)
+  assert_eq(settled.live_reservations, 0)
+}
+
+///|
 fn sdk_delivery_evidence(fixture : SDKReadFixture) -> (String, Bytes) {
   let originals = prepare_local_sdk_read_originals(
     fixture.preflight,
@@ -266,38 +290,20 @@ test "SDK delivery storage projects six original CAS writes and rejects partial 
     }
   }
   let first = prepare(read).unwrap()
-  let bytes = measure_sdk_read_delivery_installation(first)
-  let wire = sdk_read_delivery_installation_wire(first, bytes)
-  assert_eq(@utf8.encode(wire).length(), bytes)
-  assert_true(bytes < 1048576)
-  let short = try {
-    ignore(sdk_read_delivery_installation_wire(first, bytes - 1))
-    false
-  } catch {
-    @encode.OutputLimit => true
-    _ => false
-  }
-  assert_true(short)
-  guard @json.parse(wire) is Array(rows) && rows.length() == 6 else {
-    fail("Expected six original physical writes")
-  }
+  let rows = sdk_read_delivery_installation_mutations(first)
   let tables = [
     "publication_contract", "publication_contract", "publication_contract", "delivery_attempt",
     "result_read_grant_usage", "delivery_record_head",
   ]
+  assert_eq(rows.length(), 6)
   for ordinal in 0..<6 {
-    guard rows[ordinal] is Object(row) else { fail("Expected closed row") }
-    assert_eq(row.length(), 4)
-    assert_eq(row.get("table"), Some(@json.to_json(tables[ordinal])))
-    assert_eq(row.get("revision"), Some(@json.parse("null")))
+    assert_eq(rows[ordinal].target.namespace_name, tables[ordinal])
+    assert_true(rows[ordinal].expected_revision is None)
   }
-  // The typed first preparation is the source of these actual CAS bodies,
-  // not reconstructed by admitting the exported packet as new custody.
   for ordinal in 0..<3 {
     let (body, cid) = local_sdk_read_delivery_original(first, ordinal).unwrap()
-    guard rows[ordinal] is Object(row) else { fail("Expected original row") }
-    assert_eq(row.get("body"), Some(@json.to_json(body)))
-    assert_eq(row.get("key"), Some(@json.to_json(cid)))
+    assert_eq(rows[ordinal].body, @utf8.encode(body))
+    assert_eq(rows[ordinal].target.key, cid)
   }
   assert_eq(
     @publication.publication_contract_identity(first.attempt),
@@ -332,9 +338,16 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()
   let (key, packet) = sdk_delivery_evidence(fixture)
-  let prepare = (
+  fn prepare(
     read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String],
-  ) => {
+    read_group : ((Array[(String, String, Int)]) -> Result[
+      Array[Result[@host.ClientJournalPhysicalRow?, String]],
+      String,
+    ])?,
+  ) -> Result[
+    LocalSDKReadDeliveryPreparation,
+    LocalSDKReadDeliveryIssue[String],
+  ] {
     prepare_local_sdk_read_delivery_group_for_source(
       live_sdk_read_source(fixture.preflight, selection=fixture.selection),
       fixture.account,
@@ -350,35 +363,190 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
       16,
       read,
       () => Ok(()),
+      read_group~,
     )
   }
-  let first = prepare((_, _) => Ok(None)).unwrap()
-  let original = prepare((table, requested) => {
-    if table == "client_local_read_evidence" && requested == key {
-      Ok(Some({ key, revision: 0L, body: packet, }))
-    } else {
-      Ok(None)
+  let first = prepare((_, _) => Ok(None), None).unwrap()
+  let original = prepare(
+    (table, requested) => {
+      if table == "client_local_read_evidence" && requested == key {
+        Ok(Some({ key, revision: 0L, body: packet, }))
+      } else {
+        Ok(None)
+      }
+    },
+    None,
+  ).unwrap()
+  let usage_observations = Ref(0)
+  fn scope_usage(
+    scope : String,
+    limit : @host.ClientJournalPhysicalInventory,
+  ) -> Result[@host.ClientJournalPhysicalInventory, String] {
+    if scope != first.request_scope ||
+      limit.rows != 64L ||
+      limit.body_bytes != 65536L {
+      return Err("wrong original scope query")
     }
-  }).unwrap()
-  let bytes = measure_sdk_read_delivery_installation(first)
-  let wire = sdk_read_delivery_installation_wire(first, bytes)
-  assert_eq(wire, sdk_read_delivery_installation_wire(original, bytes))
-  assert_eq(@utf8.encode(wire).length(), bytes)
-  guard @json.parse(wire) is Array(rows) && rows.length() == 7 else {
-    fail("Expected evidence and six original physical writes")
+    usage_observations.val += 1
+    Ok({ rows: 0L, body_bytes: 0L, })
   }
+  let reservation = first
+    .prepare_first_evidence_reservation(2L, scope_usage)
+    .unwrap()
+  assert_eq(reservation.key.namespace_name, "client_local_read_evidence")
+  assert_eq(reservation.key.key, first.request_scope)
+  assert_eq(
+    (reservation.amount.reserved_bytes, reservation.amount.reserved_objects),
+    (65536L, 1L),
+  )
+  assert_eq(
+    (reservation.maximum.reserved_bytes, reservation.maximum.reserved_objects),
+    (131072L, 2L),
+  )
+  assert_true(reservation.insert_required)
+  assert_true(
+    original.prepare_first_evidence_reservation(2L, scope_usage)
+    is Err(UnresolvedUsage),
+  )
+  assert_eq(usage_observations.val, 1)
+  let grant_cid = @publication.publication_contract_identity(first.grant)
+  let attempt_cid = @publication.publication_contract_identity(first.attempt)
+  let streaming_cid = @publication.publication_contract_identity(
+    first.streaming,
+  )
+  let grant = @utf8.encode(@publication.publication_contract_json(first.grant))
+  let attempt = @utf8.encode(
+    @publication.publication_contract_json(first.attempt),
+  )
+  let streaming = @utf8.encode(
+    @publication.publication_contract_json(first.streaming),
+  )
+  let expected : Array[(String, String, Int64?, Bytes)] = [
+    ("client_local_read_evidence", key, None, packet),
+    ("publication_contract", grant_cid, None, grant),
+    ("publication_contract", attempt_cid, None, attempt),
+    ("publication_contract", streaming_cid, None, streaming),
+    ("delivery_attempt", key, None, @utf8.encode(attempt_cid)),
+    (
+      "result_read_grant_usage",
+      grant_cid,
+      None,
+      @utf8.encode(@publication.delivery_grant_usage_claim_wire(first.usage)),
+    ),
+    ("delivery_record_head", attempt_cid, None, streaming),
+  ]
+  assert_eq(sdk_read_delivery_staged_rows(first), expected)
+  assert_eq(sdk_read_delivery_staged_rows(original), expected)
+  let expected_keys = [
+    ("delivery_attempt", first.attempt_key, 262144),
+    ("result_read_grant_usage", first.usage_key, 65536),
+  ]
+  for
+    target in [first.grant, first.attempt, first.streaming].map(contract => {
+      (
+        "publication_contract",
+        @publication.publication_contract_identity(contract),
+        0,
+      )
+    }) {
+    expected_keys.push(target)
+  }
+  expected_keys.push(
+    (
+      "delivery_record_head",
+      @publication.publication_contract_identity(first.attempt),
+      0,
+    ),
+  )
+  let no_slot_scalar = (table, _) => {
+    if table == "client_local_read_evidence" {
+      Ok(None)
+    } else {
+      Err("unexpected scalar slot read")
+    }
+  }
+  let grouped = prepare(
+    no_slot_scalar,
+    Some(targets => {
+      if targets == expected_keys {
+        Ok(Array::make(6, Ok(None)))
+      } else {
+        Err("wrong original first delivery positions")
+      }
+    }),
+  ).unwrap()
+  assert_eq(sdk_read_delivery_staged_rows(grouped), expected)
+  let occupied : @host.ClientJournalPhysicalRow = {
+    key: expected_keys[2].1,
+    revision: 0L,
+    body: b"",
+  }
+  assert_true(
+    prepare(
+      no_slot_scalar,
+      Some(_ => {
+        Ok([
+          Ok(None),
+          Ok(None),
+          Ok(Some(occupied)),
+          Err("later slot failed"),
+          Ok(None),
+          Ok(None),
+        ])
+      }),
+    )
+    is Err(UnresolvedUsage),
+  )
+  assert_true(
+    prepare(
+      no_slot_scalar,
+      Some(_ => {
+        Ok([
+          Ok(None),
+          Ok(None),
+          Ok(None),
+          Err("reached slot failed"),
+          Ok(None),
+          Ok(None),
+        ])
+      }),
+    )
+    is Err(Observation("reached slot failed")),
+  )
+  let active_attempt : @host.ClientJournalPhysicalRow = {
+    key: first.attempt_key,
+    revision: 0L,
+    body: @utf8.encode(
+      @publication.publication_contract_identity(first.attempt),
+    ),
+  }
+  assert_true(
+    prepare(
+      no_slot_scalar,
+      Some(_ => {
+        Ok([
+          Ok(Some(active_attempt)),
+          Err("unreached usage"),
+          Ok(None),
+          Ok(None),
+          Ok(None),
+          Ok(None),
+        ])
+      }),
+    ).bind(prepared => {
+      prepared.prepare_first_evidence_reservation(2L, scope_usage)
+    })
+    is Err(ExistingAttempt),
+  )
+  assert_eq(usage_observations.val, 1)
+
   let staged : Map[(String, String), @host.ClientJournalPhysicalRow] = Map(
     [],
     capacity=7,
   )
-  for encoded in rows {
-    guard encoded is Object(row) &&
-      row.get("table") is Some(String(table)) &&
-      row.get("key") is Some(String(key)) &&
-      row.get("body") is Some(String(body)) else {
-      fail("Expected closed group row")
-    }
-    staged[(table, key)] = { key, revision: 0L, body: @utf8.encode(body), }
+  for (table, key, predecessor, body) in expected {
+    assert_true(predecessor is None)
+    staged[(table, key)] = { key, revision: 0L, body, }
   }
   let before = staged[("client_local_read_evidence", key)]
   assert_eq(before.body, packet)
@@ -398,4 +566,120 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
   assert_true(
     observe_sdk_read_delivery_group(first, read) is Err(ChangedObservation),
   )
+}
+
+///|
+test "original first delivery uses ordered applied replies and waits for commit" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  fn prepare(
+    usage : @host.ClientJournalPhysicalRow?,
+  ) -> LocalSDKReadDeliveryPreparation {
+    prepare_local_sdk_read_delivery_group_for_source(
+      live_sdk_read_source(fixture.preflight, selection=fixture.selection),
+      fixture.account,
+      fixture.original,
+      fixture.selection,
+      "sha256:" + "a".repeat(64),
+      fixture.owner,
+      fixture.view,
+      "answer",
+      "jsonl",
+      "sdk-read-original",
+      "2026-10-13T00:00:04.000Z",
+      16,
+      (table, _) => {
+        if table == "result_read_grant_usage" {
+          Ok(usage)
+        } else {
+          Ok(None)
+        }
+      },
+      () => (Ok(()) : Result[Unit, String]),
+    ).unwrap()
+  }
+  let calls = Ref(0)
+  fn current() -> Result[Unit, String] {
+    calls.val += 1
+    Ok(())
+  }
+  let applied = Array::make(7, @host.AppliedMutation(0L))
+  let original = prepare(None)
+  assert_true(original.validate_first_applied_commit(applied, current) is Ok(_))
+  assert_true(original.first_phase is ValidatedFirstDelivery)
+  assert_eq(calls.val, 1)
+  assert_true(original.observe_first_commit(FirstCommitConfirmed))
+  assert_true(original.first_phase is CommittedFirstDelivery)
+  assert_false(original.observe_first_commit(FirstCommitConfirmed))
+
+  let retained = applied.copy()
+  retained[0] = @host.RetainedExactMutation(0L)
+  let grant_cid = @publication.publication_contract_identity(original.grant)
+  let empty_usage = "{\"delivery_attempt_cids\":[],\"grant_cid\":\"" +
+    grant_cid +
+    "\",\"max_uses\":1,\"use_count\":0,\"version\":\"actql-result-read-grant-usage/0.1\"}"
+  let previous : @host.ClientJournalPhysicalRow = {
+    key: grant_cid,
+    revision: 2L,
+    body: @utf8.encode(empty_usage),
+  }
+  retained[5] = @host.AppliedMutation(3L)
+  let unknown = prepare(Some(previous))
+  assert_eq(unknown.usage_revision, Some(2L))
+  let mutations = sdk_read_delivery_installation_mutations(unknown)
+  assert_eq(mutations.length(), 7)
+  for ordinal, mutation in mutations {
+    assert_eq(
+      mutation.expected_revision,
+      if ordinal == 5 {
+        Some(2L)
+      } else {
+        None
+      },
+    )
+  }
+  assert_eq(mutations[5].target.namespace_name, "result_read_grant_usage")
+  assert_eq(mutations[5].target.key, grant_cid)
+  assert_true(unknown.validate_first_applied_commit(retained, current) is Ok(_))
+  assert_true(unknown.observe_first_commit(FirstCommitUnknown))
+  assert_false(unknown.observe_first_commit(FirstCommitConfirmed))
+  assert_true(
+    unknown.validate_first_applied_commit(retained, current)
+    is Err(ChangedObservation),
+  )
+
+  let reordered = retained.copy()
+  reordered[4] = @host.AppliedMutation(3L)
+  reordered[5] = @host.AppliedMutation(0L)
+  let holder = prepare(Some(previous))
+  assert_true(
+    holder.validate_first_applied_commit(reordered, current)
+    is Err(ChangedObservation),
+  )
+  assert_true(
+    holder.validate_first_applied_commit(retained, current)
+    is Err(ChangedObservation),
+  )
+  assert_false(holder.observe_first_commit(FirstCommitConfirmed))
+
+  let invalid = applied.copy()
+  invalid[1] = @host.RetainedExactMutation(0L)
+  assert_true(
+    prepare(None).validate_first_applied_commit(invalid, current)
+    is Err(ChangedObservation),
+  )
+  let missing = applied.copy()
+  ignore(missing.pop())
+  assert_true(
+    prepare(None).validate_first_applied_commit(missing, current)
+    is Err(ChangedObservation),
+  )
+  assert_eq(calls.val, 2)
+
+  let revoked = prepare(None)
+  assert_true(
+    revoked.validate_first_applied_commit(applied, () => Err("revoked"))
+    is Err(Observation("revoked")),
+  )
+  assert_false(revoked.observe_first_commit(FirstCommitConfirmed))
 }

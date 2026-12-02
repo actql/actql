@@ -22,13 +22,9 @@ struct NativeClientRunJournal {
     NativeClientSubmittedIntentRecord,
     NativeClientRunRecord?,
   )?
-  mut admitted_record : (
-    String,
-    Bytes,
-    Int64,
-    RunRecordPolicyValidation,
+  mut admitted_record : @host.ClientJournalRunRowObservation[
     NativeClientRunRecord,
-  )?
+  ]?
   // Immutable header/compiler DATA for this operation, not a retained row or
   // authority. New revisions still admit the outer row and changed metadata.
   mut operation_run_identity : (
@@ -221,21 +217,12 @@ fn read_run_record(
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   read_run_record_in_mode(
     row,
-    ValidatePublication,
+    @host.ValidatePublication,
     companion_read~,
     legacy~,
     before_construction~,
     before_metadata_construction~,
   )
-}
-
-///|
-// Both modes share every row/local/Effect/Checkpoint/canonical check. Only the
-// private wire extractor may defer publication admission inside lookup work.
-// Ordinary readers and the initial all-row custody scan keep the original order.
-priv enum RunRecordPolicyValidation {
-  ValidatePublication
-  DeferPublicationWire
 }
 
 ///|
@@ -249,7 +236,7 @@ priv enum RunPolicyRequestComparison {
 ///|
 fn read_run_record_in_mode(
   row : @sqlite.NativeJournalValue,
-  mode : RunRecordPolicyValidation,
+  mode : @host.ClientJournalRunRowPolicyValidation,
   journal? : NativeClientRunJournal? = None,
   identity? : (@host.ClientRequestIdentity, @publication.PublicationContract)? = None,
   observation? : NativeClientStoredRunObservation? = None,
@@ -310,7 +297,7 @@ fn read_run_record_in_mode(
     return Err(CustodyLost)
   }
   match mode {
-    ValidatePublication =>
+    @host.ValidatePublication =>
       if decoded.publication_policy_originals is Some(wire) {
         let policies = match journal {
           None => read_run_policy_originals(wire)
@@ -320,7 +307,7 @@ fn read_run_record_in_mode(
           return Err(CustodyLost)
         }
       }
-    DeferPublicationWire => ()
+    @host.DeferPublicationWire => ()
   }
   if decoded.effect_material_originals is Some(wire) &&
     read_effect_material_original_packet(wire) is Err(_) {
@@ -417,81 +404,6 @@ fn read_run_record_in_mode(
   // JSON here adds no validation. Native Policy/Effect/observation checks above
   // remain distinct and mandatory.
   Ok(record)
-}
-
-///|
-/// Only the eventual fresh-format bootstrap may call this initializer. It is
-/// private so a caller cannot repair missing custody in an adopted journal.
-fn initialize_native_client_run_journal_rows(
-  database : @sqlite.Database,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  if client_journal_transaction_fenced(
-      database,
-      bootstrap_journal_reads(bootstrap),
-    ) {
-    return Err(Fenced)
-  }
-  match
-    scan_client_journal_value(
-      database,
-      "client_run_custody",
-      "",
-      bootstrap_journal_reads(bootstrap),
-    ) {
-    Err(@sqlite.NotFound) => ()
-    _ => return Err(CustodyLost)
-  }
-  match
-    scan_client_journal_value(
-      database,
-      "client_runs",
-      "",
-      bootstrap_journal_reads(bootstrap),
-    ) {
-    Err(@sqlite.NotFound) => ()
-    _ => return Err(CustodyLost)
-  }
-  match
-    scan_client_journal_value(
-      database,
-      "client_effect_custody",
-      "",
-      bootstrap_journal_reads(bootstrap),
-    ) {
-    Err(@sqlite.NotFound) => ()
-    _ => return Err(CustodyLost)
-  }
-  for
-    table in [
-      "client_checkpoint_id_index", "client_run_id_index", "client_run_id_index_coverage",
-      "client_run_reference_index", "client_effect_response_meta", "client_effect_response_bytes",
-      "client_effect_row_receipt", "client_cancellations", "client_cancel_custody",
-      "client_cancel_originals", "client_task_run_materials", effect_ledger_entry_table,
-    ] {
-    match
-      scan_client_journal_value(
-        database,
-        table,
-        "",
-        bootstrap_journal_reads(bootstrap),
-      ) {
-      Err(@sqlite.NotFound) => ()
-      _ => return Err(CustodyLost)
-    }
-  }
-  match
-    insert_bootstrap_journal_value(
-      database, "client_cancel_custody", "issued", b"0", bootstrap,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
-  }
-  insert_bootstrap_journal_value(
-    database, "client_run_custody", "issued", b"0", bootstrap,
-  )
-  .map(_ => ())
-  .map_err(issue => Physical(issue))
 }
 
 ///|
@@ -834,9 +746,8 @@ fn NativeClientRunJournal::operation_row(
   key : String,
 ) -> @sqlite.NativeJournalValue? {
   if self.operation_active &&
-    self.admitted_record is Some((original, body, revision, _, _)) &&
-    original == key {
-    Some({ body, revision, })
+    @host.select_client_journal_run_row(self.admitted_record, key) is Some(row) {
+    Some({ body: row.body, revision: row.revision, })
   } else {
     None
   }
@@ -851,28 +762,36 @@ fn NativeClientRunJournal::admit_retained_record(
   self : NativeClientRunJournal,
   key : String,
   row : @sqlite.NativeJournalValue,
-  mode? : RunRecordPolicyValidation = ValidatePublication,
+  mode? : @host.ClientJournalRunRowPolicyValidation = @host.ValidatePublication,
   reads? : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
-  if (self.transaction_active || self.operation_active) &&
-    self.admitted_record
-    is Some((original_key, body, revision, admitted_mode, record)) &&
-    original_key == key &&
-    body == row.body &&
-    revision == row.revision {
-    if admitted_mode is DeferPublicationWire && mode is ValidatePublication {
-      if record.publication_policy_originals is Some(wire) {
+  if @host.match_client_journal_run_row(
+      self.admitted_record,
+      self.transaction_active || self.operation_active,
+      key,
+      row.body,
+      row.revision,
+    )
+    is Some(original) {
+    if original.requires_publication_validation(mode) {
+      if original.record.publication_policy_originals is Some(wire) {
         match self.publication_originals(wire) {
           Ok(_) => ()
           Err(_) => return Err(CustodyLost)
         }
       }
       self.admitted_record = Some(
-        (key, body, revision, ValidatePublication, record),
+        @host.client_journal_run_row_observation(
+          key,
+          original.body,
+          original.revision,
+          @host.ValidatePublication,
+          original.record,
+        ),
       )
     }
     native_timing_count(36)
-    return Ok(record)
+    return Ok(original.record)
   }
   let (identity, observation) = if self.transaction_active ||
     self.operation_active {
@@ -902,7 +821,15 @@ fn NativeClientRunJournal::admit_retained_record(
     Err(issue) => return Err(issue)
   }
   if self.transaction_active || self.operation_active {
-    self.admitted_record = Some((key, row.body, row.revision, mode, record))
+    self.admitted_record = Some(
+      @host.client_journal_run_row_observation(
+        key,
+        row.body,
+        row.revision,
+        mode,
+        record,
+      ),
+    )
     self.operation_run_identity = Some(
       (key, record.request, record.definition, record.observation_original),
     )
@@ -1043,7 +970,7 @@ fn NativeClientRunJournal::retained_policy_wire(
     self.admit_retained_record(
       @host.client_request_scope_cid(requested),
       row,
-      mode=DeferPublicationWire,
+      mode=@host.DeferPublicationWire,
       reads~,
     ) {
     Ok(value) => value
@@ -1218,7 +1145,7 @@ fn NativeClientRunJournal::bind_run_locked(
   if self.append_schema != 1 {
     return Err(CustodyLost)
   }
-  let (count, revision) = issuance
+  let (count, _) = issuance
   if count == self.max_records {
     return Err(CapacityExceeded)
   }
@@ -1239,35 +1166,27 @@ fn NativeClientRunJournal::bind_run_locked(
     checkpoint: None,
     checkpoint_companion: false,
   }
-  let body = match
-    run_record_body(
-      record,
+  native_timing_count(45)
+  let append = match
+    @host.prepare_client_run_journal_initial_append(
+      request,
+      definition,
+      issuance,
+      run_observation_originals~,
       before_construction=submitted_encode_construction(
         self.database,
         operations,
       ),
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(@host.Encoding) => return Err(Encoding)
+    Err(@host.CapacityExceeded) => return Err(CapacityExceeded)
   }
+  let (issued, run) = append.mutations()
   let revision = match
-    compare_exchange_client_journal_value(
-      self.database,
-      "client_run_custody",
-      "issued",
-      revision,
-      @utf8.encode((count + 1).to_string()),
-      operations,
-    ) {
+    apply_client_journal_mutation(self.database, issued, operations) {
     Ok(_) =>
-      match
-        insert_client_journal_value(
-          self.database,
-          "client_runs",
-          @host.client_request_scope_cid(request),
-          body,
-          operations,
-        ) {
+      match apply_client_journal_mutation(self.database, run, operations) {
         Ok(value) => value
         Err(@sqlite.Collision) =>
           return Err(
@@ -1504,11 +1423,11 @@ fn NativeClientRunJournal::save_observed_run(
       // Rollback, lost COMMIT and operation end clear this same existing slot.
       if run_record_originals_unchanged(before, next) {
         self.admitted_record = Some(
-          (
+          @host.client_journal_run_row_observation(
             @host.client_request_scope_cid(next.request),
             body,
             revision,
-            ValidatePublication,
+            @host.ValidatePublication,
             next,
           ),
         )

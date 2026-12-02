@@ -261,6 +261,7 @@ pub fn NativeLocalHostConnection::bind_original_run_publisher(
   installation_file : String,
   store : @publication_store.Store,
   journal_operation? : NativeLocalStoreOperation? = None,
+  sdk_policy? : NativeLocalRunPolicyBinding? = None,
 ) -> Result[NativeLocalPublisherBinding, NativeLocalPublisherBindingIssue] {
   guard operation.bridge is Some(original) &&
     store.matches_original_operation(original) else {
@@ -287,6 +288,7 @@ pub fn NativeLocalHostConnection::bind_original_run_publisher(
       capture=Some(operation.receiver.capture),
       operation=Some(operation),
       journal_operation~,
+      sdk_policy~,
     )
   })
 }

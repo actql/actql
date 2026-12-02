@@ -52,6 +52,28 @@ pub fn client_saved_submission_run_row(
 }
 
 ///|
+/// Immutable scoped Run identity from the already inspected Submission/Run
+/// pair. The caller retains its original current Read and cancellation checks.
+pub fn client_saved_submission_run_identity(
+  value : ClientSavedSubmissionSnapshot,
+) -> (ClientRequestIdentity, @publication.PublicationContract)? {
+  guard value.run is Some(row) &&
+    value.inspection is Some(original) &&
+    value.record.run_admission is Some(admission) &&
+    validate_client_submitted_retained_run(
+      value.record.reference,
+      admission,
+      original.request,
+      original.definition,
+      row.revision,
+    )
+    is Ok(_) else {
+    return None
+  }
+  Some((original.request, original.definition))
+}
+
+///|
 /// The authenticated metadata from this snapshot, with its Model failure
 /// locator still opaque. Only the current Read can resolve an exact proof.
 pub fn client_saved_submission_retained_state_original(
@@ -79,12 +101,13 @@ pub fn[E] confirm_client_saved_submission_cancellation(
     is Some(namespace_id) else {
     return Err(custody_lost)
   }
-  observe_client_accepted_cancellation_original(
+  confirm_client_cancellation_head_original(
     head,
     namespace_id,
     original.request,
     original.definition,
     row.revision,
+    value.record,
     read,
     custody_lost,
   ).map(_ => true)
@@ -203,7 +226,7 @@ pub fn[E] reobserve_client_saved_submission_original(
 fn[Plan, E] read_client_saved_submission_row_with_task_original(
   row : ClientJournalPhysicalRow,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  validate_run : (ClientJournalPhysicalRow) -> Result[
+  validate_run : (ClientJournalPhysicalRow, ClientSubmittedIntent) -> Result[
     ClientRunJournalInspection,
     E,
   ],
@@ -242,7 +265,7 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
   row : ClientJournalPhysicalRow,
   record : ClientSubmittedJournalEncoding,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  validate_run : (ClientJournalPhysicalRow) -> Result[
+  validate_run : (ClientJournalPhysicalRow, ClientSubmittedIntent) -> Result[
     ClientRunJournalInspection,
     E,
   ],
@@ -272,7 +295,7 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
       }
       // The same original nested Run/Policy/Checkpoint/Effect validator is
       // mandatory. Outer JSON fields alone cannot validate retained custody.
-      let run = match validate_run(retained) {
+      let run = match validate_run(retained, record.intent) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -289,35 +312,14 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
       }
     }
   }
-  let state_original = match record.run_state_original {
-    None => None
-    Some(wire) => {
-      guard inspection is Some(original) else { return Err(custody_lost) }
-      match record.run_state_observation {
-        None => {
-          if validate_client_historical_run_state_original(
-              original.definition,
-              wire,
-            )
-            is Err(_) {
-            return Err(custody_lost)
-          }
-          None
-        }
-        Some((revision, Some(key))) =>
-          match
-            admit_client_retained_run_state_original(
-              original.definition,
-              wire,
-              revision,
-              key,
-            ) {
-            Ok(state) => Some(state)
-            Err(_) => return Err(custody_lost)
-          }
-        Some((_, None)) => return Err(custody_lost)
-      }
-    }
+  let state_original = match
+    inspect_client_saved_submission_state_original(
+      record,
+      inspection.map(value => value.definition),
+      custody_lost,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let task_materials = match (run, inspection) {
     (Some(row), Some(original)) =>
@@ -399,7 +401,7 @@ pub fn[Plan, E] read_client_scanned_submission_with_task_original(
       actual,
       record,
       read,
-      validate_run,
+      (row, _) => validate_run(row),
       custody_lost,
       task_original,
       expected_reference=Some(reference),
@@ -410,7 +412,7 @@ pub fn[Plan, E] read_client_scanned_submission_with_task_original(
     read_client_saved_submission_row_with_task_original(
       actual,
       read,
-      validate_run,
+      (row, _) => validate_run(row),
       custody_lost,
       task_original,
       expected_reference=Some(reference),
@@ -465,6 +467,35 @@ pub fn[Plan, E] read_client_saved_submission_with_task_original(
   reference : ClientSubmissionReferenceRecord,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
+    ClientRunJournalInspection,
+    E,
+  ],
+  custody_lost : E,
+  task_original : ClientTaskMaterialsOriginal[Plan]?,
+  before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
+  fund_task_read? : ((Int64) -> Result[Unit, E])? = None,
+  read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
+) -> Result[ClientSavedSubmissionSnapshot?, E] {
+  read_client_saved_submission_with_task_original_for_intent(
+    reference,
+    read,
+    (row, _) => validate_run(row),
+    custody_lost,
+    task_original,
+    before_construction~,
+    fund_task_read~,
+    read_task_slots~,
+  )
+}
+
+///|
+fn[Plan, E] read_client_saved_submission_with_task_original_for_intent(
+  reference : ClientSubmissionReferenceRecord,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  validate_run : (ClientJournalPhysicalRow, ClientSubmittedIntent) -> Result[
     ClientRunJournalInspection,
     E,
   ],
@@ -582,7 +613,7 @@ pub fn[Plan, E] inspect_client_saved_submission_with_task_original(
         read_client_saved_submission_row_with_task_original(
           row,
           read,
-          validate_run,
+          (row, _) => validate_run(row),
           custody_lost,
           task_original,
           fund_task_read~,
@@ -601,4 +632,25 @@ pub fn[Plan, E] inspect_client_saved_submission_with_task_original(
     task_original,
     fund_task_read~,
   )
+}
+
+///|
+fn[E] inspect_client_saved_submission_state_original(
+  record : ClientSubmittedJournalEncoding,
+  definition : @publication.PublicationContract?,
+  custody_lost : E,
+) -> Result[ClientRetainedRunStateOriginal?, E] {
+  guard record.run_state_original is Some(wire) else { return Ok(None) }
+  guard definition is Some(contract) else { return Err(custody_lost) }
+  match record.run_state_observation {
+    None =>
+      validate_client_historical_run_state_original(contract, wire)
+      .map(_ => None)
+      .map_err(_ => custody_lost)
+    Some((revision, Some(key))) =>
+      admit_client_retained_run_state_original(contract, wire, revision, key)
+      .map(value => Some(value))
+      .map_err(_ => custody_lost)
+    Some((_, None)) => Err(custody_lost)
+  }
 }

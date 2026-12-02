@@ -25,7 +25,6 @@ test "Quick query diagnostic JSON leaves original intent and row encoding unchan
       local_intent_wire("/never-open-this-root", operation, structured_child),
     )
     assert_true(command_preparation_invocation.val is None)
-    assert_true(initial_crypto_invocation.val is None)
   }
 }
 

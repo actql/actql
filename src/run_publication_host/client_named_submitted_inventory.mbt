@@ -9,26 +9,88 @@ pub(all) struct ClientSubmittedNameInventory {
 }
 
 ///|
-/// An installation without a maintained SQL name count checks the retained
-/// key census before treating a name as absent. Only the selected name's
-/// body is needed; HMAC verification belongs to the original physical owner.
-pub fn[E] inspect_client_submitted_name_inventory(
+/// AQLB has two actual name-control rows. Verify their full key sequence
+/// and exact bodies in the same Read as the selected name. The control's
+/// first scan and the first-name scan include every key, including empty.
+/// A selected control lends the exact funded body of that same observation.
+pub fn[E] inspect_client_submitted_name_inventory_with_retained(
   name : ClientSubmittedNameKey,
   max_records : Int,
-  scan_control : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  control : (String?) -> Result[
+    (String, Int64, () -> Result[ClientJournalPhysicalRow?, E])?,
+    E,
+  ],
+  first_name : () -> Result[(String, Int64)?, E],
+  after_name : (String) -> Result[(String, Int64)?, E],
+  read_name : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+) -> Result[
+  (
+    ClientSubmittedNameInventory,
+    ClientJournalPhysicalRow,
+    ClientJournalPhysicalRow,
+  ),
+  E,
+] {
+  let (issued_at, borrow_issued) = match control(None) {
+    Ok(Some(("issued", revision, borrow))) => (revision, borrow)
+    Err(issue) => return Err(issue)
+    _ => return Err(custody_lost)
+  }
+  let (retained_at, borrow_retained) = match control(Some("issued")) {
+    Ok(Some(("retained", revision, borrow))) => (revision, borrow)
+    Err(issue) => return Err(issue)
+    _ => return Err(custody_lost)
+  }
+  match control(Some("retained")) {
+    Ok(None) => ()
+    Err(issue) => return Err(issue)
+    Ok(Some(_)) => return Err(custody_lost)
+  }
+  let issued = match borrow_issued() {
+    Ok(Some(row)) => row
+    Err(issue) => return Err(issue)
+    Ok(None) => return Err(custody_lost)
+  }
+  let retained = match borrow_retained() {
+    Ok(Some(row)) => row
+    Err(issue) => return Err(issue)
+    Ok(None) => return Err(custody_lost)
+  }
+  guard issued.body.length() <= 16 &&
+    retained.body.length() <= 16 &&
+    issued.key == "issued" &&
+    retained.key == "retained" &&
+    issued.revision == issued_at &&
+    retained.revision == retained_at &&
+    client_journal_issuance_count(issued.body, max_records) is Ok(count) &&
+    client_journal_issuance_count(retained.body, max_records)
+    is Ok(retained_count) &&
+    count == retained_count &&
+    issued.revision == count.to_int64() else {
+    return Err(custody_lost)
+  }
+  inspect_client_submitted_name_rows(
+    name,
+    count,
+    issued.revision,
+    first_name,
+    after_name,
+    (table, key) => read_name(table, key, 16384L),
+    custody_lost,
+  ).map(inventory => (inventory, issued, retained))
+}
+
+///|
+fn[E] inspect_client_submitted_name_rows(
+  name : ClientSubmittedNameKey,
+  issued : Int,
+  revision : Int64,
+  first : () -> Result[(String, Int64)?, E],
   scan_name : (String) -> Result[(String, Int64)?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
 ) -> Result[ClientSubmittedNameInventory, E] {
-  let (issued, revision) = match
-    journal_inventory_count(
-      "client_submission_name_custody", max_records, scan_control, read, custody_lost,
-    ) {
-    Ok((issued, revision)) if revision == issued.to_int64() =>
-      (issued, revision)
-    Err(issue) => return Err(issue)
-    _ => return Err(custody_lost)
-  }
   let index = match client_submitted_name_index_input(name) {
     Ok(input) => @sha.hex(@utf8.encode(input))
     Err(_) => return Err(custody_lost)
@@ -37,7 +99,8 @@ pub fn[E] inspect_client_submitted_name_inventory(
   let mut observed = 0
   let mut selected = false
   while true {
-    let (key, generation) = match scan_name(cursor) {
+    let next = if cursor.is_empty() { first() } else { scan_name(cursor) }
+    let (key, generation) = match next {
       Ok(Some(row)) => row
       Ok(None) => break
       Err(issue) => return Err(issue)

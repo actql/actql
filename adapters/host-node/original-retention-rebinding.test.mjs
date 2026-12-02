@@ -5,6 +5,10 @@ import {runtimePair} from '../host-common/compiler-binding.generated.mjs';
 import {readFileSync} from 'node:fs';
 import {installPreparedProjectMockSources} from '../local-node/installed-project-mock.mjs';
 import {createInstalledHostServices, retireInstalledSourceInitialization} from './installed-host-services.mjs';
+import * as clockRuntime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {runtimeCore as clockRuntimeCore} from '../host-common/runtime-core.mjs';
+
+const {selectLocalNodePublicationClock} = clockRuntimeCore(clockRuntime).publicationControl;
 
 test('imported Mock profile forwards its same Host record and refuses retired current before hooks', async () => {
   // Explicit typed Resource/Environment ports delimit this adapter component.
@@ -107,6 +111,7 @@ test('actual terminal Content and INFER publication borrow the same managed reco
     const issued = {observation: {wire: JSON.stringify({data_policy_cid: cid('6'), captured_input_artifact_cids: []})},
       invocation: {}, binding};
     const control = {
+      selectLocalNodePublicationClock,
       checkClientCompiledRunOwner(value, program) {assert.strictEqual(value, compiled); assert.strictEqual(program, prepared);},
       issueCheckedClientSerializationInvocation: () => issued,
       checkedClientSerializationRecoveryBindings: () => [{name: 'content_input_artifact', wire: '{"logical_relation_cid":"original-input"}'}],
@@ -154,6 +159,7 @@ test('actual Values and Tasks initial-retention callers forward only their same 
     const compiled = {admission: {}, compiledPlan: {identity: cid('4')},
       preparedEvidence: {wire: 'prepared'}, authorization: {wire: 'authorization'}, kind};
     const control = {
+      selectLocalNodePublicationClock,
       prepareCheckedClientCompiledRun(actual, actualKind) {
         assert.strictEqual(actual, prepared); assert.equal(actualKind, kind); return compiled;
       },
@@ -202,16 +208,17 @@ test('actual Values and Tasks initial-retention callers forward only their same 
   }
 });
 
-test('actual runtime initial-retention projections preserve all selected fields and original owners', async () => {
+test('runtime Program retention consumes the original clock and Effect retains its selected fields', async () => {
   const {runtimeCore} = await import('../host-common/runtime-core.mjs');
-  const owner = {}, prepared = {}, request = {}, plan = {}, token = {}, calls = [];
+  const owner = {}, prepared = {}, request = {}, plan = {}, token = {}, clock = {}, calls = [];
   const contracts = [{cid: cid('1')}, {cid: cid('2')}, {cid: cid('3')}];
   const selection = Object.freeze({availableUntil: '2026-11-18T01:00:00.000Z',
-    deleteBy: '2026-11-18T02:00:00.000Z', metadataDeleteBy: '2026-11-25T00:00:00.000Z',
+    deleteBy: '2026-11-18T02:00:00.000Z', extensionCeilingAt: '2026-11-22T03:00:00.000Z',
+    metadataDeleteBy: '2026-11-25T00:00:00.000Z',
     retentionContractCid: cid('1'), metadataRetentionPolicyCid: cid('2'), clockContractCid: cid('3')});
   const limits = {maxWireBytes: 10000, maxNodes: 1000, maxDepth: 32};
   const expected = [cid('1'), cid('5'), selection.availableUntil, selection.deleteBy,
-    selection.metadataDeleteBy, cid('2'), selection.metadataDeleteBy, cid('3'), 10000, 1000, 32];
+    selection.extensionCeilingAt, cid('2'), selection.metadataDeleteBy, cid('3'), 10000, 1000, 32];
   const moon = {strategyRemoteManagedOutputEvidenceKind: () => 'fixture',
     strategyPublicationContractName: () => 'result_retention_policy',
     strategyPublicationContractIdentityField: () => 'effective_retention_policy_cid',
@@ -219,11 +226,17 @@ test('actual runtime initial-retention projections preserve all selected fields 
     clientProgramIssueProgramInitialRetention(...args) { calls.push(args); return ok(token); },
     clientProgramIssueInstalledEffectInitialRetention(...args) { calls.push(args); return ok(token); }};
   const control = runtimeCore(moon).publicationControl;
-  control.issueProgramInitialRetention(owner, prepared, request, cid('5'), selection, contracts, limits);
+  const originalSelection = Object.freeze({...selection, original: clock});
+  control.issueProgramInitialRetention(owner, prepared, request, cid('5'), originalSelection, contracts, limits);
   control.issueInstalledEffectInitialRetention(owner, prepared, request, plan, cid('5'), selection, limits);
-  assert.deepEqual(calls, [[owner, prepared, request, ...expected], [owner, prepared, request, plan, ...expected]]);
+  assert.deepEqual(calls, [
+    [owner, prepared, request, cid('1'), cid('5'), clock, cid('2'), cid('3'), 10000, 1000, 32],
+    [owner, prepared, request, plan, ...expected],
+  ]);
+  assert.throws(() => control.issueProgramInitialRetention(owner, prepared, request,
+    cid('5'), selection, contracts, limits), /OriginalProgramRetentionClockRequired/);
   assert.throws(() => control.issueProgramInitialRetention(undefined, prepared, request,
-    cid('5'), selection, contracts, limits), /OriginalProgramRetentionOwnerRequired/);
+    cid('5'), originalSelection, contracts, limits), /OriginalProgramRetentionOwnerRequired/);
   assert.throws(() => control.issueInstalledEffectInitialRetention(owner, prepared, request,
     undefined, cid('5'), selection, limits), /OriginalEffectRetentionOwnerRequired/);
   assert.equal(calls.length, 2);
@@ -261,6 +274,7 @@ function fixture({multi, primary} = {}) {
   const sourceRetentions = sources.map(() => ({}));
   const invocation = {observation: {wire: JSON.stringify({data_policy_cid: cid('9')})}, invocation: {}, owner: {}};
   const control = {
+    selectLocalNodePublicationClock,
     issueInstalledEffectInitialRetention(run, owner, originalRequest, plan, policy, selection, limits) {
       assert.strictEqual(run, managedRun); assert.strictEqual(owner, prepared);
       assert.strictEqual(originalRequest, request); assert.strictEqual(plan, sourcePlan);

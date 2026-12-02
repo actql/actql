@@ -21,7 +21,7 @@ const initializedProcess = Object.freeze({p95Ms: 5000, maxMs: 8000});
 
 export function pythonReleaseLatencyLimits(operation: string): Limits {
   if (operation === 'warm-result' || operation === 'warm-status') return retainedOperation;
-  if (operation === 'cold-existing') return reopenedProcess;
+  if (operation === 'cold-existing' || operation === 'cold-new-run') return reopenedProcess;
   if (operation === 'first-init') return initializedProcess;
   assert(operation.startsWith('warm-'), 'Unsupported ordinary Python public operation');
   return warmOperation;

@@ -34,58 +34,22 @@
     "SQLITE_OMIT_LOAD_EXTENSION=1",
     "SQLITE_THREADSAFE=1"
   ],
-  "local": {
-    "component.c": {
-      "bytes": 15974,
-      "sha256": "56dd5da102e495f588e6922c381ed5ebb6eb473f740308c795be35819bbffb8d"
-    },
-    "component.h": {
-      "bytes": 2331,
-      "sha256": "1e525d67d9ce4f3b4884b24808b1a2fb5e365ee498a9ae96ce2f226e417a83f2"
-    },
-    "NOTICE": {
-      "bytes": 545,
-      "sha256": "0a7eb49942424dc97119471d02917499cc3675fef2ecc4edf15503e84cf226f8"
-    },
-    "api.h": {
-      "bytes": 1848,
-      "sha256": "50105f979e330bf9c50f40131bd14974c0fa2a0230a4ff7d5431599b472f3f44"
-    }
-  },
-  "provider_inputs": {
-    "src/platform_native/host_bootstrap/bootstrap_stub.c": {
-      "bytes": 42805,
-      "sha256": "c1eea291360487485062a036e0283dce8369f0974a3bbb13836981824ab0bf84"
-    },
-    "packages/python-local-runtime/native/pre-root/scoped-read-review.patch": {
-      "bytes": 68037,
-      "sha256": "6196d5005d6d77f2cacfe30555e37dcd15c55c85a00ca55b88da4268660c30f0"
-    },
-    "packages/python-local-runtime/native/pre-root/scoped-read-source.json": {
-      "bytes": 10831,
-      "sha256": "bdf46def245707338f1cbdf9e313dac619747ec78fb58d7651b1c3db6f7db4a8"
-    },
-    "packages/python-local-runtime/native/pre-root/owned_capacity.h": {
-      "bytes": 7439,
-      "sha256": "0444df0c78d0fda6a23ffeb29f4b9e38f531cfc8fc758ea1e328b7819f85f149"
-    },
-    "src/platform_native/host_bootstrap/command_platform.h": {
-      "bytes": 8539,
-      "sha256": "07626802aceb869d6813eec6c4d196581c73b563ba191d8ad0e7cb6621d452d7"
-    },
-    "src/platform_native/host_bootstrap/command_platform_unavailable.h": {
-      "bytes": 2102,
-      "sha256": "75af54ace885675078396eb5890d8fbcf24697d5ea1ede749ea6ec22306383b0"
-    },
-    "src/platform_native/host_bootstrap/component_domain_minimum.h": {
-      "bytes": 1048,
-      "sha256": "84d1d7520f20ba053ac70b6116af1dee376d123c5505302f6f793c9325a48000"
-    },
-    "src/platform_native/host_bootstrap/working_origin.inc": {
-      "bytes": 8439,
-      "sha256": "31c6a783783bf5652d86dcada06c408f9aefc54c19d7889eaa22a372c2320a1e"
-    }
-  },
+  "local": [
+    "component.c",
+    "component.h",
+    "NOTICE",
+    "api.h"
+  ],
+  "provider_inputs": [
+    "src/platform_native/host_bootstrap/bootstrap_stub.c",
+    "packages/python-local-runtime/native/pre-root/scoped-read-review.patch",
+    "packages/python-local-runtime/native/pre-root/scoped-read-source.json",
+    "packages/python-local-runtime/native/pre-root/owned_capacity.h",
+    "src/platform_native/host_bootstrap/command_platform.h",
+    "src/platform_native/host_bootstrap/command_platform_unavailable.h",
+    "src/platform_native/host_bootstrap/component_domain_minimum.h",
+    "src/platform_native/host_bootstrap/working_origin.inc"
+  ],
   "memory": {
     "implementation": "upstream-memsys5",
     "heap_extents": 1,

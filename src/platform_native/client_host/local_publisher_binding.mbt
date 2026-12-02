@@ -37,8 +37,8 @@ struct NativeLocalPublisherBinding {
 }
 
 ///|
-// Inspect only the original installation's two publication selectors. The
-// existing CLI installation reader admits its full execution configuration.
+// Borrow the bounded cursor for the Common publication selector. The CLI
+// admits the complete declared Run original before invoking this binder.
 fn local_publisher_original_target(
   body : Bytes,
 ) -> Result[(String, String), NativeLocalPublisherBindingIssue] {
@@ -57,26 +57,32 @@ fn local_publisher_original_target(
       max_string_bytes: 65536,
       max_total_string_bytes: 65536,
     })
-    is Ok(cursor) &&
-    @decode.open_object(cursor) is Ok(root) &&
-    @decode.required(root, "version") is Ok(version) &&
-    @decode.text(version) is Ok("actql-config/0.1") &&
-    @decode.required(root, "native") is Ok(native) &&
-    @decode.open_object(native) is Ok(native) &&
-    @decode.required(native, "run") is Ok(run) &&
-    @decode.open_object(run) is Ok(run) &&
-    @decode.required(run, "namespace_id") is Ok(namespace_id) &&
-    @decode.text(namespace_id) is Ok(namespace_id) &&
-    @decode.required(run, "store_authority_cid") is Ok(target) &&
-    @decode.text(target) is Ok(target) else {
+    is Ok(cursor) else {
     return Err(InvalidOriginal)
   }
-  if namespace_id.is_empty() ||
-    namespace_id.length() > 128 ||
-    !read_policy_cid(target) {
-    return Err(InvalidOriginal)
+  @local.client_local_run_installation_publication_target(cursor).map_err(_ => {
+    InvalidOriginal
+  })
+}
+
+///|
+// Use the installed SDK Store and retention originals from the same adopted
+// Read. The Compute original contains execution assets only.
+fn NativeLocalRunPolicyBinding::sdk_publisher_target(
+  self : NativeLocalRunPolicyBinding,
+  request : @host.ClientRequestIdentity,
+  installation_file : String,
+) -> Result[
+  (NativeLocalSelectedFile, String, String),
+  NativeLocalPublisherBindingIssue,
+] {
+  guard self.sdk_store is Some(store) &&
+    self.origin is Selected &&
+    self.run_file.name == installation_file &&
+    self.scope == @host.client_request_authority_scope_cid(request) else {
+    return Err(SelectionMismatch)
   }
-  Ok((namespace_id, target))
+  Ok((self.store_file, store.namespace_id, store.store_authority_cid))
 }
 
 ///|
@@ -112,6 +118,7 @@ fn NativeLocalHostConnection::bind_run_publisher_with_operations(
   capture? : NativeLocalJournalCapture? = None,
   operation? : NativeLocalStoreOperation? = None,
   journal_operation? : NativeLocalStoreOperation? = None,
+  sdk_policy? : NativeLocalRunPolicyBinding? = None,
 ) -> Result[NativeLocalPublisherBinding, NativeLocalPublisherBindingIssue] {
   let reads = operations.map(value => value.reads)
   let current = match capture {
@@ -135,16 +142,27 @@ fn NativeLocalHostConnection::bind_run_publisher_with_operations(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  guard self.session.settings.files
-    .iter()
-    .find_first(file => file.name == installation_file)
-    is Some(file) else {
-    return Err(SelectionMismatch)
-  }
-  let (namespace_id, target_cid) = match
-    local_publisher_original_target(file.body) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let (file, namespace_id, target_cid) = match (sdk_policy, capture) {
+    (Some(policy), Some(_)) if physical_equal(policy.host, self) &&
+      policy.principal == principal &&
+      policy.connection == connection =>
+      match policy.sdk_publisher_target(request, installation_file) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+    (Some(_), _) => return Err(SelectionMismatch)
+    (None, _) => {
+      guard self.session.settings.files
+        .iter()
+        .find_first(file => file.name == installation_file)
+        is Some(file) else {
+        return Err(SelectionMismatch)
+      }
+      match local_publisher_original_target(file.body) {
+        Ok((namespace_id, target_cid)) => (file, namespace_id, target_cid)
+        Err(issue) => return Err(issue)
+      }
+    }
   }
   let (actual_target, device, inode) = match store.custody_location() {
     Ok(value) => value

@@ -94,6 +94,12 @@ fn local_preparation_raw_lookup_issue(
 // Join only the submitted original Run and its immutable grant/use. The
 // existing reader has no send capability; an unavailable record never causes
 // another GET, grant issue, ordinal, Source acquisition or Run preparation.
+priv struct LocalCommandPreparationRawReturn {
+  reader : @local_host.NativeLocalPreparationRawReader
+  use_id : String
+}
+
+///|
 fn local_preparation_raw_lookup(
   host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,
@@ -101,12 +107,30 @@ fn local_preparation_raw_lookup(
   sqlite : @local_sqlite.Library,
   input_root : String,
   child : @argparse.Matches,
+  prepared~ : (
+    LocalCommandPreparationOriginal,
+    LocalCommandConfiguration,
+    @local_host.NativeLocalJournalCapture,
+    Ref[LocalCommandPreparationRawReturn?],
+  ),
 ) -> String raise ClientStop {
+  let (owner, configuration, original, pending) = prepared
+  let capture = Some(original)
   let scope = local_host_result(
-    host.authority_scope_cid(settings.principal, settings.connection, crypto),
+    host.authority_scope_cid(
+      settings.principal,
+      settings.connection,
+      crypto,
+      capture~,
+    ),
   )
   let current = () => {
-    local_run_operation_allowed(host, settings, crypto, scope, "read")
+    original.authorize_preparation_grant_observation_in_original_read(
+      settings.principal,
+      settings.connection,
+      scope,
+    )
+    is Ok(true)
   }
   if !current() {
     stop("LocalPreparationRawReadAuthorizationDenied")
@@ -123,7 +147,13 @@ fn local_preparation_raw_lookup(
     ),
   ).unwrap_or_else(() => stop("InvalidLocalPreparationGrantReference"))
   let selected = local_original_run_selection(
-    host, input_root, child, scope, current,
+    host,
+    input_root,
+    child,
+    scope,
+    current,
+    capture~,
+    selected_settings=Some(settings),
   )
   if !reference.matches_original_request(selected.request) {
     stop("LocalPreparationRawReferenceMismatch")
@@ -131,35 +161,31 @@ fn local_preparation_raw_lookup(
   if !current() {
     stop("LocalPreparationRawReadAuthorizationDenied")
   }
-  match
-    host.authorize_preparation_raw_reference(
-      crypto,
-      settings.principal,
-      settings.connection,
-      reference,
-    ) {
+  let original_authorization = original.authorize_preparation_raw_reference_in_original_read(
+    settings.principal,
+    settings.connection,
+    reference,
+  )
+  match original_authorization {
     Ok(_) => ()
     Err(issue) => stop(local_preparation_raw_lookup_issue(issue))
   }
-  let store = local_original_result_store(
+  let store = owner.open_captured_reference_store(
     host,
-    settings,
+    original,
+    configuration,
     sqlite,
     selected.namespace_id,
   )
   let (reply, reader) = {
-    errdefer (if !(store.close() is Ok(true)) {
-      stop("LocalPreparationRawStoreCleanupPending")
-    })
-    let reader = match
-      host.restore_preparation_raw_reader(
-        crypto,
-        settings.principal,
-        settings.connection,
-        reference,
-        store,
-        selected.namespace_id,
-      ) {
+    let restored = original.restore_preparation_raw_reader_in_original_read(
+      settings.principal,
+      settings.connection,
+      reference,
+      store,
+      selected.namespace_id,
+    )
+    let reader = match restored {
       Ok(value) => value
       Err(issue) => stop(local_preparation_raw_lookup_issue(issue))
     }
@@ -177,12 +203,38 @@ fn local_preparation_raw_lookup(
     }
     (result, reader)
   }
-  if !(store.close() is Ok(true)) {
+  pending.val = Some({ reader, use_id, })
+  reply
+}
+
+///|
+// Keep the candidate nonpublic until the original returned Read, actual
+// Publication close and the original credential's metadata-return check.
+fn LocalCommandPreparationOriginal::finish_preparation_raw_return(
+  self : LocalCommandPreparationOriginal,
+  original : LocalCommandPreparationRawReturn,
+) -> Unit raise ClientStop {
+  guard !self.journal_read_open &&
+    !self.phase_open &&
+    self.journal is Some(capture) &&
+    self.run_observation is Some(observation) &&
+    observation.store is Some(_) &&
+    self.reply_outcome is Some(Ok(_)) else {
     stop("LocalPreparationRawStoreCleanupPending")
   }
-  match reader.authorize_return(use_id) {
-    Ok(_) => ()
-    Err(issue) => stop(local_preparation_raw_lookup_issue(issue))
+  if self.close_run_observation(require_first_store_close=true) is Err(issue) {
+    self.retain_primary(issue)
+    stop("LocalPreparationRawStoreCleanupPending")
   }
-  reply
+  let authorized = capture.with_original_read(_ => {
+    self.journal_read_open = true
+    let checked = original.reader.authorize_return(original.use_id)
+    self.journal_read_open = false
+    checked
+  })
+  match authorized {
+    Ok(Ok(_)) => ()
+    Ok(Err(issue)) => stop(local_preparation_raw_lookup_issue(issue))
+    Err(issue) => command_preparation_result(Err(CommandAdoption(issue)))
+  }
 }

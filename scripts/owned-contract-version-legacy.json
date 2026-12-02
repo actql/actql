@@ -29,7 +29,7 @@
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mjs",
+      "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mts",
       "token": "actql-installed-salesforce-site/9",
       "contextSha256": "3ad16c33e51c7a76d0aa087de6d235d890cd1e24c89a93039d363d85c4ca2ffd",
       "line": 165,
@@ -45,178 +45,178 @@
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.6",
       "contextSha256": "e9d3c441d74da1f0dcc584772ed50497f5e373230eb59ecfea4fb13485e0ccc6",
-      "line": 127,
+      "line": 132,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.2",
       "contextSha256": "ea30b815c38482a0c242301ddab2153e1e2403ea93420d61d5f7d74830504c56",
-      "line": 154,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
-      "token": "actql-remote-site-journal/0.2",
-      "contextSha256": "a4584583fba69266e4068f810dbed52e9cddebcb24d4f2897ddd5a9fb82ea070",
-      "line": 155,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
-      "token": "actql-remote-site-journal/0.3",
-      "contextSha256": "80eaf8e46420b731a2073331ad38bd4f0a11e732a4edea7937b08293ac3bdba1",
-      "line": 156,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
-      "token": "actql-remote-site-journal/0.4",
-      "contextSha256": "657fbad87e46632223ca900523ff89a3e4eba07f3c03f6cd0df172c0ffce20b0",
-      "line": 157,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
-      "token": "actql-remote-site-journal/0.5",
-      "contextSha256": "79f53dcfcd8fd738ab9a15d4ff9bff9b3b4a2e442fe993bdfaeb2bf8706f945c",
-      "line": 158,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
-      "token": "actql-remote-site-journal/0.6",
-      "contextSha256": "bf4f8a13585409abf7cd2b0a611bd2d3f71f0397d8870d7a729eb5213cf5b31c",
       "line": 159,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
+      "token": "actql-remote-site-journal/0.2",
+      "contextSha256": "a4584583fba69266e4068f810dbed52e9cddebcb24d4f2897ddd5a9fb82ea070",
+      "line": 160,
+      "count": 1,
+      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
+    },
+    {
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
+      "token": "actql-remote-site-journal/0.3",
+      "contextSha256": "80eaf8e46420b731a2073331ad38bd4f0a11e732a4edea7937b08293ac3bdba1",
+      "line": 161,
+      "count": 1,
+      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
+    },
+    {
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
+      "token": "actql-remote-site-journal/0.4",
+      "contextSha256": "657fbad87e46632223ca900523ff89a3e4eba07f3c03f6cd0df172c0ffce20b0",
+      "line": 162,
+      "count": 1,
+      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
+    },
+    {
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
+      "token": "actql-remote-site-journal/0.5",
+      "contextSha256": "79f53dcfcd8fd738ab9a15d4ff9bff9b3b4a2e442fe993bdfaeb2bf8706f945c",
+      "line": 163,
+      "count": 1,
+      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
+    },
+    {
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
+      "token": "actql-remote-site-journal/0.6",
+      "contextSha256": "bf4f8a13585409abf7cd2b0a611bd2d3f71f0397d8870d7a729eb5213cf5b31c",
+      "line": 164,
+      "count": 1,
+      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
+    },
+    {
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.2",
       "contextSha256": "c19d1caec588815f1546fb292c4947d31a7285576bfd00a07ce4b8f6a0ab5f6c",
-      "line": 167,
+      "line": 172,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.3",
       "contextSha256": "4753ce86f14474b070e0f6479861e198a0299c82270873449565426ea89787bf",
-      "line": 187,
+      "line": 192,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.3",
       "contextSha256": "948dcf4f6bfe70de4b11e33694696729795ef8c7d5d0b90f48db0f1660120700",
-      "line": 188,
+      "line": 193,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.4",
       "contextSha256": "1c49ff9d5665d5105fe7e3bab9097a5700d045e5aa1bd2f9870a702871f71de8",
-      "line": 189,
+      "line": 194,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.5",
       "contextSha256": "9d3ab8d337c42f6d1a42d35eae34ed52021327c7545f05822f704403dc8d0641",
-      "line": 190,
+      "line": 195,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.6",
       "contextSha256": "3f73df9e0b6a37be9b32b03d85d752cfd1a352731be253402455a963e5ffb631",
-      "line": 191,
+      "line": 196,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.3",
       "contextSha256": "12e753f9921c803dc555f026861b393350498e6ed22db4c105ef63bdd96ed3aa",
-      "line": 197,
+      "line": 202,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.4",
       "contextSha256": "3ba8af7afde5819192dc6766327fd23dbaaa74ca6897ed666cce90c309d3f96f",
-      "line": 210,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
-      "token": "actql-remote-site-journal/0.4",
-      "contextSha256": "0ba21e1af7800ca12dd5868db7e0652d148ab6256b44139e8eb4247296a48528",
       "line": 215,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
+      "token": "actql-remote-site-journal/0.4",
+      "contextSha256": "0ba21e1af7800ca12dd5868db7e0652d148ab6256b44139e8eb4247296a48528",
+      "line": 220,
+      "count": 1,
+      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
+    },
+    {
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.5",
       "contextSha256": "9f62f499320cb64c48d968d44bd7c7c2aef07db2b05c86dc0e57e48beed61c29",
-      "line": 230,
+      "line": 235,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.5",
       "contextSha256": "2dd94570af6045fe8cae9c7af3b7415e9781a8af24024329197c8ab362f46814",
-      "line": 232,
+      "line": 237,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.6",
       "contextSha256": "7ee7e10d85c3ab9e8598c6186cccaa3e78c449601e41b030bdaea927a697e728",
-      "line": 233,
+      "line": 238,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.5",
       "contextSha256": "ec29910e175fbb711f3a58c2a7f8b68e2b6b35a6bcdf51daae870961aacaae7f",
-      "line": 239,
+      "line": 244,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.6",
       "contextSha256": "0432a478ed24a2fc41ead347ea7dd940eb2979a7e4ccc24e72d476ebb805c359",
-      "line": 254,
+      "line": 259,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.6",
       "contextSha256": "cc5bc68e4f938b21d622e96f4fa9a7ccec5d633f77f2442f498add0d9c4586cc",
-      "line": 256,
+      "line": 261,
       "count": 1,
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
@@ -317,7 +317,7 @@
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "packages/coordinator-core/payload.test.mjs",
+      "path": "packages/coordinator-core/payload.test.mts",
       "token": "actql-publication-payload-record/0.3",
       "contextSha256": "161306380d814d1d79bd81b2869c7311ce9f4e00a55333d8a98f2149e7702f1f",
       "line": 65,
@@ -405,18 +405,18 @@
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
     {
-      "path": "scripts/bound-transfer-laws.test.mjs",
+      "path": "scripts/bound-transfer-laws.test.mts",
       "token": "actql-bound-transfer-laws/9.9",
-      "contextSha256": "af971b3a588d28aa58b18d9c568c93527131fac04b715288e99b114c74a8f220",
-      "line": 17,
+      "contextSha256": "06f44e39fcb46881345e6d006a24d4381e1657b8441a4e62828abe194e32a065",
+      "line": 29,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
     {
-      "path": "scripts/capacity-law-registry.test.mjs",
+      "path": "scripts/capacity-law-registry.test.mts",
       "token": "actql-bound-law-registry/1.0",
       "contextSha256": "6d4b2a30c5c8d69c320fbc80677de4a4f355ed40fde42afc8c17810744a9f7ff",
-      "line": 380,
+      "line": 441,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
@@ -425,38 +425,6 @@
       "token": "actql-text-rank-selection/1.0",
       "contextSha256": "a1320264dff34b7e5f7b8408e8ef40bf7091d78b1be2a8d321479749d2289b8e",
       "line": 66,
-      "count": 1,
-      "reason": "Existing test or rejection fixture occurrence; frozen to this context."
-    },
-    {
-      "path": "scripts/test-native-http-client.mjs",
-      "token": "actql-remote-dispatch-request/0.2",
-      "contextSha256": "13b6397b226587a985ecbffcc54e0e132ca7b9c4a7ac5d2d6167e941c47bcd16",
-      "line": 172,
-      "count": 1,
-      "reason": "Existing test or rejection fixture occurrence; frozen to this context."
-    },
-    {
-      "path": "scripts/test-native-http-client.mjs",
-      "token": "actql-remote-poll-dispatch/0.2",
-      "contextSha256": "ff1702d289d8ceb3437178470f51a7f2812b9bbf9f5921a578d1307780bf2821",
-      "line": 456,
-      "count": 1,
-      "reason": "Existing test or rejection fixture occurrence; frozen to this context."
-    },
-    {
-      "path": "scripts/test-native-http-client.mjs",
-      "token": "actql-remote-poll-dispatch/0.2",
-      "contextSha256": "aefd4624a4478c14c32141b80e83c67f94d42977b7768d4434e8a453e67545ba",
-      "line": 857,
-      "count": 1,
-      "reason": "Existing test or rejection fixture occurrence; frozen to this context."
-    },
-    {
-      "path": "scripts/test-native-http-client.mjs",
-      "token": "actql-remote-poll-dispatch/0.2",
-      "contextSha256": "85360afe1764aa603f6a3139b83e8bd700db29f37f2daaed820aae3fc12195f0",
-      "line": 878,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
@@ -741,26 +709,26 @@
       "reason": "Explicit reviewed M0a Decision/generation discriminator upgrade; preserve exact 0.1 readers. See docs/design/infer-decision-contracts.md."
     },
     {
-      "path": "scripts/decision-contract.mjs",
+      "path": "scripts/decision-contract.mts",
       "token": "actql.model_task/0.2",
       "contextSha256": "d3bd806ef1242381e86ede7f67fa3947f78507d08aee86a5a11c507372b00edf",
-      "line": 27,
+      "line": 31,
       "count": 1,
       "reason": "Explicit reviewed M0a Decision/generation discriminator upgrade; preserve exact 0.1 readers. See docs/design/infer-decision-contracts.md."
     },
     {
-      "path": "scripts/decision-vectors.mjs",
+      "path": "scripts/decision-vectors.mts",
       "token": "actql.model_task/0.2",
       "contextSha256": "2cf6e6c2c396c3aa84b21bde6f1e2d76450235f0b1e33cc1c86152eea3fe3ce6",
-      "line": 180,
+      "line": 248,
       "count": 1,
       "reason": "Explicit reviewed M0a Decision/generation discriminator upgrade; preserve exact 0.1 readers. See docs/design/infer-decision-contracts.md."
     },
     {
-      "path": "scripts/fixtures/decision-contract.mjs",
+      "path": "scripts/fixtures/decision-contract.mts",
       "token": "actql.model_task/0.2",
       "contextSha256": "35bb9a24ab75ba26b0bc42187c97b61e251776a9e6590066dd13d9602f1d7a94",
-      "line": 25,
+      "line": 37,
       "count": 1,
       "reason": "Explicit reviewed M0a Decision/generation discriminator upgrade; preserve exact 0.1 readers. See docs/design/infer-decision-contracts.md."
     },
@@ -1013,7 +981,7 @@
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/fixtures/model-observation.mjs",
+      "path": "scripts/fixtures/model-observation.mts",
       "token": "actql-model-invocation-evidence/0.2",
       "contextSha256": "35283d8fda93aa4a529fcec6a4fc1f192c2347ce4f296d939b69b7257a0631d4",
       "line": 19,
@@ -1021,34 +989,26 @@
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/model-observation-contract.mjs",
+      "path": "scripts/model-observation-contract.mts",
       "token": "actql-model-invocation-evidence/0.2",
       "contextSha256": "6092967b8be96ccb7f37dfdb9684870ca3bcf7170ead4e1f7b3a3ab5c014cdfa",
-      "line": 19,
+      "line": 24,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/model-observation-contract.mjs",
+      "path": "scripts/model-observation-contract.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "46375b92d209043005296782a26210cbe21d7fec67d21b4d25848f3122cb7bf4",
-      "line": 45,
+      "line": 50,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/model-observation-contract.test.mjs",
-      "token": "actql-model-invocation-evidence/0.2",
-      "contextSha256": "727e245a8980b4b6ceed369bd4922c80e36b4ffba6e4a602534cc0dc6cad3b0f",
-      "line": 37,
-      "count": 1,
-      "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
-    },
-    {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "c58d2aa4c9b7d5e6b7bc55b644902220e90fe066b1993332865e192cdbd807da",
-      "line": 40,
+      "line": 47,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
@@ -1061,18 +1021,18 @@
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
-      "contextSha256": "f73247d4544569367984854dd11a3fdda622ac3e5e9661e34477508e895c0f8c",
-      "line": 82,
+      "contextSha256": "3f136f4957d0b4c29e1adb56138e6f3ee773f8ac62b70d87c38767a918d1e809",
+      "line": 123,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "d93b2fbd508d76b7485033a5b06f425ce4d23987c6685959704a90280ca71f31",
-      "line": 95,
+      "line": 136,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
@@ -1405,50 +1365,50 @@
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },
     {
-      "path": "scripts/model-observation-contract.test.mjs",
+      "path": "scripts/model-observation-contract.test.mts",
       "token": "actql-model-invocation-evidence/0.2",
       "contextSha256": "138a828e1105575ac3c1dfd47774e88c7170f998b37a30254254f66ef97064a7",
-      "line": 39,
+      "line": 52,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },
     {
-      "path": "scripts/model-observation-contract.test.mjs",
+      "path": "scripts/model-observation-contract.test.mts",
       "token": "actql-model-invocation-evidence/0.2",
       "contextSha256": "5230230edf60056b807fe314b061ae2d362effa9a0b1af9ed671d019802d0b19",
-      "line": 101,
+      "line": 116,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "1202c03ac18bb723a8c5bd8e3a0c8d51e700ce1f2d04ad6794f6e73af9c9f0a6",
-      "line": 79,
+      "line": 86,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "8fb58e53563de0d35ef61adea14c88c4abeed5ac64a727f438e139fda805744b",
-      "line": 83,
+      "line": 90,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-invocation-evidence/0.2",
       "contextSha256": "c0aa0170a98beec21df8e80e89f89512ad281ab53b216d766ba65c2872f78ef8",
-      "line": 103,
+      "line": 110,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "66be722b8c407b28fd082259cbf0c49f80c7bf3390192f6f2e7e42de0bf49375",
-      "line": 109,
+      "line": 116,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },
@@ -1589,7 +1549,7 @@
       "reason": "Existing explicitly reviewed October 11 INFER Task and M0b invocation/capture compatibility decision; register its unchanged canonical protocol-schema vectors. See docs/design/infer-decision-contracts.md. Exact contexts and counts only, with no authorization for new writers."
     },
     {
-      "path": "scripts/infer-owner-checker.test.mjs",
+      "path": "scripts/infer-owner-checker.test.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "265e1be1f2ab8a0f16285090f099bf123459d32c3c3e661b9daff84915de9475",
       "line": 378,
@@ -1597,7 +1557,7 @@
       "reason": "Reviewed consuming implementation of the October 11 M0b invocation/capture compatibility decision: exact original-response writer, saved-observation replay or independent caller fixture. Existing schemas and canonical identities are unchanged; this is not permission for another format or context."
     },
     {
-      "path": "scripts/infer-owner-checker.test.mjs",
+      "path": "scripts/infer-owner-checker.test.mts",
       "token": "actql-model-invocation-evidence/0.2",
       "contextSha256": "924c39dbd8f8a0b341d4b341a81d2d1d87a39184292be1839eca6f2ce8f5c932",
       "line": 387,
@@ -1651,14 +1611,6 @@
       "line": 19,
       "count": 1,
       "reason": "Reviewed consuming implementation of the October 11 M0b invocation/capture compatibility decision: exact original-response writer, saved-observation replay or independent caller fixture. Existing schemas and canonical identities are unchanged; this is not permission for another format or context."
-    },
-    {
-      "path": "reviews/2026-10-11-with-carrier-cutover/with-current-document-original-preimages.json",
-      "token": "actql.model_task/0.2",
-      "contextSha256": "18233964fb2d38daace2960259ca50b74e6d104531e44bcd87084744fd43b318",
-      "line": 7,
-      "count": 1,
-      "reason": "Reviewed WITH terminology-cutover snapshot of the already adopted October 11 ModelTask 0.2 specification. Preserve its original document bytes and digest; this exact historical source context does not authorize another writer or contract."
     },
     {
       "path": "scripts/fixtures/python-local-payload-record.json",
@@ -1733,18 +1685,18 @@
       "reason": "Reviewed malformed-version refusal fixture from #2474. Exact negative occurrence only: the current project metadata reader rejects this body as InvalidConfiguration; no writer or adopted version."
     },
     {
-      "path": "adapters/connectors/bigquery/test/bigquery-node-bridge.test.mjs",
+      "path": "adapters/connectors/bigquery/test/bigquery-node-bridge.test.mts",
       "token": "actql.bigquery-job-original/0.2",
-      "contextSha256": "997d108b4aee546e2ef5cd5b992caf8582f463634663d03b39f1b933d555e7e7",
-      "line": 118,
+      "contextSha256": "30c3f6ab3cea12bdc4960b03af902a77e2fbf568049964ceeb4372ae69cd41c8",
+      "line": 120,
       "count": 1,
       "reason": "Reviewed malformed-format rejection vector for the original BigQuery Job record. This one frozen source context permits no production writer, contract upgrade or additional occurrence."
     },
     {
-      "path": "adapters/site-node/sqlite-transaction-custody.test.mjs",
+      "path": "adapters/site-node/sqlite-transaction-custody.test.mts",
       "token": "actql-remote-site-journal/0.6",
       "contextSha256": "8eeeb58f61d6e5140a7524cf295bc14dcc906c45b1ff91297bf0b8f462c0ad70",
-      "line": 15,
+      "line": 24,
       "count": 1,
       "reason": "Reviewed read-only assertion of the already adopted dispatch-journal SQLite schema after a lost COMMIT reply. Product format, writer and accepted versions are unchanged; this exact test context authorizes no new version or writer."
     },

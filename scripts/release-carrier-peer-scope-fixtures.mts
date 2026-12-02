@@ -13,6 +13,6 @@ export const releaseCarrierPeerFixturePaths = Object.freeze([
   'scripts/fixtures/packed-query-transport-owner.mjs',
   'spec/frontend/fixtures/nearest-keep/common-minimal.program.json',
   'spec/frontend/fixtures/nearest-keep/expected-schema.json',
-  'reviews/2026-10-12-frontend-carrier-peer-scope/independent.program.json',
-  'reviews/2026-10-12-frontend-carrier-peer-scope/expected.json',
+  'scripts/fixtures/carrier-peer-scope/independent.program.json',
+  'scripts/fixtures/carrier-peer-scope/expected.json',
 ]);

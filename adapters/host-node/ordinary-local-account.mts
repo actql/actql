@@ -6,7 +6,8 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {readBoundedConfigurationUtf8, withOriginalFile} from './source-profile-json.mjs';
 import {readHostRootAccountAdoption, adoptHostRootAccount, type admitHostRootFormat} from './host-root-format.mjs';
-import {assertOriginalPreparedLocalPublicationStoreOwnership} from '../store-local/publication-store.mjs';
+import {assertOriginalPreparedLocalPublicationStoreOwnership, observeOriginalLocalPublisherDatabase}
+  from '../store-local/publication-store.mjs';
 import {canonicalJson, contentCid, bytesCid} from './local-account-config.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {isAccountConstruction, readAccountOriginal} from './account-construction.mjs';
@@ -44,11 +45,34 @@ type Subjects = Readonly<{
   signingKeyResource?: string;
 }>;
 type Store = Readonly<{status(): Readonly<{closed: boolean}>}>;
+export type InstalledAccountOriginals = Readonly<{
+  journalStartupKind: 'fresh' | 'retained';
+  account: ReturnType<Runtime['executionAuthorizationAdmit']>;
+  accountOriginal: string;
+  settingsOriginal: string;
+}>;
 type Adoption<Authorization> = Readonly<Omit<Authorization, 'accountConfig' | 'siteKey'> & {accountConfig: string; siteKey: string}>;
 type InitializationIntent = Readonly<{version: string; record_id: string; account_id: string; principal: string}>;
 
 const maximum = 1_000_000;
 const fail: (code: string, cause?: unknown) => never = (code, cause) => { throw Object.assign(new Error(code, {cause}), {code}); };
+const originalJournalAccounts = new WeakMap<object, Readonly<{
+  startupKind(owner: object): InstalledAccountOriginals['journalStartupKind'];
+  account(store: Store): InstalledAccountOriginals;
+}>>();
+
+export function observeOrdinaryJournalStartup(preparation: object, owner: object) {
+  const original = originalJournalAccounts.get(preparation);
+  if (original === undefined) fail('LocalAccountJournalOriginalUnavailable');
+  return original.startupKind(owner);
+}
+
+export function observeOrdinaryJournalAccount(preparation: object, publisher: Store): InstalledAccountOriginals {
+  const select = originalJournalAccounts.get(preparation);
+  if (select === undefined) fail('LocalAccountJournalOriginalUnavailable');
+  return select.account(publisher);
+}
+
 const exact = (value: unknown, fields: readonly string[]) => value !== null && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join('\0') === [...fields].sort().join('\0');
 
@@ -63,6 +87,60 @@ export async function prepareOrdinaryLocalAccount<Authorization extends object =
     frame.finish(result !== undefined);
     return result;
   } catch (cause) {frame.failure(cause); frame.finish(false); throw cause;}
+}
+
+function materializeStandardAccount(moon: Runtime, accountId: string, principal: string, subjects: Subjects,
+  parse: (wire: string) => unknown, frame?: Frame) {
+  frame?.record(1024n, 48n, 4n);
+  const profile = moon.clientProgramLocalStandardAccountProfile();
+  const identity = {profile_id: runtimeField(profile, 0), profile_version: runtimeField(profile, 1),
+    profile_cid: runtimeField(profile, 2)};
+  if (identity.profile_id !== 'actql-local-standard' || identity.profile_version !== '0.1' ||
+      typeof runtimeField(profile, 3) !== 'string' ||
+      contentCid(parse(runtimeField(profile, 3) as string)) !== identity.profile_cid) {
+    fail('LocalAccountProfileUnavailable');
+  }
+  if (frame !== undefined) {
+    let units = BigInt(accountId.length + principal.length + subjects.controlConnection.length);
+    for (const connection of subjects.configuredConnections) units += BigInt(connection.length);
+    for (const task of subjects.modelTasks) units += BigInt(task[0].length + task[1].length);
+    if (subjects.requestTarget !== undefined) units += BigInt(subjects.requestTarget[0].length + subjects.requestTarget[1].length);
+    if (subjects.signingKeyResource !== undefined) units += BigInt(subjects.signingKeyResource.length);
+    frame.record(units + 512n, 48n + 8n * BigInt(subjects.configuredConnections.length + subjects.modelTasks.length), 6n);
+  }
+  const materialize = frame === undefined ? moon.clientProgramLocalStandardAccountConfiguration
+    : moon.clientProgramLocalStandardAccountConfigurationPrepared;
+  // Selection and the final reservation argument use the same frame test.
+  const generated = Reflect.apply(materialize as (...args: [...AccountArguments, Frame['core']?]) => unknown, moon, [
+    accountId, principal, subjects.controlConnection, subjects.configuredConnections,
+    subjects.modelTasks.map(runtimeTupleFromFields as (fields: TupleFields) => Record<string, unknown>),
+    subjects.requestTarget === undefined ? undefined : runtimeTupleFromFields(subjects.requestTarget as TupleFields),
+    subjects.signingKeyResource, ...(frame === undefined ? [] : [frame.core])]);
+  frame?.assert();
+  if (generated === undefined) fail('LocalAccountConstructionUnavailable');
+  const configuration = checked(generated);
+  if (typeof configuration !== 'string') fail('InvalidHostRuntimeResult');
+  return {identity, configuration};
+}
+
+export function prepareCanonicalStandardAccount(moon: Runtime, principal: string, subjects: Subjects,
+  construction?: Construction) {
+  if (construction !== undefined && !isAccountConstruction(construction)) fail('ForeignAccountConstruction');
+  const frame = construction?.begin();
+  const parse = (wire: string) => {
+    frame?.nativeJson(wire);
+    return JSON.parse(wire);
+  };
+  try {
+    const accountId = 'local-' + randomUUID();
+    const {configuration} = materializeStandardAccount(moon, accountId, principal, subjects, parse, frame);
+    const account = frame === undefined ? moon.executionAuthorizationAdmit(configuration) : frame.admit(moon, configuration);
+    const admitted = parse(moon.executionAuthorizationAccountJson(account));
+    if (admitted.state !== 'admitted' || admitted.account_id !== accountId) fail('LocalAccountConfigurationRejected');
+    frame?.hold();
+    frame?.finish(true);
+    return Object.freeze({account, accountOriginal: configuration});
+  } catch (cause) {frame?.failure(cause); frame?.finish(false); throw cause;}
 }
 
 async function prepareOrdinaryLocalAccountOriginal<Authorization extends object>(
@@ -148,52 +226,18 @@ async function prepareOrdinaryLocalAccountOriginal<Authorization extends object>
   if (adopted !== undefined && await readOptional(join(root, 'publication', 'store.json')) === undefined) {
     fail('LocalAccountAdoptedStateMissing');
   }
-  let flight: Promise<Adoption<Authorization>> | undefined;
-  return Object.freeze({adopt(moon: Runtime, subjects: Subjects, store: Store) {
-    if (flight !== undefined) return flight;
-    // Retain the actual Store before any current/metadata await. This does
-    // not infer ownership from status: current() checks the nominal exclusion.
-    const originalStore = store, originalStatus = store.status;
-    flight = Promise.resolve().then(async () => {
+  let installation: Readonly<{moon: Runtime; subjects: Subjects; original: ReturnType<typeof prepareInstallation>}> | undefined;
+  let adoption: Readonly<{store: Store; moon: Runtime; subjects: Subjects; result: Promise<Adoption<Authorization>>}> | undefined;
+  let journalOriginals: Readonly<{store: Store; original: InstalledAccountOriginals}> | undefined;
+
+  function prepareInstallation(moon: Runtime, subjects: Subjects) {
+    return Promise.resolve().then(async () => {
       const initialFrame = frame;
-      const adoptionFrame = construction?.begin();
-      if (adoptionFrame !== undefined) frame = adoptionFrame;
+      const materialFrame = construction?.begin();
+      if (materialFrame !== undefined) frame = materialFrame;
       try {
       current();
-      if (typeof originalStatus !== 'function' ||
-          Reflect.apply(originalStatus, originalStore, []).closed !== false) {
-        fail('LocalAccountInitializationChanged');
-      }
-      frame?.record(1024n, 48n, 4n);
-      const profile = moon.clientProgramLocalStandardAccountProfile();
-      const identity = {profile_id: runtimeField(profile, 0), profile_version: runtimeField(profile, 1),
-        profile_cid: runtimeField(profile, 2)};
-      if (identity.profile_id !== 'actql-local-standard' || identity.profile_version !== '0.1' ||
-          typeof runtimeField(profile, 3) !== 'string' ||
-          contentCid(parse(runtimeField(profile, 3) as string)) !== identity.profile_cid) {
-        fail('LocalAccountProfileUnavailable');
-      }
-      if (frame !== undefined) {
-        let units = BigInt(intent.account_id.length + principal.length + subjects.controlConnection.length);
-        for (const connection of subjects.configuredConnections) units += BigInt(connection.length);
-        for (const task of subjects.modelTasks) units += BigInt(task[0].length + task[1].length);
-        if (subjects.requestTarget !== undefined) units += BigInt(subjects.requestTarget[0].length + subjects.requestTarget[1].length);
-        if (subjects.signingKeyResource !== undefined) units += BigInt(subjects.signingKeyResource.length);
-        frame.record(units + 512n, 48n + 8n * BigInt(subjects.configuredConnections.length + subjects.modelTasks.length), 6n);
-      }
-      const materialize = frame === undefined ? moon.clientProgramLocalStandardAccountConfiguration
-        : moon.clientProgramLocalStandardAccountConfigurationPrepared;
-      // Selection and the final reservation argument use the same frame test.
-      const generated = Reflect.apply(materialize as (...args: [...AccountArguments, Frame['core']?]) => unknown, moon, [
-
-        intent.account_id, principal, subjects.controlConnection, subjects.configuredConnections,
-        subjects.modelTasks.map(runtimeTupleFromFields as (fields: TupleFields) => Record<string, unknown>),
-        subjects.requestTarget === undefined ? undefined : runtimeTupleFromFields(subjects.requestTarget as TupleFields),
-        subjects.signingKeyResource, ...(frame === undefined ? [] : [frame.core])]);
-      frame?.assert();
-      if (generated === undefined) fail('LocalAccountConstructionUnavailable');
-      const configuration = checked(generated);
-      if (typeof configuration !== 'string') fail('InvalidHostRuntimeResult');
+      const {identity, configuration} = materializeStandardAccount(moon, intent.account_id, principal, subjects, parse, frame);
       const subjectCid = contentCid(subjects);
       frame?.record(BigInt(configuration.length) + 1024n, 48n, 6n);
       const configurationCid = contentCid(parse(configuration));
@@ -216,34 +260,105 @@ async function prepareOrdinaryLocalAccountOriginal<Authorization extends object>
       }
       if (material === undefined) fail('LocalAccountAdoptedStateMissing');
       if (material !== materialWire) fail('LocalAccountInitializationChanged');
-      const currentWire = await readOptional(configPath);
-      if (currentWire === undefined) fail('LocalAccountAdoptedStateMissing');
-      // Current operator restrictions are authoritative. Verify the actual
-      // Account/identity without restoring or merging the generated grants.
-      const account = frame === undefined ? moon.executionAuthorizationAdmit(currentWire) : frame.admit(moon, currentWire);
-      frame?.nativeJson(currentWire);
-      const state = JSON.parse(moon.executionAuthorizationAccountJson(account));
-      if (state.state !== 'admitted' || state.account_id !== intent.account_id) {
-        fail('LocalAccountConfigurationRejected');
-      }
-      const record = {record_id: intent.record_id, account_id: intent.account_id,
+      const account = frame === undefined ? moon.executionAuthorizationAdmit(configuration) : frame.admit(moon, configuration);
+      frame?.nativeJson(configuration);
+      const original = JSON.parse(moon.executionAuthorizationAccountJson(account));
+      if (original.state !== 'admitted' || original.account_id !== intent.account_id ||
+          original.configuration_cid !== configurationCid) fail('LocalAccountInitializationChanged');
+      const record = Object.freeze({record_id: intent.record_id, account_id: intent.account_id,
         configuration_cid: configurationCid, initialization_cid: initializationCid,
-        subject_cid: subjectCid, profile: identity};
-      await adoptHostRootAccount(root, preparedOriginal, record);
-      current();
-      if (Reflect.apply(originalStatus, originalStore, []).closed !== false) {
-        fail('LocalAccountInitializationChanged');
-      }
-      return Object.freeze({...operatorAuthorization, accountConfig: configPath,
-        siteKey: subjects.controlConnection}) as Adoption<Authorization>;
-      } catch (cause) {adoptionFrame?.failure(cause); throw cause;}
+        subject_cid: subjectCid, profile: identity});
+      const accountOriginals: InstalledAccountOriginals = Object.freeze({account,
+        journalStartupKind: adopted === undefined ? 'fresh' : 'retained',
+        accountOriginal: configuration, settingsOriginal: material});
+      return Object.freeze({record, accountOriginals});
+      } catch (cause) {materialFrame?.failure(cause); throw cause;}
       finally {
-        // Bootstrap values live with this same durable preparation until Host
-        // close; a rejected/partial child is never refunded by Promise failure.
-        adoptionFrame?.hold(); adoptionFrame?.finish(true);
+        materialFrame?.hold(); materialFrame?.finish(true);
         frame = initialFrame;
       }
     });
-    return flight;
-  }});
+  }
+
+  function installationFor(moon: Runtime, subjects: Subjects) {
+    current();
+    installation ??= Object.freeze({moon, subjects, original: prepareInstallation(moon, subjects)});
+    if (installation.moon !== moon || installation.subjects !== subjects) {
+      fail('LocalAccountInitializationChanged');
+    }
+    return installation.original;
+  }
+
+  const view = Object.freeze({
+    async installationOriginals(moon: Runtime, subjects: Subjects): Promise<InstalledAccountOriginals> {
+      const {accountOriginals} = await installationFor(moon, subjects);
+      current();
+      return accountOriginals;
+    },
+    journalInstallationOriginals(store: Store): InstalledAccountOriginals {
+      current();
+      if (journalOriginals?.store !== store) return fail('LocalAccountJournalOriginalUnavailable');
+      observeOriginalLocalPublisherDatabase(store, preparedOriginal);
+      return journalOriginals.original;
+    },
+    adopt(moon: Runtime, subjects: Subjects, store: Store) {
+      if (adoption !== undefined) {
+        if (adoption.store !== store || adoption.moon !== moon || adoption.subjects !== subjects) {
+          fail('LocalAccountInitializationChanged');
+        }
+        return adoption.result;
+      }
+      const status = store.status;
+      const assertStore = () => {
+        current();
+        if (typeof status !== 'function' || Reflect.apply(status, store, []).closed !== false) {
+          fail('LocalAccountInitializationChanged');
+        }
+        observeOriginalLocalPublisherDatabase(store, preparedOriginal);
+      };
+      const result = Promise.resolve().then(async () => {
+        assertStore();
+        const {record, accountOriginals} = await installationFor(moon, subjects);
+        assertStore();
+        const initialFrame = frame;
+        const adoptionFrame = construction?.begin();
+        if (adoptionFrame !== undefined) frame = adoptionFrame;
+        try {
+          // Observe the live authorization file after preparing the immutable
+          // installation. Its current permissions govern operation admission.
+          const currentWire = await readOptional(configPath);
+          if (currentWire === undefined) fail('LocalAccountAdoptedStateMissing');
+          if (currentWire !== accountOriginals.accountOriginal) {
+            const account = frame === undefined ? moon.executionAuthorizationAdmit(currentWire) : frame.admit(moon, currentWire);
+            frame?.nativeJson(currentWire);
+            const live = JSON.parse(moon.executionAuthorizationAccountJson(account));
+            if (live.state !== 'admitted' || live.account_id !== intent.account_id) {
+              fail('LocalAccountConfigurationRejected');
+            }
+          }
+          assertStore();
+          await adoptHostRootAccount(root, preparedOriginal, record);
+          assertStore();
+          journalOriginals = Object.freeze({store, original: accountOriginals});
+          return Object.freeze({...operatorAuthorization, accountConfig: configPath,
+            siteKey: subjects.controlConnection}) as Adoption<Authorization>;
+        } catch (cause) {adoptionFrame?.failure(cause); throw cause;}
+        finally {
+          adoptionFrame?.hold(); adoptionFrame?.finish(true);
+          frame = initialFrame;
+        }
+      });
+      adoption = Object.freeze({store, moon, subjects, result});
+      return result;
+    },
+  });
+  originalJournalAccounts.set(view, Object.freeze({
+    startupKind(owner: object): InstalledAccountOriginals['journalStartupKind'] {
+      if (owner !== preparedOriginal) fail('LocalAccountJournalOriginalUnavailable');
+      current();
+      return adopted === undefined ? 'fresh' : 'retained';
+    },
+    account: view.journalInstallationOriginals,
+  }));
+  return view;
 }

@@ -55,3 +55,34 @@ test('attach returns only the original Run reference and durability',
     assert.deepEqual(await attached(request),
       {ref, durability: 'durable', revision: 4});
   });
+
+test('attach reports an unsupported original only after Run authorization', async () => {
+  const definition = {identity: ref.runDefinitionCid};
+  let reads = 0;
+  let authorized = false;
+  const corrupt = Object.assign(new Error('ClientRequestJournalCorrupt'), {code: 'ClientRequestJournalCorrupt'});
+  let readable = true;
+  const decisions: string[] = [];
+  const attached = installNodeClientRunAttach({
+    journal: {lookupRunDefinition() {
+      reads++;
+      if (!readable) throw corrupt;
+      return {ref, durability: 'durable', revision: 4, runDefinition: definition,
+        operationUnavailable: true};
+    }},
+    requestControl, publicationControl,
+    authorizedScope: () => ({namespaceId: ref.namespaceId, authorityScopeCid: scope}),
+    async authorizeRun({runDefinition}) {
+      assert.equal(runDefinition, definition);
+      decisions.push(authorized ? 'allow' : 'deny');
+      return authorized;
+    },
+  });
+  await assert.rejects(attached(request), {code: 'ClientRunAttachDenied'});
+  authorized = true;
+  await assert.rejects(attached(request), {code: 'ClientOperationUnavailable'});
+  readable = false;
+  await assert.rejects(attached(request), {code: 'ClientRequestJournalCorrupt'});
+  assert.equal(reads, 3);
+  assert.deepEqual(decisions, ['deny', 'allow']);
+});

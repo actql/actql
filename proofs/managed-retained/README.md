@@ -5,9 +5,10 @@ of the executable Host, DuckDB, codecs, FFI, or physical storage. It imports onl
 Lean `Std`; it neither imports nor extends AoA or Smooth theorems. In particular,
 it does not establish a bridge to `PosEqStrict`.
 
-Run from the repository root with the installed, pinned Lean toolchain:
+Run from the repository root with npm dependencies and the pinned Lean toolchain installed.
 
 ```sh
+npm run build:typescript
 node proofs/managed-retained/check.mjs
 ```
 

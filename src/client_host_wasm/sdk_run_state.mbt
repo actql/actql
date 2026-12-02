@@ -17,19 +17,30 @@ fn saved_sdk_run_state_wire(
   }
   let submitted = @host.client_saved_submission_record(snapshot)
   guard submitted.run_admission is Some(_) &&
-    submitted.run_state_original is Some(wire) &&
-    submitted.run_state_observation is Some((revision, Some(key))) else {
+    submitted.run_state_original is Some(_) &&
+    submitted.run_state_observation is Some((_, Some(_))) else {
     return Err(-42)
   }
-  // A decoded row is not enough: the snapshot's existing nested validator has
-  // already admitted these same originals. Require their SDK provenance too.
+  // Saved SDK status additionally requires the original SDK compiler provenance.
   guard @host.decode_client_run_journal_row_with_observation_originals(row.body)
-    is Ok((run, Some(_), Some(_))) &&
-    retained.matches(run.definition, wire, revision, key) &&
-    retained.resolve() is Ok(state) else {
+    is Ok((run, Some(_), Some(_))) else {
     return Err(-32)
   }
-  Ok(@utf8.encode(state.state_wire()))
+  let restored : Result[
+    @host.ClientSavedRunState?,
+    @host.ClientSavedRunStateRestoreIssue[Unit],
+  ] = @host.restore_client_saved_run_state(
+    run.definition,
+    row.revision,
+    None,
+    submitted.run_state_original,
+    submitted.run_state_observation,
+    Some(retained),
+  )
+  match restored {
+    Ok(Some(state)) => Ok(@utf8.encode(state.state_wire))
+    _ => Err(-32)
+  }
 }
 
 ///|
@@ -268,28 +279,25 @@ fn sdk_run_state_current(
 }
 
 ///|
-/// The actual original Sealed records and current physical reader frame, not
-/// a Store write result or a caller availability flag, establish presence.
-/// Retention is checked separately by its existing owner; no read grant issues.
-fn sdk_run_state_candidate(
+priv struct SDKRunStateAvailability {
+  manifest : @publication.PublicationContract
+  observed_at : String
+  names : Array[String]
+  states : Array[String]
+  reasons : Array[String]
+}
+
+///|
+/// The publication view belongs to this entered phase. Reading the original
+/// payload bindings still checks their own physical custody and availability.
+fn sdk_run_state_availability(
   value : Instance,
   output : StoredPublicationCommitExport,
-  run : Int,
   input : @buffers.BufferSlot,
   current_configuration : Int,
-  saved_state_update? : @host.ClientSavedRunStateUpdate? = None,
-) -> Result[(@publication.PublicationContract, String), Int] {
-  let (owner, view) = match
-    sdk_run_state_current(
-      value,
-      output,
-      run,
-      current_configuration,
-      saved_state_update~,
-    ) {
-    Ok(value) => value
-    Err(code) => return Err(code)
-  }
+  owner : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+) -> Result[SDKRunStateAvailability, Int] {
   guard input_cursor(value, input) is Some(cursor) &&
     @decode.closed_object(cursor, ["observed_at", "payloads"]) is Ok(fields) &&
     required_text(fields, "observed_at") is Some(at) &&
@@ -328,7 +336,7 @@ fn sdk_run_state_candidate(
     if selected.any(item => item.0 == record || item.1 == result) {
       return Err(-30)
     }
-    let code = validate_publication_commit_payload_binding(
+    let code = validate_original_publication_payload_binding(
       value.nonce,
       output.publication,
       record,
@@ -385,47 +393,7 @@ fn sdk_run_state_candidate(
       _ => return Err(-32)
     }
   }
-  let run_id = match
-    with_sdk_run_state_snapshot(
-      value,
-      output,
-      run,
-      current_configuration,
-      (_, definition, _) => {
-        @publication.run_definition_run_id(definition).map_err(_ => -32)
-      },
-      saved_state_update~,
-    ) {
-    Ok(value) => value
-    Err(code) => return Err(code)
-  }
-  let wire = match
-    @publication.issue_succeeded_run_state_wire(
-      run_id,
-      at,
-      names,
-      names,
-      states,
-      reasons,
-      names.map(_ => at),
-      65536,
-      8192,
-      64,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(-32)
-  }
-  match
-    sdk_run_state_current(
-      value,
-      output,
-      run,
-      current_configuration,
-      saved_state_update~,
-    ) {
-    Ok(_) => Ok((manifest, wire))
-    Err(code) => Err(code)
-  }
+  Ok({ manifest, observed_at: at, names, states, reasons, })
 }
 
 ///|
@@ -467,9 +435,10 @@ fn prepare_sdk_run_state_update_body(
   input : Int,
   current_configuration : Int,
 ) -> Result[@host.ClientSavedRunStateUpdate, Int] {
-  match sdk_run_state_current(value, output, run, current_configuration) {
+  let (owner, view) = match
+    sdk_run_state_current(value, output, run, current_configuration) {
     Err(code) => return Err(code)
-    Ok(_) => ()
+    Ok(original) => original
   }
   if output.closing {
     return Err(-5)
@@ -492,7 +461,9 @@ fn prepare_sdk_run_state_update_body(
     Err(_) => return Err(-4)
   }
   let (update, prior_bytes) = match
-    build_sdk_run_state_update(value, output, run, slot, current_configuration) {
+    build_sdk_run_state_update(
+      value, output, run, slot, current_configuration, owner, view,
+    ) {
     Ok(value) => value
     Err(code) => return Err(code)
   }
@@ -512,31 +483,124 @@ fn prepare_sdk_run_state_update_body(
 }
 
 ///|
+/// Lend only the current source-free Journal Read used by the exact SDK Run.
+/// Adapters return the same physical reader before subsequent store stages.
+fn sdk_run_state_source_read(
+  value : Instance,
+  output : StoredPublicationCommitExport,
+  run : Int,
+  current_configuration : Int,
+) -> (
+  StoredSubmissionProjection,
+  StoredRunConfiguration,
+  StoredHostCurrent,
+  InstalledJournalRead,
+)? {
+  guard value.publications.get(output.publication)
+    is Some({ preflight, file: None, saved_effect: None, .. }) &&
+    value.publication_preflights.get(preflight)
+    is Some({ origin: ComputePublicationPreflight(_), closing: false, .. }) &&
+    value.runs.get(run)
+    is Some(
+      { configuration, restoration: None, sdk_submission: Some(handle), .. }
+    ) &&
+    configuration == current_configuration &&
+    value.submissions.get(handle) is Some(submission) &&
+    value.run_configurations.get(configuration) is Some(current) &&
+    configuration_host_current(value, current) is Some(scope) &&
+    scope.installed_read is Some(read) &&
+    scope.journal_reader == Some(read.0) else {
+    return None
+  }
+  Some((submission, current, scope, read))
+}
+
+///|
 fn build_sdk_run_state_update(
   value : Instance,
   output : StoredPublicationCommitExport,
   run : Int,
   slot : @buffers.BufferSlot,
   current_configuration : Int,
+  owner : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
 ) -> Result[(@host.ClientSavedRunStateUpdate, Int), Int] {
-  let (manifest, wire) = match
-    sdk_run_state_candidate(value, output, run, slot, current_configuration) {
-    Ok(value) => value
+  let observation = match
+    sdk_run_state_availability(
+      value, output, slot, current_configuration, owner, view,
+    ) {
+    Ok(original) => original
     Err(code) => return Err(code)
   }
-  with_sdk_run_state_snapshot(value, output, run, current_configuration, (
-    request,
-    definition,
-    snapshot,
-  ) => {
-    @host.prepare_client_saved_run_state_update(
-      snapshot, request, definition, manifest, wire,
-    )
-    .map_err(_ => -35)
-    .map(update => {
-      (update, @host.client_saved_submission_row(snapshot).body.length())
-    })
-  })
+  let original_read = sdk_run_state_source_read(
+    value, output, run, current_configuration,
+  )
+  let prepared = with_sdk_run_state_snapshot(
+    value,
+    output,
+    run,
+    current_configuration,
+    (request, definition, snapshot) => {
+      let original_read = match
+        (
+          original_read,
+          sdk_run_state_source_read(value, output, run, current_configuration),
+        ) {
+        (
+          Some((submission, _, scope, (reader, stamp, _))),
+          Some((same, _, owner, (active, mark, _))),
+        ) =>
+          if physical_equal(submission, same) &&
+            physical_equal(scope, owner) &&
+            active == reader &&
+            stamp.same_original_data(mark) {
+            Some((stamp, reader))
+          } else {
+            None
+          }
+        _ => None
+      }
+      let run_id = match @publication.run_definition_run_id(definition) {
+        Ok(original) => original
+        Err(_) => return Err(-32)
+      }
+      let at = observation.observed_at
+      let names = observation.names
+      let wire = match
+        @publication.issue_succeeded_run_state_wire(
+          run_id,
+          at,
+          names,
+          names,
+          observation.states,
+          observation.reasons,
+          names.map(_ => at),
+          65536,
+          8192,
+          64,
+        ) {
+        Ok(original) => original
+        Err(_) => return Err(-32)
+      }
+      @host.prepare_client_saved_run_state_update(
+        snapshot,
+        request,
+        definition,
+        observation.manifest,
+        wire,
+        original_read~,
+      )
+      .map_err(_ => -35)
+      .map(update => {
+        (update, @host.client_saved_submission_row(snapshot).body.length())
+      })
+    },
+  )
+  guard prepared is Ok(original) else { return prepared }
+  match sdk_run_state_current(value, output, run, current_configuration) {
+    Ok(_) => Ok(original)
+    Err(code) => Err(code)
+  }
 }
 
 ///|
@@ -737,11 +801,26 @@ pub fn emit_publication_sdk_run_state(
   original.projection = Some(SDKMeasuredRunState(input, run, bytes, true))
   original.pending = true
   output.pending = true
-  let result = match
-    sdk_run_state_current(value, original, run, current_configuration) {
-    Err(code) => Err(code)
-    Ok(_) if output.closing || original.closing => Err(-5)
-    Ok(_) => emit_sdk_run_state_transport(value, output, update, bytes)
+  let result = match value.copies.get(input) {
+    None => Err(-2)
+    Some((slot, _)) => {
+      let checked = sdk_run_state_validate_body(
+        value,
+        original,
+        run,
+        slot,
+        current_configuration,
+        update,
+        BeforeSDKStateOutput,
+      )
+      if checked != 0 {
+        Err(checked)
+      } else if output.closing || original.closing {
+        Err(-5)
+      } else {
+        emit_sdk_run_state_transport(value, output, update, bytes)
+      }
+    }
   }
   original.pending = false
   output.pending = false
@@ -751,12 +830,6 @@ pub fn emit_publication_sdk_run_state(
       output.produced = true
       original.produced = true
     }
-  }
-  let checked = validate_publication_sdk_run_state(
-    nonce, first_handle, current_configuration,
-  )
-  if checked != 0 {
-    return checked
   }
   if parent.file is Some(file) {
     guard !parent.closing &&
@@ -775,11 +848,18 @@ pub fn emit_publication_sdk_run_state(
 }
 
 ///|
+priv enum SDKRunStateValidationPhase {
+  BeforeSDKStateOutput
+  BeforeSDKStateCommit
+  AfterSDKStateCommit
+}
+
+///|
 fn sdk_run_state_validate(
   nonce : Int64,
   handle : Int,
   current_configuration : Int,
-  committed : Bool,
+  phase : SDKRunStateValidationPhase,
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(output) &&
@@ -797,7 +877,7 @@ fn sdk_run_state_validate(
   }
   output.pending = true
   let code = sdk_run_state_validate_body(
-    value, output, run, slot, current_configuration, update, committed,
+    value, output, run, slot, current_configuration, update, phase,
   )
   output.pending = false
   code
@@ -811,45 +891,72 @@ fn sdk_run_state_validate_body(
   slot : @buffers.BufferSlot,
   current_configuration : Int,
   update : @host.ClientSavedRunStateUpdate,
-  committed : Bool,
+  phase : SDKRunStateValidationPhase,
 ) -> Int {
+  let committed = phase is AfterSDKStateCommit
   let saved_state_update = if committed &&
     value.publications.get(output.publication) is Some({ file: Some(_), .. }) {
     Some(update)
   } else {
     None
   }
-  match
-    sdk_run_state_candidate(
+  let (owner, view) = match
+    sdk_run_state_current(
       value,
       output,
       run,
-      slot,
       current_configuration,
       saved_state_update~,
     ) {
     Err(code) => return code
+    Ok(original) => original
+  }
+  // Verify the live payload observations and exact row in this phase. The
+  // issued State wire remains the candidate already owned by this export.
+  match
+    sdk_run_state_availability(
+      value, output, slot, current_configuration, owner, view,
+    ) {
+    Err(code) => return code
     Ok(_) => ()
   }
-  let validated = with_sdk_run_state_snapshot(
-    value,
-    output,
-    run,
-    current_configuration,
-    (_, _, snapshot) => {
-      if committed {
-        @host.confirm_client_saved_run_state_update(update, snapshot)
-        .map(_ => ())
-        .map_err(_ => -35)
-      } else {
-        @host.validate_client_saved_run_state_update_original(update, snapshot).map_err(_ => {
-            -35
-          },
-        )
+  let validated = if phase is BeforeSDKStateOutput &&
+    sdk_run_state_source_read(value, output, run, current_configuration)
+    is Some((submission, configuration, scope, (reader, stamp, _))) &&
+    update.matches_original_read(stamp, reader) {
+    // Account and the actual installed Read remain live. The same snapshot
+    // already admitted the bound Submission, Run, Task material and locator.
+    submission_append_current(value, submission, configuration).bind(_ => {
+      guard physical_journal_schema(scope.physical) == 1 &&
+        sdk_run_state_source_read(value, output, run, current_configuration)
+        is Some((same, _, owner, (active, mark, _))) &&
+        physical_equal(same, submission) &&
+        physical_equal(owner, scope) &&
+        update.matches_original_read(mark, active) else {
+        return Err(-41)
       }
-    },
-    saved_state_update~,
-  )
+      Ok(())
+    })
+  } else {
+    with_sdk_run_state_snapshot(
+      value,
+      output,
+      run,
+      current_configuration,
+      (_, _, snapshot) => {
+        if committed {
+          @host.confirm_client_saved_run_state_update(update, snapshot)
+          .map(_ => ())
+          .map_err(_ => -35)
+        } else {
+          @host.validate_client_saved_run_state_update_original(
+            update, snapshot,
+          ).map_err(_ => -35)
+        }
+      },
+      saved_state_update~,
+    )
+  }
   match validated {
     Err(code) => return code
     Ok(_) => ()
@@ -873,7 +980,12 @@ pub fn validate_publication_sdk_run_state(
   handle : Int,
   current_configuration : Int,
 ) -> Int {
-  sdk_run_state_validate(nonce, handle, current_configuration, false)
+  sdk_run_state_validate(
+    nonce,
+    handle,
+    current_configuration,
+    BeforeSDKStateCommit,
+  )
 }
 
 ///|
@@ -882,5 +994,10 @@ pub fn confirm_publication_sdk_run_state(
   handle : Int,
   current_configuration : Int,
 ) -> Int {
-  sdk_run_state_validate(nonce, handle, current_configuration, true)
+  sdk_run_state_validate(
+    nonce,
+    handle,
+    current_configuration,
+    AfterSDKStateCommit,
+  )
 }

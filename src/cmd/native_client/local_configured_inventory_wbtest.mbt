@@ -59,7 +59,7 @@ test "Native configured inventory retains seventeen rates with original slot and
 ///|
 test "Native configured inventory admits thirty-three selected Source estimates without opening a provider" {
   // This tracked fixture is declaration DATA. No DuckDB library/database is
-  // opened and its returned physical configuration closure is not invoked.
+  // opened during the installation's declaration validation.
   let fixture = text_file(
     @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli",
     "source-installation.json",
@@ -79,9 +79,7 @@ test "Native configured inventory admits thirty-three selected Source estimates 
   source["estimates"] = Json::array(Array::make(33, profile))
   let wire = value.stringify()
   assert_true(wire.length() < 65536)
-  let selected = local_source_installation(wire)
-  assert_eq(selected.source_ref, "connector://crm/main/r#v")
-  assert_eq(selected.database_file, "records.duckdb")
+  assert_true(local_prepare_source_installation(wire) is None)
 }
 
 ///|
@@ -118,13 +116,6 @@ test "Native adopts protected File declarations without opening the payload" {
   assert_eq(admitted_path, path)
   assert_true(original.select("foreign-source.json", body) is None)
   assert_true(original.select("source.json", @utf8.encode(wire + " ")) is None)
-  let resident_refusal = try {
-    ignore(local_source_installation(wire))
-    "unexpected acceptance"
-  } catch {
-    ClientStop(issue) => issue
-  }
-  assert_eq(resident_refusal, "LocalDeclaredFileSourceBindingRequired")
   for
     (field, changed, expected) in [
       (

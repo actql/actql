@@ -3,6 +3,7 @@
 // issued by SQLite. A transaction scope return can retain a raw observation.
 priv enum NativeLocalJournalPhysicalIssue {
   PhysicalSqlite(@sqlite.NativeSqliteIssue)
+  PhysicalStampUnavailable(@sqlite.NativeSqliteIssue)
   PhysicalScope(
     NativeLocalAdoptionIssue,
     @sqlite.NativeSqliteTransactionObservation?
@@ -16,7 +17,7 @@ fn NativeLocalJournalPhysicalIssue::sqlite_issue(
   self : NativeLocalJournalPhysicalIssue,
 ) -> @sqlite.NativeSqliteIssue {
   match self {
-    PhysicalSqlite(issue) => issue
+    PhysicalSqlite(issue) | PhysicalStampUnavailable(issue) => issue
     PhysicalEntropy(@crypto.InvalidInput) => @sqlite.InvalidLimit
     PhysicalScope(_, _) | PhysicalEntropy(_) | PhysicalClockUnavailable =>
       @sqlite.Busy
@@ -79,7 +80,7 @@ fn NativeLocalJournalReadQueries::physical_read_stamp_original(
   let retained = if host.journal_stamp is None {
     @execution.preparation_representation_cost({
       record_headers: 4L,
-      reference_slots: 8L,
+      reference_slots: 9L,
       scalar_words: 6L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -105,20 +106,24 @@ fn NativeLocalJournalReadQueries::physical_read_stamp_original(
   }
   let (raw, write_attempt) = match
     self.physical_sql(() => self.database.read_data_version()) {
+    Err(PhysicalSqlite(issue)) if issue is @sqlite.Physical(_) =>
+      return Err(PhysicalStampUnavailable(issue))
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
   guard @host.client_journal_physical_data_version(raw) is Some(version) else {
-    return Err(PhysicalScope(CustodyLost, None))
+    return Err(
+      PhysicalStampUnavailable(
+        @sqlite.Physical("SQLite data version unavailable"),
+      ),
+    )
   }
   let owner = match host.journal_stamp {
     Some(original) => {
       if original.journal_write_attempt != write_attempt ||
         write_attempt == 9223372036854775807L {
-        if original.manifest is Some(_) {
-          original.generation.invalidate()
-          original.manifest = None
-        }
+        original.generation.invalidate()
+        original.manifest = None
         original.journal_write_attempt = write_attempt
       }
       original
@@ -301,6 +306,106 @@ fn native_journal_physical_random(
 }
 
 ///|
+fn native_batch_guards(
+  exact : Array[@host.ClientJournalPhysicalExactRow],
+) -> Array[@sqlite.NativeJournalBatchGuard] {
+  exact.map(item => {
+    namespace_name: item.namespace_name,
+    key: item.row.key,
+    revision: item.row.revision,
+    body: item.row.body,
+  })
+}
+
+///|
+fn NativeLocalJournalReadQueries::physical_body_batch(
+  self : NativeLocalJournalReadQueries,
+  batch : @host.ClientJournalPhysicalBodyBatch,
+) -> Result[
+  @host.ClientJournalPhysicalBodyBatchResult[NativeLocalJournalPhysicalIssue],
+  NativeLocalJournalPhysicalIssue,
+] {
+  let (base_bytes, slot_bytes) = @host.client_journal_physical_body_response_layout()
+  let targets : Array[@sqlite.NativeJournalBatchTarget] = batch.targets.map(item => {
+    namespace_name: item.key.namespace_name,
+    key: item.key.key,
+    max_body_bytes: item.max_body_bytes,
+  })
+  self
+  .physical_sql(() => {
+    self.database.read_original_journal_batch(
+      targets,
+      native_batch_guards(batch.exact),
+      batch.max_response_bytes,
+      base_bytes,
+      slot_bytes,
+    )
+  })
+  .map(value => {
+    match value {
+      @sqlite.NativeJournalBatchResponseTooSmall(required) =>
+        @host.ResponseTooSmall(required)
+      @sqlite.NativeJournalBatchExactRowsChanged => @host.ExactRowsChanged
+      @sqlite.NativeJournalBatchRows(rows) => {
+        let prefix : Array[
+          Result[
+            @host.ClientJournalPhysicalRow?,
+            NativeLocalJournalPhysicalIssue,
+          ],
+        ] = []
+        for i, row in rows {
+          prefix.push(
+            row
+            .map(value => {
+              value.map(original => {
+                let selected : @host.ClientJournalPhysicalRow = {
+                  key: targets[i].key,
+                  revision: original.revision,
+                  body: original.body,
+                }
+                selected
+              })
+            })
+            .map_err(issue => PhysicalSqlite(issue)),
+          )
+        }
+        @host.BodyRows(prefix)
+      }
+    }
+  })
+}
+
+///|
+fn NativeLocalJournalReadQueries::physical_match_exact_rows(
+  self : NativeLocalJournalReadQueries,
+  guards : Array[@host.ClientJournalPhysicalExactRow],
+) -> Result[Bool, NativeLocalJournalPhysicalIssue] {
+  let (base_bytes, slot_bytes) = @host.client_journal_physical_body_response_layout()
+  self
+  .physical_sql(() => {
+    self.database.read_original_journal_batch(
+      [],
+      native_batch_guards(guards),
+      base_bytes,
+      base_bytes,
+      slot_bytes,
+    )
+  })
+  .bind(value => {
+    match value {
+      @sqlite.NativeJournalBatchExactRowsChanged => Ok(false)
+      @sqlite.NativeJournalBatchRows(rows) if rows.is_empty() => Ok(true)
+      _ =>
+        Err(
+          PhysicalSqlite(
+            @sqlite.Physical("invalid original journal guard response"),
+          ),
+        )
+    }
+  })
+}
+
+///|
 // Keep one module table. Each entry borrows the already selected query route
 // and its exact connection. This table performs no invalidation, admission or
 // transaction decision. The caller funds bounded copies and applies outcomes.
@@ -318,8 +423,10 @@ let native_local_journal_physical_port : @host.ClientJournalPhysicalPort[
   read_exact_body: (store, target, header) => {
     store.physical_result(store.physical_exact_body(target, header))
   },
-  read_body_batch: None,
-  match_exact_rows: None,
+  read_body_batch: Some(NativeLocalJournalReadQueries::physical_body_batch),
+  match_exact_rows: Some(
+    NativeLocalJournalReadQueries::physical_match_exact_rows,
+  ),
   insert: (store, key, body) => {
     store.physical_sql(() => {
       if key.namespace_name is ("client_submitted_intents" | "client_runs") {

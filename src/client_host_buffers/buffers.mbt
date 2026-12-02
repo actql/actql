@@ -245,6 +245,17 @@ pub fn reserve_buffer(
   physical_copy_bytes : Int64,
   cleanup : () -> Bool,
 ) -> Result[BufferSlot, BufferIssue] {
+  reserve_buffer_with_framing(pool, wire_bytes, physical_copy_bytes, cleanup, 0)
+}
+
+///|
+fn reserve_buffer_with_framing(
+  pool : BufferPool,
+  wire_bytes : Int,
+  physical_copy_bytes : Int64,
+  cleanup : () -> Bool,
+  framing_bytes : Int,
+) -> Result[BufferSlot, BufferIssue] {
   if pool.closing {
     return Err(Closed)
   }
@@ -262,7 +273,10 @@ pub fn reserve_buffer(
     }
   }
   if wire_bytes < 0 ||
-    wire_bytes > pool.max_wire_bytes ||
+    framing_bytes < 0 ||
+    framing_bytes > 128 ||
+    wire_bytes.to_int64() >
+    pool.max_wire_bytes.to_int64() + framing_bytes.to_int64() ||
     physical_copy_bytes < 0L ||
     physical_copy_bytes > 9223372036854775807L - 2L * wire_bytes.to_int64() {
     return Err(InvalidLimits)
@@ -347,8 +361,12 @@ pub fn reserve_output_buffer(
   max_wire_bytes : Int,
   physical_copy_bytes : Int64,
   cleanup : () -> Bool,
+  framing_bytes? : Int = 0,
 ) -> Result[BufferSlot, BufferIssue] {
-  match reserve_buffer(pool, max_wire_bytes, physical_copy_bytes, cleanup) {
+  match
+    reserve_buffer_with_framing(
+      pool, max_wire_bytes, physical_copy_bytes, cleanup, framing_bytes,
+    ) {
     Err(issue) => Err(issue)
     Ok(slot) => {
       slot.output_only = true
@@ -585,6 +603,44 @@ pub fn borrow_buffer(
     return Err(Closed)
   }
   admit_buffer_borrow(pool, slot, physical_stop)
+}
+
+///|
+/// Inspect the filled original before a synchronous typed field projection.
+pub fn filled_raw_input_available(
+  pool : BufferPool,
+  slot : BufferSlot,
+  max_bytes : Int,
+) -> Bool {
+  physical_equal(pool, slot.owner) &&
+  slot.published &&
+  !pool.closing &&
+  !slot.retired &&
+  !slot.cleaned &&
+  !slot.output_only &&
+  !slot.input_complete &&
+  slot.written == slot.wire_length &&
+  slot.bytes.length() == slot.wire_length &&
+  slot.wire_length <= max_bytes &&
+  slot.wire is None &&
+  slot.parser_working is None &&
+  slot.parser_preflight is None &&
+  slot.parser is None
+}
+
+///|
+/// Copy the raw wire once. The input funds this mutable/immutable overlap.
+/// The caller funds its typed field allocations for their own lifetime.
+pub fn snapshot_filled_raw_input(
+  pool : BufferPool,
+  slot : BufferSlot,
+  max_bytes : Int,
+) -> Bytes? {
+  if filled_raw_input_available(pool, slot, max_bytes) {
+    Some(Bytes::from_array(slot.bytes))
+  } else {
+    None
+  }
 }
 
 ///|

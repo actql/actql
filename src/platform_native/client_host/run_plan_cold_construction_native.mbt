@@ -171,39 +171,36 @@ fn native_cold_plan_parse(
 }
 
 ///|
-fn native_cold_compiled_plan(
+fn native_cold_run_plan_input(
+  kind : String,
   wire : String,
   reserve : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
-) -> Result[@publication.PublicationContract, NativeClientRunJournalIssue] {
+) -> Result[
+  (@canonical.CanonicalValue, (Int, Int, Int)),
+  NativeClientRunJournalIssue,
+] {
   let (preflight, g) = match native_cold_plan_preflight(wire, reserve) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   defer @source.cancel_json_source_preflight(preflight)
-  guard native_cold_plan_codec("compiled_plan", g) is Some(layout) else {
+  guard native_cold_plan_codec(kind, g) is Some(layout) else {
     return Err(CapacityExceeded)
   }
   match native_cold_plan_reserve_codec(layout, reserve) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let value = match native_cold_plan_parse(preflight, g) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  @publication.admit_saved_compiled_plan_value(wire, value, g.0, g.1, g.2).map_err(_ => {
-      CustodyLost
-    },
-  )
+  native_cold_plan_parse(preflight, g).map(value => (value, g))
 }
 
 ///|
-// Price the adapter before request entry. One Int64 Ref and one closure with
-// that Ref, the original callback and its code word; no payload or authority.
+// The original peak keeps the counter and working closure, the two funding
+// closures, and the parsed-input record and Result live through Common validation.
 let native_cold_validation_control_bytes : Int64 = @execution.preparation_representation_cost({
-    record_headers: 2L,
-    reference_slots: 2L,
-    scalar_words: 2L,
+    record_headers: 6L,
+    reference_slots: 11L,
+    scalar_words: 6L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   },
@@ -212,17 +209,19 @@ let native_cold_validation_control_bytes : Int64 = @execution.preparation_repres
 ///|
 let native_cold_validation_control_raw : Int64 = {
   let (header, _, _, _, pointer) = @bootstrap.native_managed_value_layout()
-  header + 2L * pointer + 8L
+  header + 4L * pointer + 8L
 }
 
 ///|
-// This validator returns Unit: its admitted view/map and quote forests do not
-// escape. Keep every temporary output live in the SAME execution peak instead
-// of permanently adding those local objects to the Read's retained outputs.
-fn native_cold_plan_view(
-  original : NativeClientRunPlanOriginal,
+// View/map construction is local to the Common validator. Keep the admitted
+// view and each quote forest in the same execution peak until it returns.
+fn native_cold_plan_view_input(
+  wire : String,
   reserve : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
-) -> Result[Unit, NativeClientRunJournalIssue] {
+) -> Result[
+  @host.ClientRunObservationPlanViewInput[NativeClientRunJournalIssue],
+  NativeClientRunJournalIssue,
+] {
   match
     reserve(
       0L, native_cold_validation_control_bytes, native_cold_validation_control_raw,
@@ -231,7 +230,7 @@ fn native_cold_plan_view(
     Ok(_) => ()
   }
   let temporary = Ref(0L)
-  native_cold_plan_view_working(original, (retained, execution, raw) => {
+  let working = (retained, execution, raw) => {
     // Preserve the original Owner's malformed-quote refusal, including its
     // original cause/current/cleanup observation, rather than normalizing it.
     if retained < 0L || execution < 0L || raw <= 0L {
@@ -254,80 +253,34 @@ fn native_cold_plan_view(
       temporary.val = next
     }
     result
-  })
+  }
+  native_cold_plan_view_working_input(wire, working)
 }
 
 ///|
-fn native_cold_plan_view_working(
-  original : NativeClientRunPlanOriginal,
-  reserve : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  let (preflight, g) = match
-    native_cold_plan_preflight(original.view, reserve) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  defer @source.cancel_json_source_preflight(preflight)
-  guard native_cold_plan_codec("plan_view", g) is Some(layout) else {
-    return Err(CapacityExceeded)
-  }
-  match native_cold_plan_reserve_codec(layout, reserve) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let value = match native_cold_plan_parse(preflight, g) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let view = match
-    @publication.admit_interactive_run_control_value(
-      "plan_view",
-      original.view,
+fn native_cold_plan_view_working_input(
+  wire : String,
+  working : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[
+  @host.ClientRunObservationPlanViewInput[NativeClientRunJournalIssue],
+  NativeClientRunJournalIssue,
+] {
+  native_cold_run_plan_input("plan_view", wire, working).map(input => {
+    let (value, geometry) = input
+    {
       value,
-      g.0,
-      g.1,
-      g.2,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
-  guard @canonical.object_field(view, "compiled_plan_cid")
-    is Some(@canonical.String(cid)) &&
-    cid == @publication.publication_contract_identity(original.plan) &&
-    @canonical.object_field(view, "logical_map") is Some(map_value) else {
-    return Err(ForeignRun)
-  }
-  // Map borrows the admitted tree, but owns its canonical wire/identity. The
-  // enclosing view geometry is a proved upper bound, including malformed input.
-  guard native_cold_plan_codec("logical_map", g) is Some(map_layout) else {
-    return Err(CapacityExceeded)
-  }
-  match native_cold_plan_reserve_codec(map_layout, reserve) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let map = match
-    @publication.admit_interactive_run_evidence_value(
-      "logical_map",
-      map_value,
-      g.0,
-      g.1,
-      g.2,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
-  match native_cold_plan_binding_working(map, original.plan, g, reserve) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  @publication.check_interactive_logical_map_binding(
-    map,
-    original.plan,
-    g.0,
-    g.1,
-    g.2,
-  ).map_err(_ => ForeignRun)
+      geometry,
+      reserve_map: () => {
+        guard native_cold_plan_codec("logical_map", geometry) is Some(layout) else {
+          return Err(CapacityExceeded)
+        }
+        native_cold_plan_reserve_codec(layout, working)
+      },
+      reserve_binding: (map, plan) => {
+        native_cold_plan_binding_working(map, plan, geometry, working)
+      },
+    }
+  })
 }
 
 ///|

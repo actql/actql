@@ -130,6 +130,9 @@ fn LocalCommandBusinessPreparation::open_store(
   managed : String,
   run : LocalRunInstallation,
 ) -> @local_store.Store raise ClientStop {
+  if managed != self.configuration.settings.state_parent {
+    stop("LocalPublicationOriginalLocationChanged")
+  }
   self.original.open_business_store(library, managed, run)
 }
 
@@ -139,7 +142,7 @@ fn LocalCommandPreparationOriginal::open_business_store(
   library : @local_sqlite.Library,
   managed : String,
   run : LocalRunInstallation,
-  existing? : Bool = false,
+  expected_managed? : @run_host.ClientLocalOriginalManagedRoot? = None,
 ) -> @local_store.Store raise ClientStop {
   guard self.business is Some(business) &&
     business.operation is Some(operation) &&
@@ -158,10 +161,21 @@ fn LocalCommandPreparationOriginal::open_business_store(
     .sqlite_original()
     .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
   business.store_root_operation = Some(original)
-  let path = self.prepare_business_store_path(
+  guard self.canonical_publication_storage(operation) is Some(storage) &&
+    self.journal is Some(capture) else {
+    stop("LocalPublicationOriginalStorageUnavailable")
+  }
+  let expected_managed = match expected_managed {
+    Some(original) => Some(original)
+    None => local_host_result(capture.managed_root_original_in_original_read())
+  }
+  guard expected_managed is Some(_) else {
+    stop("LocalPublicationOriginalLocationChanged")
+  }
+  let (path, root_ownership) = self.prepare_business_store_path(
     managed,
     run.store_name,
-    existing~,
+    expected_managed~,
   )
   match
     @local_store.open_original_local_store_with_custody(
@@ -172,8 +186,11 @@ fn LocalCommandPreparationOriginal::open_business_store(
       run.store_capacity_bytes,
       run.store_objects,
       run.store_record_bytes,
-      existing~,
+      existing=true,
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
+      root_ownership~,
+      canonical_storage=Some(storage),
+      canonical_identity=operation.initial_publication_ownership(),
     ) {
     Ok(store) => {
       business.store = Some(store)

@@ -1,7 +1,6 @@
 """Scalar ordinal routing; no Wasm or authority is provided by these tests."""
 import copy
 import unittest
-from unittest.mock import patch
 
 from actql_sdk._local_files import LocalFileError
 from actql_sdk._local_core import LocalCoreError, _PUBLICATION_COMMIT_EXPORT_SIGNATURES
@@ -13,70 +12,49 @@ import test_local_reader_facts as files_fixture
 class SDKPayloadSelectionTests(unittest.TestCase):
     def test_closed_signature_and_original_routing_fields(self):
         core, _, first, calls, status = fixture.SDKReadOriginalTests.bridge(self)
-        self.assertEqual(_PUBLICATION_COMMIT_EXPORT_SIGNATURES['sdk_payload_ordinal'],
-                         ('i64 i32 i32 i32', 'i32'))
-        status[0] = 2
-        self.assertEqual(core.publication_sdk_payload_ordinal(first, 23, field='result'), 2)
-        status[0] = 5
-        self.assertEqual(core.publication_sdk_payload_ordinal(first, 23, field='binding'), 5)
-        self.assertEqual(calls, [('publication_commit_export', 'sdk_payload_ordinal', (19, 23, 0)),
-                                ('publication_commit_export', 'sdk_payload_ordinal', (19, 23, 1))])
-        for selected, config, field in ((copy.copy(first), 23, 'result'), (first, True, 'result'),
-                                       (first, 23, 'name'), (first, 23, True)):
-            with self.assertRaises(ValueError): core.publication_sdk_payload_ordinal(selected, config, field=field)
-        self.assertEqual(len(calls), 2)
+        clock = 1791849605000
+        self.assertEqual(_PUBLICATION_COMMIT_EXPORT_SIGNATURES['prepare_sdk_payload_selection'],
+                         ('i64 i32 i64 i32', 'i32'))
+        self.assertNotIn('sdk_payload_ordinal', _PUBLICATION_COMMIT_EXPORT_SIGNATURES)
+        status[0] = 21
+        self.assertEqual(divmod(core.prepare_publication_sdk_payload_selection(first, clock, 23), 8), (2, 5))
+        self.assertEqual(calls, [('publication_commit_export', 'prepare_sdk_payload_selection', (19, clock, 23))])
+        for selected, tick, config in ((copy.copy(first), clock, 23), (first, -1, 23),
+                                       (first, clock, True)):
+            with self.assertRaises(ValueError):
+                core.prepare_publication_sdk_payload_selection(selected, tick, config)
+        self.assertEqual(len(calls), 1)
 
     def test_boolean_out_of_profile_and_closed_original_never_route_descriptor(self):
         core, _, first, _, status = fixture.SDKReadOriginalTests.bridge(self)
-        for value in (True, False, None, 0.0, 8, 2**31):
+        clock = 1791849605000
+        for value in (True, False, None, 0.0, 64, 2**31):
             status[0] = value
-            with self.assertRaises(RuntimeError): core.publication_sdk_payload_ordinal(first, 23, field='result')
+            with self.assertRaises(RuntimeError):
+                core.prepare_publication_sdk_payload_selection(first, clock, 23)
         status[0] = -35
-        with self.assertRaises(LocalCoreError) as error: core.publication_sdk_payload_ordinal(first, 23, field='result')
+        with self.assertRaises(LocalCoreError) as error:
+            core.prepare_publication_sdk_payload_selection(first, clock, 23)
         self.assertEqual(error.exception.code, -35)
+
         def release(*_):
             del core._loans[first.ticket]
             return 0
+
         core._call = release
-        with self.assertRaises(ValueError): core.publication_sdk_payload_ordinal(first, 23, field='result')
+        with self.assertRaises(ValueError):
+            core.prepare_publication_sdk_payload_selection(first, clock, 23)
 
     def test_saved_pair_accepts_only_the_existing_two_coordinate_domains(self):
         core, _, first, calls, status = fixture.SDKReadOriginalTests.bridge(self)
+        clock = 1791849605000
         status[0] = 63
-        self.assertEqual(core.publication_sdk_payload_ordinal(first, 23, field='saved_pair'), 63)
-        self.assertEqual(calls[-1], ('publication_commit_export', 'sdk_payload_ordinal', (19, 23, 2)))
+        self.assertEqual(divmod(core.prepare_publication_sdk_payload_selection(first, clock, 23), 8), (7, 7))
+        self.assertEqual(calls[-1], ('publication_commit_export', 'prepare_sdk_payload_selection', (19, clock, 23)))
         for invalid in (True, 64, 2**31):
             status[0] = invalid
             with self.assertRaises(RuntimeError):
-                core.publication_sdk_payload_ordinal(first, 23, field='saved_pair')
-
-    def test_same_store_routes_only_complete_original_inventory_without_open_or_write(self):
-        files = files_fixture.ReaderFactsTests()
-        with files.file() as (_, root, _, final):
-            helper = storage_fixture.SDKPayloadStorePortTests()
-            helper.addCleanup = self.addCleanup
-            holder, store, core, request, first, _, clock, _, _ = helper.bridge(root, files.transfer_ready(root, final))
-            previous = core._call
-            fields = []
-            selected = [0, 0]
-            def call(family, name, *args):
-                if name == 'sdk_payload_ordinal':
-                    frame = core._journal_callbacks(holder._observation._binding._current.ticket).reader
-                    self.assertIs(frame.owner, store)
-                    self.assertTrue(store._connection.in_transaction)
-                    self.assertEqual(args[:2], (first.handle, 31))
-                    fields.append(args[2])
-                    return selected[args[2]]
-                return previous(family, name, *args)
-            core._call = call
-            changes = store._connection.total_changes
-            self.assertIs(holder.selected_original_payload(request, clock), holder._observation._facts[0])
-            self.assertEqual(fields, [0, 1])
-            selected[1] = 1
-            with self.assertRaises(ValueError): holder.selected_original_payload(request, clock)
-            self.assertEqual(store._connection.total_changes, changes)
-            self.assertFalse(holder._payload_facts)
-            self.assertTrue(holder.close())
+                core.prepare_publication_sdk_payload_selection(first, clock, 23)
 
 
 class AdjacentCodecSelectionTests(unittest.TestCase):
@@ -86,23 +64,44 @@ class AdjacentCodecSelectionTests(unittest.TestCase):
         holder, store, core, request, first, _, clock, _, state = helper.bridge(root, reader)
         base = core._call
         calls, readers = [], []
-        state['ordinals'] = [0, 0]
-        state['after_ordinal'] = lambda _: None
+        state['ordinal'] = 0
+        state['after_selection'] = lambda: None
         def call(family, name, *args):
-            if family == 'publication_commit_export' and name in ('prepare_sdk_payload_codecs', 'sdk_payload_ordinal'):
-                frame = core._journal_callbacks(holder._observation._binding._current.ticket).reader
+            if family == 'publication_commit_export' and name == 'prepare_sdk_payload_selection':
+                binding = holder._observation._binding
+                _, callbacks = core._mutation_receiver(binding, publication=True)
+                self.assertIsNotNone(callbacks)
+                frame = callbacks.reader
+                self.assertIs(binding._observed_reader.owner, binding._store)
+                self.assertIsNot(frame, binding._observed_reader)
+                self.assertTrue(binding._store._connection.in_transaction)
                 self.assertIs(frame.owner, store)
                 self.assertTrue(store._connection.in_transaction)
                 self.assertIs(core._loans[first.ticket], first)
-                self.assertIs(core._loans[clock.ticket], clock)
                 readers.append(frame)
                 calls.append((name, args))
-                if name == 'sdk_payload_ordinal':
-                    state['after_ordinal'](args[2])
-                    return state['ordinals'][args[2]]
+                self.assertEqual(args, (first.handle, clock, 31))
+                state['after_selection']()
+                return state['codec_status'] or state['ordinal']
             return base(family, name, *args)
         core._call = call
         return holder, store, core, request, first, clock, state, calls, readers
+
+    def test_same_store_routes_only_complete_original_inventory_without_open_or_write(self):
+        files = files_fixture.ReaderFactsTests()
+        with files.file() as (_, root, _, final):
+            holder, store, core, request, _, clock, state, calls, _ = self.fixture(
+                root, files.transfer_ready(root, final))
+            changes = store._connection.total_changes
+            selected = holder.prepare_live_payload(request, clock)
+            self.assertIs(selected, holder._observation._facts[0])
+            state['ordinal'] = 1
+            with self.assertRaises(ValueError):
+                holder.prepare_live_payload(request, clock)
+            self.assertEqual([name for name, _ in calls], ['prepare_sdk_payload_selection'] * 2)
+            self.assertEqual(store._connection.total_changes, changes)
+            self.assertFalse(holder._payload_facts)
+            self.assertTrue(holder.close())
 
     def test_original_codec_and_ordinals_share_one_existing_read_snapshot(self):
         files = files_fixture.ReaderFactsTests()
@@ -110,14 +109,11 @@ class AdjacentCodecSelectionTests(unittest.TestCase):
             holder, store, core, request, first, clock, _, calls, readers = self.fixture(
                 root, files.transfer_ready(root, final))
             before = store._connection.total_changes
-            with patch.object(holder, 'selected_original_payload', side_effect=AssertionError('A second read frame was opened')):
-                selected = holder.prepare_original_payload(request, clock)
+            selected = holder.prepare_live_payload(request, clock)
             self.assertIs(selected, holder._observation._facts[0])
             self.assertEqual([name for name, _ in calls],
-                ['prepare_sdk_payload_codecs', 'sdk_payload_ordinal', 'sdk_payload_ordinal'])
-            self.assertEqual([args[-1] for name, args in calls if name == 'sdk_payload_ordinal'], [0, 1])
-            self.assertEqual(len(readers), 3)
-            self.assertTrue(all(reader is readers[0] for reader in readers))
+                ['prepare_sdk_payload_selection'])
+            self.assertEqual(len(readers), 1)
             self.assertFalse(store._connection.in_transaction)
             self.assertEqual(store._connection.total_changes, before)
             self.assertFalse(holder._payload_facts)
@@ -130,22 +126,20 @@ class AdjacentCodecSelectionTests(unittest.TestCase):
             holder, store, core, request, first, clock, state, calls, _ = self.fixture(
                 root, files.transfer_ready(root, final))
             with self.assertRaises(ValueError):
-                holder.prepare_original_payload(request, copy.copy(clock))
+                holder.prepare_live_payload(request, -1)
             self.assertEqual(calls, [])
             before = store._connection.total_changes
-            def mutate(field):
-                if field == 1:
-                    original = path / 'payload-original'
-                    body = original.read_bytes()
-                    original.write_bytes(b'X' + body[1:])
-            state['after_ordinal'] = mutate
+            def mutate():
+                original = path / 'payload-original'
+                body = original.read_bytes()
+                original.write_bytes(b'X' + body[1:])
+            state['after_selection'] = mutate
             with self.assertRaises(LocalFileError):
-                holder.prepare_original_payload(request, clock)
+                holder.prepare_live_payload(request, clock)
             self.assertFalse(holder._active)
             self.assertFalse(store._connection.in_transaction)
             self.assertEqual(store._connection.total_changes, before)
             self.assertIs(core._loans[first.ticket], first)
-            self.assertIs(core._loans[clock.ticket], clock)
             self.assertFalse(holder._payload_facts)
             self.assertTrue(holder.close())
 
@@ -157,14 +151,13 @@ class AdjacentCodecSelectionTests(unittest.TestCase):
             before = store._connection.total_changes
             state['codec_status'] = -35
             with self.assertRaises(LocalCoreError):
-                holder.prepare_original_payload(request, clock)
-            self.assertEqual([name for name, _ in calls], ['prepare_sdk_payload_codecs'])
+                holder.prepare_live_payload(request, clock)
+            self.assertEqual([name for name, _ in calls], ['prepare_sdk_payload_selection'])
             state['codec_status'] = 0
-            state['ordinals'] = [0, 1]
+            state['ordinal'] = 1
             with self.assertRaises(ValueError):
-                holder.prepare_original_payload(request, clock)
+                holder.prepare_live_payload(request, clock)
             self.assertFalse(holder._payload_facts)
             self.assertEqual(store._connection.total_changes, before)
             self.assertIs(core._loans[first.ticket], first)
-            self.assertIs(core._loans[clock.ticket], clock)
             self.assertTrue(holder.close())

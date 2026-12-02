@@ -2,7 +2,7 @@
 // Actual legacy Host/Account/read originals expose the cache's Native backing
 // lifetime. This does not supply an installed pair or acknowledge its Library.
 test "operation retirement releases native binding cache references" {
-  let (host, binding, _, facts) = read_snapshot_selected_original(
+  let (host, binding, _, _) = read_snapshot_selected_original(
     "operation-cache-retirement",
   )
   let capture = prepare_native_local_journal_capture(
@@ -30,22 +30,14 @@ test "operation retirement releases native binding cache references" {
   ).unwrap()
   assert_true(outcome is Allow(_))
   capture.read_material = Some(material)
-  capture.read_scopes.push(
-    ("local-cli", "local", facts.request.authority_scope_cid),
-  )
-  capture.read_decisions.push((tuple, outcome))
   // This is the same back-reference retained by a selected operation.
   {
     let selected = { ..binding, capture: Some(capture), }
     capture.read_bindings.push((selected, 0L))
   }
-  assert_true(capture.read_scopes.capacity() > 0)
-  assert_true(capture.read_decisions.capacity() > 0)
   assert_true(capture.read_bindings.capacity() > 0)
   capture.clear_read_operation_facts()
   assert_true(capture.read_material is None)
-  assert_eq(capture.read_scopes.capacity(), 0)
-  assert_eq(capture.read_decisions.capacity(), 0)
   assert_eq(capture.read_bindings.capacity(), 0)
   // Cache retirement is not physical cleanup. The actual original remains
   // live until its separate close, even though no cache retains a binding.
@@ -205,8 +197,7 @@ test "failed operation lifetime retires the cached adoption before cheap current
     .bind_run(request, prepared, compiled, definition, true)
     .unwrap()
     |> ignore
-    capture.read_callback_active = true
-    capture.read_facts_valid = true
+    capture.read_operation = capture.read_operation.try_enter().unwrap()
     host.journal.operation_active = true
     host.journal.transaction(() => host.journal.retained(request)).unwrap()
     |> ignore
@@ -247,8 +238,15 @@ test "failed operation lifetime retires the cached adoption before cheap current
     assert_eq(full.val, 1)
     assert_true(host.journal.admitted_adoption is Some(_))
     capture.read_material = Some(material)
-    capture.read_scopes.push(("operator", "cli", "previous-scope"))
-    capture.read_decisions.push((tuple, allowed))
+    assert_eq(
+      @host.client_local_adopted_authority_scope_cid(
+        material,
+        host.database,
+        "operator",
+        "cli",
+      ).unwrap(),
+      scope_cid,
+    )
     cheap_current.val = false
     if mode == "scope" {
       assert_true(
@@ -268,10 +266,8 @@ test "failed operation lifetime retires the cached adoption before cheap current
         is Err(OriginalResourceScopePending),
       )
     }
-    assert_false(capture.read_facts_valid)
+    assert_false(capture.read_operation.may_reuse())
     assert_true(capture.read_material is None)
-    assert_eq(capture.read_scopes.length(), 0)
-    assert_eq(capture.read_decisions.length(), 0)
     assert_true(host.journal.admitted_adoption is None)
     assert_true(host.journal.operation_record is None)
     assert_true(
@@ -319,7 +315,7 @@ test "failed operation lifetime retires the cached adoption before cheap current
       is Err(OriginalResourceScopePending),
     )
     assert_eq(full.val, 2)
-    capture.read_callback_active = false
+    capture.read_operation = @host.client_journal_read_operation_idle()
     host.journal.operation_active = false
     // A later observation goes back to actual current state. It refuses this
     // changed original rather than reviving Allow or adopting replacement data.

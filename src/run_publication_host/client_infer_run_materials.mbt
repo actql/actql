@@ -568,6 +568,43 @@ fn encode_client_infer_original_inventory(
 }
 
 ///|
+/// A funded installed Infer material is bound to its actual compiler, Request
+/// and Run Definition before the wire is written. It carries no write permit.
+pub struct ClientCapturedInferRunMaterials {
+  request : ClientRequestIdentity
+  compiled : ClientCompiledRun
+  definition : @publication.PublicationContract
+  wire : String
+}
+
+///|
+pub fn client_captured_infer_run_materials_wire(
+  material : ClientCapturedInferRunMaterials,
+) -> String {
+  material.wire
+}
+
+///|
+/// The legacy journal observes the same bytes while canonical admission can
+/// retain the complete typed input. No material is serialized a second time.
+pub fn issue_original_client_captured_infer_run_materials(
+  request : ClientRequestIdentity,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  supplied : @decode.Cursor?,
+  before_body : (String, Int, Int, Int) -> Bool,
+) -> Result[ClientCapturedInferRunMaterials, ClientTaskRunMaterialsIssue] {
+  guard client_compiled_run_has_original_definition(compiled, definition) &&
+    validate_client_run_binding(request, compiled.owner, compiled, definition)
+    is Ok(_) else {
+    return Err(RunMismatch)
+  }
+  issue_original_client_infer_run_materials(
+    compiled, definition, supplied, before_body,
+  ).map(wire => { request, compiled, definition, wire, })
+}
+
+///|
 // The installed Request proves that supplied is its retained checker input.
 // Unlike the standalone wire API this route projects actual compiler originals:
 // no Program checker or graph compiler is reentered merely to compare copies.

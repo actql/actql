@@ -7,6 +7,9 @@ inputs:
   python:
     description: Also set up Python 3.12
     default: 'false'
+  reuse-typescript-emit:
+    description: Reuse the TypeScript emit of identical compiler inputs
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -21,6 +24,8 @@ runs:
       uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
       with:
         python-version: '3.12'
+    - if: inputs.reuse-typescript-emit == 'true'
+      uses: ./.github/actions/typescript-emit-cache
     - shell: bash
       run: npm ci
     - name: Ensure the Linux descriptor observation tool is available
@@ -38,7 +43,7 @@ runs:
     - name: Install pinned MoonBit
       shell: bash
       run: |
-        node scripts/setup-moonbit.mjs
+        node --experimental-strip-types scripts/setup-moonbit.mts
         toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
         echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
         echo "$toolchain/bin" >> "$GITHUB_PATH"

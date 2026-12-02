@@ -1,5 +1,5 @@
 import {runtimeField, runtimeOptionalField, runtimeIsBoxedSome} from './compiler-binding.generated.mjs';
-import {checked} from './runtime-result.mjs';
+import {checked, type SynchronousRuntimeData} from './runtime-result.mjs';
 import {outputExportControl} from './output-export-control.mjs';
 import {contentGenerationControl} from './content-generation-control.mjs';
 import {contentCaptureControl} from './content-capture-control.mjs';
@@ -14,7 +14,8 @@ import {createRuntimeExecutionControls} from './runtime-execution-control.mjs';
 import {createLocalSigningMetadata} from './local-signing-metadata.mjs';
 import {createInstallationPreparationMetadata} from './installation-preparation-metadata.mjs';
 import {publicationProgressControl} from './publication-progress-control.mjs';
-import {createResultDeliveryControls} from './runtime-result-delivery-control.mjs';
+import {checkNodePublicationCapacity, createResultDeliveryControls,
+  type PublicationCapacityFits} from './runtime-result-delivery-control.mjs';
 import {createRunStateControls} from './runtime-run-state-control.mjs';
 import {createPublicationContractControls} from './runtime-publication-contract-control.mjs';
 import {createQueryTimeControls} from './runtime-query-time-control.mjs';
@@ -25,7 +26,8 @@ import {createPublicationValidationControls} from './runtime-publication-validat
 import {createCapturedPublicationControls} from './runtime-captured-publication-control.mjs';
 import {createInferOriginalReadControls} from './runtime-infer-original-read-control.mjs';
 import {createModelPreparationControls} from './runtime-model-preparation-control.mjs';
-import {createEffectPreparationControls} from './runtime-effect-preparation-control.mjs';
+import {createEffectPreparationControls, preparedLocalResultRetentionWire,
+  type PreparedLocalResultRetentionBody} from './runtime-effect-preparation-control.mjs';
 import {createEffectUnitResultControls} from './runtime-effect-unit-result-control.mjs';
 import {createEffectArtifactControls} from './runtime-effect-artifact-control.mjs';
 import {createEffectRecoveryControls} from './runtime-effect-recovery-control.mjs';
@@ -131,6 +133,7 @@ type TokenTable<Value> = WeakMap<object, Value> & {
 // Scalar arguments and returns follow the generated Common ABI. Nominal
 // Core originals and boxed tagged values stay opaque at this boundary.
 type DirectCommonBindings = Readonly<{
+  clientProgramCaptureRunObservation(compiled: unknown, definition: unknown): unknown;
   clientProgramAcknowledgeOriginalExplanationCapture(original: unknown): unknown;
   clientProgramAcquiredEffectCatalogBodies(value: unknown, max_bytes: number, max_nodes: number,
     max_depth: number): unknown;
@@ -878,7 +881,7 @@ function publicationControl(moon: RuntimeBindings) {
     captureRequestExplanation, originalExplanationPlanWire, originalExplanationFactsWire, returnExplanationCapture,
     acknowledgeExplanationCapture, observeOriginalDispatchFailure, prepareLogicalObservation, currentControl: () => control!,
   });
-  const inferAdmissionControls = createInferAdmissionControls(moon, {
+  const {originalInferRunJournalCompilation, ...inferAdmissionControls} = createInferAdmissionControls(moon, {
     originalInferRunTokens, compiledRunTokens, restoredInferRuns, issuanceLimits,
     compiledRunResult, token, inspect, inspectEvidence, inspectAdmission, currentControl: () => control!,
   });
@@ -891,11 +894,16 @@ function publicationControl(moon: RuntimeBindings) {
       const value = Reflect.apply(describeExecutionFailure, moon, [cause]);
       return typeof value === 'string' ? value : undefined;
     },
-    seal(name: string, bodyWire: string, limits: WireLimits) {
+    seal(name: string, bodyWire: string | PreparedLocalResultRetentionBody, limits: WireLimits) {
       limits = captureContractLimits(limits, 'publication contract');
+      if (typeof bodyWire !== 'string' && (name !== 'result_retention_policy' ||
+          bodyWire?.kind !== 'prepared_local_result_retention')) {
+        throw new TypeError('InvalidPreparedLocalResultRetention');
+      }
+      const wire = typeof bodyWire === 'string' ? bodyWire : preparedLocalResultRetentionWire(moon, bodyWire);
       return inspect(checked(moon.strategyPublicationSeal(
         name,
-        bodyWire,
+        wire,
         limits.maxWireBytes,
         limits.maxNodes,
         limits.maxDepth,
@@ -1260,6 +1268,111 @@ function publicationControl(moon: RuntimeBindings) {
       if (value === undefined || !moon.clientProgramCheckCompiledRunDefinition(value, token(definition))) {
         throw new TypeError('Foreign Client compiled Run Definition');
       }
+    },
+    withNodeValuesFirstWriteOriginals<Value extends SynchronousRuntimeData>(
+      compiled: CompiledRun, definition: unknown, retention: unknown,
+      write: (compiled: object, definition: object, retention: object, modelCompilation?: object) => Value,
+      model?: Readonly<{material: object; prepared: unknown; request: unknown}>,
+    ): Value {
+      const value = compiledRunTokens.get(compiled);
+      const eligible = model === undefined ? compiled.kind === 'values' || compiled.kind === 'tasks'
+        : compiled.kind === 'infer';
+      if (!eligible || typeof value !== 'object' || value === null) {
+        throw new TypeError(model === undefined ? 'Foreign Client Values compiled Run' : 'Foreign Client Model compiled Run');
+      }
+      const modelCompilation = model === undefined ? undefined :
+        originalInferRunJournalCompilation(model.material, model.prepared, compiled, definition, model.request);
+      const originalDefinition = token(definition);
+      if (typeof originalDefinition !== 'object' || originalDefinition === null ||
+          moon.clientProgramCheckCompiledRunDefinition(value, originalDefinition) !== true) {
+        throw new TypeError('Foreign Client Values publication original');
+      }
+      const originalRetention = token(model !== undefined && typeof retention === 'function' ? retention() : retention);
+      if (typeof originalRetention !== 'object' || originalRetention === null) {
+        throw new TypeError('Foreign Client Values publication original');
+      }
+      return modelCompilation === undefined ? write(value, originalDefinition, originalRetention) :
+        write(value, originalDefinition, originalRetention, modelCompilation);
+    },
+    inspectNodeValuesSealedBinding(original: object, limits: WireLimits) {
+      const selected = inspect(original, captureContractLimits(limits, 'Node Values sealed Result'));
+      if (selected.name !== 'durable_result_binding') throw new TypeError('Invalid Node Values sealed Result');
+      return selected;
+    },
+    inspectNodeValuesResultDescriptionOriginals(original: unknown) {
+      const contract = (value: unknown, name: string) => {
+        const selected = inspect(value);
+        if (selected.name !== name) throw new TypeError('Invalid Node Result description original');
+        return selected;
+      };
+      const bindings = runtimeField(original, 3);
+      const schemaWire = runtimeField(original, 5);
+      if (!Array.isArray(bindings) || typeof schemaWire !== 'string') {
+        throw new TypeError('Invalid Node Result description originals');
+      }
+      return Object.freeze({
+        index: contract(runtimeField(original, 0), 'public_index_entry'),
+        manifest: contract(runtimeField(original, 1), 'result_manifest'),
+        retention: contract(runtimeField(original, 2), 'result_retention_policy'),
+        evidence: Object.freeze({
+          bindings: Object.freeze(bindings.map(binding => contract(binding, 'durable_result_binding'))),
+          definition: contract(runtimeField(original, 4), 'result_definition'),
+          schemaWire,
+        }),
+      });
+    },
+    publicationCapacityFits(...input: Parameters<PublicationCapacityFits>) {
+      return checkNodePublicationCapacity(moon, ...input);
+    },
+    withNodeValuesPublisherOriginals<Value extends SynchronousRuntimeData>(
+      request: unknown, attempt: unknown, index: unknown,
+      check: (request: object, attempt: object, index: object | undefined) => Value,
+    ): Value {
+      const requestOriginal = token(request);
+      const attemptOriginal = token(attempt);
+      const indexOriginal = index === undefined ? undefined : token(index);
+      if (typeof requestOriginal !== 'object' || requestOriginal === null ||
+          typeof attemptOriginal !== 'object' || attemptOriginal === null ||
+          (indexOriginal !== undefined && (typeof indexOriginal !== 'object' || indexOriginal === null))) {
+        throw new TypeError('Foreign Node Values publication originals');
+      }
+      return check(requestOriginal, attemptOriginal, indexOriginal);
+    },
+    withNodeResultPayloadOriginals<Value extends SynchronousRuntimeData>(
+      definition: unknown, invocation: unknown, retention: unknown,
+      consume: (definition: object, invocation: object, retention: object) => Value,
+    ): Value {
+      const originalDefinition = token(definition);
+      const originalInvocation = token(invocation);
+      const originalRetention = token(retention);
+      if (typeof originalDefinition !== 'object' || originalDefinition === null ||
+          typeof originalInvocation !== 'object' || originalInvocation === null ||
+          typeof originalRetention !== 'object' || originalRetention === null) {
+        throw new TypeError('Foreign Client Result payload originals');
+      }
+      return consume(originalDefinition, originalInvocation, originalRetention);
+    },
+    withNodeValuesRunStateOriginals<Value extends SynchronousRuntimeData>(
+      definition: unknown, manifest: unknown, consume: (definition: object, manifest: object) => Value,
+    ): Value {
+      const originalDefinition = token(definition);
+      const originalManifest = token(manifest);
+      if (typeof originalDefinition !== 'object' || originalDefinition === null ||
+          typeof originalManifest !== 'object' || originalManifest === null) {
+        throw new TypeError('Foreign Client Values Run state originals');
+      }
+      return consume(originalDefinition, originalManifest);
+    },
+    captureCheckedClientRunObservation(compiled: unknown, definition: unknown) {
+      const value = compiledRunTokens.get(compiled);
+      if (value === undefined) throw new TypeError('Foreign Client compiled Run');
+      const original = checked(moon.clientProgramCaptureRunObservation(value, token(definition)));
+      const prepared = runtimeField(original, 0);
+      const authorization = runtimeField(original, 1);
+      if (typeof prepared !== 'string' || typeof authorization !== 'string') {
+        throw new TypeError('Invalid Client Run observation originals');
+      }
+      return {prepared, authorization};
     },
     checkClientCompiledLocalExecutionOwner(compiled: unknown, definition: unknown) {
       const value = compiledRunTokens.get(compiled);

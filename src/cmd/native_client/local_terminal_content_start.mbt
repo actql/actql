@@ -67,16 +67,8 @@ fn local_execute_original_publish_terminal_content(
     owner,
   ).unwrap_or_else(() => stop("LocalContentPublicationLimit"))
   let publisher = match
-    selection.host.bind_original_run_publisher(
-      operation,
-      settings.principal,
-      settings.connection,
-      request,
-      definition,
-      settings.run_file.unwrap_or_else(() => {
-        stop("LocalRunInstallationRequired")
-      }),
-      store,
+    selection.bind_original_publisher(
+      operation, settings, request, definition, store,
     ) {
     Ok(value) => value
     Err(issue) => local_terminal_content_stop(TerminalContentPublisher(issue))

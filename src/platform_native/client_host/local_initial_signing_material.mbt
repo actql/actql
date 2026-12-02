@@ -110,8 +110,12 @@ pub fn NativeLocalAdoptionSession::create_initial_signing_material(
   self.initial_signing_eligible.val = false
   for
     name in [
-      "local-signing-key.pem", "local-signing-key.pem.stage", "local-host-attestation-key.pem",
-      "local-host-attestation-key.pem.stage", "client.sqlite3", "journal-custody.json",
+      "local-signing-key.pem",
+      "local-signing-key.pem.stage",
+      "local-host-attestation-key.pem",
+      "local-host-attestation-key.pem.stage",
+      self.journal_filename(),
+      "journal-custody.json",
       "journal-initializing.json",
     ] {
     match self.root.inspect_generation(name) {

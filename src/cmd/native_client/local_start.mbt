@@ -165,22 +165,6 @@ fn local_intent_wire(
 }
 
 ///|
-fn local_publication_field(
-  value : @publication.RunEvidenceValue,
-  field : String,
-) -> String raise ClientStop {
-  let root = local_input_cursor(@publication.run_evidence_value_json(value))
-  let object = @decode.open_object(root).unwrap_or_else(() => {
-    stop("LocalPublicationEvidenceInvalid")
-  })
-  guard @decode.lookup(object, field) is Some(value) &&
-    @decode.text(value) is Ok(text) else {
-    stop("LocalPublicationEvidenceInvalid")
-  }
-  text
-}
-
-///|
 // Allocate a new opaque generation once, before the existing Store persists
 // its payload custody. Replayed submissions never enter this allocation path.
 fn local_generation_cid(
@@ -206,131 +190,61 @@ fn local_submission_start(
   crypto : @local_crypto.Library,
   sqlite : @local_sqlite.Library,
   environment : @checked.CheckEnvironment,
-  input_root : String,
-  operation : String,
   child : @argparse.Matches,
-  public_run? : Bool = false,
-  business? : LocalCommandBusinessPreparation? = None,
+  business : LocalCommandBusinessPreparation,
 ) -> String raise ClientStop {
-  let scope = match business {
-    None =>
-      local_host_result(
-        host.authority_scope_cid(
-          settings.principal,
-          settings.connection,
-          crypto,
-        ),
-      )
-    Some(original) => {
-      if !public_run || !original.current(host, settings, environment) {
-        stop("LocalBusinessOriginalUnavailable")
-      }
-      original.scope
-    }
+  if !business.current(host, settings, environment) {
+    stop("LocalBusinessOriginalUnavailable")
   }
-  let current = () => {
-    match business {
-      None => local_submit_allowed(host, settings, crypto, scope)
-      Some(original) => original.current(host, settings, environment)
-    }
-  }
+  let scope = business.scope
+  let current = () => business.current(host, settings, environment)
   if !current() {
     stop("LocalSubmissionAuthorizationDenied")
   }
-  let selection = local_select_run_submission(
-    host,
-    settings,
-    crypto,
-    scope,
-    input_root,
-    child,
-    public_run,
-    business~,
-  )
+  let selection = business.select_run_submission(settings, child)
   let reference = selection.reference
   let attempt = selection.attempt
+  let capture = business.capture
   let observe_original = () => {
-    let capture = business.map(value => value.capture)
-    let reply = if selection.fresh || capture is Some(_) {
-      local_submission_lookup_selected(
-        host,
-        settings,
-        crypto,
-        () => reference,
-        capture~,
-      )
-    } else {
-      local_submission_lookup(host, settings, crypto, input_root, child)
-    }
-    local_public_run_state_reply(
+    local_submission_lookup_selected(
+      host,
+      settings,
+      crypto,
+      () => reference,
+      capture=Some(capture),
+    )
+    |> ignore
+    local_public_run_state_selection(
       host,
       settings,
       crypto,
       reference,
-      public_run,
-      reply,
-      capture~,
+      capture=Some(capture),
     )
+    .state()
+    .wire()
   }
   try {
-    let intent = match business {
-      Some(original) => original.intent
-      None =>
-        @run_host.prepare_client_submitted_intent(
-          local_intent_wire(input_root, operation, child),
-          65536,
-          8192,
-          64,
-        ).unwrap_or_else(() => stop("LocalSubmittedInputNotAdmitted"))
+    let intent = business.intent
+    if !current() {
+      stop("LocalSubmissionAuthorizationDenied")
     }
-    let (journal, epoch) = match business {
-      None =>
-        (
-          local_host_result(host.run_journal()),
-          local_host_result(host.epoch_authority()),
-        )
-      Some(original) =>
-        local_host_result(
-          original.capture.submission_originals_in_original_read(),
-        )
-    }
-    // Legacy preparation follows its durable intent as before. The selected
-    // business route reuses the exact preflight intent/preparation; neither
-    // an error nor an unresolved saved Run permits another identity or send.
-    let original = match business {
-      None =>
-        journal
-        .record_submitted_intent(
-          epoch,
-          reference,
-          intent,
-          scope,
-          current(),
-          @env.now().to_double(),
-        )
-        .unwrap_or_else(() => stop("LocalSubmissionAcceptanceUnavailable"))
-      Some(selected) => {
-        if !current() {
-          stop("LocalSubmissionAuthorizationDenied")
-        }
-        match
-          selected.capture.record_submitted_intent_in_original_read(
-            settings.principal,
-            settings.connection,
-            scope,
-            reference,
-            intent,
-            @env.now().to_double(),
-          ) {
-          Ok(value) => value
-          Err(issue) => {
-            local_report_submission_failure(issue)
-            match issue {
-              issue if issue.requires_transaction_reconciliation() =>
-                stop("LocalSubmissionAcceptanceUnknown")
-              _ => stop("LocalSubmissionAcceptanceUnavailable")
-            }
-          }
+    let original = match
+      capture.record_submitted_intent_in_original_read(
+        settings.principal,
+        settings.connection,
+        scope,
+        reference,
+        intent,
+        @env.now().to_double(),
+      ) {
+      Ok(value) => value
+      Err(issue) => {
+        local_report_submission_failure(issue)
+        match issue {
+          issue if issue.requires_transaction_reconciliation() =>
+            stop("LocalSubmissionAcceptanceUnknown")
+          _ => stop("LocalSubmissionAcceptanceUnavailable")
         }
       }
     }
@@ -348,25 +262,13 @@ fn local_submission_start(
     let run_file = settings.run_file.unwrap_or_else(() => {
       stop("LocalRunInstallationRequired")
     })
-    let run = match business {
-      Some(original) =>
-        original.configuration.run_installation(
-          run_file,
-          local_host_result(
-            original.capture.selected_configuration_in_original_read(run_file),
-          ),
-        )
-      None =>
-        local_run_installation(
-          @utf8.decode(local_host_result(host.selected_configuration(run_file))) catch {
-            _ => stop("InvalidLocalRunInstallation")
-          },
-        )
-    }
-    let preparation = match business {
-      None => local_prepare_submitted_run_program(intent, environment)
-      Some(original) => original.preparation
-    }
+    let run = business.configuration.run_installation(
+      run_file,
+      local_host_result(
+        capture.selected_configuration_in_original_read(run_file),
+      ),
+    )
+    let preparation = business.preparation
     guard @local_host.native_client_submitted_preparation(preparation)
       is Computation(prepared) else {
       match
@@ -379,7 +281,7 @@ fn local_submission_start(
           original,
           run,
           scope,
-          business~,
+          business=Some(business),
         ) {
         AlreadyAccepted => return observe_original()
         AuthoritySupplierUnavailable => ()
@@ -389,12 +291,9 @@ fn local_submission_start(
       // partial work as a completed Run, checkpoint, write or retry permit.
       stop("LocalEffectAuthoritySupplierUnavailable")
     }
-    let model = business.bind(original => {
-      original.configured_model_compilation(prepared)
-    })
+    let model = business.configured_model_compilation(prepared)
     let source_free = !@run_host.prepared_client_has_checked_sources(prepared)
-    let original_file = business is Some(original) &&
-      original.file_source is Some(_)
+    let original_file = business.file_source is Some(_)
     if !source_free && model is Some(_) && !original_file {
       stop("LocalModelHttpSourcePlanUnavailable")
     }
@@ -403,46 +302,22 @@ fn local_submission_start(
       !@local_host.native_client_local_values_profile_supported(prepared) {
       stop("LocalValuesExecutionProfileNotSupported")
     }
-    if !source_free &&
-      !original_file &&
-      !@source_owner.resident_source_compute_shape_supported(prepared) {
-      stop("LocalSourceExecutionProfileNotSupported")
-    }
-    let source = if source_free || original_file {
-      None
-    } else {
-      let source_file = settings.source_file.unwrap_or_else(() => {
-        stop("LocalSourceInstallationRequired")
-      })
-      let installed = local_source_installation(
-        @utf8.decode(
-          local_host_result(host.selected_configuration(source_file)),
-        ) catch {
-          _ => stop("InvalidLocalSourceInstallation")
-        },
-      )
-      Some(installed)
+    if !source_free && !original_file {
+      stop("LocalBusinessProgramUnavailable")
     }
     if source_free && run.source_free is None {
       stop("LocalValuesInstallationRequired")
     }
-    let runtime_selection = match business {
-      None =>
-        host.packaged_runtime_assets_for_submission(
-          reference, preparation, 1000,
-        )
-      Some(original) =>
-        local_business_policy_result(
-          original,
-          original.capture.runtime_submission_assets_in_original_read(
-            reference, preparation, 1000,
-          ),
-        )
-    }
+    let runtime_selection = local_business_policy_result(
+      business,
+      capture.runtime_submission_assets_in_original_read(
+        reference, preparation, 1000,
+      ),
+    )
     let run = match runtime_selection {
       Ok(Accepted) => return observe_original()
       Ok(Pending(None)) =>
-        if model is Some(_) && business is Some(original) {
+        if model is Some(_) {
           let installed = run.source_free.unwrap_or_else(() => {
             stop("LocalValuesInstallationRequired")
           })
@@ -451,8 +326,8 @@ fn local_submission_start(
             source_free: Some(
               local_current_values_installation(
                 installed,
-                original.assets,
-                original.installed_contracts,
+                business.assets,
+                business.installed_contracts,
               ),
             ),
           }
@@ -474,25 +349,12 @@ fn local_submission_start(
       }
       Err(_) => stop("LocalRuntimeSubmissionUnavailable")
     }
-    // The current installed profile must genuinely have zero semantic
-    // completions. No test-side lowering or fabricated empty journal is used.
-    match business {
-      None =>
-        @run_host.issue_prepared_client_local_normalization(prepared).unwrap_or_else(() => {
-            stop("LocalOriginalNormalizationNotInstalled")
-          },
-        )
-        |> ignore
-      Some(original) =>
-        // Business preparation already admitted normalization on this exact
-        // checked owner before acquiring execution or a durable attempt.
-        if !(@local_host.native_client_submitted_preparation(
-            original.preparation,
-          )
-          is Computation(original_prepared) &&
-          physical_equal(original_prepared, prepared)) {
-          stop("LocalBusinessOriginalUnavailable")
-        }
+    // Business preparation admitted normalization on this exact checked
+    // owner before acquiring execution or a durable attempt.
+    if !(@local_host.native_client_submitted_preparation(business.preparation)
+      is Computation(original_prepared) &&
+      physical_equal(original_prepared, prepared)) {
+      stop("LocalBusinessOriginalUnavailable")
     }
     let request = @run_host.prepare_source_free_client_request_identity(
       prepared,
@@ -503,40 +365,24 @@ fn local_submission_start(
       host,
       settings,
       crypto,
-      business~,
-    )
-    let (run, now) = match policy_binding {
-      None => (run, local_utc_now())
-      Some(binding) => {
-        let prepared_policy = match business {
-          None =>
-            binding.prepare_submission_policy(
-              reference,
-              preparation,
-              request,
-              local_utc_now(),
-              @env.now().to_double(),
-            )
-          Some(original) =>
-            local_business_policy_result(
-              original,
-              original.capture.prepare_run_policy_in_original_read(
-                binding,
-                reference,
-                preparation,
-                request,
-                local_utc_now(),
-                @env.now().to_double(),
-              ),
-            )
-        }
-        match prepared_policy {
-          Ok(Accepted(_)) => return observe_original()
-          Ok(Pending(policy, issued_at)) =>
-            ({ ..run, retention: policy, }, issued_at)
-          Err(_) => stop("LocalRunPolicyPreparationUnavailable")
-        }
-      }
+      business=Some(business),
+    ).unwrap_or_else(() => stop("LocalRunPolicyOriginalUnavailable"))
+    let (run, now) = match
+      local_business_policy_result(
+        business,
+        capture.prepare_run_policy_in_original_read(
+          policy_binding,
+          reference,
+          preparation,
+          request,
+          local_utc_now(),
+          @env.now().to_double(),
+        ),
+      ) {
+      Ok(Accepted(_)) => return observe_original()
+      Ok(Pending(policy, issued_at)) =>
+        ({ ..run, retention: policy, }, issued_at)
+      Err(_) => stop("LocalRunPolicyPreparationUnavailable")
     }
     if !@publication.result_retention_intervals_valid(run.retention) ||
       !(@publication.result_retention_interval_state(run.retention, now)
@@ -547,36 +393,13 @@ fn local_submission_start(
       local_input_cursor(@publication.publication_contract_json(run.retention)),
     ).unwrap_or_else(() => stop("InvalidLocalResultRetentionPolicy"))
     let until = run_text(retention, "available_until")
-    let compilation : @run_host.ClientRunCompilation = match (model, business) {
-      (Some(model), _) => @run_host.Tasks(model.compilation)
-      (None, Some(original)) => original.request_compilation(run)
-      (None, None) => {
-        let manifests = @run_host.admit_client_compilation_manifests(
-          @compiler_environment.compiler_grammar_manifest_wire(),
-          @compiler_environment.compiler_barrier_contract_manifest_wire(),
-          10000,
-          1000,
-          20,
-        ).unwrap_or_else(() => stop("LocalCompilerManifestUnavailable"))
-        let original = @run_host.issue_prepared_client_task_compilation(
-          prepared,
-          manifests,
-          @run_host.prepared_client_values_sequence_limits(prepared),
-          1000,
-          1000,
-          65536,
-          8192,
-          64,
-        ).unwrap_or_else(() => stop("LocalCompilationNotReady"))
-        @run_host.Tasks(original)
-      }
+    let compilation : @run_host.ClientRunCompilation = match model {
+      Some(model) => @run_host.Tasks(model.compilation)
+      None => business.request_compilation(run)
     }
     let (compiled, definition) = {
       let configuration_cid = local_host_result(
-        match business {
-          None => host.configuration()
-          Some(original) => original.capture.configuration_in_original_read()
-        },
+        capture.configuration_in_original_read(),
       ).configuration_cid()
       let compiled = match compilation {
         @run_host.Values(original) =>
@@ -614,123 +437,50 @@ fn local_submission_start(
       ).unwrap_or_else(() => stop("LocalRunDefinitionNotReady"))
       (compiled, definition)
     }
-    if business is Some(original) {
-      // Each branch transfers the same prepared Request to its managed Run.
-      match model {
-        Some(model) =>
-          original.prepare_model_run(model, request, compiled, definition)
-        None => original.adopt_request_run(request, compiled, definition)
-      }
+    // Each branch transfers the same prepared Request to its managed Run.
+    match model {
+      Some(model) =>
+        business.prepare_model_run(model, request, compiled, definition)
+      None => business.adopt_request_run(request, compiled, definition)
     }
     let terminal_content = @run_host.client_compiled_run_serialization(compiled)
       is Some(_)
-    if terminal_content &&
-      (!source_free || model is Some(_) || business is None) {
+    if terminal_content && (!source_free || model is Some(_)) {
       stop("LocalSerializationExecutionUnavailable")
     }
-    let accepted : Result[
-      @local_host.NativeClientSubmittedIntentRecord,
-      @local_host.NativeClientRunJournalIssue,
-    ] = match policy_binding {
-      None =>
-        match business {
-          None =>
-            journal.accept_submitted_run(
-              epoch,
-              reference,
-              preparation,
-              request,
-              compiled,
-              definition,
-              scope,
-              current(),
-              @env.now().to_double(),
-            )
-          Some(original) =>
-            match
-              original.capture.accept_submitted_run_in_original_read(
-                settings.principal,
-                settings.connection,
-                scope,
-                reference,
-                preparation,
-                request,
-                compiled,
-                definition,
-                @env.now().to_double(),
-              ) {
-              Ok(value) => Ok(value)
-              Err(@local_host.Journal(issue)) => Err(issue)
-              Err(issue) => {
-                original.original.retain_primary(CommandAdoption(issue))
-                match issue {
-                  @local_host.InstallationReadTransactionFailure(_, journal) if journal.requires_transaction_reconciliation() =>
-                    Err(journal)
-                  _ => stop("LocalRunAdmissionUnavailable")
-                }
-              }
-            }
-        }
-      Some(binding) =>
-        match business {
-          None =>
-            binding.accept_issued_submitted_run_policy(
-              reference,
-              preparation,
-              request,
-              compiled,
-              definition,
-              run.retention,
-              now,
-              @env.now().to_double(),
-            )
-          Some(original) =>
-            local_business_policy_result(
-              original,
-              original.capture.accept_issued_policy_run_in_original_read(
-                binding,
-                reference,
-                preparation,
-                request,
-                compiled,
-                definition,
-                run.retention,
-                now,
-                @env.now().to_double(),
-                managed=if original.file_source is Some(_) {
-                  original.original.business.bind(business => {
-                    business.request_run
-                  })
-                } else {
-                  None
-                },
-              ),
-            )
-        }
-    }
+    let accepted = local_business_policy_result(
+      business,
+      capture.accept_issued_policy_run_in_original_read(
+        policy_binding,
+        reference,
+        preparation,
+        request,
+        compiled,
+        definition,
+        run.retention,
+        now,
+        @env.now().to_double(),
+        managed=if original_file {
+          business.original.business.bind(owner => owner.request_run)
+        } else {
+          None
+        },
+      ),
+    )
     match accepted {
       Ok(_) => ()
       // Another accepted observer wins the same request. Its immutable original
       // is the only result to return; this candidate never begins physical work.
-      Err(ForeignRun | ChangedIntent) if policy_binding is Some(binding) => {
-        let saved_policy = match business {
-          None =>
-            binding.lookup_submitted_run_policy(
-              reference,
-              request,
-              @env.now().to_double(),
-            )
-          Some(original) =>
-            local_business_policy_result(
-              original,
-              original.capture.lookup_run_policy_in_original_read(
-                binding,
-                reference,
-                request,
-                @env.now().to_double(),
-              ),
-            )
-        }
+      Err(ForeignRun | ChangedIntent) => {
+        let saved_policy = local_business_policy_result(
+          business,
+          capture.lookup_run_policy_in_original_read(
+            policy_binding,
+            reference,
+            request,
+            @env.now().to_double(),
+          ),
+        )
         saved_policy.unwrap_or_else(() => stop("LocalRunAdmissionUnavailable"))
         |> ignore
         return observe_original()
@@ -742,25 +492,15 @@ fn local_submission_start(
     }
     if source_free || original_file {
       local_retain_values_policy_originals(
-        host,
-        settings,
-        crypto,
-        request,
-        prepared,
-        compiled,
-        definition,
-        business~,
+        business, settings, request, prepared, compiled, definition,
       )
     }
-    if settings.read_file is Some(file) {
+    if business.configuration.adopted_sdk() is None &&
+      settings.read_file is Some(file) {
       let read = local_read_installation_or_stop(
         @utf8.decode(
           local_host_result(
-            match business {
-              None => host.selected_configuration(file)
-              Some(original) =>
-                original.capture.selected_configuration_in_original_read(file)
-            },
+            capture.selected_configuration_in_original_read(file),
           ),
         ) catch {
           _ => stop("InvalidLocalReadPolicyOriginal")
@@ -768,340 +508,47 @@ fn local_submission_start(
       )
       if read.enabled() && !source_free && !original_file {
         local_retain_values_policy_originals(
-          host,
-          settings,
-          crypto,
-          request,
-          prepared,
-          compiled,
-          definition,
-          business~,
+          business, settings, request, prepared, compiled, definition,
         )
       }
     }
-    let managed_path = match business {
-      None => host.managed_root_path()
-      Some(original) => original.capture.managed_root_path_in_original_read()
-    }
-    let managed = local_host_result(managed_path).unwrap_or_else(() => {
-      stop("LocalManagedRootRequired")
-    })
-    let store = match business {
-      Some(original) => original.open_store(sqlite, managed, run)
-      None => {
-        let root = @local_filesystem.open_private_root(managed).unwrap_or_else(() => {
-          stop("LocalManagedRootUntrusted")
-        })
-        if root
-          .inspect_directory(run.store_name)
-          .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
-          is None {
-          root
-          .create_directory(run.store_name)
-          .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
-          |> ignore
-        }
-        root
-        .open_child(run.store_name)
-        .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
-        .private_ownership()
-        .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
-        |> ignore
-        @local_store.open_store(
-          sqlite,
-          managed + "/" + run.store_name,
-          run.store_authority_cid,
-          run.store_capacity_bytes,
-          run.store_objects,
-          run.store_record_bytes,
-        ).unwrap_or_else(() => stop("LocalResultStoreUnavailable"))
-      }
-    }
-    let reply = {
-      errdefer (if business is None && !(store.close() is Ok(true)) {
-        stop("LocalResultStoreCleanupPending")
-      })
-      let binding = @local_host.install_native_client_cancellation_publication(
-        store,
-        run.namespace_id,
-        65536,
-        8192,
-        64,
-      ).unwrap_or_else(() => stop("LocalPublicationBindingUnavailable"))
-      match business {
-        None =>
-          journal
-          .bind_installed_publication(request, binding, current)
-          .unwrap_or_else(() => stop("LocalPublicationBindingUnavailable"))
-        Some(original) =>
-          local_host_result(
-            original.capture.bind_installed_publication_in_original_read(
-              settings.principal,
-              settings.connection,
-              request,
-              binding,
-            ),
-          )
-      }
-      if terminal_content {
-        guard business is Some(original) else {
-          stop("LocalBusinessOriginalUnavailable")
-        }
-        local_execute_original_publish_terminal_content(
-          original, settings, run, compiled, definition, prepared, request, reference,
-          attempt, store,
-        )
-      } else if source_free {
-        match business {
-          Some(original) =>
-            local_execute_original_publish_values(
-              original, settings, run, compiled, definition, prepared, request, reference,
-              attempt, store,
-            )
-          None =>
-            local_execute_publish_values(
-              host, settings, run, prepared, compiled, definition, request, reference,
-              attempt, crypto, store, current,
-            )
-        }
-      } else if original_file {
-        guard business is Some(original) else {
-          stop("LocalBusinessOriginalUnavailable")
-        }
-        local_execute_original_publish_file_source(
-          original, settings, run, compiled, definition, prepared, request, reference,
-          attempt, store,
-        )
-      } else {
-        let source = source.unwrap()
-        guard host.authorize({
-            principal: settings.principal,
-            connection: settings.connection,
-            resource: source.source_ref,
-            operation: "read",
-          })
-          is Ok(Allow(_)) else {
-          stop("LocalSourceAuthorizationDenied")
-        }
-        let library = @duckdb.load_library(source.library_path).unwrap_or_else(() => {
-          stop("NativeLocalSourceUnavailable")
-        })
-        let configuration = (source.configuration)(
-          library,
-          managed + "/" + source.database_file,
-        )
-        let work = host
-          .open_source_work(
-            crypto,
-            settings.principal,
-            settings.connection,
-            request,
-            prepared,
-            compiled,
-            definition,
-            configuration,
-            attempt,
-            local_utc_now,
-          )
-          .unwrap_or_else(() => stop("LocalOriginalSourceWorkUnavailable"))
-        let result = {
-          errdefer (if !work.close() { stop("LocalSourceCleanupPending") })
-          for
-            task in 1..<@strategy.graph_task_count(
-              @run_host.prepared_client_graph(prepared),
-            ) {
-            work
-            .execute_task(task)
-            .unwrap_or_else(() => stop("LocalSourceComputeUnavailable"))
-          }
-          local_publish_source(
-            work, host, settings, run, configuration, compiled, definition, request,
-            reference, attempt, crypto, store,
-          )
-        }
-        if !work.close() {
-          stop("LocalSourceCleanupPending")
-        }
-        result
-      }
-    }
-    if business is None && !(store.close() is Ok(true)) {
-      stop("LocalResultStoreCleanupPending")
-    }
-    match business {
-      Some(_) => reply
-      None =>
-        local_public_run_state_reply(
-          host, settings, crypto, reference, public_run, reply,
-        )
+    let managed = local_host_result(
+      capture.managed_root_path_in_original_read(),
+    ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
+    let store = business.open_store(sqlite, managed, run)
+    let binding = @local_host.install_native_client_cancellation_publication(
+      store,
+      run.namespace_id,
+      65536,
+      8192,
+      64,
+    ).unwrap_or_else(() => stop("LocalPublicationBindingUnavailable"))
+    local_host_result(
+      capture.bind_installed_publication_in_original_read(
+        settings.principal,
+        settings.connection,
+        request,
+        binding,
+      ),
+    )
+    if terminal_content {
+      local_execute_original_publish_terminal_content(
+        business, settings, run, compiled, definition, prepared, request, reference,
+        attempt, store,
+      )
+    } else if source_free {
+      local_execute_original_publish_values(
+        business, settings, run, compiled, definition, prepared, request, reference,
+        attempt, store,
+      )
+    } else {
+      local_execute_original_publish_file_source(
+        business, settings, run, compiled, definition, prepared, request, reference,
+        attempt, store,
+      )
     }
   } catch {
     ClientStop(message) =>
       stop(local_run_submission_failure(selection, message))
   }
-}
-
-///|
-fn local_publish_source(
-  work : @local_host.NativeClientSourceWork,
-  host : @local_host.NativeLocalHostConnection,
-  settings : LocalHostSettings,
-  run : LocalRunInstallation,
-  configuration : @source_owner.ResidentSourceComputeConfiguration,
-  compiled : @run_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  request : @run_host.ClientRequestIdentity,
-  reference : @local_host.NativeClientSubmissionReference,
-  attempt : String,
-  crypto : @local_crypto.Library,
-  store : @local_store.Store,
-) -> String raise ClientStop {
-  let limits = local_result_output_limits(run, configuration)
-  let (_, logical, observation, _) = work
-    .publication_invocation(limits, 65536, 8192, 64)
-    .unwrap_or_else(() => stop("LocalSourcePublicationEvidenceUnavailable"))
-  let policy = local_publication_field(observation, "data_policy_cid")
-  let input = local_publication_field(logical, "logical_relation_cid")
-  let result : @local_publication.NativeCapturedResultPublicationContext = {
-    retention: run.retention,
-    computation_contract_cid: @publication.publication_contract_identity(
-      @run_host.client_compiled_run_plan(compiled),
-    ),
-    input_relation_cids: [input],
-    scope_cid: @publication.publication_contract_identity(definition),
-    effective_data_policy_cid: policy,
-    store_authority_cid: run.store_authority_cid,
-    material_generation_cid: local_generation_cid(crypto),
-    max_payload_bytes: run.result_payload_bytes,
-  }
-  let authoring = @publication.seal_run_evidence_value(
-    "authoring_context",
-    encode_request_json(
-      Json::object(
-        Map([
-          ("version", Json::string("actql-authoring-context/0.1")),
-          (
-            "program_definition_cid",
-            Json::string(@run_host.client_request_program_cid(request)),
-          ),
-          ("annotations", Json::array([])),
-        ]),
-      ),
-      65536,
-    ),
-    65536,
-    8192,
-    64,
-  ).unwrap_or_else(() => stop("LocalAuthoringEvidenceUnavailable"))
-  let publisher = host
-    .bind_run_publisher(
-      crypto,
-      settings.principal,
-      settings.connection,
-      request,
-      definition,
-      settings.run_file.unwrap_or_else(() => {
-        stop("LocalRunInstallationRequired")
-      }),
-      store,
-    )
-    .unwrap_or_else(() => stop("LocalPublisherAuthorityUnavailable"))
-  let now = local_utc_now()
-  let intent : @local_publication.NativeRunPublicationIntent = {
-    namespace_id: run.namespace_id,
-    authority_scope_cid: @run_host.client_request_authority_scope_cid(request),
-    publication_policy_cid: publisher.publication_policy_cid(),
-    publication_target_cid: run.store_authority_cid,
-    requested_at: now,
-  }
-  let occurrence : @local_publication.NativeRunPublicationOccurrence = {
-    attempt_id: attempt,
-    fence_cid: local_generation_cid(crypto),
-    external_idempotency_key: None,
-    started_at: now,
-    committed_at: now,
-  }
-  let service = work
-    .install_publication_service(
-      store,
-      run.namespace_id,
-      _ => publisher.current(),
-      65536,
-      8192,
-      64,
-      request_authorize=Some((context, facts) => {
-        publisher.authorize_request(context, facts)
-      }),
-    )
-    .unwrap_or_else(() => stop("LocalPublicationAuthorityUnavailable"))
-  let pending = work
-    .prepare_local_publication(
-      service, result, authoring, intent, occurrence, limits, 65536, 8192, 64,
-    )
-    .unwrap_or_else(() => stop("LocalResultPublicationNotReady"))
-  // A commit error is not proof of no publication. Leave the original private
-  // material/attempt with its Store for formal reconciliation, never delete it.
-  let published = pending
-    .commit()
-    .unwrap_or_else(() => stop("LocalPublicationNeedsReconciliation"))
-  if !published.committed {
-    stop("LocalPublicationNeedsReconciliation")
-  }
-  local_run_publication_reply(
-    definition, request, reference, run, compiled, published,
-  )
-}
-
-///|
-fn local_run_publication_reply(
-  definition : @publication.PublicationContract,
-  request : @run_host.ClientRequestIdentity,
-  reference : @local_host.NativeClientSubmissionReference,
-  run : LocalRunInstallation,
-  compiled : @run_host.ClientCompiledRun,
-  published : @local_publication.NativeRunPublicationResult,
-) -> String raise ClientStop {
-  let run_ref = local_original_run_reference(
-    definition,
-    @run_host.client_request_authority_scope_cid(request),
-  )
-  let submission_ref = @json.parse(
-    @local_host.native_client_submission_reference_wire(reference),
-  ) catch {
-    _ => stop("InvalidSubmissionRef")
-  }
-  encode_request_json(
-    Json::object(
-      Map([
-        ("kind", Json::string("local_run_published")),
-        ("mode", Json::string("local")),
-        ("ref", run_ref),
-        ("submissionRef", submission_ref),
-        ("requestId", Json::string(@run_host.client_request_caller_id(request))),
-        (
-          "runDefinitionCid",
-          Json::string(@publication.publication_contract_identity(definition)),
-        ),
-        ("namespaceId", Json::string(run.namespace_id)),
-        (
-          "authorityScopeCid",
-          Json::string(@run_host.client_request_authority_scope_cid(request)),
-        ),
-        ("publicIndexEntryCid", Json::string(published.public_index_entry_cid)),
-        (
-          "publicationAttemptCid",
-          Json::string(published.publication_attempt_cid),
-        ),
-        (
-          "resultNames",
-          Json::array(
-            @run_host.client_compiled_run_result_names(compiled).map(
-              Json::string,
-            ),
-          ),
-        ),
-      ]),
-    ),
-    8192,
-  )
 }

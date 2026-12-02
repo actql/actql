@@ -1,0 +1,355 @@
+///|
+/// Bind the real Pending Run before the Host awaits its installed authorizer.
+/// The returned Definition comes from that same original, not a copied Ref.
+#export_name("clientReadNodeValuesPendingStart")
+pub fn client_read_node_values_pending_start(
+  accepted : @publication_host.ClientLocalNodeValuesFirstWrite,
+  reference_wire : String,
+  requested : @publication_host.ClientRequestIdentity,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  current : () -> Bool,
+) -> Result[
+  (
+    @publication_host.ClientLocalNodeValuesPendingStart,
+    @publication.PublicationContract,
+    String,
+    String,
+    String,
+  ),
+  Int,
+] {
+  if !current() {
+    return Err(1)
+  }
+  guard @publication_host.admit_client_submission_reference_record(
+      reference_wire,
+    )
+    is Ok(reference) else {
+    return Err(2)
+  }
+  let result = @publication_host.read_client_local_node_values_pending_start(
+    accepted,
+    reference,
+    requested,
+    (namespace_name, key, limit) => {
+      client_node_submission_read_point(
+        physical_read, namespace_name, key, limit,
+      )
+    },
+    stage => client_fund_node_submitted_journal_decode(stage, fund_submission),
+    2,
+  )
+  if !current() {
+    return Err(1)
+  }
+  result.bind(pending => {
+    let (_, request, definition) = @publication_host.client_local_node_values_pending_start_originals(
+      pending,
+    )
+    guard @publication.run_definition_namespace(definition)
+      is Some(namespace_id) else {
+      return Err(2)
+    }
+    Ok(
+      (
+        pending,
+        definition,
+        namespace_id,
+        @publication_host.client_request_authority_scope_cid(request),
+        @publication.publication_contract_identity(definition),
+      ),
+    )
+  })
+}
+
+///|
+fn prepare_node_values_start_step(
+  pending : @publication_host.ClientLocalNodeValuesPendingStart,
+  requested : @publication_host.ClientRequestIdentity,
+  authorization : Bool,
+  publication : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  dispatch : @publication_host.ClientLocalNodeValuesObservedStartStep?,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_decode : ClientNodeJournalDecodeFunding,
+  fund_encode : (Int, Int, Int) -> Bool,
+  current : () -> Bool,
+) -> Result[
+  @publication_host.ClientLocalNodeValuesStartStep,
+  @publication_host.ClientLocalNodeValuesStartIssue[Int],
+] {
+  if !current() {
+    return Err(@publication_host.Observation(1))
+  }
+  let result = @publication_host.prepare_client_local_node_values_start_step(
+    pending,
+    requested,
+    authorization,
+    publication,
+    (namespace_name, key, limit) => {
+      client_node_submission_read_point(
+        physical_read, namespace_name, key, limit,
+      )
+    },
+    stage => client_fund_node_submitted_journal_decode(stage, fund_submission),
+    stage => client_fund_node_run_journal_decode(stage, fund_decode),
+    (bytes, nodes, depth) => {
+      if fund_encode(bytes, nodes, depth) {
+        Ok(())
+      } else {
+        Err(@publication_host.CapacityExceeded)
+      }
+    },
+    2,
+    dispatch~,
+  )
+  if !current() {
+    return Err(@publication_host.Observation(1))
+  }
+  result
+}
+
+///|
+struct ClientNodeValuesDispatchStep {
+  step : @publication_host.ClientLocalNodeValuesStartStep
+}
+
+///|
+#export_name("clientPrepareNodeValuesStartStep")
+pub fn client_prepare_node_values_dispatch_step(
+  pending : @publication_host.ClientLocalNodeValuesPendingStart,
+  requested : @publication_host.ClientRequestIdentity,
+  authorization : Bool,
+  publication : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_decode : ClientNodeJournalDecodeFunding,
+  fund_encode : (Int, Int, Int) -> Bool,
+  current : () -> Bool,
+) -> Result[
+  ClientNodeValuesDispatchStep,
+  @publication_host.ClientLocalNodeValuesStartIssue[Int],
+] {
+  prepare_node_values_start_step(
+    pending,
+    requested,
+    authorization,
+    publication,
+    None,
+    physical_read,
+    fund_submission,
+    fund_decode,
+    fund_encode,
+    current,
+  ).map(step => { step, })
+}
+
+///|
+/// Require all three exact predecessors. A revision-only CAS cannot detect
+/// a changed Run body at the same generation.
+fn visit_node_values_start_step_storage(
+  selected : @publication_host.ClientLocalNodeValuesStartStep,
+  guard_row : (String, String, Double, Double, Bytes) -> Bool,
+  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
+) -> Bool {
+  let (guards, run, next) = @publication_host.client_local_node_values_start_step_rows(
+    selected,
+  )
+  guards.push({ namespace_name: "client_runs", row: run, })
+  client_visit_node_submission_exact_rows(guards, guard_row) &&
+  client_visit_node_submission_mutation(
+    "client_runs",
+    run.key,
+    Some(run.revision),
+    next,
+    mutation,
+  )
+}
+
+///|
+#export_name("clientVisitNodeValuesStartStepStorage")
+pub fn client_visit_node_values_dispatch_step_storage(
+  selected : ClientNodeValuesDispatchStep,
+  guard_row : (String, String, Double, Double, Bytes) -> Bool,
+  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
+) -> Bool {
+  visit_node_values_start_step_storage(selected.step, guard_row, mutation)
+}
+
+///|
+/// Read the exact durable successor in this Store. This projection supplies
+/// no acknowledgement of a lost COMMIT reply and never invokes Compute.
+fn observe_node_values_start_step(
+  selected : @publication_host.ClientLocalNodeValuesStartStep,
+  reference_wire : String,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  current : () -> Bool,
+) -> Result[@publication_host.ClientLocalNodeValuesObservedStartStep, Int] {
+  if !current() {
+    return Err(1)
+  }
+  guard @publication_host.admit_client_submission_reference_record(
+      reference_wire,
+    )
+    is Ok(reference) else {
+    return Err(2)
+  }
+  let result = @publication_host.observe_client_local_node_values_start_step(
+    selected,
+    reference,
+    (namespace_name, key, limit) => {
+      client_node_submission_read_point(
+        physical_read, namespace_name, key, limit,
+      )
+    },
+    stage => client_fund_node_submitted_journal_decode(stage, fund_submission),
+    2,
+  )
+  if !current() {
+    return Err(1)
+  }
+  result
+}
+
+///|
+#export_name("clientObserveNodeValuesStartStep")
+pub fn client_observe_node_values_dispatch_step(
+  selected : ClientNodeValuesDispatchStep,
+  reference_wire : String,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  current : () -> Bool,
+) -> Result[@publication_host.ClientLocalNodeValuesObservedStartStep, Int] {
+  observe_node_values_start_step(
+    selected.step,
+    reference_wire,
+    physical_read,
+    fund_submission,
+    current,
+  )
+}
+
+///|
+struct ClientNodeValuesPhysicalClaim {
+  step : @publication_host.ClientLocalNodeValuesStartStep
+  receipt : @publication_host.ClientLocalNodeValuesExecutionOwnerReceipt
+}
+
+///|
+/// Retain the selected physical successor and the receipt for that exact Run.
+#export_name("clientPrepareNodeValuesPhysicalClaim")
+pub fn client_prepare_node_values_physical_claim(
+  pending : @publication_host.ClientLocalNodeValuesPendingStart,
+  requested : @publication_host.ClientRequestIdentity,
+  dispatch : @publication_host.ClientLocalNodeValuesObservedStartStep,
+  reference_wire : String,
+  token : String,
+  anchor_identity : String,
+  anchor_device : String,
+  anchor_inode : String,
+  publication : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_decode : ClientNodeJournalDecodeFunding,
+  fund_encode : (Int, Int, Int) -> Bool,
+  current : () -> Bool,
+) -> Result[
+  ClientNodeValuesPhysicalClaim,
+  @publication_host.ClientLocalNodeValuesStartIssue[Int],
+] {
+  let (original, _, _) = @publication_host.client_local_node_values_pending_start_originals(
+    pending,
+  )
+  guard @publication_host.admit_client_submission_reference_record(
+      reference_wire,
+    )
+    is Ok(reference) &&
+    @publication_host.client_submission_reference_record_wire(original) ==
+    @publication_host.client_submission_reference_record_wire(reference) else {
+    return Err(@publication_host.ChangedOriginal)
+  }
+  let owner : @publication_host.ClientLocalExecutionOwnerOriginal = {
+    token,
+    anchor_identity,
+    anchor_device,
+    anchor_inode,
+  }
+  prepare_node_values_start_step(
+    pending,
+    requested,
+    true,
+    publication,
+    Some(dispatch),
+    physical_read,
+    fund_submission,
+    fund_decode,
+    fund_encode,
+    current,
+  ).bind(step => {
+    @publication_host.prepare_client_local_node_values_execution_owner_receipt(
+      step, owner,
+    )
+    .map(receipt => { step, receipt, })
+    .map_err(_ => @publication_host.ChangedOriginal)
+  })
+}
+
+///|
+#export_name("clientVisitNodeValuesPhysicalClaimStorage")
+pub fn client_visit_node_values_physical_claim_storage(
+  claim : ClientNodeValuesPhysicalClaim,
+  guard_row : (String, String, Double, Double, Bytes) -> Bool,
+  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
+) -> Bool {
+  let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
+    claim.receipt,
+  )
+  visit_node_values_start_step_storage(claim.step, guard_row, mutation) &&
+  client_visit_node_submission_mutation(
+    key.namespace_name,
+    key.key,
+    None,
+    body,
+    mutation,
+  )
+}
+
+///|
+/// A Read can establish exact durable receipt data, without acknowledging
+/// that the physical write reply ever reached the original Host caller.
+#export_name("clientObserveNodeValuesPhysicalClaim")
+pub fn client_observe_node_values_physical_claim(
+  claim : ClientNodeValuesPhysicalClaim,
+  reference_wire : String,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  current : () -> Bool,
+) -> Result[Unit, Int] {
+  observe_node_values_start_step(
+    claim.step,
+    reference_wire,
+    physical_read,
+    fund_submission,
+    current,
+  ).bind(_ => {
+    let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
+      claim.receipt,
+    )
+    match
+      client_node_submission_read_point(
+        physical_read,
+        key.namespace_name,
+        key.key,
+        body.length().to_int64(),
+      ) {
+      Ok(Some(row)) if row.key == key.key &&
+        row.revision == 0L &&
+        row.body == body &&
+        current() => Ok(())
+      Err(issue) => Err(issue)
+      _ => Err(2)
+    }
+  })
+}

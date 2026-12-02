@@ -120,6 +120,54 @@ pub fn prepare_installed_sequence_contracts(
 }
 
 ///|
+/// Admit the same Compute original selected by the checked Run document.
+/// Reuse a held contract token only on equality of all four original wires.
+/// The Host still verifies physical custody and current authority.
+pub fn admit_client_local_shared_compute_original(
+  body : Bytes,
+  registry : String,
+  values : String,
+  fragment : String,
+  ordered : String?,
+  installed : ClientInstalledSequenceContracts?,
+) -> Result[ClientInstalledSequenceContracts, ClientInstalledManagedRunIssue] {
+  guard @publication_host.client_local_product_compute_original(
+      registry, values, fragment, ordered,
+    )
+    is Ok(wire) &&
+    @utf8.encode(wire) == body else {
+    return Err(Unsupported)
+  }
+  if installed is Some(selected) &&
+    client_local_sequence_original_matches(
+      selected, registry, values, fragment, ordered,
+    ) {
+    return Ok(selected)
+  }
+  prepare_installed_sequence_contracts(
+    registry,
+    values,
+    Some(fragment),
+    ordered,
+  )
+}
+
+///|
+fn client_local_sequence_original_matches(
+  installed : ClientInstalledSequenceContracts,
+  registry : String,
+  values : String,
+  fragment : String,
+  ordered : String?,
+) -> Bool {
+  let original = installed.original
+  original.registry_body == registry &&
+  original.values_body == values &&
+  original.fragment_body == Some(fragment) &&
+  original.ordered_body == ordered
+}
+
+///|
 // Optional bodies select already admitted capabilities, not another admission.
 // A Values-only prefix may omit fragment/ordered support from a fuller bundle.
 fn client_local_sequence_selection_matches(

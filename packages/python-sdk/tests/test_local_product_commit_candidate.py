@@ -20,7 +20,7 @@ class ProductCommitCandidateTests(unittest.TestCase):
         previous = core._call
         requests, advances, faults = [], [], {}
         def call(family, name, *args):
-            if family == 'publication' and name in ('prepare_commit', 'advance_commit', 'commit_progress', 'finish_commit'):
+            if family == 'publication' and name in ('prepare_commit', 'advance_commit', 'finish_commit'):
                 calls.append((family, name, args))
                 if name in faults: return faults[name]
                 if name == 'prepare_commit':
@@ -32,8 +32,9 @@ class ProductCommitCandidateTests(unittest.TestCase):
                     self.assertTrue(packet['committed_at'].endswith('Z'))
                     held.reader.root.observe_completed_reader(held.reader)
                     requests.append(handle)
-                if name == 'advance_commit': advances.append(args[-1])
-                if name == 'commit_progress': return int(len(advances) >= 2) if args[-1] == 0 else 16
+                if name == 'advance_commit':
+                    advances.append(args[-1])
+                    return 32 + int(len(advances) >= 2)
                 return 0
             if family == 'publication_commit_export' and name == 'count': return 8
             return previous(family, name, *args)
@@ -59,7 +60,7 @@ class ProductCommitCandidateTests(unittest.TestCase):
             self.assertEqual(advances, [256, 256])
             self.assertFalse(host._publication_write_attempts)
             self.assertIsNone(host._pending_publication_write)
-            self.assertFalse(any(f == 'publication' and n in ('prepare_observation', 'finish_observation')
+            self.assertFalse(any(f == 'publication' and n in ('prepare_observation', 'advance_wait_observation')
                                  for f, n, _ in calls[before:]))
             self.assertEqual(sum(f == 'publication' and n == 'finish_commit' for f, n, _ in calls), 1)
             self.assertIs(core._loans[request.ticket], request)

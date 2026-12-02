@@ -9,6 +9,7 @@ import {CapturedRunPublicationError,
   runPublishedCapturedStrategy} from './entry.mjs';
 import {acquiredTaskPublicationPlan, acquiredMultiTaskPublicationPlan,
   localContractLimits, sourceFreePlanExecutionOwner} from './local-values-plan.mjs';
+import {sourceFreeValuesPolicyOriginal} from './local-source-free-plan.mjs';
 import {installedSourceFor} from './installed-source.mjs';
 import {ordinarySourceDescriptors, verifyOrdinarySourceBinding} from './ordinary-source-binding.mjs';
 import {acquisitionEndHandoff} from '../host-common/acquisition-outcome.mjs';
@@ -37,7 +38,9 @@ import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {openClientRequestJournal} from './client-request-journal.mjs';
+import type {bindNodeValuesDispatch} from './client-values-dispatch-reservation.mjs';
 import type {installClientRunSample} from './client-run-plan.mjs';
+import type {SelectNodeModelJournal} from './installed-model-continuation.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Ref = WireRunRef;
@@ -144,6 +147,9 @@ type Plan = PreparedPlan | (ReturnType<typeof acquiredTaskPublicationPlan<unknow
 type Held = {
   plan?: Plan; preparedSource?: Prepared; preparedSourceAccess?: SourceAccess;
   preparedSources?: readonly PreparedMember[]; managedRun?: unknown;
+  valuesDispatch?: ReturnType<typeof bindNodeValuesDispatch>;
+  completePublication?: NonNullable<Parameters<typeof runPublishedCapturedStrategy>[11]>;
+  selectModelJournal?: SelectNodeModelJournal;
   sampleProfile?: string;
   prepareSampleStart?: ReturnType<typeof installNodeRelationSampleStart>;
   debugEntryExpiresAt?: number;
@@ -167,8 +173,10 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   physicalWorkMayHaveStarted?: boolean; computeStartAttempted?: boolean; stopObserved?: boolean;
   stopObservationPending?: boolean; failureObservationPending?: boolean; finishPending?: boolean;
   releasePending?: boolean; unresolvedCleanup?: boolean; borrowedSources?: boolean; publicationCommitted?: boolean;
-  promise?: Promise<unknown>; finished?: () => unknown; retirePreparation?: () => void;
+  promise?: Promise<unknown>; publicationWait?: Promise<void>; finished?: () => unknown; retirePreparation?: () => void;
   observeStopped?: (outcome: Terminal) => unknown; terminalOutcome?: Terminal;
+  observeSettledExecution?: (receipt: object) => Promise<unknown>;
+  valuesStop?: {retainExecution?: (execution: Execution) => void; checkpoint?: InferResult['checkpoint']};
   cleanupOwner?: Execution; cleanupHandle?: FailureHandle;
   acquisitionLedger?: unknown; pendingSetup?: unknown; sourceCapture?: Readonly<{close(): unknown}> | Capture;
   sampleProfileObservation?: unknown;
@@ -183,7 +191,7 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
 type Failure = Readonly<{cause?: unknown; code?: unknown; message?: unknown;
   cleanupPending?: boolean; cleanupHandle?: FailureHandle}>;
 type Step = (name: string, detail: unknown) => unknown;
-type JournalPort = Stop['journal'] & CleanupPorts['journal'] & DebugJournal & Pick<Journal,
+type JournalPort = Stop['journal'] & NonNullable<CleanupPorts['journal']> & DebugJournal & Pick<Journal,
   'reservePhysicalStart' | 'sourceOperationConfigured' | 'originalSubmittedIntent' | 'lookupDebugResume'>;
 type CheckpointPort = NonNullable<Stop['checkpoints']> & NonNullable<CleanupPorts['checkpoints']> & Readonly<{
   heldOrigin(requestId: string): unknown;
@@ -201,6 +209,7 @@ type PrepareLedger = (facts: Readonly<{preparedProgram: unknown; plan: Plan; sou
   capacity?: Capacity & Keyed['capacity']; capturedContent?: boolean}>) => unknown;
 type RunInfer = ((facts: PhysicalDispatch & Readonly<{preparationHolder?: unknown;
   acquiredInfer?: unknown; acquiredContent?: unknown; originalPreparation?: unknown;
+  selectModelJournal?: SelectNodeModelJournal;
   submission: Readonly<Record<string, unknown>>}>) => Awaitable<InferResult | undefined>) & {
   prepareKeyedLedger?: PrepareLedger; prepareAcquiredLedger?: PrepareLedger;
   sourceOccurrence?(prepared: unknown, index: number): Occurrence | undefined;
@@ -773,16 +782,31 @@ function selectedSampleAdoption(entry: Entry | undefined, visit: SampleProfile['
   return scope;
 }
 
-export function installNodeClientDispatchOwner({moon, control, journal,
-  store, checkpoints, startRun, hostConnection, beforeDispatch, observed,
-  prepareAcquisition, planFor, sourceProfile, registry, values, fragment,
-  ordered, namespaceId, authorityScopeCid, storeAuthorityCid, now,
-  faultInjection, runInfer, runContent, computeConfigurations = {},
-  observation, preparationCustody, beforePublication, authorizeLogicalObservation, authorizeSampleCapture, prepareSampleStart,
-  prepareDebugEntryResume, assertInstalledModelPreflight,
-  managedComputeRequired = false,
-  retainedRelationOutput = false,
-  runPublished = runPublishedCapturedStrategy}: Options) {
+type ValuesDispatchOptions = Pick<Options, 'moon' | 'control' | 'hostConnection' | 'beforeDispatch' |
+  'observed' | 'registry' | 'values' | 'fragment' | 'ordered' | 'namespaceId' | 'authorityScopeCid' |
+  'storeAuthorityCid' | 'now' | 'preparationCustody' | 'beforePublication' |
+  'retainedRelationOutput' | 'computeConfigurations'> & Readonly<{store: object}>;
+
+export function installNodeClientDispatchOwner(options: Options) {
+  return installClientDispatchOwner(options, options);
+}
+
+export function installNodeValuesClientDispatchOwner(options: ValuesDispatchOptions) {
+  return installClientDispatchOwner(options, undefined);
+}
+
+function installClientDispatchOwner(options: Options | ValuesDispatchOptions, installedJournal: Options | undefined) {
+  const {moon, control, store, hostConnection, beforeDispatch, observed, registry, values, fragment,
+    ordered, namespaceId, authorityScopeCid, storeAuthorityCid, now, preparationCustody, beforePublication,
+    computeConfigurations = {}, retainedRelationOutput = false} = options;
+  const {checkpoints, sourceProfile, faultInjection, runInfer, runContent, observation,
+    authorizeLogicalObservation, authorizeSampleCapture, prepareSampleStart, prepareDebugEntryResume,
+    assertInstalledModelPreflight, managedComputeRequired = installedJournal === undefined,
+    runPublished = runPublishedCapturedStrategy} = installedJournal ?? {};
+  function requireInstalledJournal() {
+    if (installedJournal === undefined) throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
+    return installedJournal;
+  }
   const entries = new Map<string, Entry>();
   let draining = false;
   const capturedRun = moon?.strategyHostRun;
@@ -840,9 +864,16 @@ export function installNodeClientDispatchOwner({moon, control, journal,
     if (typeof authorize !== 'function') throw new Error('ClientRunDebugEntryDenied');
     const current = () => hostConnection(authority) === true &&
       authorize() === true && hostConnection(authority) === true;
-    return journal.lookupDebugResume(ref, {operationId, commandCid, acceptedFromRevision, current, reserve, reserveConstruction}, control);
+    return requireInstalledJournal().journal.lookupDebugResume(ref, {operationId, commandCid, acceptedFromRevision, current, reserve, reserveConstruction}, control);
   };
   const operation = (ref: Ref) => current(ref)?.promise;
+  const waitForPublication = (ref: Ref) => {
+    const entry = current(ref);
+    const running = entry?.promise;
+    const publication = entry?.publicationWait;
+    return running === undefined || publication === undefined
+      ? running ?? publication : Promise.race([running, publication]);
+  };
   const credentialRefusalPending = (ref: Ref) => {
     const entry = current(ref);
     return entry?.requestId !== undefined && entry.settled &&
@@ -855,19 +886,22 @@ export function installNodeClientDispatchOwner({moon, control, journal,
       entry.primaryFailure, control?.executionFailureExplanation);
   };
 
-  const acquireSource = createClientDispatchSourceAcquisition({
-    sourceProfile, now, step, observation, registry, values, fragment, ordered, store,
-    journal, retainedRelationOutput, authorityScopeCid, control,
+  const sourceAcquisition = installedJournal === undefined ? undefined : createClientDispatchSourceAcquisition({
+    sourceProfile, now, step, observation, registry, values, fragment, ordered,
+    store: installedJournal.store, journal: installedJournal.journal, retainedRelationOutput, authorityScopeCid, control,
   });
-
-  const acquireKeyedSources = createClientDispatchKeyedAcquisition({
-    moon, control, runContent, store, registry, values, fragment, ordered,
+  const acquireSource: NonNullable<typeof sourceAcquisition> = (...args) => {
+    if (sourceAcquisition === undefined) throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
+    return sourceAcquisition(...args);
+  };
+  const acquireKeyedSources = installedJournal === undefined ? undefined : createClientDispatchKeyedAcquisition({
+    moon, control, runContent, store: installedJournal.store, registry, values, fragment, ordered,
     step, resourceUsage, now, authorityScopeCid, namespaceId, storeAuthorityCid, retainedRelationOutput,
   });
 
   async function observeStop(entry: Entry) {
-    if (entry.terminalOutcome === 'cancelled' &&
-        !await confirmNodeRunCancellation({ref: entry.ref, journal, store,
+    if (entry.terminalOutcome === 'cancelled' && installedJournal !== undefined &&
+        !await confirmNodeRunCancellation({ref: entry.ref, journal: installedJournal.journal, store: installedJournal.store,
           checkpoints, moon, control, cleanupConfirmed: true, physicalStopConfirmed: true})) {
       entry.terminalOutcome = null;
     }
@@ -882,6 +916,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
     }
     const primary = entry.primaryFailure instanceof CapturedRunPublicationError
       ? entry.primaryFailure.primaryFailure : entry.primaryFailure;
+    const {journal, store} = requireInstalledJournal();
     await observeNodeRunStop({ref: entry.ref, journal, store, checkpoints,
       moon, control, cleanupConfirmed: true, physicalStopConfirmed: true},
     {failureObserved: !entry.abort.signal.aborted && !(primary instanceof DebugPauseHostClosing)});
@@ -890,7 +925,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
   }
 
   const {retire, settleCleanup, finishRun, releaseAcquisition, settleRetainedEntry} = createClientDispatchCleanup({
-    entries, keyOf, moon, journal, control, now, checkpoints, observation, observeStop: observeStop as CleanupPorts['observeStop'],
+    entries, keyOf, moon, journal: installedJournal?.journal, control, now, checkpoints, observation, observeStop: observeStop as CleanupPorts['observeStop'],
     resourceUsage, diagnostic,
   });
   function checkSampleProfile(entry: Entry, requested: unknown, ref: Ref, run: object,
@@ -906,7 +941,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
       entry.sampleProfileObservation = cleanup.call(moon, result);
       throw error;
     }
-    const original = journal.originalSubmittedIntent(requested,
+    const original = requireInstalledJournal().journal.originalSubmittedIntent(requested,
       {namespaceId, sampleRunRef: ref, reserveSampleRead(bytes, previousBytes) {
         control.reserveClientRelationSampleStart(run, requested, execution, definition, setup,
           bytes, false, previousBytes);
@@ -939,19 +974,33 @@ export function installNodeClientDispatchOwner({moon, control, journal,
     if (gate === undefined && checkpoints?.heldOrigin(submission!.requestId)) {
       return Promise.resolve('not_started');
     }
+    const valuesDispatch = held!.valuesDispatch;
+    if (installedJournal === undefined && (valuesDispatch === undefined || held!.completePublication === undefined)) {
+      return Promise.resolve({refused: new Error('ClientNodeValuesDispatchOriginalUnavailable')});
+    }
     let debugResumeCid = held!.debugResumeCid;
     const debugEntryExpiresAt = held!.debugEntryExpiresAt;
     let retainedDebugEntry = held!.retainedDebugEntry;
     delete held!.retainedDebugEntry;
     const parkDebugEntry = debugEntryExpiresAt !== undefined;
     const resumesDebug = parkDebugEntry || debugResumeCid !== undefined;
+    if (valuesDispatch !== undefined && (gate !== undefined || resumesDebug || retainedDebugEntry !== undefined ||
+        held!.managedRun === undefined || held!.plan === undefined || held!.preparedSource !== undefined ||
+        held!.preparedSources !== undefined || held!.keyedSource !== undefined ||
+        Object.hasOwn(held!, 'sampleProfile') || sourceFreeValuesPolicyOriginal(held!.plan) === undefined ||
+        !valuesDispatch.matches(held!.plan, requested, accepted!.ref))) {
+      return Promise.resolve({refused: new Error('ClientNodeValuesDispatchOriginalUnavailable')});
+    }
     let preparationLease = preparationCustody?.begin(submission!);
     let preparedProgram = preparationLease === undefined
       ? submission!.preparedProgram : preparationLease.preparedProgram;
     let reached!: (outcome: DispatchStart) => void;
     const physical = new Promise<DispatchStart>(resolve => { reached = resolve; });
+    let notifyPublication: (() => void) | undefined;
+    const publicationWait = valuesDispatch === undefined ? undefined :
+      new Promise<void>(resolve => { notifyPublication = resolve; });
     const entry: Entry = {ref: accepted!.ref, requestId: submission!.requestId,
-      finished, promise: undefined,
+      finished, promise: undefined, publicationWait,
       reserved: false, settled: false, abort: new AbortController(),
       physicalStarted: false, physicalStartClaimAttempted: false,
       computeStartAttempted: false,
@@ -984,6 +1033,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
         preparationLease = undefined;
       };
     }
+    if (valuesDispatch !== undefined) entry.valuesStop = {};
     entries.set(keyOf(accepted!.ref), entry);
     entry.promise = Promise.resolve().then(async () => {
       // Request preparation can already own unentered Source reads. Keep
@@ -1000,8 +1050,14 @@ export function installNodeClientDispatchOwner({moon, control, journal,
         entry.sourcePreparations ??= [];
         entry.sourcePreparations.push({source: source.adapter, prepared: source.prepared, retire});
       }
-      const claim = await startRun({identity: requested, namespaceId,
-        principalId: actual, connection});
+      const claim = valuesDispatch === undefined
+        ? await requireInstalledJournal().startRun({identity: requested, namespaceId, principalId: actual, connection})
+        : {kind: 'reserved', ref: await valuesDispatch.reserve(held!.plan!, requested, entry.ref)};
+      if (valuesDispatch !== undefined && (claim.ref.namespaceId !== entry.ref.namespaceId ||
+          claim.ref.authorityScopeCid !== entry.ref.authorityScopeCid ||
+          claim.ref.runDefinitionCid !== entry.ref.runDefinitionCid)) {
+        throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
+      }
       if (claim.kind !== 'reserved' &&
           !(claim.kind === 'reconcile' &&
             accepted!.dispatchReserved === true &&
@@ -1012,7 +1068,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
       if (beforeDispatch !== undefined) await beforeDispatch(claim.ref);
       if (entry.abort.signal.aborted) return;
       if (held!.plan === undefined) {
-        held!.plan = planFor(submission!, accepted!.runDefinition!.wire, requested);
+        held!.plan = requireInstalledJournal().planFor(submission!, accepted!.runDefinition!.wire, requested);
       }
       const acquiring = sourceProfile !== undefined &&
         moon.clientProgramAcquisitionCount(preparedProgram) > 0;
@@ -1086,7 +1142,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
               connectorRevision: installedSource.connectorRevision,
               bindingCid: installedSource.connectorBindings[0].bindingCid}})}) ?? installedSource!.sourceAccess;
         const preparedSource = directAccess === held!.preparedSourceAccess ? held!.preparedSource! :
-          await prepareAcquisition(preparedProgram, directAccess, directOccurrence,
+          await requireInstalledJournal().prepareAcquisition(preparedProgram, directAccess, directOccurrence,
             held!.managedRun === undefined ? undefined : held!.preparedSource!);
         const facts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition));
         const keyedAdapter = installedSourceFor(sourceProfile, (facts as readonly [string])[0]);
@@ -1161,7 +1217,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
           const access = checkpoints?.acquisitionAccess(submission!.requestId,
             source.sourceAccess, occurrence) ?? source.sourceAccess;
           const preparedSource = access === source.sourceAccess ? source.prepared :
-            await prepareAcquisition(preparedProgram, access, source.occurrence);
+            await requireInstalledJournal().prepareAcquisition(preparedProgram, access, source.occurrence);
           if (occurrence.installationBinding !== undefined) {
             verifyOrdinarySourceBinding(source.adapter, preparedSource, occurrence.installationBinding);
           }
@@ -1244,7 +1300,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
         const access = checkpoints?.acquisitionAccess(submission!.requestId,
           installedSource!.sourceAccess) ?? installedSource!.sourceAccess;
         if (held!.preparedSourceAccess !== access) {
-          held!.preparedSource = await prepareAcquisition(preparedProgram, access, undefined,
+          held!.preparedSource = await requireInstalledJournal().prepareAcquisition(preparedProgram, access, undefined,
             held!.managedRun === undefined ? undefined : held!.preparedSource!);
           held!.preparedSourceAccess = access;
         }
@@ -1268,7 +1324,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
         const access = checkpoints?.acquisitionAccess(submission!.requestId,
           installedSource!.sourceAccess) ?? installedSource!.sourceAccess;
         if (held!.preparedSourceAccess !== access) {
-          held!.preparedSource = await prepareAcquisition(preparedProgram, access, undefined,
+          held!.preparedSource = await requireInstalledJournal().prepareAcquisition(preparedProgram, access, undefined,
             held!.managedRun === undefined ? undefined : held!.preparedSource!);
           held!.preparedSourceAccess = access;
         }
@@ -1408,7 +1464,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
           const execution = sourceFreePlanExecutionOwner(originalHeld.plan);
           if (execution === undefined ||
               typeof capturedRun !== 'function' ||
-              typeof journal.originalSubmittedIntent !== 'function' ||
+              typeof installedJournal?.journal.originalSubmittedIntent !== 'function' ||
               typeof control.prepareClientLogicalObservation !== 'function' ||
               typeof moon.clientProgramLogicalObservationCleanup !== 'function' ||
               typeof moon.clientProgramReturnLogicalObservation !== 'function' ||
@@ -1509,20 +1565,40 @@ export function installNodeClientDispatchOwner({moon, control, journal,
             capture(witness) {debugStart = witness;}};
         }
         entry.physicalStartClaimAttempted = true;
-        physicalStarted = journal.reservePhysicalStart(requested, {
-          namespaceId, ref: accepted!.ref,
-          currentAuthorization: hostConnection({principalId: actual,
-            connection, ref: accepted!.ref}),
-          ...(!acquiring && !inferring && !serializing && !generatingContent ? {
-            localExecutionOwner: sourceFreePlanExecutionOwner(originalHeld.plan),
-          } : {}),
-          ...(acquiring && journal.sourceOperationConfigured === true ? {
-            captureSourceOperation: {program: preparedProgram, compiled: originalHeld.plan.compiled, store,
-              capture(scope) {entry.sourceOperationScope = scope;}},
-          } : {}),
-          ...sampleStartSelection,
-          ...(debugResume === undefined ? {} : {debugResume}),
-        }, moon, control);
+        if (valuesDispatch !== undefined) {
+          const physical = valuesDispatch.claim();
+          physicalStarted = physical.kind === 'entered';
+          if (physical.kind === 'entered') {
+            const valuesStop = entry.valuesStop!;
+            entry.observeSettledExecution = async () => {
+              throw new Error('ClientRunStopCleanupOriginalUnavailable');
+            };
+            valuesStop.retainExecution = execution => {
+              const observe = physical.output(execution);
+              entry.observeSettledExecution = receipt => {
+                const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure');
+                return observe(receipt, failureObserved, valuesStop.checkpoint);
+              };
+              valuesStop.retainExecution = undefined;
+            };
+          }
+        } else {
+          const {journal, store} = requireInstalledJournal();
+          physicalStarted = journal.reservePhysicalStart(requested, {
+            namespaceId, ref: accepted!.ref,
+            currentAuthorization: hostConnection({principalId: actual,
+              connection, ref: accepted!.ref}),
+            ...(!acquiring && !inferring && !serializing && !generatingContent ? {
+              localExecutionOwner: sourceFreePlanExecutionOwner(originalHeld.plan),
+            } : {}),
+            ...(acquiring && journal.sourceOperationConfigured === true ? {
+              captureSourceOperation: {program: preparedProgram, compiled: originalHeld.plan.compiled, store,
+                capture(scope) {entry.sourceOperationScope = scope;}},
+            } : {}),
+            ...sampleStartSelection,
+            ...(debugResume === undefined ? {} : {debugResume}),
+          }, moon, control);
+        }
         if (physicalStarted) {
           // A refusal in the receiver cannot erase the committed start.
           entry.physicalStarted = true;
@@ -1585,6 +1661,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
         submission!.requestId, installedSource?.sourceAccess) ??
         installedSource?.sourceAccess;
       if (keyedSelection !== undefined) {
+        if (acquireKeyedSources === undefined) throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
         const keyed = await acquireKeyedSources(entry, preparedProgram, keyedSelection, held!.plan as PreparedPlan, actual);
         held!.plan = keyed.plan;
         setup = keyed.setup as Setup | undefined;
@@ -1630,7 +1707,8 @@ export function installNodeClientDispatchOwner({moon, control, journal,
               reportAcquisitionFailure: acquisition.retain,
               ...(entry.sourceOperationScope === undefined ? {} : {
                 originalOperationScope: bindClientSourceOperation(entry.sourceOperationScope,
-                  journal, store, preparedProgram, preparedSource, source.occurrence),
+                  requireInstalledJournal().journal, requireInstalledJournal().store,
+                  preparedProgram, preparedSource, source.occurrence),
               })});
             returned = true;
           } catch (error) {
@@ -1700,7 +1778,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
         }
       } else if (acquiring) {
         if (held!.preparedSourceAccess !== sourceAccess) {
-          held!.preparedSource = await prepareAcquisition(preparedProgram,
+          held!.preparedSource = await requireInstalledJournal().prepareAcquisition(preparedProgram,
             sourceAccess, undefined, held!.managedRun === undefined ? undefined : held!.preparedSource!);
           held!.preparedSourceAccess = sourceAccess;
         }
@@ -1765,6 +1843,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
       entry.physicalWorkMayHaveStarted = true;
       entry.computeStartAttempted = true;
       if (serializing) {
+        const {store} = requireInstalledJournal();
         await runContent!({preparedProgram, plan: held!.plan!, store,
           principalId: actual, signal: entry.abort.signal, acquiredContent,
           retainExecution(execution: Execution) {
@@ -1791,8 +1870,10 @@ export function installNodeClientDispatchOwner({moon, control, journal,
         return;
       }
       if (inferring) {
+        const {store, journal} = requireInstalledJournal();
         const result = await runInfer!({preparedProgram, plan: held!.plan!, store,
           preparationHolder: entry.preparationHostBorrow,
+          ...(held!.selectModelJournal === undefined ? {} : {selectModelJournal: held!.selectModelJournal}),
           acquiredInfer, acquiredContent,
           ...(acquiredInfer?.sources === undefined ? {} : {
             originalPreparation: sourceProfile!.modelPreparation!(preparedProgram, held!.plan!)}),
@@ -1811,8 +1892,20 @@ export function installNodeClientDispatchOwner({moon, control, journal,
               throw new TypeError('ClientDispatchCleanupOwnerInvalid');
             }
             entry.cleanupOwner = execution;
+            entry.valuesStop?.retainExecution?.(execution);
           }});
         if (result?.status === 'waiting_checkpoint') {
+          if (entry.valuesStop !== undefined) {
+            const checkpoint = result.checkpoint;
+            if (entry.cleanupOwner === undefined || checkpoint === undefined) {
+              throw new Error('InstalledInferWaitingNotCommitted');
+            }
+            entry.valuesStop.checkpoint = checkpoint;
+            await settleCleanup(entry);
+            await step('infer_waiting_checkpoint', {ref: accepted!.ref, checkpointCid: checkpoint.checkpointCid});
+            await finishRun(entry);
+            return;
+          }
           const checkpoint = checkpoints?.journal.inspect(result.checkpoint?.checkpointCid);
           if (entry.cleanupOwner === undefined || checkpoint?.kind !== 'model_invocation' ||
               checkpoint.prepareAttemptId !== null ||
@@ -1885,9 +1978,12 @@ export function installNodeClientDispatchOwner({moon, control, journal,
         entry.preparationHostBorrow === undefined ? undefined : () => {
           if (typeof beforePublication !== 'function') throw new Error('PreparationPublicationUnavailable');
           return beforePublication(preparedProgram);
-        }, entry.sampleAdoption?.driver, taskControl);
+        }, entry.sampleAdoption?.driver, taskControl, held!.completePublication);
       entry.cleanupOwner = published;
+      entry.valuesStop?.retainExecution?.(published);
       entry.publicationCommitted = true;
+      // Publication wakes the same Run reader. The dispatch retains cleanup.
+      notifyPublication?.();
       await step('computed', {ref: accepted!.ref,
         outputRepresentations: (published.execution?.completed ?? [])
           .map(task => ({task:task.task,
@@ -1936,12 +2032,13 @@ export function installNodeClientDispatchOwner({moon, control, journal,
           entry.unresolvedCleanup = true;
         }
       }
-      if (entry.reserved && !entry.physicalStartClaimAttempted &&
+      if (entry.valuesStop === undefined && entry.reserved && !entry.physicalStartClaimAttempted &&
           !resumesDebug && !entry.abort.signal.aborted) {
         entry.failureObservationPending = true;
       }
       if (failedExecution !== undefined) entry.cleanupOwner = failedExecution;
       if (entry.physicalStarted && entry.cleanupOwner !== undefined) {
+        entry.valuesStop?.retainExecution?.(entry.cleanupOwner);
         entry.stopObservationPending = true;
       }
       try { await settleCleanup(entry); }
@@ -1979,7 +2076,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
     draining = true;
     return drainTracked();
   };
-  return Object.freeze({start, track, cancel, live, operation, failureMessage, drain,
+  return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage, drain,
     credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask, lookupDebugResume,
     readDebugNextSample, observeDebugInspect});
 }

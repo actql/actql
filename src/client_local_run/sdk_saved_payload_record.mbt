@@ -1,31 +1,131 @@
 ///|
-/// Admit the saved payload through its existing Owner, then match every
-/// retained request/content field against this exact observed commit. This is
-/// read-only restoration: it issues no Result, write transition or physical
-/// generation/Store acknowledgement. Actual FD/generation checks stay separate.
-pub fn restore_local_sdk_saved_payload_record(
+/// The sealed record and its original allocation from one physical Read.
+pub struct LocalSDKObservedPayload {
+  sealed_row : @host.ClientJournalPhysicalRow
+  record : @payload.PublicationPayloadRecord
+  generation : @payload.PublicationPayloadGeneration
+  allocation_row : @host.ClientJournalPhysicalRow
+  allocation : @payload.PublicationPayloadAllocation
+  directory : @payload.PublicationPayloadOwnership
+  binding : @publication.PublicationContract
+}
+
+///|
+pub(all) enum LocalSDKPayloadOriginalIssue[E] {
+  PayloadObservation(E)
+  ChangedPayloadRow
+  InvalidSealedRecord(LocalSDKReadOriginalsIssue)
+  InvalidPayloadAllocation
+}
+
+///|
+/// The caller lends the original physical Read. Common selects and admits the
+/// Sealed record before consuming its allocation. FD and generation custody
+/// remain with the caller.
+pub fn[E] observe_local_sdk_saved_payload_original(
   source : LocalSDKReadSource,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   result_name : String,
-  body : Bytes,
-) -> Result[
-  (@payload.PublicationPayloadRecord, @publication.PublicationContract),
-  LocalSDKReadOriginalsIssue,
-] {
-  let durable = match @payload.admit_durable_publication_payload_record(body) {
+  key : String,
+  extent : Int,
+  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+) -> Result[LocalSDKObservedPayload, LocalSDKPayloadOriginalIssue[E]] {
+  observe_local_sdk_payload_original(key, extent, read, record => {
+    validate_local_sdk_saved_payload_record(
+      source, account, owner, view, result_name, record,
+    )
+  })
+}
+
+///|
+fn[E] observe_local_sdk_payload_original(
+  key : String,
+  extent : Int,
+  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  admit_record : (@payload.PublicationPayloadRecord) -> Result[
+    @publication.PublicationContract,
+    LocalSDKReadOriginalsIssue,
+  ],
+) -> Result[LocalSDKObservedPayload, LocalSDKPayloadOriginalIssue[E]] {
+  fn read_original(
+    namespace_name : String,
+  ) -> Result[@host.ClientJournalPhysicalRow, LocalSDKPayloadOriginalIssue[E]] {
+    match read(namespace_name, key, extent) {
+      Err(issue) => Err(PayloadObservation(issue))
+      Ok(Some(row)) if row.key == key &&
+        row.revision >= 0L &&
+        row.body.length() <= extent => Ok(row)
+      _ => Err(ChangedPayloadRow)
+    }
+  }
+  let sealed_row = match read_original(@payload.PUBLICATION_PAYLOAD_NAMESPACE) {
+    Ok(row) => row
+    Err(issue) => return Err(issue)
+  }
+  let durable = match
+    @payload.admit_observed_publication_payload_record(
+      key,
+      sealed_row.revision,
+      sealed_row.body,
+    ) {
     Ok(value) => value
-    Err(_) => return Err(InvalidOriginal)
+    Err(@payload.StateCollision) => return Err(ChangedPayloadRow)
+    Err(_) => return Err(InvalidSealedRecord(InvalidOriginal))
   }
   let record = match
     @payload.restore_durable_publication_payload_record(durable) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidOriginal)
+    Ok(record) => record
+    Err(_) => return Err(InvalidSealedRecord(InvalidOriginal))
   }
-  validate_local_sdk_saved_payload_record(
-    source, account, owner, view, result_name, record,
-  ).map(binding => (record, binding))
+  let binding = match admit_record(record) {
+    Ok(binding) => binding
+    Err(issue) => return Err(InvalidSealedRecord(issue))
+  }
+  let request = @payload.publication_payload_record_request(record)
+  guard @payload.publication_payload_record_generation(record)
+    is Some(generation) else {
+    return Err(ChangedPayloadRow)
+  }
+  let allocation_row = match
+    read_original(@payload.publication_payload_allocation_namespace()) {
+    Ok(row) => row
+    Err(issue) => return Err(issue)
+  }
+  guard @payload.admit_publication_payload_allocation(
+      request,
+      allocation_row.body,
+    )
+    is Ok(allocation) &&
+    @payload.publication_payload_allocation_ownership(allocation)
+    is Some(directory) else {
+    return Err(InvalidPayloadAllocation)
+  }
+  Ok({
+    sealed_row,
+    record,
+    generation,
+    allocation_row,
+    allocation,
+    directory,
+    binding,
+  })
+}
+
+///|
+pub fn[E] match_local_sdk_payload_row(
+  row : @host.ClientJournalPhysicalRow,
+  namespace_name : String,
+  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+) -> Result[Unit, LocalSDKPayloadOriginalIssue[E]] {
+  match read(namespace_name, row.key, row.body.length()) {
+    Err(issue) => Err(PayloadObservation(issue))
+    Ok(Some(current)) if current.key == row.key &&
+      current.revision == row.revision &&
+      current.body == row.body => Ok(())
+    _ => Err(ChangedPayloadRow)
+  }
 }
 
 ///|
@@ -54,11 +154,20 @@ pub fn validate_local_sdk_saved_payload_record(
     Ok(value) => value
     Err(issue) => return Err(StoredChain(issue))
   }
+  validate_local_sdk_payload_record_material(owner, view, material.read, record)
+}
+
+///|
+fn validate_local_sdk_payload_record_material(
+  owner : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  read : @publication.CommittedResultRead,
+  record : @payload.PublicationPayloadRecord,
+) -> Result[@publication.PublicationContract, LocalSDKReadOriginalsIssue] {
   let attempt = match owner.view_contract(view, 6) {
     Ok(value) => value
     Err(issue) => return Err(StoredChain(Commit(issue)))
   }
-  let read = material.read
   let request = @payload.publication_payload_record_request(record)
   guard @payload.publication_payload_record_state(record) is Sealed &&
     @payload.publication_payload_record_generation(record) is Some(generation) &&

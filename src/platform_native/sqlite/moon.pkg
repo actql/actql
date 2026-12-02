@@ -14,6 +14,10 @@ options(
   "native-stub": [ "sqlite_stub.c" ],
   targets: {
     "sqlite_native.mbt": [ "native" ],
+    "journal_capacity_native.mbt": [ "native" ],
+    "journal_body_batch_native.mbt": [ "native" ],
+    "journal_body_batch_native_wbtest.mbt": [ "native" ],
+    "journal_body_batch_unsupported.mbt": [ "not", "native" ],
     "owned_body_extent_native.mbt": [ "native" ],
     "owned_body_extent_unsupported.mbt": [ "not", "native" ],
     "store_operation_native.mbt": [ "native" ],

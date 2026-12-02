@@ -78,6 +78,7 @@ pub fn prepare_local_saved_sdk_read_source(
       131072,
       8192,
       64,
+      program=Some(@host.client_request_program_cid(run.request)),
     )
     is Ok(_) else {
     return Err(InvalidOriginal)

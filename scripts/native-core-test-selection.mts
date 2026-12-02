@@ -16,7 +16,7 @@ type CompilerExecution = (executable: string, args: readonly string[],
 // Metadata belongs to the compiler. Keep each case's opaque fields intact;
 // only the original index and skip observation are projected by this reader.
 type CompilerTest = {index: number; attrs?: readonly string[]} & Record<string, unknown>;
-type CompilerCase = [driver: string, file: string, test: CompilerTest];
+type CompilerCase = readonly [driver: string, file: string, test: CompilerTest];
 type CompilerRecord = {entry: CompilerCase; source: string; directory: string; benchmark: boolean};
 type Profile = {args: string[] | null; cases: number};
 type OrdinaryPartition = {args: string[]; cases: number; drivers?: string[]};
@@ -116,6 +116,8 @@ export const nativeRelationWorkTestFile =
 export const nativeNonModelEntryTestFile =
   'src/platform_native/installed_arena_control/nonmodel_entry_original_physical_scoped_wbtest.mbt';
 
+const nativeProjectMockRequestTestFile =
+  'src/cmd/native_client/local_project_mock_request_physical_scoped_wbtest.mbt';
 export const nativeProjectMockContentTestFile =
   'src/cmd/native_client/local_project_mock_content_physical_scoped_wbtest.mbt';
 
@@ -137,11 +139,23 @@ export const nativeRelationCaptureTestFiles = Object.freeze([
 const nativeRequestEffectHandoffTestFile =
   'src/platform_native/client_host/native_test/request_effect_test.mbt';
 
+const nativeCanonicalSavedPolicyTestFile =
+  'src/platform_native/client_host/local_saved_policy_canonical_wbtest.mbt';
+
+const nativeFiniteEffectPolicyTestFile =
+  'src/platform_native/client_host/local_effect_run_policy_wbtest.mbt';
+
+const nativeRunPolicyOperationTestFile =
+  'src/platform_native/client_host/local_run_policy_operation_wbtest.mbt';
+
 const nativeJournalMetadataOriginalReadTestFile =
   'src/platform_native/client_host/journal_metadata_original_read_physical_scoped_wbtest.mbt';
 
 const nativeJournalStampedPointTestName =
   'Native scoped Journal reuses the whole manifest point and retires it after a direct write';
+
+const nativeJournalConfigurationBatchTestName =
+  'selected Native configuration batches the exact retained manifest and files';
 
 const nativeAccountConstructionOriginalReadTestFile =
   'src/platform_native/client_host/local_account_construction_original_read_wbtest.mbt';
@@ -176,7 +190,21 @@ export function nativeCoreScopedAllocationProfile(source: string) {
 
 function nativeCoreScopedNamedTimingCase(source: string, name: string | undefined) {
   return source === nativeMockPhysicalTestFile && name === nativeMockAccountReadTestName ||
-    source === nativeJournalMetadataOriginalReadTestFile && name === nativeJournalStampedPointTestName;
+    source === nativeJournalMetadataOriginalReadTestFile &&
+      (name === nativeJournalStampedPointTestName || name === nativeJournalConfigurationBatchTestName);
+}
+
+// The same installed SQLite component is admitted once per process. The
+// retained half uses the first half's closed installation and one test witness.
+export function nativeCoreScopedSavedPolicyPhases({source, index}: Pick<ScopedCase, 'source' | 'index'>) {
+  const both = source === nativeCanonicalSavedPolicyTestFile ||
+    (source === nativeFiniteEffectPolicyTestFile && (index === 0 || index === 4));
+  return both ? ['admit', 'retained'] as const : [undefined] as const;
+}
+
+export function nativeCoreScopedNeedsFiniteProductRuntime({source, index}: Pick<ScopedCase, 'source' | 'index'>) {
+  return source === nativeFiniteEffectPolicyTestFile || source === nativeRunPolicyOperationTestFile ||
+    (source === nativeCanonicalSavedPolicyTestFile && index === 1);
 }
 
 // Observe counters only in these existing case-owned processes. Ordinary Core
@@ -188,6 +216,48 @@ export function nativeCoreScopedTestEnvironment({source, name}: Pick<ScopedCase,
     ? {ACTQL_NATIVE_TIMINGS: '1'} : {};
 }
 
+export function nativeCoreFixtureBaseEnvironment(environment: NodeJS.ProcessEnv, full: boolean): NodeJS.ProcessEnv {
+  return {
+    ...environment,
+    ACTQL_TEST_NATIVE_CORE_PARTITION: undefined,
+    ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: undefined,
+    ACTQL_TEST_NATIVE_START_CLAIM_PHASE: undefined,
+    ACTQL_TEST_NATIVE_IMPORT_QUOTE: undefined,
+    ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT: undefined,
+    ...Object.fromEntries(['APPROVE', 'REJECT', 'CONFLICT'].flatMap(mode =>
+      ['RESOLUTION', 'VERIFIED'].map(kind => [`ACTQL_TEST_CLIENT_FILE_RECEIPT_${mode}_${kind}_WIRE`, undefined]))),
+    // The full selection provisions its own physical Relation case.
+    ...(full ? Object.fromEntries(['ORIGINAL_ROOT', 'RUNTIME_ROOT', 'RUNTIME_SOURCE',
+      'RUNTIME_PLATFORM', 'RUNTIME_DIGEST', 'ORIGINAL_MODE']
+      .map(key => [`ACTQL_TEST_RELATION_${key}`, undefined])) : {}),
+  };
+}
+
+type ScopedChildEnvironment = {
+  fixtureEnvironment: NodeJS.ProcessEnv;
+  profileEnvironment: NodeJS.ProcessEnv;
+  physical: NodeJS.ProcessEnv;
+  content: NodeJS.ProcessEnv;
+  finiteEnvironment?: NodeJS.ProcessEnv;
+  savedPolicyPhase?: 'admit' | 'retained';
+  fileReceiptCheckpoint: NodeJS.ProcessEnv;
+};
+
+export function nativeCoreScopedChildEnvironment(test: ScopedCase, {
+  fixtureEnvironment, profileEnvironment, physical, content, finiteEnvironment, savedPolicyPhase,
+  fileReceiptCheckpoint,
+}: ScopedChildEnvironment): NodeJS.ProcessEnv {
+  return {
+    ...fixtureEnvironment, ...profileEnvironment, ACTQL_TEST_NATIVE_TARGET_IO_ROOT: undefined,
+    ...physical, ...content, ...finiteEnvironment,
+    ACTQL_TEST_NATIVE_SAVED_POLICY_PHASE: savedPolicyPhase,
+    ...(test.source === nativeClientFileResponseTestFile ? fileReceiptCheckpoint : {}),
+    ...nativeCoreScopedTestEnvironment(test),
+    ACTQL_TEST_NATIVE_IMPORT_QUOTE: test.source === nativeProjectMockRequestTestFile &&
+      test.index === 10 ? '1' : undefined,
+  };
+}
+
 // These existing physical cases require the selected read provider. Ordinary
 // Core deliberately also tests the absence of that provider, so its allocator
 // must not be replaced globally. Both profiles remain required.
@@ -195,8 +265,11 @@ export const nativeScopedTestFiles = Object.freeze([
   nativeRequestEffectHandoffTestFile,
   nativeJournalMetadataOriginalReadTestFile,
   nativeAccountConstructionOriginalReadTestFile,
+  nativeCanonicalSavedPolicyTestFile,
+  nativeFiniteEffectPolicyTestFile,
+  nativeRunPolicyOperationTestFile,
   nativeMockPhysicalTestFile,
-  'src/cmd/native_client/local_project_mock_request_physical_scoped_wbtest.mbt',
+  nativeProjectMockRequestTestFile,
   // Its first-member control uses that same real Request/Arena facility.
   'src/cmd/native_client/local_effect_capture_wbtest.mbt',
   nativeProjectMockContentTestFile,
@@ -370,7 +443,10 @@ export function nativeCorePartitionProfiles(profiles: NativeProfiles, value: str
 // These original reference producers compile the large Client Host test
 // driver. Only its assigned ordinary job and its scoped consumers need them;
 // HTTP/Source jobs use their existing independently owned peer environments.
-export function nativeCoreCheckpointRequired(profiles: Pick<NativeProfiles, 'ordinary' | 'scoped'>) {
+export function nativeCoreCheckpointRequired(profiles: {
+  ordinary: Pick<NativeProfiles['ordinary'], 'args'>;
+  scoped: Pick<NativeProfiles['scoped'], 'tests'>;
+}) {
   return profiles.ordinary.args?.some(value => value === 'src/platform_native/client_host' ||
     value.startsWith('src/platform_native/client_host/')) === true ||
     profiles.scoped.tests.some(test => test.source.startsWith('src/platform_native/client_host/'));

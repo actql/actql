@@ -14,37 +14,44 @@ class PayloadSnapshotTests(unittest.TestCase):
         core._closing = False
         record = _Output(core._identity, 7, 23, 65536, 'payload_record')
         observation = _Input(core._identity, 8, 29, 300)
-        core._loans = {7: record, 8: observation}
+        publication = _Output(core._identity, 9, 11, 65536, 'publication')
+        core._loans = {7: record, 8: observation, 9: publication}
         calls, state = [], {'code': 0}
         def call(family, name, *args):
             calls.append((family, name, args))
-            return state['code']
+            return -1055 if args[-1] == 0 else state['code']
         core._call = call
         return core, record, observation, calls, state
 
+    def validate(self, core, record, observation, configuration):
+        core.validate_sealed_reader_facts(
+            core._loans[9], record, observation, configuration, 2, 7, saved=False)
+
     def test_readonly_check_forwards_original_record_input_and_current_configuration(self):
         core, record, observation, calls, _ = self.bridge()
-        core.validate_payload_snapshot(record, observation, 31)
-        self.assertEqual(calls, [('payload_record', 'validate_snapshot', (23, 29, 31))])
+        self.validate(core, record, observation, 31)
+        self.assertEqual(calls, [('publication_commit_export', 'validate_sealed_reader_facts', (11, 23, 31, 2, 7, 29))])
         self.assertIs(core._loans[7], record)
         self.assertIs(core._loans[8], observation)
 
-    def test_copied_foreign_and_wrong_family_loans_refuse_before_io(self):
+    def test_copied_foreign_and_wrong_family_loans_never_supply_physical_evidence(self):
         core, record, observation, calls, _ = self.bridge()
         _, foreign_record, foreign_input, _, _ = self.bridge()
         for original, facts in ((copy.copy(record), observation), (foreign_record, observation), (observation, observation), (record, copy.copy(observation)), (record, foreign_input), (record, record)):
             with self.assertRaises(ValueError):
-                core.validate_payload_snapshot(original, facts, 31)
-        self.assertEqual(calls, [])
+                self.validate(core, original, facts, 31)
+        self.assertEqual(calls, [
+            ('publication_commit_export', 'validate_sealed_reader_facts', (11, 23, 31, 2, 7, 0))
+        ] * 3)
 
     def test_closed_and_invalid_configuration_refuse_without_cleanup(self):
         core, record, observation, calls, _ = self.bridge()
         for config in (True, 0, -1, 2**31, '31', None):
             with self.assertRaises(ValueError):
-                core.validate_payload_snapshot(record, observation, config)
+                self.validate(core, record, observation, config)
         core._closing = True
         with self.assertRaises(RuntimeError):
-            core.validate_payload_snapshot(record, observation, 31)
+            self.validate(core, record, observation, 31)
         self.assertEqual(calls, [])
         self.assertIs(core._loans[8], observation)
 
@@ -54,7 +61,7 @@ class PayloadSnapshotTests(unittest.TestCase):
             state['code'] = code
             before = len(calls)
             with self.assertRaises(LocalCoreError) as error:
-                core.validate_payload_snapshot(record, observation, 31)
+                self.validate(core, record, observation, 31)
             self.assertEqual(error.exception.code, code)
             self.assertEqual(len(calls), before + 1)
             self.assertIs(core._loans[7], record)
@@ -62,9 +69,9 @@ class PayloadSnapshotTests(unittest.TestCase):
 
     def test_success_is_not_a_cached_permission_or_commit_ack(self):
         core, record, observation, calls, state = self.bridge()
-        core.validate_payload_snapshot(record, observation, 31)
+        self.validate(core, record, observation, 31)
         state['code'] = -32
         with self.assertRaises(LocalCoreError):
-            core.validate_payload_snapshot(record, observation, 31)
-        self.assertEqual(calls, [('payload_record', 'validate_snapshot', (23, 29, 31))] * 2)
-        self.assertEqual(set(core._loans), {7, 8})
+            self.validate(core, record, observation, 31)
+        self.assertEqual(calls, [('publication_commit_export', 'validate_sealed_reader_facts', (11, 23, 31, 2, 7, 29))] * 2)
+        self.assertEqual(set(core._loans), {7, 8, 9})

@@ -77,6 +77,13 @@ fn account_original_read_close_fixture(
   )
   .unwrap()
   fixture.database.val = None
+  close_journal_metadata_read_resources(fixture)
+}
+
+///|
+fn close_journal_metadata_read_resources(
+  fixture : JournalMetadataOriginalReadFixture,
+) -> Unit {
   fixture.host.close_local_host_resources(fixture.pair).unwrap()
   fixture.host.close_domain_after_owner_ack(fixture.sqlite_domain).unwrap()
   fixture.host.close_domain_after_owner_ack(fixture.read_domain).unwrap()

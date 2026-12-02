@@ -63,6 +63,8 @@ pub fn prepare_native_output_file_custody(@remote_site_protocol.DispatchRequest,
 
 pub fn prepare_sqlite_journal_source_inspection(String, Int64, Int64) -> Result[CoordinatorInitializationCleanup, NativeRemoteJournalIssue]
 
+pub fn prepare_sqlite_publication_source_inspection(@sqlite.NativeStoreOperationOriginal, @sqlite.Library, String, @filesystem.NativeFileOwnership, Int64, Int64) -> Result[CoordinatorInitializationCleanup, NativeRemoteJournalIssue]
+
 pub fn prepare_sqlite_source_inspection(String, Int64, Int64) -> Result[CoordinatorInitializationCleanup, NativeRemoteJournalIssue]
 
 pub fn recovered_coordinator_dispatch_evidence(RecoveredCoordinatorDispatch) -> @remote_site_protocol.RemoteExecutionEvidence?
@@ -96,6 +98,8 @@ pub fn CoordinatorInitializationCleanup::close_snapshot(Self) -> Result[Unit, Na
 pub fn CoordinatorInitializationCleanup::open_database(Self, @sqlite.Library) -> Result[@sqlite.Database?, NativeRemoteJournalIssue]
 pub fn CoordinatorInitializationCleanup::pending(Self) -> Bool
 pub fn CoordinatorInitializationCleanup::retry(Self) -> Result[Unit, NativeRemoteJournalIssue]
+pub fn CoordinatorInitializationCleanup::retry_publication_in_original(Self, @sqlite.NativeStoreOperationOriginal) -> Result[Unit, NativeRemoteJournalIssue]
+pub fn CoordinatorInitializationCleanup::validate_publication_in_original(Self, @sqlite.Library, @sqlite.NativeStoreOperationOriginal) -> Result[Unit, NativeRemoteJournalIssue]
 pub fn CoordinatorInitializationCleanup::validate_source(Self) -> Result[Unit, NativeRemoteJournalIssue]
 
 type CoordinatorJournal

@@ -48,15 +48,40 @@ pub fn prepare_client_waiting_checkpoint_record(
   (ClientCheckpointJournalRecord, String),
   ClientWaitingCheckpointRecordIssue,
 ] {
-  let artifact = persisted.artifact
+  stage_client_waiting_checkpoint_record(
+    definition,
+    persisted.artifact,
+    declared_results,
+    unknown_effects,
+    binding,
+    updated_at,
+    ledger_limits,
+  )
+}
+
+///|
+/// The same body is used when the original Checkpoint is first stored in
+/// the Run CAS. The plan must keep the candidate private until readback.
+fn stage_client_waiting_checkpoint_record(
+  definition : @publication.PublicationContract,
+  artifact : @checkpoint.SealedCheckpoint,
+  declared_results : Array[String],
+  unknown_effects : Array[String],
+  binding : @checkpoint.ResumeBinding,
+  updated_at : String,
+  ledger_limits : @checkpoint.WireLimits,
+) -> Result[
+  (ClientCheckpointJournalRecord, String),
+  ClientWaitingCheckpointRecordIssue,
+] {
   if updated_at < artifact.checkpoint.created_at ||
     @checkpoint.checkpoint_expired_at(artifact, updated_at) != Ok(false) {
     return Err(Expired)
   }
   let limits = client_checkpoint_journal_limits()
   let wire = match
-    @checkpoint.issue_waiting_run_state(
-      persisted, updated_at, declared_results, limits,
+    @checkpoint.prepare_waiting_run_state_body(
+      artifact, updated_at, declared_results, limits,
     ) {
     Ok(value) => value
     Err(issue) => return Err(State(issue))

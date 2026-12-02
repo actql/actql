@@ -142,16 +142,47 @@ test "Native cold Checkpoint restoration observes then bounds the exact encrypte
     )
     is Err(Database(_)),
   )
-  let restored = reopened
-    .restore_confirmed_effect_checkpoint_custody(
-      checkpoint,
-      authority,
-      crypto,
-      key,
-      continuation_extent=Some(extent),
-    )
+  // Exercise the selected pair logic on the physical SQLite connection.
+  // This fixture has no installed Request's Store-routing owner.
+  let (stamp, restored, persisted, continuation) = reopened
+    .with_canonical_publication_snapshot(() => {
+      let stamp = match reopened.observe_publication_read_stamp() {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      reopened.restore_confirmed_effect_checkpoint_custody_in_scope(
+        checkpoint,
+        authority,
+        crypto,
+        key,
+        (custody, pair) => (stamp, custody, pair.0, pair.1),
+        continuation_extent=Some(extent),
+        fixed_snapshot=true,
+      )
+    })
     .unwrap()
-  assert_eq(restored.confirm().unwrap().1, wire)
+  assert_eq(persisted.artifact.checkpoint_cid, checkpoint.checkpoint_cid)
+  assert_eq(continuation, wire)
+  assert_true(stamp is Some(_))
+  let mut fallbacks = 0
+  let fund_fallback = () => {
+    fallbacks += 1
+    Ok(())
+  }
+  let same = reopened
+    .with_canonical_publication_snapshot(() => {
+      restored.reobserve_saved_pair_in_snapshot(stamp, fund_fallback)
+    })
+    .unwrap()
+  assert_eq(fallbacks, 0)
+  // A write on this connection need not change SQLite data_version.
+  reopened.database.insert("original", "stamp", b"changed").unwrap() |> ignore
+  let changed = reopened
+    .with_canonical_publication_snapshot(() => {
+      restored.reobserve_saved_pair_in_snapshot(same, fund_fallback)
+    })
+    .unwrap()
+  assert_eq(fallbacks, 1)
   assert_eq(
     reopened.capacity_usage().unwrap().reserved_bytes,
     original_usage.reserved_bytes,
@@ -164,6 +195,13 @@ test "Native cold Checkpoint restoration observes then bounds the exact encrypte
   // cleanup operation, and the terminal pair cannot be revived by cold read.
   assert_true(restored.retry_cleanup().unwrap())
   assert_eq(reopened.capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_true(
+    reopened.with_canonical_publication_snapshot(() => {
+      restored.reobserve_saved_pair_in_snapshot(changed, fund_fallback)
+    })
+    is Err(RecoveryRequired),
+  )
+  assert_eq(fallbacks, 2)
   assert_true(
     reopened.effect_checkpoint_restore_construction(checkpoint)
     is Err(RecoveryRequired),

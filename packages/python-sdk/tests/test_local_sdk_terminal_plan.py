@@ -1,59 +1,50 @@
-"""Closed physical projection only; no Core issuance, COMMIT or success."""
-import copy
-import json
+"""Closed physical mutation decoding only."""
+from struct import pack
 import unittest
 
-from actql_sdk._local_sdk_delivery_storage import _physical_terminal_plan
+from actql_sdk._local_storage import ByteWrite, LocalByteStore, _decode_journal_mutations
+
+
+def packet(rows, replay):
+    return bytearray(pack('<II', len(rows), replay) + b''.join(
+        pack('<IIIq', len(namespace), len(key), len(body), revision) + namespace + key + body
+        for namespace, key, revision, body in rows))
 
 
 class SDKTerminalPlanTests(unittest.TestCase):
     def rows(self):
         return [
-            {'table': 'publication_contract', 'key': 'sha256:' + 'a' * 64,
-             'revision': None, 'body': 'opaque receipt e\u0301\r\n\x00'},
-            {'table': 'publication_contract', 'key': 'sha256:' + 'b' * 64,
-             'revision': None, 'body': 'opaque successor'},
-            {'table': 'delivery_record_head', 'key': 'sha256:' + 'c' * 64,
-             'revision': 0, 'body': 'opaque successor'},
+            (b'publication_contract', b'first', -1, 'opaque e\u0301\r\n'.encode()),
+            (b'publication_contract', b'second', -1, b'\xff\x00'),
+            (b'delivery_record_head', b'third', 0, b'opaque successor'),
         ]
 
-    def test_original_three_cas_fields_preserve_exact_unicode_and_head_revision(self):
-        writes = _physical_terminal_plan(json.dumps(self.rows(), ensure_ascii=False).encode())
-        self.assertEqual([(row.key, row.expected_generation, row.payload) for row in writes], [
-            ('namespace:20:publication_contract:sha256:' + 'a' * 64,
-             None, b'opaque receipt e\xcc\x81\r\n\x00'),
-            ('namespace:20:publication_contract:sha256:' + 'b' * 64,
-             None, b'opaque successor'),
-            ('namespace:20:delivery_record_head:sha256:' + 'c' * 64,
-             0, b'opaque successor'),
-        ])
-
-    def test_wrong_table_count_unknown_duplicate_or_boolean_fields_are_not_proposals(self):
+    def test_original_rows_preserve_binary_body_and_signed_predecessor(self):
         rows = self.rows()
-        variants = [rows[:-1], rows + [rows[-1]], {"rows": rows}]
-        for edit in ('unknown', 'table', 'body', 'key'):
-            changed = copy.deepcopy(rows)
-            if edit == 'unknown': changed[0]['extra'] = 1
-            elif edit == 'table': changed[0]['table'] = 'delivery_attempt'
-            elif edit == 'body': changed[1]['body'] = None
-            else: changed[1]['key'] = changed[0]['key']
-            variants.append(changed)
-        for current in variants:
-            with self.assertRaises(ValueError):
-                _physical_terminal_plan(json.dumps(current).encode())
-        raw = json.dumps(rows).replace('"revision": 0', '"revision": 0, "revision": 0')
-        with self.assertRaisesRegex(ValueError, 'Duplicate'):
-            _physical_terminal_plan(raw.encode())
+        group = _decode_journal_mutations(packet(rows, 2))
+        self.assertEqual(group.writes, tuple(
+            ByteWrite(LocalByteStore.namespaced_key(namespace.decode(), key.decode()),
+                      None if revision == -1 else revision, body)
+            for namespace, key, revision, body in rows))
+        self.assertEqual(group.replay_key, group.writes[2].key)
+        namespace, key, _, body = rows[-1]
+        generation = 2**53 + 1
+        group = _decode_journal_mutations(packet([*rows[:-1], (namespace, key, generation, body)], 2))
+        self.assertEqual(group.writes[-1].expected_generation, generation)
 
-    def test_head_generation_and_new_contract_revisions_are_not_relaxed(self):
-        for value in (None, True, False, 1, -1, 0.0, "0"):
-            rows = self.rows()
-            rows[2]['revision'] = value
-            with self.assertRaises(ValueError):
-                _physical_terminal_plan(json.dumps(rows).encode())
-        for ordinal in (0, 1):
-            for value in (0, 1, True):
-                rows = self.rows()
-                rows[ordinal]['revision'] = value
-                with self.assertRaises(ValueError):
-                    _physical_terminal_plan(json.dumps(rows).encode())
+    def test_truncated_duplicate_oversize_and_trailing_bytes_are_not_proposals(self):
+        rows = self.rows()
+        last = rows[-1]
+        variants = (
+            packet(rows, 2)[:-1],
+            packet(rows, 2) + b'extra',
+            packet(rows, 3),
+            packet([rows[0], rows[0]], 0),
+            packet([(b'probe', b'key', -1, b'x'*65537)], 0),
+            packet([*rows[:-1], (*last[:2], -2, last[-1])], 2),
+            packet([*rows[:-1], (*last[:2], 2**63 - 1, last[-1])], 2),
+            packet([(b'probe', b'\xff', -1, b'valid')], 0),
+        )
+        for current in variants:
+            with self.subTest(wire_bytes=len(current)), self.assertRaises(ValueError):
+                _decode_journal_mutations(current)

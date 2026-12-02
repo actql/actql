@@ -243,6 +243,73 @@ pub fn[R] client_cancellation_append_rows(
 }
 
 ///|
+/// The append selected this exact physical row under the same Write.
+pub fn client_cancellation_append_saved_physical_mutations(
+  plan : ClientCancellationJournalAppend[ClientLocalSavedRunOriginal],
+  fund_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue] {
+  let saved = plan.run
+  let (row, run) = saved.run()
+  cancellation_append_physical_mutations(
+    plan,
+    row,
+    run,
+    Some(saved.run_policy_wire),
+    Some(saved.run_observation_wire),
+    fund_encode,
+  )
+}
+
+///|
+fn[R] cancellation_append_physical_mutations(
+  plan : ClientCancellationJournalAppend[R],
+  row : ClientJournalPhysicalRow,
+  record : ClientRunJournalEncoding,
+  policy : String?,
+  observation : String?,
+  fund_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue] {
+  let writes : Array[ClientJournalPhysicalMutation] = []
+  if client_cancellation_append_accepted_head(plan) is Some(head) {
+    let body = match
+      client_run_journal_row_body(
+        { ..record, cancellation_head: Some(head), },
+        local_run_policy_originals=policy,
+        run_observation_originals=observation,
+        before_construction=Some(fund_encode),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    writes.push({
+      target: { namespace_name: "client_runs", key: row.key, },
+      expected_revision: Some(row.revision),
+      body,
+    })
+  }
+  guard client_cancellation_append_rows(plan)
+    is Some((key, body, witness, issued_revision, issued_body)) else {
+    return Err(Encoding)
+  }
+  writes.push({
+    target: { namespace_name: "client_cancellations", key, },
+    expected_revision: None,
+    body,
+  })
+  writes.push({
+    target: { namespace_name: "client_cancel_originals", key, },
+    expected_revision: None,
+    body: witness,
+  })
+  writes.push({
+    target: { namespace_name: "client_cancel_custody", key: "issued", },
+    expected_revision: Some(issued_revision),
+    body: issued_body,
+  })
+  Ok(writes)
+}
+
+///|
 /// Read the immutable original only. Missing history is unresolved; it cannot
 /// request a new cancellation, observe physical stop or manufacture success.
 pub fn[R, E] lookup_client_cancellation_journal_original(

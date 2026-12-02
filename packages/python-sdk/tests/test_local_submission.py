@@ -1,8 +1,10 @@
 """Physical authentication fixtures, independent of the real Core consumer."""
+from base64 import b64decode, b64encode
 import copy
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import RLock
 import unittest
 from unittest.mock import patch
 
@@ -16,6 +18,37 @@ WIRE = ('{"authority_scope_cid":"' + SCOPE + '","epoch_nonce":"' + 'b' * 64 +
         '"version":"actql-submission-epoch/0.1"}')
 EPOCH_CID = 'sha256:864dc9b8f1f801ba4e70683c04a5a0e66146a9ec38e74d93797f8b1bf29d600a'
 REQUEST_ID = 'sha256:cdf4c7466562674bab239a1a938f6a8784cc9efc07472edeb5f3efe44d7e3c27'
+
+
+EPOCH_NAMESPACE = 'client_submission_epoch'
+EPOCH_POINT = 'authority'
+EPOCH_KEY = LocalByteStore.namespaced_key(EPOCH_NAMESPACE, EPOCH_POINT)
+EPOCH_VERSION = 'actql-native-submission-epoch-custody/0.1'
+EPOCH_FIXTURE_KEY = bytes([204]) * 32
+
+
+def epoch_body(key=EPOCH_FIXTURE_KEY, clock=0):
+    return json.dumps({'authentication_key': b64encode(key).decode('ascii'),
+                       'observed_at': clock, 'version': EPOCH_VERSION}, separators=(',', ':')).encode()
+
+
+def epoch_transition(body, previous, sample):
+    # Independent scalar fixture for physical custody tests.
+    value = json.loads(body)
+    assert value['version'] == EPOCH_VERSION
+    key, clock = b64decode(value['authentication_key'], validate=True), value['observed_at']
+    assert len(key) == 32 and body == epoch_body(key, clock)
+    if previous is not None and (key != previous[0] or clock < previous[1]):
+        raise LocalSubmissionIdentityError('Original Local Submission authentication custody changed')
+    if sample is not None and not 0 <= sample <= 9007199168340991:
+        raise LocalSubmissionIdentityError('Local Submission clock is invalid')
+    if sample is None or sample <= clock:
+        return key, clock, None
+    return key, sample, epoch_body(key, sample)
+
+
+def epoch_authority(store, projector, **options):
+    return LocalSubmissionAuthority(store, projector, transition=epoch_transition, core_lock=RLock(), **options)
 
 
 class LocalSubmissionAuthenticationTests(unittest.TestCase):
@@ -38,9 +71,9 @@ class LocalSubmissionAuthenticationTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'core.sqlite'
             with self.store(path) as store, \
-                    patch('actql_sdk._local_submission.secrets.token_bytes', return_value=b'\xcc' * 32), \
                     patch('actql_sdk._local_submission.secrets.token_hex', return_value='b' * 64):
-                authority = LocalSubmissionAuthority(store, self.projector,
+                self.assertEqual(store.compare_exchange(EPOCH_KEY, None, epoch_body()), 0)
+                authority = epoch_authority(store, self.projector,
                                                      now=lambda: 1800000000000, ttl_ms=1000)
                 ref = {'epoch': authority.issue_epoch(SCOPE), 'nonce': 'request-1'}
                 original = copy.deepcopy(ref)
@@ -49,9 +82,9 @@ class LocalSubmissionAuthenticationTests(unittest.TestCase):
                 self.assertEqual(result.epoch_cid, EPOCH_CID)
             with self.store(path) as store:
                 # A backwards wall clock does not rewind the durable observation.
-                authority = LocalSubmissionAuthority(store, self.projector, now=lambda: 1)
+                authority = epoch_authority(store, self.projector, now=lambda: 1)
                 self.assertEqual(authority.identity(original), result)
-                self.assertEqual(store.read('submission-epoch-authority').generation, 1)
+                self.assertEqual(store.read(EPOCH_KEY).generation, 1)
                 forged = copy.deepcopy(original)
                 forged['epoch']['authenticator'] = '0' * 64
                 with self.assertRaisesRegex(LocalSubmissionIdentityError, 'authentication failed'):
@@ -65,13 +98,15 @@ class LocalSubmissionAuthenticationTests(unittest.TestCase):
                 pass
             with self.store(path) as store:
                 with self.assertRaisesRegex(LocalSubmissionIdentityError, 'custody is missing'):
-                    LocalSubmissionAuthority(store, self.projector, now=lambda: 0)
-                self.assertIsNone(store.read('submission-epoch-authority'))
+                    epoch_authority(store, self.projector, now=lambda: 0)
+                self.assertIsNone(store.read(EPOCH_KEY))
         with TemporaryDirectory() as directory, self.store(Path(directory) / 'core.sqlite') as store:
-            LocalSubmissionAuthority(store, self.projector, now=lambda: 0)
-            store._connection.execute('DELETE FROM core_bytes')
+            self.assertEqual(store.compare_exchange(EPOCH_KEY, None, epoch_body()), 0)
+            epoch_authority(store, self.projector, now=lambda: 0)
+            store._connection.execute('DELETE FROM actql_records WHERE namespace=? AND record_key=?',
+                                      (EPOCH_NAMESPACE, EPOCH_POINT))
             with self.assertRaisesRegex(LocalSubmissionIdentityError, 'custody is missing'):
-                LocalSubmissionAuthority(store, self.projector, now=lambda: 0)
+                epoch_authority(store, self.projector, now=lambda: 0)
 
     def test_lost_cas_acknowledgement_never_retries_or_replaces_custody(self):
         with TemporaryDirectory() as directory, self.store(Path(directory) / 'core.sqlite') as store:
@@ -81,23 +116,21 @@ class LocalSubmissionAuthenticationTests(unittest.TestCase):
                 calls.append(args)
                 original(*args)
                 raise LocalStorageError('Independent lost commit acknowledgement')
-            with patch.object(store, 'compare_exchange', side_effect=lost):
-                with self.assertRaisesRegex(LocalSubmissionIdentityError, 'creation is unknown'):
-                    LocalSubmissionAuthority(store, self.projector, now=lambda: 0)
-            self.assertEqual(len(calls), 1)
-            retained = store.read('submission-epoch-authority')
-            authority = LocalSubmissionAuthority(store, self.projector, now=lambda: 0)
+            self.assertEqual(store.compare_exchange(EPOCH_KEY, None, epoch_body()), 0)
+            retained = store.read(EPOCH_KEY)
+            authority = epoch_authority(store, self.projector, now=lambda: 0)
             with patch.object(store, 'compare_exchange', side_effect=lost):
                 authority._now = lambda: 10
                 with self.assertRaisesRegex(LocalSubmissionIdentityError, 'persistence is unknown'):
                     authority.issue_epoch(SCOPE)
-            self.assertEqual(len(calls), 2)
-            self.assertEqual(json.loads(store.read('submission-epoch-authority').payload)['authentication_key'],
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(json.loads(store.read(EPOCH_KEY).payload)['authentication_key'],
                              json.loads(retained.payload)['authentication_key'])
 
     def test_closed_projection_and_wire_reject_before_identity_is_exposed(self):
         with TemporaryDirectory() as directory, self.store(Path(directory) / 'core.sqlite') as store:
-            authority = LocalSubmissionAuthority(store, self.projector, now=lambda: 1800000000000,
+            self.assertEqual(store.compare_exchange(EPOCH_KEY, None, epoch_body()), 0)
+            authority = epoch_authority(store, self.projector, now=lambda: 1800000000000,
                                                  ttl_ms=1000)
             with patch('actql_sdk._local_submission.secrets.token_hex', return_value='b' * 64):
                 ref = {'epoch': authority.issue_epoch(SCOPE), 'nonce': 'request-1'}
@@ -120,13 +153,12 @@ class LocalSubmissionAuthenticationTests(unittest.TestCase):
             with self.subTest(change=change), TemporaryDirectory() as directory:
                 with self.store(Path(directory) / 'core.sqlite') as store:
                     projected = []
-                    authority = LocalSubmissionAuthority(store, lambda *args: projected.append(args), now=lambda: 10)
+                    self.assertEqual(store.compare_exchange(EPOCH_KEY, None, epoch_body()), 0)
+                    authority = epoch_authority(store, lambda *args: projected.append(args), now=lambda: 10)
                     authority._clock()
-                    row = store.read('submission-epoch-authority')
-                    body = json.loads(row.payload)
-                    body['authentication_key' if change == 'key' else 'observed_at'] = (
-                        ('0' if body['authentication_key'] != '0' * 64 else '1') * 64 if change == 'key' else 9)
-                    store.compare_exchange('submission-epoch-authority', row.generation, json.dumps(body).encode())
+                    row = store.read(EPOCH_KEY)
+                    replaced = epoch_body(key=bytes(32), clock=10) if change == 'key' else epoch_body(clock=9)
+                    store.compare_exchange(EPOCH_KEY, row.generation, replaced)
                     with self.assertRaisesRegex(LocalSubmissionIdentityError, 'custody changed'):
                         authority.observe_custody()
                     with self.assertRaises(LocalSubmissionIdentityError):
@@ -136,7 +168,8 @@ class LocalSubmissionAuthenticationTests(unittest.TestCase):
     def test_custody_fence_is_read_only_and_follows_explicit_clock_progress(self):
         with TemporaryDirectory() as directory, self.store(Path(directory) / 'core.sqlite') as store:
             projected = []
-            authority = LocalSubmissionAuthority(store, lambda *args: projected.append(args), now=lambda: 10)
+            self.assertEqual(store.compare_exchange(EPOCH_KEY, None, epoch_body()), 0)
+            authority = epoch_authority(store, lambda *args: projected.append(args), now=lambda: 10)
             changes = store._connection.total_changes
             first = authority.custody_fence()
             self.assertIsNone(authority.observe_custody())
@@ -151,7 +184,8 @@ class LocalSubmissionAuthenticationTests(unittest.TestCase):
 
     def test_copied_authentication_custody_cannot_read_or_issue(self):
         with TemporaryDirectory() as directory, self.store(Path(directory) / 'core.sqlite') as store:
-            authority = LocalSubmissionAuthority(store, self.projector, now=lambda: 0)
+            self.assertEqual(store.compare_exchange(EPOCH_KEY, None, epoch_body()), 0)
+            authority = epoch_authority(store, self.projector, now=lambda: 0)
             copied = copy.copy(authority)
             with patch.object(store, 'read', side_effect=AssertionError('copied authentication IO')):
                 for action in (copied.observe_custody, copied.custody_fence,

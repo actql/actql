@@ -6,7 +6,7 @@ import {
 }
 
 // Values
-pub fn advance_lower_bound(@sqlite.Database, String, String, Int64) -> Result[Int64, NativeTrustedClockIssue]
+pub fn advance_lower_bound(@sqlite.Database, String, String, Int64, access? : NativeTrustedClockJournalAccess?) -> Result[Int64, NativeTrustedClockIssue]
 
 pub fn open(@sqlite.Library, String, String, String) -> Result[NativeTrustedClock, NativeTrustedClockIssue]
 
@@ -27,6 +27,13 @@ pub(all) enum NativeTrustedClockIssue {
   Rollback
   Closed
   Physical(@sqlite.NativeSqliteIssue)
+}
+
+pub(all) struct NativeTrustedClockJournalAccess {
+  database : @sqlite.Database
+  read : (String, String) -> Result[@sqlite.NativeJournalValue, @sqlite.NativeSqliteIssue]
+  insert : (String, String, Bytes) -> Result[Int64, @sqlite.NativeSqliteIssue]
+  compare_exchange : (String, String, Int64, Bytes) -> Result[Int64, @sqlite.NativeSqliteIssue]
 }
 
 // Type aliases

@@ -108,3 +108,55 @@ pub fn journal_mutation_failure_confirmed(
 ) -> Bool {
   transaction_stopped && cleanup_confirmed && !(failure is CommitUncertain)
 }
+
+///|
+pub(all) enum JournalReservationTotalsIssue {
+  DifferentTotals
+  TotalsOverflow
+}
+
+///|
+/// Advance the exact namespace inventory by one selected reservation change.
+/// A zero amount still occupies one position. The empty namespace is (0,0,0).
+pub fn journal_reservation_totals_after(
+  original : (Int64, Int64, Int64),
+  previous : (Int64, Int64)?,
+  next : (Int64, Int64)?,
+) -> Result[(Int64, Int64, Int64), JournalReservationTotalsIssue] {
+  let (observed_count, observed_bytes, observed_objects) = original
+  let (removed_bytes, removed_objects) = previous.unwrap_or((0L, 0L))
+  let (added_bytes, added_objects) = next.unwrap_or((0L, 0L))
+  let removed_count = if previous is Some(_) { 1L } else { 0L }
+  let added_count = if next is Some(_) { 1L } else { 0L }
+  if removed_bytes < 0L ||
+    removed_objects < 0L ||
+    observed_count < removed_count ||
+    observed_bytes < removed_bytes ||
+    observed_objects < removed_objects {
+    return Err(DifferentTotals)
+  }
+  let remaining = (
+    observed_count - removed_count,
+    observed_bytes - removed_bytes,
+    observed_objects - removed_objects,
+  )
+  if remaining.0 == 0L && (remaining.1 != 0L || remaining.2 != 0L) {
+    return Err(DifferentTotals)
+  }
+  let limit = 9223372036854775807L
+  if remaining.0 > limit - added_count ||
+    !journal_reservation_fits(
+      (remaining.1, remaining.2),
+      (added_bytes, added_objects),
+      (limit, limit),
+    ) {
+    return Err(TotalsOverflow)
+  }
+  Ok(
+    (
+      remaining.0 + added_count,
+      remaining.1 + added_bytes,
+      remaining.2 + added_objects,
+    ),
+  )
+}

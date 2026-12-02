@@ -12,6 +12,7 @@ pub(all) enum NativeLocalPreparationRawReadIssue {
 // No live Work, grant issuer, HTTP client or secret installation is retained.
 priv struct NativeLocalPreparationRawReadBinding {
   host : NativeLocalHostConnection
+  capture : NativeLocalJournalCapture?
   crypto : @crypto.Library
   principal : String
   connection : String
@@ -37,41 +38,76 @@ fn NativeLocalHostConnection::original_preparation_raw_target_locked(
   principal : String,
   connection : String,
   reference : NativeLocalPreparationGrantReference,
+  capture? : NativeLocalJournalCapture? = None,
+  operations? : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   NativeLocalPreparationOriginalTarget,
   NativeLocalPreparationRawReadIssue,
 ] {
   match
     self.preparation_grant_lookup_current(
-      crypto, principal, connection, reference,
+      crypto,
+      principal,
+      connection,
+      reference,
+      capture~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(Preparation(issue))
   }
-  match self.lookup_local_grant_original_locked(crypto, reference.original) {
+  match
+    self.lookup_local_grant_original_locked(
+      crypto,
+      reference.original,
+      capture~,
+      operations~,
+    ) {
     Ok(Some(_)) => ()
     Ok(None) => return Err(UnavailableOriginalGrant)
     Err(issue) => return Err(Journal(issue))
   }
   let target = match
-    self.lookup_preparation_target_original_locked(crypto, reference.original) {
+    self.lookup_preparation_target_original_locked(
+      crypto,
+      reference.original,
+      capture~,
+      operations~,
+    ) {
     Ok(Some(value)) => value
     Ok(None) => return Err(UnavailableOriginalTarget)
     Err(issue) => return Err(Journal(issue))
   }
-  if !(self.authorize({
-      principal,
-      connection,
-      resource: target.resource,
-      operation: "read",
-    })
-    is Ok(@authorization.Allow(_))) {
+  let allowed = match capture {
+    Some(original) =>
+      original.authorize_preparation_observation_in_original_read(
+        principal,
+        connection,
+        @host.client_request_authority_scope_cid(reference.original.request),
+        target.resource,
+      )
+      is Ok(true)
+    None =>
+      self.authorize({
+        principal,
+        connection,
+        resource: target.resource,
+        operation: "read",
+      })
+      is Ok(@authorization.Allow(_))
+  }
+  if !allowed {
     return Err(Preparation(AuthorizationDenied))
   }
   // Authorization can observe changing policy. Recheck original Host/config
   // custody and the original Run read after that independent observation.
   self
-  .preparation_grant_lookup_current(crypto, principal, connection, reference)
+  .preparation_grant_lookup_current(
+    crypto,
+    principal,
+    connection,
+    reference,
+    capture~,
+  )
   .map(_ => target)
   .map_err(issue => Preparation(issue))
 }
@@ -79,6 +115,7 @@ fn NativeLocalHostConnection::original_preparation_raw_target_locked(
 ///|
 fn NativeLocalPreparationRawReadBinding::require_current_locked(
   self : NativeLocalPreparationRawReadBinding,
+  operations? : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeLocalPreparationRawReadIssue] {
   let target = match
     self.host.original_preparation_raw_target_locked(
@@ -86,6 +123,8 @@ fn NativeLocalPreparationRawReadBinding::require_current_locked(
       self.principal,
       self.connection,
       self.reference,
+      capture=self.capture,
+      operations~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -95,8 +134,9 @@ fn NativeLocalPreparationRawReadBinding::require_current_locked(
     target.provider_selection_cid != self.target.provider_selection_cid {
     return Err(Journal(ChangedIntent))
   }
+  let reads = operations.map(value => value.reads)
   let record = match
-    self.host.journal.retained(self.reference.original.request) {
+    self.host.journal.retained(self.reference.original.request, reads~) {
     Ok(Some(value)) => value
     Ok(None) => return Err(UnavailableOriginalGrant)
     Err(issue) => return Err(Journal(issue))
@@ -120,6 +160,7 @@ fn NativeLocalPreparationRawReadBinding::require_current_locked(
     self.principal,
     self.connection,
     self.reference,
+    capture=self.capture,
   )
   .map_err(issue => Preparation(issue))
 }
@@ -128,17 +169,22 @@ fn NativeLocalPreparationRawReadBinding::require_current_locked(
 fn[T] NativeLocalHostConnection::preparation_raw_read_transaction(
   self : NativeLocalHostConnection,
   action : () -> Result[T, NativeLocalPreparationRawReadIssue],
+  operations? : NativeClientJournalOperationAccess? = None,
 ) -> Result[T, NativeLocalPreparationRawReadIssue] {
   let mut read_issue : NativeLocalPreparationRawReadIssue? = None
-  let result = self.journal.transaction(() => {
-    match action() {
-      Ok(value) => Ok(value)
-      Err(issue) => {
-        read_issue = Some(issue)
-        Err(AuthorizationDenied)
+  let reads = operations.map(value => value.reads)
+  let result = self.journal.transaction_with_reads(
+    () => {
+      match action() {
+        Ok(value) => Ok(value)
+        Err(issue) => {
+          read_issue = Some(issue)
+          Err(AuthorizationDenied)
+        }
       }
-    }
-  })
+    },
+    reads~,
+  )
   // A lost transaction ACK dominates a callback refusal, not the reverse.
   match result {
     Ok(value) => Ok(value)
@@ -152,7 +198,58 @@ fn[T] NativeLocalHostConnection::preparation_raw_read_transaction(
 fn NativeLocalPreparationRawReadBinding::require_current(
   self : NativeLocalPreparationRawReadBinding,
 ) -> Result[Unit, NativeLocalPreparationRawReadIssue] {
-  self.host.preparation_raw_read_transaction(() => self.require_current_locked())
+  self.host.with_preparation_raw_journal(self.capture, operations => {
+    self.host.preparation_raw_read_transaction(
+      () => self.require_current_locked(operations~),
+      operations~,
+    )
+  })
+}
+
+///|
+fn[T] NativeLocalHostConnection::with_preparation_raw_journal(
+  self : NativeLocalHostConnection,
+  capture : NativeLocalJournalCapture?,
+  action : (NativeClientJournalOperationAccess?) -> Result[
+    T,
+    NativeLocalPreparationRawReadIssue,
+  ],
+) -> Result[T, NativeLocalPreparationRawReadIssue] {
+  match capture {
+    None => action(None)
+    Some(original) =>
+      original
+      .with_current_adoption_material_in_original_read((host, _, operations) => {
+        if !physical_equal(self, host) {
+          return Err(CustodyLost)
+        }
+        Ok(action(Some(operations)))
+      })
+      .map_err(issue => {
+        NativeLocalPreparationRawReadIssue::Preparation(Adoption(issue))
+      })
+      .bind(value => value)
+  }
+}
+
+///|
+fn[T] NativeLocalJournalCapture::route_preparation_raw_sql(
+  self : NativeLocalJournalCapture,
+  database : @sqlite.Database,
+  action : (NativeClientJournalOperationAccess) -> Result[
+    T,
+    @sqlite.NativeSqliteIssue,
+  ],
+) -> Result[T, @sqlite.NativeSqliteIssue] {
+  self
+  .with_current_adoption_material_in_original_read((host, _, access) => {
+    if !physical_equal(host.database, database) {
+      return Err(CustodyLost)
+    }
+    Ok(action(access))
+  })
+  .map_err(_ => @sqlite.Busy)
+  .bind(result => result)
 }
 
 ///|
@@ -183,51 +280,56 @@ pub fn NativeLocalHostConnection::restore_preparation_raw_reader(
   store : @publication_store.Store,
   namespace_id : String,
 ) -> Result[NativeLocalPreparationRawReader, NativeLocalPreparationRawReadIssue] {
-  let admitted = self.preparation_raw_read_transaction(() => {
-    let target = match
-      self.original_preparation_raw_target_locked(
-        crypto, principal, connection, reference,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let (authority, device, inode) = match store.custody_location() {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(PublicationObservation(issue)))
-    }
-    let binding = match
-      installed_publication_binding(namespace_id, authority, device, inode) {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(issue))
-    }
-    let context : NativeLocalPreparationRawReadBinding = {
-      host: self,
+  self.restore_preparation_raw_reader_with_journal(
+    crypto, principal, connection, reference, store, namespace_id,
+  )
+}
+
+///|
+pub fn NativeLocalJournalCapture::restore_preparation_raw_reader_in_original_read(
+  self : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  reference : NativeLocalPreparationGrantReference,
+  store : @publication_store.Store,
+  namespace_id : String,
+) -> Result[NativeLocalPreparationRawReader, NativeLocalPreparationRawReadIssue] {
+  guard self.opening is JournalAcquired(host) else {
+    return Err(Preparation(Adoption(CustodyLost)))
+  }
+  host.restore_preparation_raw_reader_with_journal(
+    self.crypto,
+    principal,
+    connection,
+    reference,
+    store,
+    namespace_id,
+    capture=Some(self),
+  )
+}
+
+///|
+fn NativeLocalHostConnection::restore_preparation_raw_reader_with_journal(
+  self : NativeLocalHostConnection,
+  crypto : @crypto.Library,
+  principal : String,
+  connection : String,
+  reference : NativeLocalPreparationGrantReference,
+  store : @publication_store.Store,
+  namespace_id : String,
+  capture? : NativeLocalJournalCapture? = None,
+) -> Result[NativeLocalPreparationRawReader, NativeLocalPreparationRawReadIssue] {
+  let admitted = self.with_preparation_raw_journal(capture, operations => {
+    self.prepare_preparation_raw_read_binding(
       crypto,
       principal,
       connection,
       reference,
-      target,
       store,
       namespace_id,
-      store_binding: binding,
-    }
-    match context.require_current_locked() {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    let key = match
-      local_preparation_raw_key_preimage(self.adoption_cid, binding) {
-      Ok(value) => value
-      Err(_) => return Err(Journal(Encoding))
-    }
-    let (epoch_key, _, _) = match read_epoch_custody(self.database) {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(Epoch(issue)))
-    }
-    self.epoch.crypto
-    .hmac_sha256(epoch_key, key)
-    .map(key => (context, key))
-    .map_err(issue => Journal(Epoch(Crypto(issue))))
+      capture~,
+      operations~,
+    )
   })
   let (binding, key) = match admitted {
     Ok(value) => value
@@ -243,19 +345,112 @@ pub fn NativeLocalHostConnection::restore_preparation_raw_reader(
     Ok(value) => value
     Err(issue) => return Err(Resource(issue))
   }
+  let database = self.database
+  let access : @trusted_clock.NativeTrustedClockJournalAccess? = capture.map(original => {
+    database,
+    read: (table, key) => {
+      original.route_preparation_raw_sql(database, operations => {
+        (operations.reads.read_bounded)(table, key, 131072L)
+      })
+    },
+    insert: (table, key, body) => {
+      original.route_preparation_raw_sql(database, operations => {
+        (operations.insert)(table, key, body)
+      })
+    },
+    compare_exchange: (table, key, revision, body) => {
+      original.route_preparation_raw_sql(database, operations => {
+        (operations.compare_exchange)(table, key, revision, body)
+      })
+    },
+  })
   let lookup = match
     @credential_resource.bind_native_local_preparation_raw_lookup(
-      self.database,
+      database,
       raw,
       grant,
       @credential.local_preparation_credential_grant_scope(grant),
       facts => binding.authorize(facts),
       () => binding.require_current() is Ok(_),
+      access~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Resource(issue))
   }
   binding.require_current().map(_ => { binding, lookup, })
+}
+
+///|
+fn NativeLocalHostConnection::prepare_preparation_raw_read_binding(
+  self : NativeLocalHostConnection,
+  crypto : @crypto.Library,
+  principal : String,
+  connection : String,
+  reference : NativeLocalPreparationGrantReference,
+  store : @publication_store.Store,
+  namespace_id : String,
+  capture? : NativeLocalJournalCapture? = None,
+  operations? : NativeClientJournalOperationAccess? = None,
+) -> Result[
+  (NativeLocalPreparationRawReadBinding, Bytes),
+  NativeLocalPreparationRawReadIssue,
+] {
+  self.preparation_raw_read_transaction(
+    () => {
+      let target = match
+        self.original_preparation_raw_target_locked(
+          crypto,
+          principal,
+          connection,
+          reference,
+          capture~,
+          operations~,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let (authority, device, inode) = match store.custody_location() {
+        Ok(value) => value
+        Err(issue) => return Err(Journal(PublicationObservation(issue)))
+      }
+      let binding = match
+        installed_publication_binding(namespace_id, authority, device, inode) {
+        Ok(value) => value
+        Err(issue) => return Err(Journal(issue))
+      }
+      let context : NativeLocalPreparationRawReadBinding = {
+        host: self,
+        capture,
+        crypto,
+        principal,
+        connection,
+        reference,
+        target,
+        store,
+        namespace_id,
+        store_binding: binding,
+      }
+      match context.require_current_locked(operations~) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      let key = match
+        local_preparation_raw_key_preimage(self.adoption_cid, binding) {
+        Ok(value) => value
+        Err(_) => return Err(Journal(Encoding))
+      }
+      let reads = operations.map(value => value.reads)
+      let (epoch_key, _, _) = match read_epoch_custody(self.database, reads~) {
+        Ok(value) => value
+        Err(issue) => return Err(Journal(Epoch(issue)))
+      }
+      self.epoch.crypto
+      .hmac_sha256(epoch_key, key)
+      .map(key => (context, key))
+      .map_err(issue => Journal(Epoch(Crypto(issue))))
+    },
+    operations~,
+  )
 }
 
 ///|
@@ -290,12 +485,55 @@ pub fn NativeLocalHostConnection::authorize_preparation_raw_reference(
   connection : String,
   reference : NativeLocalPreparationGrantReference,
 ) -> Result[Unit, NativeLocalPreparationRawReadIssue] {
-  self.preparation_raw_read_transaction(() => {
-    self
-    .original_preparation_raw_target_locked(
-      crypto, principal, connection, reference,
+  self.authorize_preparation_raw_reference_with_journal(
+    crypto, principal, connection, reference,
+  )
+}
+
+///|
+pub fn NativeLocalJournalCapture::authorize_preparation_raw_reference_in_original_read(
+  self : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  reference : NativeLocalPreparationGrantReference,
+) -> Result[Unit, NativeLocalPreparationRawReadIssue] {
+  guard self.opening is JournalAcquired(host) else {
+    return Err(Preparation(Adoption(CustodyLost)))
+  }
+  host.authorize_preparation_raw_reference_with_journal(
+    self.crypto,
+    principal,
+    connection,
+    reference,
+    capture=Some(self),
+  )
+}
+
+///|
+fn NativeLocalHostConnection::authorize_preparation_raw_reference_with_journal(
+  self : NativeLocalHostConnection,
+  crypto : @crypto.Library,
+  principal : String,
+  connection : String,
+  reference : NativeLocalPreparationGrantReference,
+  capture? : NativeLocalJournalCapture? = None,
+) -> Result[Unit, NativeLocalPreparationRawReadIssue] {
+  self.with_preparation_raw_journal(capture, operations => {
+    self.preparation_raw_read_transaction(
+      () => {
+        self
+        .original_preparation_raw_target_locked(
+          crypto,
+          principal,
+          connection,
+          reference,
+          capture~,
+          operations~,
+        )
+        .map(_ => ())
+      },
+      operations~,
     )
-    .map(_ => ())
   })
 }
 

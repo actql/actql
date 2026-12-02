@@ -8,11 +8,10 @@ type OperationProgram = {properties: {steps: {items: {properties: Record<string,
 const read = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const scope = read('docs/design/pure-operation-checking.md');
 const inventory = read('docs/design/pure-operation-test-inventory.md');
-// Reuse the existing authoritative profile classification, not a second
-// operation support list maintained by this navigation index.
+// Reuse the profile classification shared with the public Host test, not a
+// second operation support list maintained by this navigation index.
 const graphClassification: Record<string, string> = JSON.parse(read(
-  'docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json',
-)).current_graph_profile.classification;
+  'scripts/fixtures/graph-profile-classification.json'));
 const refused = (name: string) => graphClassification[name] === 'blocked';
 const rows = inventory.split('\n').filter(line => /^\| [a-z_]+(?:,| \|)/.test(line))
   .map(line => line.split('|').slice(1, -1).map(cell => cell.trim()));
@@ -38,7 +37,7 @@ test('evidence paths exist and both embedded Program schemas contain each operat
       assert.ok(operations.every(refused), 'Do not mix refusal and execution evidence');
       assert.equal(pipeline, 'scripts/graph-public-host.test.mjs');
       const publicRefusal = read(pipeline);
-      assert.ok(publicRefusal.includes('coverage.current_graph_profile.classification[entry.operation]'));
+      assert.ok(publicRefusal.includes('graph-profile-classification.json'));
       // The epoch-bound API retains an exact non-acceptance outcome. A
       // missing legacy request ID cannot prove that no Run was admitted.
       const helper = publicRefusal.match(

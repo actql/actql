@@ -6,11 +6,25 @@ priv enum ClientJournalFactState {
 }
 
 ///|
+priv enum ClientJournalCheckedInstallationRows {
+  ReturnedInstallationRows(ClientLocalJournalInstallationOriginal)
+  EnteredInstallationRows(ClientLocalJournalInstallationOriginal, Int64, Bool)
+}
+
+///|
+priv struct ClientJournalReadReturn {
+  entered : Int64
+  returned : Int64
+}
+
+///|
 /// Common tracking for one already admitted physical Store connection.
 struct ClientJournalFactGeneration {
   connection : ClientJournalPhysicalConnection
   mut state : ClientJournalFactState
   mut generation : Int64
+  mut read_return : ClientJournalReadReturn?
+  mut checked_installation_rows : ClientJournalCheckedInstallationRows?
 }
 
 ///|
@@ -34,6 +48,15 @@ struct ClientJournalPointFact {
 }
 
 ///|
+/// A point proved in one physically entered Read. It can be reused inside
+/// that Read, or after the original Host reports its successful return.
+struct ClientJournalReadPoint {
+  fact : ClientJournalPointFact
+  reader : Int64
+  linked : Bool
+}
+
+///|
 pub(all) enum ClientJournalPointFactLookup {
   PointUnobserved
   PointObserved(ClientJournalPhysicalRow?)
@@ -43,13 +66,21 @@ pub(all) enum ClientJournalPointFactLookup {
 pub fn bind_client_journal_fact_generation(
   connection : ClientJournalPhysicalConnection,
 ) -> ClientJournalFactGeneration {
-  { connection, state: Available(None), generation: 0L, }
+  {
+    connection,
+    state: Available(None),
+    generation: 0L,
+    read_return: None,
+    checked_installation_rows: None,
+  }
 }
 
 ///|
 fn ClientJournalFactGeneration::advance(
   self : ClientJournalFactGeneration,
 ) -> Bool {
+  self.checked_installation_rows = None
+  self.read_return = None
   if self.generation == 9223372036854775807L {
     self.state = ReconciliationRequired
     false
@@ -66,7 +97,11 @@ pub fn ClientJournalFactGeneration::invalidate(
   self : ClientJournalFactGeneration,
 ) -> Unit {
   match self.state {
-    Writing(_) => self.state = ReconciliationRequired
+    Writing(_) => {
+      self.checked_installation_rows = None
+      self.read_return = None
+      self.state = ReconciliationRequired
+    }
     Available(Some(_)) if self.advance() => self.state = Available(None)
     _ => ()
   }
@@ -106,6 +141,38 @@ pub fn ClientJournalFactGeneration::admit_read(
 }
 
 ///|
+/// Admit the first mark of a physical Read together with the physical return
+/// of its predecessor. A missing return invalidates all facts from that
+/// generation, even if the SQLite mark itself still compares equal.
+pub fn ClientJournalFactGeneration::admit_read_with_return(
+  self : ClientJournalFactGeneration,
+  physical : ClientJournalPhysicalReadStamp,
+  reader : Int64,
+  returned : Int64,
+) -> ClientJournalOriginalDataStamp? {
+  guard reader > 0L && returned >= 0L && returned < reader else {
+    self.invalidate()
+    return None
+  }
+  if self.read_return is Some(previous) {
+    if reader < previous.entered ||
+      (reader == previous.entered && returned != previous.returned) {
+      self.invalidate()
+      return None
+    }
+    if reader > previous.entered && returned != previous.entered {
+      self.invalidate()
+    }
+  }
+  self
+  .admit_read(physical)
+  .map(stamp => {
+    self.read_return = Some({ entered: reader, returned, })
+    stamp
+  })
+}
+
+///|
 fn ClientJournalOriginalDataStamp::is_current(
   self : ClientJournalOriginalDataStamp,
 ) -> Bool {
@@ -125,6 +192,95 @@ pub fn ClientJournalOriginalDataStamp::same_original_data(
   self.generation == other.generation &&
   self.physical.same_physical_mark(other.physical) &&
   other.is_current()
+}
+
+///|
+/// Verify the entered reader and completed predecessor recorded at admission.
+pub fn ClientJournalOriginalDataStamp::matches_read_return(
+  self : ClientJournalOriginalDataStamp,
+  reader : Int64,
+  returned : Int64,
+) -> Bool {
+  self.is_current() &&
+  self.owner.read_return is Some(loan) &&
+  loan.entered == reader &&
+  loan.returned == returned
+}
+
+///|
+/// A Journal and Publication pair must come from distinct database files.
+pub fn ClientJournalOriginalDataStamp::same_physical_database(
+  self : ClientJournalOriginalDataStamp,
+  other : ClientJournalOriginalDataStamp,
+) -> Bool {
+  self.owner.connection.database == other.owner.connection.database
+}
+
+///|
+/// A complete installation verification belongs to the already selected
+/// original in this Store generation. Callers still check live authorization.
+pub fn ClientJournalOriginalDataStamp::installation_rows_current(
+  self : ClientJournalOriginalDataStamp,
+  installation : ClientLocalJournalInstallationOriginal,
+) -> Bool {
+  self.is_current() &&
+  self.owner.checked_installation_rows
+  is Some(ReturnedInstallationRows(verified)) &&
+  physical_equal(verified, installation)
+}
+
+///|
+/// Record the verified settings and complete adoption after the original
+/// SQLite Read and its Host scope have both returned successfully.
+pub fn ClientJournalOriginalDataStamp::retain_installation_rows_after_return(
+  self : ClientJournalOriginalDataStamp,
+  installation : ClientLocalJournalInstallationOriginal,
+) -> Bool {
+  if !self.is_current() {
+    return false
+  }
+  self.owner.checked_installation_rows = Some(
+    ReturnedInstallationRows(installation),
+  )
+  true
+}
+
+///|
+/// Reuse complete installation membership in the exact active read, or from
+/// the exact earlier read whose physical return the adapter confirmed. The
+/// proof carries data correspondence. With an epoch fence it also requires
+/// the original physical epoch point to have been verified in that Read.
+/// Callers still check authorization and time.
+pub fn[E] ClientJournalOriginalDataStamp::observe_installation_rows_in_read(
+  self : ClientJournalOriginalDataStamp,
+  installation : ClientLocalJournalInstallationOriginal,
+  reader : Int64,
+  returned : Int64,
+  observe : () -> Result[Unit, E],
+  lost : E,
+  epoch_pinned? : Bool = false,
+) -> Result[Unit, E] {
+  guard reader > 0L && returned >= 0L && returned < reader && self.is_current() else {
+    return Err(lost)
+  }
+  let proved = if self.owner.checked_installation_rows
+    is Some(EnteredInstallationRows(original, origin, original_epoch_pinned)) {
+    physical_equal(original, installation) &&
+    (origin == reader || origin == returned) &&
+    (!epoch_pinned || original_epoch_pinned)
+  } else {
+    false
+  }
+  let checked = if proved { Ok(()) } else { observe() }
+  checked.bind(_ => {
+    if !self.is_current() {
+      return Err(lost)
+    }
+    self.owner.checked_installation_rows = Some(
+      EnteredInstallationRows(installation, reader, epoch_pinned),
+    )
+    Ok(())
+  })
 }
 
 ///|
@@ -168,6 +324,7 @@ pub fn ClientJournalFactGeneration::finish_write(
       None
     }
     _ => {
+      self.checked_installation_rows = None
       self.state = ReconciliationRequired
       None
     }
@@ -212,4 +369,42 @@ pub fn[E] ClientJournalPointFact::lookup(
   } else {
     Ok(PointUnobserved)
   }
+}
+
+///|
+pub fn[E] retain_client_journal_read_point(
+  stamp : ClientJournalOriginalDataStamp,
+  reader : Int64,
+  target : ClientJournalPhysicalReadTarget,
+  observed : Result[ClientJournalPhysicalRow?, E],
+) -> ClientJournalReadPoint? {
+  guard reader > 0L else { return None }
+  retain_client_journal_point_fact(stamp, target, observed).map(fact => {
+    fact,
+    reader,
+    linked: stamp.owner.read_return is Some(loan) && loan.entered == reader,
+  })
+}
+
+///|
+pub fn[E] ClientJournalReadPoint::lookup(
+  self : ClientJournalReadPoint,
+  stamp : ClientJournalOriginalDataStamp,
+  reader : Int64,
+  returned : Int64,
+  key : ClientJournalPhysicalKey,
+  accept_body_extent : (Int64) -> Result[Unit, E],
+) -> Result[ClientJournalPointFactLookup, E] {
+  let returned_earlier = self.linked &&
+    stamp.owner.read_return is Some(loan) &&
+    loan.entered == reader &&
+    loan.returned == returned &&
+    self.reader < returned
+  if reader <= 0L ||
+    returned < 0L ||
+    returned >= reader ||
+    (self.reader != reader && self.reader != returned && !returned_earlier) {
+    return Ok(PointUnobserved)
+  }
+  self.fact.lookup(stamp, key, accept_body_extent)
 }

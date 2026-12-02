@@ -1,10 +1,10 @@
 """Actual POSIX/SQLite fencing with mocked scalar Core, not public Wasm/Store ACK."""
 import asyncio
 import copy
-import json
 import os
 from pathlib import Path
 import sqlite3
+from struct import unpack
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -17,6 +17,10 @@ from actql_sdk._local_storage import (
 )
 import test_local_commit_store_caller as core_fixture
 import test_local_file_reader as file_fixture
+
+
+def reader_evidence_receipt(handle, *, sealed=True, code=0):
+    return (handle << 32) | (int(sealed) << 31) | -code
 
 
 class ReaderFactsTests(unittest.TestCase):
@@ -39,33 +43,40 @@ class ReaderFactsTests(unittest.TestCase):
             if family == 'buffer' and name in ('reserve', 'fill', 'seal', 'close'):
                 calls.append((family, name, args))
                 if name == 'reserve':
-                    if state['reserve_trap']:
-                        core._closing = True
-                        raise OSError('Original metadata reserve outcome unknown')
                     ticket, size, physical_bytes = args
-                    self.assertLessEqual(size, 512)
                     self.assertGreater(physical_bytes, size)
                     inputs[500 + ticket] = ticket
                     return 500 + ticket
-                ticket = inputs[args[0]]
-                if name == 'fill':
-                    self.assertEqual(args[1:], (0, len(core._inputs[ticket].payload)))
-                    wires.append(bytes(core._read(ticket, i) for i in range(args[2])))
-                    return state['fill']
-                if name == 'seal':
+                if name != 'close':
                     return 0
+                ticket = inputs[args[0]]
                 if core._cleanup(ticket) != 0:
                     return -9
                 del inputs[args[0]]
                 return 0
-            if family == 'payload_record':
+            if family == 'publication_commit_export' and name == 'acquire_reader_evidence':
                 calls.append((family, name, args))
-                self.assertEqual((name, args), ('validate_snapshot', (71, 511, 31)))
-                return state['snapshot']
-            if family == 'publication_commit_export' and name == 'validate_payload_binding':
+                self.assertEqual(args[:6], (23, 71, 31, result, binding_index, 11))
+                if state['binding']:
+                    return state['binding']
+                if state['reserve_trap']:
+                    core._closing = True
+                    raise OSError('Original metadata reserve outcome unknown')
+                ticket = args[5]
+                wire = core._inputs[ticket].payload
+                self.assertEqual(len(wire), 237)
+                self.assertGreater(args[6], len(wire))
+                handle = 500 + ticket
+                inputs[handle] = ticket
+                if state['fill']:
+                    return reader_evidence_receipt(handle, sealed=False, code=state['fill'])
+                wires.append(bytes(core._read(ticket, i) for i in range(len(wire))))
+                return reader_evidence_receipt(handle, code=state['snapshot'])
+            if family == 'publication_commit_export' and name == 'validate_sealed_reader_facts':
                 calls.append((family, name, args))
-                self.assertEqual(args, (23, 71, 31, result, binding_index))
-                return state['binding']
+                self.assertEqual(args, (23, 71, 31, result, binding_index, 511))
+                snapshot = state['snapshot']
+                return state['binding'] or (snapshot - 1024 if snapshot else 0)
             return original_call(family, name, *args)
         core._call = call
         facts = OriginalReaderFacts(projection, record, root, reader, result, binding_index,
@@ -87,7 +98,7 @@ class ReaderFactsTests(unittest.TestCase):
         self.consume(root, reader)
         return reader
 
-    def test_one_bounded_original_input_keeps_reader_and_checks_full_decimal_facts(self):
+    def test_one_bounded_original_input_keeps_reader_and_checks_fixed_width_facts(self):
         with self.file() as (_, root, _, final):
             reader = self.transfer_ready(root, final)
             core, record, _, _, facts, calls, _, wires = self.bridge(root, reader)
@@ -96,15 +107,14 @@ class ReaderFactsTests(unittest.TestCase):
             facts.validate()
             self.assertIs(facts.pending_input, first)
             self.assertEqual(len(wires), 1)
-            self.assertEqual(json.loads(wires[0]), {
-                'store_authority_cid': 'sha256:' + '1' * 64,
-                'material_generation_cid': 'sha256:' + '3' * 64,
-                'device': str(os.fstat(reader.descriptor).st_dev),
-                'inode': str(os.fstat(reader.descriptor).st_ino),
-                'size': '11', 'physical_digest': self.digest})
+            stat = os.fstat(reader.descriptor)
+            self.assertEqual(unpack('<QQq', wires[0][:24]), (stat.st_dev, stat.st_ino, 11))
+            self.assertEqual(wires[0][24:95], b'sha256:' + b'1' * 64)
+            self.assertEqual(wires[0][95:166], b'sha256:' + b'3' * 64)
+            self.assertEqual(wires[0][166:], self.digest.encode('ascii'))
             self.assertIs(core._loans[10], record)
             self.assertIs(root._readers[id(reader)], reader)
-            self.assertEqual(sum(f == 'buffer' and n == 'reserve' for f, n, _ in calls), 1)
+            self.assertEqual(sum(n == 'acquire_reader_evidence' for f, n, _ in calls), 1)
             self.assertTrue(facts.close())
             self.assertIs(root._readers[id(reader)], reader)
             self.assertTrue(facts.close())
@@ -168,7 +178,7 @@ class ReaderFactsTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'requires cleanup'):
                 facts.validate()
             self.assertIs(facts.pending_input, original)
-            self.assertEqual(sum(n == 'fill' for _, n, _ in calls), 1)
+            self.assertEqual(sum(n == 'acquire_reader_evidence' for _, n, _ in calls), 1)
             self.assertTrue(facts.close())
 
     def test_failed_metadata_cleanup_retains_same_input_and_original_reader(self):
@@ -201,7 +211,7 @@ class ReaderFactsTests(unittest.TestCase):
             self.assertFalse(facts.close())
             self.assertEqual(core._cleanup(11), 0)
             self.assertFalse(facts.close())
-            self.assertEqual(sum(n == 'reserve' for _, n, _ in calls), 1)
+            self.assertEqual(sum(n == 'acquire_reader_evidence' for _, n, _ in calls), 1)
             # This is a mocked original Core retirement fact, not a physical
             # Wasm close_pool receipt. The callback alone above was insufficient.
             core._retired = True
@@ -234,7 +244,7 @@ class ReaderFactsTests(unittest.TestCase):
                 facts.validate()
                 with facts.serialized():
                     self.assertEqual(store.compare_exchange_projected_attached(
-                        2, lambda ordinal, consume: projection.project_contract(ordinal, consume),
+                        2, lambda ordinal, consume: projection.project_storage_window(ordinal, lambda rows: consume(rows[0])),
                         original, before_commit=lambda: facts.before_commit(publisher)), (0, 0))
                 self.assertEqual(store.read('namespace:20:publication_contract:sha256:' + 'a' * 64),
                                  StoredBytes(0, b'{"e\xcc\x81/~\xf0\x9f\x98\x80":null,"n":1}\r\n'))
@@ -250,7 +260,7 @@ class ReaderFactsTests(unittest.TestCase):
                 original = self.original(store)
                 facts.validate()
                 def project(ordinal, consume):
-                    projection.project_contract(ordinal, consume)
+                    projection.project_storage_window(ordinal, lambda rows: consume(rows[0]))
                     if ordinal == 1:
                         (path / final.name).rename(path / 'moved-original')
                         (path / final.name).write_bytes(self.body)
@@ -289,7 +299,7 @@ class ReaderFactsTests(unittest.TestCase):
                     original = self.original(store)
                     expected = LocalFileError if outcome == 'mutate' else (asyncio.CancelledError if outcome == 'cancel' else LocalCoreError)
                     with facts.serialized(), self.assertRaises(expected):
-                        store.compare_exchange_projected_attached(1, lambda i, consume: projection.project_contract(i, consume),
+                        store.compare_exchange_projected_attached(1, lambda i, consume: projection.project_storage_window(i, lambda rows: consume(rows[0])),
                                                                   original, before_commit=lambda: facts.before_commit(publisher))
                     self.assertIsNone(store.read('namespace:20:publication_contract:sha256:' + 'a' * 64))
                     self.assertIsNotNone(facts.pending_input)
@@ -321,7 +331,7 @@ class ReaderFactsTests(unittest.TestCase):
                 self.assertIsNotNone(first)
                 store._connection.armed = True
                 with facts.serialized(), self.assertRaises(LocalStorageCommitUnknown) as failed:
-                    store.compare_exchange_projected_attached(1, lambda i, consume: projection.project_contract(i, consume),
+                    store.compare_exchange_projected_attached(1, lambda i, consume: projection.project_storage_window(i, lambda rows: consume(rows[0])),
                                                               original, before_commit=lambda: facts.before_commit(publisher))
                 self.assertIs(failed.exception.__cause__, lost_ack)
                 self.assertIs(failed.exception.cleanup_store, store)

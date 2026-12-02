@@ -81,7 +81,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_by_id_with_operations(
             }
             // The actual retained row already admitted this exact plan.
             // Returning its immutable view does not create another frame.
-            original.plan.map(value => value.view)
+            original.observation.plan().map(value => value.view)
           }
         }
         if !current() {

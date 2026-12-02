@@ -15,10 +15,12 @@ python3 packages/python-local-runtime/native/pre-root/prepare_scoped_read.py \
 
 These are developer preparation paths, not public Python Client options. The
 command never compiles, loads or installs a library. `scoped-read-source.json`
-pins 21 input files and 23 derived files. Its patch and every derived output
-have separate SHA256 identities.
-Changed inputs, patch, derived bytes, symlinks and existing destinations are
-refused. Only copied bytes are patched. Completion metadata is written last;
+names the provider sources, the patch and the derived members, and pins the
+MoonBit toolchain inputs by size and SHA256. Repository sources and the patch
+are read as they are; the stage record lists the SHA256 identity of every
+staged file.
+Changed toolchain inputs, an inapplicable patch, unexpected derived members,
+symlinks and existing destinations are refused. Only copied bytes are patched. Completion metadata is written last;
 partial output is not a usable stage. This is a source closure, not a receipt
 for a compiled artifact or a trusted funding grant.
 

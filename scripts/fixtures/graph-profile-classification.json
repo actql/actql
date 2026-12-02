@@ -1,0 +1,22 @@
+{
+  "normalize_graph": "partial",
+  "match_nodes": "partial",
+  "match_edges": "partial",
+  "traverse": "partial",
+  "shortest_path": "partial",
+  "components": "partial",
+  "reach": "partial",
+  "graph_bounds": "partial",
+  "degree": "partial",
+  "graph_diff": "partial",
+  "graft_graph": "partial",
+  "union_graphs": "partial",
+  "subtract_graphs": "partial",
+  "subgraph": "partial",
+  "graphs_equal": "partial",
+  "apply_graph_delta": "partial",
+  "mean_graphs": "partial",
+  "graph": "partial",
+  "node_rows": "partial",
+  "edge_rows": "partial"
+}

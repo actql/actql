@@ -1,8 +1,9 @@
 // Translate one authorized, owner-recorded JSONL delivery into typed Local
 // frames. The canonical serializer and delivery attempt stay in MoonBit.
-import {deliverAuthorizedResult} from './result-access.mjs';
+import type {deliverAuthorizedResult} from './result-access.mjs';
 
 type Delivery = Parameters<typeof deliverAuthorizedResult>;
+export type NodeResultDelivery = (request: Delivery[1], sink: Delivery[2], signal?: Delivery[3]) => unknown;
 type LocalReadRequest = Omit<Delivery[1], 'format'>;
 type FrameLimits = Readonly<{maxRowBytes: number}>;
 type LocalFrame = Readonly<{value: Record<string, unknown>; byteLength: number}>;
@@ -11,9 +12,9 @@ type CleanupPending = Readonly<{cleanupPending?: unknown}> | null | undefined;
 const terminator = Uint8Array.of(0x1e);
 
 export function authorizedLocalResultFrames(
-  service: Delivery[0], request: LocalReadRequest, signal: Delivery[3], {maxRowBytes}: FrameLimits,
+  deliver: NodeResultDelivery, request: LocalReadRequest, signal: Delivery[3], {maxRowBytes}: FrameLimits,
 ) {
-  if (!Number.isSafeInteger(maxRowBytes) || maxRowBytes < 1 ||
+  if (typeof deliver !== 'function' || !Number.isSafeInteger(maxRowBytes) || maxRowBytes < 1 ||
       request === null || typeof request !== 'object' ||
       signal === null || signal !== undefined &&
         typeof signal.throwIfAborted !== 'function') {
@@ -37,8 +38,7 @@ export function authorizedLocalResultFrames(
       const reader = channel.readable.getReader();
       signal?.addEventListener('abort', abort, {once: true});
       if (signal?.aborted) abort();
-      const outcome = deliverAuthorizedResult(service,
-        {...request, format: 'jsonl'}, {
+      const outcome = (async () => deliver({...request, format: 'jsonl'}, {
           async write(bytes) {
             await writer.write(Uint8Array.from(bytes));
             return {confirmedBytes: bytes.byteLength};
@@ -48,7 +48,7 @@ export function authorizedLocalResultFrames(
             await writer.close();
             return {confirmed: true};
           },
-        }, controller.signal).then(
+        }, controller.signal))().then(
         () => ({ok: true as const}),
         async (error: unknown) => {
           try { await writer.abort(error); } catch {}

@@ -1,4 +1,17 @@
 ///|
+// Guest-owned delivery preparation uses the same slot budget as physical
+// workspaces. Its bytes are backed by the same root and have no Host ticket.
+fn workspace_slot_available(value : Instance) -> Bool {
+  let mut used = value.workspaces.length()
+  for output in value.commit_exports.values() {
+    if output.sdk_first_delivery_workspace is Some(_) {
+      used += 1
+    }
+  }
+  used < value.workspace_slots
+}
+
+///|
 /// One physical allocation allowance, not Run admission or a Source permit.
 pub fn reserve_workspace(nonce : Int64, ticket : Int, bytes : Int64) -> Int {
   guard selected(nonce) is Some(value) else { return -1 }
@@ -7,7 +20,7 @@ pub fn reserve_workspace(nonce : Int64, ticket : Int, bytes : Int64) -> Int {
   }
   if ticket <= 0 ||
     value.next_handle == 2147483647 ||
-    value.workspaces.length() >= value.workspace_slots ||
+    !workspace_slot_available(value) ||
     value.workspaces.values().any(pair => pair.0 == ticket) ||
     value.copies.values().any(pair => pair.1 == ticket) ||
     value.result_chunks.values().any(chunk => chunk.physical_ticket == ticket) ||

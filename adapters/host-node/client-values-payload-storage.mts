@@ -1,0 +1,358 @@
+import {decodeJournalWord64, encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
+import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import type {prepareLocalPayloadArea} from '../connectors/local/site/root-payload-area.mjs';
+import type {prepareNodeValuesPublicationDatabase} from './client-values-publication-bootstrap.mjs';
+
+type Database = ReturnType<ReturnType<typeof prepareNodeValuesPublicationDatabase>['open']>;
+type Store = Database['store'];
+type ReadRows = Parameters<Parameters<Store['read']>[0]>[0];
+type Key = Readonly<{namespace: string; key: string}>;
+type Row = Readonly<{revision: bigint; body: Uint8Array}>;
+type Area = ReturnType<typeof prepareLocalPayloadArea>;
+type File = ReturnType<Area['openFile']>;
+type SealedFile = Awaited<ReturnType<File['finalize']>>;
+type WireLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
+export type SealedNodeValuesPayload = Readonly<{
+  material: string; point: Key; name: string; row: Row; physical: SealedFile; binding: object;
+}>;
+type Phase = 'intent' | 'capacity' | 'reserve' | 'write' | 'allocation-intent' | 'allocation-owner' | 'own' | 'seal';
+type Capacity = Readonly<{maxBytes: bigint; maxObjects: bigint; maxReservations: bigint}>;
+type Initial = Readonly<{material: string; namespace: 'publication_payload'; body: Uint8Array; bytes: number;
+  bodyLimit: number; fileName: string; digest: string}>;
+type Runtime = Readonly<{
+  clientVisitNodeValuesPayloadReservation(original: object, revision: number, body: Uint8Array,
+    absent: boolean, words: number[], visit: (namespace: string, key: string, successor: number[]) => boolean): unknown;
+  clientPrepareNodeValuesPayloadRecordWrite(original: object, operation: 'reserve' | 'write' | 'own' | 'seal',
+    revision: number, body: Uint8Array, reservedBytes: number, reservedObjects: number,
+    allocationRevision: number, allocationBody: Uint8Array | undefined, physicalWords: number[],
+    sealedBytes: number, sealedDigest: string, stage: (revision: number, successor: Uint8Array) => boolean): unknown;
+  clientConfirmNodeValuesPayloadRecordWrite(plan: object, revision: number, body: Uint8Array): unknown;
+  clientPrepareNodeValuesPayloadAllocation(original: object, recordRevision: number, recordBody: Uint8Array,
+    previousRevision: number, previousBody: Uint8Array | undefined, identity: number[],
+    stage: (namespace: string, material: string, name: string, revision: number, body: Uint8Array) => boolean): unknown;
+  clientConfirmNodeValuesPayloadAllocation(plan: object, revision: number, body: Uint8Array): unknown;
+  clientAdvanceNodeValuesResultPayload(original: object, operation: 'begin' | 'next' | 'finish' | 'cancel'): unknown;
+  clientVisitNodeValuesOwnedPayloadNames(original: object, revision: number, body: Uint8Array,
+    visit: (stage: string, object: string) => boolean): unknown;
+  clientBindNodeValuesResultPayload(original: object, body: Uint8Array, revision: number, words: number[],
+    size: number, digest: string, maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
+}>;
+
+function fail(): never {
+  throw Object.assign(new Error('LocalPublicationPayloadOriginalChanged'), {
+    code: 'LocalPublicationPayloadOriginalChanged',
+  });
+}
+
+function physicalRevision(value: bigint) {
+  if (value < 0n || value > 2147483647n) return fail();
+  return Number(value);
+}
+
+function observesCommitLoss(error: unknown): boolean {
+  return (error as {code?: unknown} | undefined)?.code === 'LocalSqliteStoreCommitOutcomeUnknown';
+}
+
+// The Common handle owns each transition. This adapter only observes or
+// writes the exact physical row on the admitted AQLP connection.
+export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, capacity: Capacity,
+  requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean, prepareArea: (name: string) => Area) {
+  const runtime = moon as Runtime;
+  if (typeof runtime?.clientVisitNodeValuesPayloadReservation !== 'function' ||
+      typeof runtime.clientPrepareNodeValuesPayloadRecordWrite !== 'function' ||
+      typeof runtime.clientConfirmNodeValuesPayloadRecordWrite !== 'function' ||
+      typeof runtime.clientPrepareNodeValuesPayloadAllocation !== 'function' ||
+      typeof runtime.clientConfirmNodeValuesPayloadAllocation !== 'function' ||
+      typeof runtime.clientAdvanceNodeValuesResultPayload !== 'function' ||
+      typeof runtime.clientVisitNodeValuesOwnedPayloadNames !== 'function' ||
+      typeof runtime.clientBindNodeValuesResultPayload !== 'function') return fail();
+  const physical = database.observePhysical();
+  const store = database.store;
+  function current(): undefined {
+    requireCurrent();
+    if (database.observePhysical() !== physical) return fail();
+    return undefined;
+  }
+  return (original: object, initial: Initial) => {
+    const {material, namespace, body, bytes, bodyLimit, fileName, digest} = initial;
+    const initialRecord = Uint8Array.from(body);
+    if (namespace !== 'publication_payload' || !/^sha256:[0-9a-f]{64}$/u.test(material) ||
+        !Number.isSafeInteger(bytes) || bytes <= 0 ||
+        !Number.isSafeInteger(bodyLimit) || bodyLimit < initialRecord.byteLength ||
+        typeof fileName !== 'string' || fileName.length === 0 ||
+        !/^sha256:[0-9a-f]{64}$/u.test(digest)) return fail();
+    const key = Object.freeze({namespace, key: material});
+    const reservation = key;
+    const attempted = new Set<Phase>();
+    function read(rows: ReadRows, point: Key): Row {
+      const target = {kind: 'key' as const, key: point};
+      const header = rows.observe(target);
+      if (header === undefined || header.bodyBytes > BigInt(bodyLimit) ||
+          fundBody(header.bodyBytes) !== true) return fail();
+      return {revision: header.revision, body: rows.copyExact(target, header)};
+    }
+    function commit<Staged extends SynchronousRuntimeData>(operation: Phase,
+      stage: (rows: Parameters<Parameters<Store['write']>[0]>[0]) => Staged,
+      confirm: (rows: ReadRows, staged: Staged) => void) {
+      if (attempted.has(operation)) return fail();
+      attempted.add(operation);
+      let staged: Readonly<{value: Staged}> | undefined;
+      try {
+        return store.write(rows => {
+          current();
+          staged = {value: stage(rows)};
+          current();
+          return staged.value;
+        });
+      } catch (primary) {
+        if (!observesCommitLoss(primary) || staged === undefined) throw primary;
+        const exact = staged.value;
+        try {
+          return store.read(rows => {
+            current();
+            confirm(rows, exact);
+            current();
+            return exact;
+          });
+        } catch {
+          throw primary;
+        }
+      }
+    }
+    const allocation = Object.freeze({namespace: 'publication_payload_allocation', key: material});
+    const identityWords = (selected: Readonly<{device: bigint; inode: bigint}>) =>
+      [selected.device, selected.inode].flatMap(word => [...encodeJournalWord64(word, 'u64')]);
+    function advance(operation: 'reserve' | 'write' | 'own' | 'seal',
+      opened?: Readonly<{area: Area; file: File}>, sealed?: SealedFile) {
+      const exact = commit(operation, rows => {
+        const prior = read(rows, key);
+        const observed = rows.reservation(reservation);
+        if (observed?.bytes !== BigInt(bytes) || observed.objects !== 1n) return fail();
+        let next: Row | undefined;
+        let physicalError: Readonly<{cause: unknown}> | undefined;
+        const allocated = opened === undefined ? undefined : read(rows, allocation);
+        sealed?.assertCurrent();
+        const identities = opened !== undefined ? [opened.area.confirmed(), opened.file.current()]
+          : sealed !== undefined ? [sealed] : [];
+        const words = identities.flatMap(identityWords);
+        const result = runtime.clientPrepareNodeValuesPayloadRecordWrite(original, operation,
+          physicalRevision(prior.revision), prior.body, bytes, 1,
+          allocated === undefined ? -1 : physicalRevision(allocated.revision), allocated?.body, words,
+          sealed === undefined ? 0 : Number(sealed.size), sealed?.digest ?? '',
+          (revision, body) => {
+            try {
+              if (next !== undefined || BigInt(revision) !== prior.revision) return false;
+              next = {revision: rows.compareExchange(key, prior.revision, body), body};
+              return true;
+            } catch (cause) {
+              physicalError = {cause};
+              return false;
+            }
+          });
+        if (physicalError !== undefined) throw physicalError.cause;
+        const plan = checked(result);
+        if (typeof plan !== 'object' || plan === null || next === undefined) return fail();
+        opened?.file.current();
+        sealed?.assertCurrent();
+        return {plan, next};
+      }, (rows, staged) => {
+        if (!rows.matchExact([{key, ...staged.next}])) return fail();
+        opened?.file.current();
+        sealed?.assertCurrent();
+      });
+      checked(runtime.clientConfirmNodeValuesPayloadRecordWrite(exact.plan,
+        physicalRevision(exact.next.revision), exact.next.body));
+      return exact.next;
+    }
+    function saveAllocation(phase: 'allocation-intent' | 'allocation-owner', area?: Area) {
+      const exact = commit(phase, rows => {
+        const record = read(rows, key);
+        const previous = area === undefined ? undefined : read(rows, allocation);
+        if (area === undefined &&
+            rows.observe({kind: 'key', key: allocation}) !== undefined) return fail();
+        const identity = area?.confirmed();
+        const words = identity === undefined ? [] : [identity.device, identity.inode]
+          .flatMap(value => [...encodeJournalWord64(value, 'u64')]);
+        let next: Readonly<{name: string; row: Row}> | undefined;
+        let physicalError: Readonly<{cause: unknown}> | undefined;
+        const expected = previous === undefined ? -1 : physicalRevision(previous.revision);
+        const result = runtime.clientPrepareNodeValuesPayloadAllocation(original,
+          physicalRevision(record.revision), record.body, expected, previous?.body, words,
+          (namespace, materialName, name, revision, body) => {
+            try {
+              if (next !== undefined || namespace !== allocation.namespace ||
+                  materialName !== allocation.key || revision !== expected) return false;
+              const written = previous === undefined ? rows.insert(allocation, body)
+                : rows.compareExchange(allocation, previous.revision, body);
+              next = {name, row: {revision: written, body}};
+              return true;
+            } catch (cause) {
+              physicalError = {cause};
+              return false;
+            }
+          });
+        if (physicalError !== undefined) throw physicalError.cause;
+        const plan = checked(result);
+        if (typeof plan !== 'object' || plan === null || next === undefined) return fail();
+        area?.confirmed();
+        return {plan, next};
+      }, (rows, staged) => {
+        if (!rows.matchExact([{key: allocation, ...staged.next.row}])) return fail();
+        area?.confirmed();
+      });
+      checked(runtime.clientConfirmNodeValuesPayloadAllocation(exact.plan,
+        physicalRevision(exact.next.row.revision), exact.next.row.body));
+      return exact.next;
+    }
+    function acquireFile(area: Area, ownedArea: Row) {
+      store.read(rows => {
+        current();
+        if (!rows.matchExact([{key: allocation, ...ownedArea}])) return fail();
+        area.confirmed();
+        return undefined;
+      });
+      const file = area.openFile(fileName, bytes);
+      const owned = advance('own', {area, file});
+      const names = store.read(rows => {
+        current();
+        if (!rows.matchExact([{key, ...owned}, {key: allocation, ...ownedArea}])) return fail();
+        let selected: Readonly<{stage: string; object: string}> | undefined;
+        checked(runtime.clientVisitNodeValuesOwnedPayloadNames(original,
+          physicalRevision(owned.revision), owned.body, (stage, object) => {
+            if (selected !== undefined || typeof stage !== 'string' || typeof object !== 'string') return false;
+            selected = Object.freeze({stage, object});
+            return true;
+          }));
+        if (selected === undefined) return fail();
+        file.current();
+        return selected;
+      });
+      const identity = file.stage(names.stage);
+      let copying = false, done = false, failed = false, finalizing = false;
+      return Object.freeze({
+        identity,
+        copyNext() {
+          if (done || failed) return fail();
+          current();
+          try {
+            if (!copying) {
+              store.read(rows => {
+                current();
+                if (!rows.matchExact([{key, ...owned}, {key: allocation, ...ownedArea}])) return fail();
+                file.current();
+                return undefined;
+              });
+              checked(runtime.clientAdvanceNodeValuesResultPayload(original, 'begin'));
+              copying = true;
+            }
+            const part = checked(runtime.clientAdvanceNodeValuesResultPayload(original, 'next'));
+            if (part !== undefined) {
+              if (typeof part !== 'string') return fail();
+              file.write(part);
+              return false;
+            }
+            const tail = checked(runtime.clientAdvanceNodeValuesResultPayload(original, 'finish'));
+            copying = false;
+            if (typeof tail !== 'string') return fail();
+            file.write(tail);
+            if (file.current().size !== BigInt(bytes)) return fail();
+            current();
+            done = true;
+            return true;
+          } catch (primary) {
+            failed = true;
+            if (copying) {
+              try { checked(runtime.clientAdvanceNodeValuesResultPayload(original, 'cancel')); }
+              catch { /* Store/File custody retains the original failure. */ }
+            }
+            throw primary;
+          }
+        },
+        async seal(limits: WireLimits): Promise<SealedNodeValuesPayload> {
+          if (!done || failed || finalizing) return fail();
+          current();
+          finalizing = true;
+          const physical = await file.finalize(names.object, digest);
+          current();
+          const row = advance('seal', undefined, physical);
+          physical.assertCurrent();
+          const binding = checked(runtime.clientBindNodeValuesResultPayload(original, row.body,
+            physicalRevision(row.revision), identityWords(physical), Number(physical.size), physical.digest,
+            limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
+          if (typeof binding !== 'object' || binding === null) return fail();
+          physical.assertCurrent();
+          return Object.freeze({material, point: key, name: names.object, row, physical, binding});
+        },
+      });
+    }
+    return Object.freeze({
+      allocate() {
+        const {name} = saveAllocation('allocation-intent');
+        const area = prepareArea(name);
+        area.start();
+        area.sync();
+        const acquired = saveAllocation('allocation-owner', area);
+        if (acquired.name !== name) return fail();
+        return Object.freeze({name, identity: area.confirmed(), acquireFile: () => acquireFile(area, acquired.row)});
+      },
+      saveIntent() {
+        commit('intent', rows => rows.insert(key, initialRecord), (rows, revision) => {
+          if (!rows.matchExact([{key, revision, body: initialRecord}])) return fail();
+        });
+      },
+      reserveCapacity() {
+        commit('capacity', rows => {
+          const prior = read(rows, key);
+          const originalReservation = rows.reservation(reservation);
+          const namespace = rows.namespaceUsage(reservation.namespace);
+          const total = rows.storeUsage(1n);
+          if (total?.records !== null || total.payloadBytes !== null) return fail();
+          const words = [namespace?.bytes ?? 0n, namespace?.objects ?? 0n, namespace?.reservations ?? 0n,
+            total.reservations, capacity.maxBytes, capacity.maxObjects, capacity.maxReservations]
+            .flatMap(value => [...encodeJournalWord64(value, 'i64')]);
+          type Usage = NonNullable<ReturnType<ReadRows['namespaceUsage']>>;
+          let next: Readonly<{namespace: Usage; total: typeof total}> | undefined;
+          let physicalError: Readonly<{cause: unknown}> | undefined;
+          const result = runtime.clientVisitNodeValuesPayloadReservation(original,
+            physicalRevision(prior.revision), prior.body, originalReservation === undefined, words,
+            (namespaceName, materialName, successor) => {
+              try {
+                if (next !== undefined || namespaceName !== reservation.namespace || materialName !== reservation.key ||
+                    successor.length !== 10) return false;
+                const amount = decodeJournalWord64(successor[0], successor[1], 'i64');
+                if (amount !== BigInt(bytes)) return false;
+                const values = {bytes: decodeJournalWord64(successor[2], successor[3], 'i64'),
+                  objects: decodeJournalWord64(successor[4], successor[5], 'i64'),
+                  reservations: decodeJournalWord64(successor[6], successor[7], 'i64')};
+                const all = {...total, reservations: decodeJournalWord64(successor[8], successor[9], 'i64')};
+                rows.insertReservation(reservation, {bytes: amount, objects: 1n});
+                if (namespace === undefined) rows.insertNamespaceUsage(namespaceName, values);
+                else rows.replaceNamespaceUsage(namespaceName, namespace, values);
+                rows.replaceStoreUsage(1n, total, all);
+                next = {namespace: values, total: all};
+                return true;
+              } catch (cause) {
+                physicalError = {cause};
+                return false;
+              }
+            });
+          if (physicalError !== undefined) throw physicalError.cause;
+          checked(result);
+          if (next === undefined) return fail();
+          return next;
+        }, (rows, staged) => {
+          const saved = rows.reservation(reservation);
+          const usage = rows.namespaceUsage(reservation.namespace);
+          const total = rows.storeUsage(1n);
+          if (saved?.bytes !== BigInt(bytes) || saved.objects !== 1n ||
+              usage?.bytes !== staged.namespace.bytes || usage.objects !== staged.namespace.objects ||
+              usage.reservations !== staged.namespace.reservations || total?.records !== null ||
+              total.payloadBytes !== null || total.reservations !== staged.total.reservations ||
+              !rows.matchExact([{key, revision: 0n, body: initialRecord}])) return fail();
+        });
+      },
+      saveReserved() {advance('reserve');},
+      startWriting() {advance('write');},
+    });
+  };
+}

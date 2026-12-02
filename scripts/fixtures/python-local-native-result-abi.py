@@ -107,9 +107,8 @@ class NativeFixture(PhysicalFixture):
         self.publisher_bridge = LocalCore.__new__(LocalCore)
         self.publisher_bridge._inputs = {}
         self.publisher_fence_ready = True
-        self.publisher_answer = True
-        self.publisher_revoke_after_auth = False
-        self.publisher_seen = []
+        self.publisher_revoke_after_current = False
+        self.publisher_checks = []
         super().__init__(module, 1001, capacity=8_388_608, slots=64,
                          fuel=None, execution_bytes=536_870_912,
                          retained_bytes=536_870_912 if inventory_root else 200_000_000)
@@ -128,15 +127,6 @@ class NativeFixture(PhysicalFixture):
 
     def publisher_current(self, ticket):
         return self.publisher_bridge._publisher_current(ticket)
-
-    def publisher_begin(self, ticket, length):
-        return self.publisher_bridge._publisher_begin(ticket, length)
-
-    def publisher_byte(self, ticket, index, byte):
-        return self.publisher_bridge._publisher_byte(ticket, index, byte)
-
-    def publisher_finish(self, ticket):
-        return self.publisher_bridge._publisher_finish(ticket)
 
     def stop(self, ticket, reader):
         if ticket == self.workspace_ticket:
@@ -635,21 +625,17 @@ try:
             tasks.append(task)
         assert call('result', 'reserve', tasks[0], 0) == -2, 'Named Result belongs to the checked final producer'
         result = call('result', 'reserve', tasks[1], 0)
-        assert result > 0 and call('result', 'start', result) == 0
+        assert result > 0
+        assert call('result', 'advance_wait', result, 257) == -3
+        assert call('result', 'advance_wait', result, 1) == 0
+        assert call('result', 'reserve_chunk', result, ticket + 100, 131_300) == -2
         for _ in range(1000):
-            assert call('result', 'feed', result, 1) == 0
-            if call('result', 'inputs_ready', result) == 0:
-                break
-        else:
-            raise AssertionError('Result bridge did not finish within the fixture bound')
-        assert call('result', 'finish_preparation', result) == -7
-        for _ in range(1000):
-            assert call('result', 'advance', result, 1) == 0
-            if call('result', 'progress', result, 0) == 1:
+            progress = call('result', 'advance_wait', result, 1)
+            assert progress in (0, 1), ('Result preparation refused', progress)
+            if progress == 1:
                 break
         else:
             raise AssertionError('Result preparation did not finish within the fixture bound')
-        assert call('result', 'finish_preparation', result) == 0
         chunks = []
         for _ in range(100):
             ticket += 1
@@ -665,20 +651,14 @@ try:
             assert call('result', 'close', result) == 0
             break
         result = call('result', 'reserve', tasks[1], 0)
-        assert result > 0 and call('result', 'start', result) == 0
+        assert result > 0
         for _ in range(1000):
-            assert call('result', 'feed', result, 1) == 0
-            if call('result', 'inputs_ready', result) == 0:
+            progress = call('result', 'advance_wait', result, 1)
+            assert progress in (0, 1), ('Second Result preparation refused', progress)
+            if progress == 1:
                 break
         else:
-            raise AssertionError('Second Result bridge did not finish')
-        for _ in range(1000):
-            assert call('result', 'advance', result, 1) == 0
-            if call('result', 'progress', result, 0) == 1:
-                break
-        else:
-            raise AssertionError('Second Result preparation did not finish')
-        assert call('result', 'finish_preparation', result) == 0
+            raise AssertionError('Second Result preparation did not finish within the fixture bound')
         if final_publication:
             _, retention_wire = publication_policy()
             pending_input = copy({'results': [result],
@@ -688,7 +668,7 @@ try:
             pending_publication = call('publication', 'reserve', source_pin, pending_input,
                                        ticket, 2097200)
             assert pending_publication > 0
-            pending_status = call('publication', 'prepare', pending_publication, configuration)
+            pending_status = call('publication', 'advance_wait_capture', pending_publication, configuration, 1)
             assert pending_status == -2, ('Unfinished Result publication prepare', pending_status)
             assert_status('publication', 'length', -33, pending_publication)
             assert_status('publication', 'close', 0, pending_publication)
@@ -728,7 +708,7 @@ try:
 
             for supplied, code in ((None, -31), ([], -31), ([result, result], -2), ([tasks[0]], -2)):
                 value = publication_loan(results=supplied)
-                assert_status('publication', 'prepare', code, value, configuration)
+                assert_status('publication', 'advance_wait_capture', code, value, configuration, 1)
                 assert_status('publication', 'length', -33, value)
                 assert_status('publication', 'close', 0, value)
             publication_cases.append('null_empty_duplicate_foreign_result_inventory_refused')
@@ -738,16 +718,15 @@ try:
             fixture.inputs[ticket] = b''
             value = call('publication', 'reserve', source_pin, missing, ticket, 2097200)
             assert value > 0
-            assert_status('publication', 'prepare', -31, value, configuration)
+            assert_status('publication', 'advance_wait_capture', -31, value, configuration, 1)
             assert_status('publication', 'length', -33, value)
             assert_status('publication', 'close', 0, value)
             publication_cases.append('absent_inventory_is_not_null_or_full_inventory')
             exhausted = publication_loan(max_work=1)
-            assert_status('publication', 'prepare', 0, exhausted, configuration)
             assert_status('publication', 'finish', -7, exhausted, configuration)
-            assert_status('publication', 'advance', 0, exhausted, configuration, 1)
-            assert_status('publication', 'advance', -32, exhausted, configuration, 1)
-            assert_status('publication', 'progress', 1, exhausted, 2)
+            assert_status('publication', 'advance_wait_capture', 2, exhausted, configuration, 1)
+            assert_status('publication', 'advance_wait_capture', -32, exhausted, configuration, 1)
+            assert_status('publication', 'work', 1, exhausted)
             assert_status('publication', 'length', -33, exhausted)
             assert_status('publication', 'close', 0, exhausted)
             assert call('compute', 'configured', compute) == 0
@@ -757,7 +736,7 @@ try:
             foreign_retention['clock_contract_cid'] = 'sha256:' + '8' * 64
             foreign_retention['effective_retention_policy_cid'] = 'sha256:' + hashlib.sha256(encode(foreign_retention)).hexdigest()
             foreign = publication_loan(retention=encode(foreign_retention).decode())
-            assert_status('publication', 'prepare', -31, foreign, configuration)
+            assert_status('publication', 'advance_wait_capture', -31, foreign, configuration, 1)
             assert_status('publication', 'length', -33, foreign)
             assert_status('publication', 'close', 0, foreign)
             publication_cases.append('unfinished_budget_refusal_retains_work_and_original_compute')
@@ -767,9 +746,8 @@ try:
                 **CONFIGURATION, 'account': encode(denied_account).decode()}))
             assert denied_configuration > 0
             revoked = publication_loan()
-            assert_status('publication', 'prepare', 0, revoked, configuration)
-            assert_status('publication', 'prepare', -32, revoked, denied_configuration)
-            assert_status('publication', 'advance', -32, revoked, denied_configuration, 7)
+            assert_status('publication', 'advance_wait_capture', 2, revoked, configuration, 1)
+            assert_status('publication', 'advance_wait_capture', -32, revoked, denied_configuration, 7)
             assert_status('publication', 'length', -33, revoked)
             assert_status('publication', 'close', 0, revoked)
             publication_cases.append('current_authority_checked_before_each_owner_yield')
@@ -788,21 +766,20 @@ try:
                 if commit_candidate and quantum == 7:
                     assert_status('publication', 'retire_output', -33, value)
                     publication_retirement_cases.append('unfinished_output_cannot_retire_semantic_custody')
-                assert_status('publication', 'prepare', 0, value, configuration)
                 if commit_candidate:
                     assert_status('publication_commit_export', 'reserve', -2, value, ticket + 1, 2097200)
                 spent = 0
                 for _ in range(100000):
-                    advanced = call('publication', 'advance', value, configuration, quantum)
-                    assert advanced == 0, ('Original bounded publication Owner refusal', advanced, spent)
-                    used = call('publication', 'progress', value, 1)
+                    advanced = call('publication', 'advance_wait_capture', value, configuration, quantum)
+                    assert advanced >= 0, ('Original bounded publication Owner refusal', advanced, spent)
+                    used, ready = divmod(advanced, 2)
                     assert 0 <= used <= quantum
                     spent += used
-                    if call('publication', 'progress', value, 0) == 1:
+                    if ready:
                         break
                 else:
                     raise AssertionError('Final publication did not complete within the fixture bound')
-                assert call('publication', 'progress', value, 2) == spent
+                assert call('publication', 'work', value) == spent
                 if expected_work is None:
                     expected_work = spent
                 assert spent == expected_work
@@ -1220,10 +1197,10 @@ try:
 
                         def complete_candidate_publication():
                             child = publication_loan()
-                            assert_status('publication', 'prepare', 0, child, configuration)
                             for _ in range(100000):
-                                assert_status('publication', 'advance', 0, child, configuration, 100)
-                                if call('publication', 'progress', child, 0) == 1:
+                                advanced = call('publication', 'advance_wait_capture', child, configuration, 100)
+                                assert 0 <= advanced <= 201
+                                if advanced & 1:
                                     break
                             else:
                                 raise AssertionError('Candidate publication exceeded the original fixture bound')
@@ -1266,13 +1243,13 @@ try:
                             status = call('publication', 'advance_commit', child, configuration, 100)
                             if status == -32:
                                 break
-                            assert status == 0
-                            if call('publication', 'commit_progress', child, 0) == 1:
+                            assert 0 <= status <= 201
+                            if status & 1:
                                 assert_status('publication', 'finish_commit', -32, child, configuration)
                                 break
                         else:
                             raise AssertionError('Foreign logical Result was not refused within the fixture bound')
-                        assert call('publication', 'commit_progress', child, 2) < 1000000
+                        assert call('publication', 'work', child) < 1000000
                         assert_status('publication_commit_export', 'reserve', -2, child, ticket + 1, 2097200)
                         assert_status('publication', 'close', 0, child)
                         assert fixture.call('close', bad_input) == 0
@@ -1287,27 +1264,28 @@ try:
                             assert_status('publication_commit_export', 'count', -32, value, configuration)
                             commit_material_cases.append('unfinished_original_view_refuses_count')
                         assert_status('publication_commit_export', 'reserve', -2, value, ticket + 1, 2097200)
-                        commit_start_work = call('publication', 'commit_progress', value, 2)
+                        commit_start_work = call('publication', 'work', value)
                         commit_work = 0
                         assert_status('publication', 'advance_commit', -32, value, denied_configuration, 7)
                         for _ in range(100000):
-                            assert_status('publication', 'advance_commit', 0, value, configuration, 7)
-                            used = call('publication', 'commit_progress', value, 1)
+                            advanced = call('publication', 'advance_commit', value, configuration, 7)
+                            assert advanced >= 0
+                            used, ready = divmod(advanced, 2)
                             assert 0 <= used <= 7
                             commit_work += used
-                            if call('publication', 'commit_progress', value, 0) == 1:
+                            if ready:
                                 break
                         else:
                             raise AssertionError('Candidate validator exceeded the original fixture bound')
                         assert commit_work > 0
-                        assert call('publication', 'commit_progress', value, 2) == commit_start_work + commit_work
+                        assert call('publication', 'work', value) == commit_start_work + commit_work
                         assert_status('publication', 'finish_commit', -32, value, denied_configuration)
                         assert_status('publication', 'finish_commit', 0, value, configuration)
                         assert_status('publication', 'finish_commit', 0, value, configuration)
                         replacement = copy({'bindings': [binding_wire],
                                             'committed_at': '2026-10-10T00:00:05.000Z'})
                         assert_status('publication', 'prepare_commit', -2, value, replacement, configuration)
-                        assert call('publication', 'commit_progress', value, 2) == commit_start_work + commit_work
+                        assert call('publication', 'work', value) == commit_start_work + commit_work
                         assert fixture.call('close', replacement) == 0
                         assert fixture.call('close', commit_input) == -9
                         commit_cases.append('full_chain_validation_and_shared_work_budget')
@@ -1318,74 +1296,117 @@ try:
                             assert_status('publication_commit_export', 'count', -2, value + 100000, configuration)
                             commit_material_cases.append('original_count_and_current_authority_refusal')
 
-                            def material_child():
+                            def material_child(maximum=1048576):
                                 global ticket
                                 ticket += 1
                                 fixture.inputs[ticket] = b''
-                                loan = call('publication_commit_export', 'reserve', value, ticket, 2097200)
+                                loan = call('publication_commit_export', 'reserve_bounded',
+                                            value, ticket, maximum, 2 * maximum + 104)
                                 assert loan > 0
                                 return loan
+
+                            def measure_window(ordinal):
+                                extent = call('publication_commit_export', 'produce_storage_window',
+                                              value, 0, configuration, ordinal)
+                                assert 8 < extent <= 1048704
+                                return extent
 
                             def material_bytes(loan):
                                 size = call('publication_commit_export', 'length', loan)
                                 assert 0 < size <= 1048576
                                 return bytes(fixture.call('byte', loan, i) for i in range(size))
 
-                            # Names, identity fields, count and order are independently
-                            # fixed. Comparing retained original wires proves byte
-                            # custody, not a generated semantic expectation.
+                            def storage_rows(raw, start):
+                                import struct
+                                ordinal, count = struct.unpack_from('<II', raw)
+                                assert ordinal == start and 1 <= count <= 16
+                                position = 8
+                                rows = []
+                                for _ in range(count):
+                                    kind, key_bytes, wire_bytes = struct.unpack_from('<III', raw, position)
+                                    position += 12
+                                    assert kind in (0, 1, 2)
+                                    assert key_bytes == (64 if kind == 2 else 71)
+                                    end = position + key_bytes + wire_bytes
+                                    assert wire_bytes > 0 and end <= len(raw)
+                                    rows.append((kind, raw[position:position+key_bytes], raw[position+key_bytes:end]))
+                                    position = end
+                                assert position == len(raw)
+                                return rows
+
+                            # Addresses and contract bodies are separate binary fields
+                            # of one original ordered window. Retained wires and the
+                            # independent ordinal inventory provide the expectations.
                             original_wires = {2: body['manifest'], 3: body['receipt'],
                                               4: body['captured_run'], 5: preflight_body['request'],
                                               6: preflight_body['attempt'], 13: binding_wire}
-                            for ordinal, (name, identity_field) in enumerate(material_expected['materials']):
-                                original_body = None
-                                for field in range(4):
-                                    loan = material_child()
-                                    assert_status('publication_commit_export', 'produce_material', -32,
-                                                  loan, denied_configuration, ordinal, field)
-                                    assert_status('publication_commit_export', 'produce_material', 0,
-                                                  loan, configuration, ordinal, field)
-                                    raw = material_bytes(loan)
-                                    if field == 0:
-                                        original_body = json.loads(raw)
-                                        assert original_body['version'].startswith('actql-')
-                                        if ordinal in original_wires:
-                                            assert raw == original_wires[ordinal].encode('utf-8')
-                                    elif field == 1:
-                                        assert raw == name.encode('utf-8')
-                                    elif field == 2:
-                                        assert raw == identity_field.encode('utf-8')
-                                    else:
-                                        assert original_body is not None
-                                        assert raw == original_body[identity_field].encode('utf-8')
-                                    assert_status('publication_commit_export', 'close', 0, loan)
-                                    assert_status('publication_commit_export', 'length', -2, loan)
-                            commit_material_cases.append('all_original_ordinals_and_four_raw_fields')
+                            ordinal = 0
+                            ordered = []
+                            while ordinal < material_expected['count']:
+                                loan = material_child(measure_window(ordinal))
+                                assert_status('publication_commit_export', 'produce_storage_window', -32,
+                                              value, loan, denied_configuration, ordinal)
+                                assert_status('publication_commit_export', 'produce_storage_window', 0,
+                                              value, loan, configuration, ordinal)
+                                rows = storage_rows(material_bytes(loan), ordinal)
+                                for kind, identity, wire in rows:
+                                    assert kind == 0 and ordinal < material_expected['count']
+                                    _, identity_field = material_expected['materials'][ordinal]
+                                    value_body = json.loads(wire)
+                                    assert value_body['version'].startswith('actql-')
+                                    assert identity == value_body[identity_field].encode()
+                                    if ordinal in original_wires:
+                                        assert wire == original_wires[ordinal].encode()
+                                    ordered.append((identity, wire))
+                                    ordinal += 1
+                                assert_status('publication_commit_export', 'close', 0, loan)
+                                assert_status('publication_commit_export', 'length', -2, loan)
+                            assert len(ordered) == material_expected['count']
+                            assert_status('publication_commit_export', 'result_count', 1, value, configuration)
+                            schema_loan = material_child(measure_window(14))
+                            assert_status('publication_commit_export', 'produce_storage_window', 0,
+                                          value, schema_loan, configuration, 14)
+                            (schema_kind, schema_key, schema_wire), = storage_rows(material_bytes(schema_loan), 14)
+                            assert schema_kind == 1 and schema_key.startswith(b'sha256:') and json.loads(schema_wire)
+                            assert_status('publication_commit_export', 'close', 0, schema_loan)
+
+                            index_loan = material_child(measure_window(15))
+                            assert_status('publication_commit_export', 'produce_storage_window', 0,
+                                          value, index_loan, configuration, 15)
+                            (index_kind, index_key, pointer), = storage_rows(material_bytes(index_loan), 15)
+                            assert index_kind == 2 and len(index_key) == 64 and pointer == ordered[7][0]
+                            assert_status('publication_commit_export', 'close', 0, index_loan)
+                            commit_material_cases.append('ordered_storage_windows_preserve_original_wire')
                             commit_material_cases.append('original_root_and_binding_bytes_match_retained_custody')
-                            loan = material_child()
-                            assert_status('publication_commit_export', 'produce_material', 0, loan, configuration, 5, 0)
-                            assert_status('publication_commit_export', 'produce_material', 0, loan, configuration, 5, 0)
-                            assert_status('publication_commit_export', 'produce_material', -32, loan, denied_configuration, 5, 0)
-                            assert_status('publication_commit_export', 'produce_material', -33, loan, configuration, 6, 0)
-                            assert_status('publication_commit_export', 'produce_material', -33, loan, configuration, 5, 1)
+                            loan = material_child(measure_window(5))
+                            assert_status('publication_commit_export', 'produce_storage_window', 0,
+                                          value, loan, configuration, 5)
+                            wire = material_bytes(loan)
+                            assert_status('publication_commit_export', 'produce_storage_window', 0,
+                                          value, loan, configuration, 5)
+                            assert_status('publication_commit_export', 'produce_storage_window', -32,
+                                          value, loan, denied_configuration, 5)
+                            assert_status('publication_commit_export', 'produce_storage_window', -33,
+                                          value, loan, configuration, 6)
                             assert_status('publication_commit_export', 'produce', -33, loan, configuration)
-                            assert material_bytes(loan) == preflight_body['request'].encode('utf-8')
+                            assert storage_rows(wire, 5)[0][2] == preflight_body['request'].encode()
+                            assert material_bytes(loan) == wire
                             commit_material_cases.append('immutable_child_projection_and_cached_current_access')
-                            assert_status('publication_commit_export', 'produce_material', -3, loan, configuration, -1, 0)
-                            assert_status('publication_commit_export', 'produce_material', -3, loan, configuration, 5, 4)
                             assert_status('publication_commit_export', 'close', 0, loan)
-                            loan = material_child()
-                            assert_status('publication_commit_export', 'produce_material', -32, loan, configuration, 14, 0)
+                            loan = material_child(measure_window(5))
+                            assert_status('publication_commit_export', 'produce_storage_window', -3,
+                                          value, loan, configuration, -1)
+                            assert_status('publication_commit_export', 'produce_storage_window', -3,
+                                          value, loan, configuration, 16)
                             assert_status('publication_commit_export', 'length', -33, loan)
-                            # Invalid selection made no production; a valid original
-                            # ordinal is still usable without a second execution.
-                            assert_status('publication_commit_export', 'produce_material', 0, loan, configuration, 5, 0)
+                            assert_status('publication_commit_export', 'produce_storage_window', 0,
+                                          value, loan, configuration, 5)
                             commit_material_cases.append('invalid_controls_and_out_of_range_refusal')
                             allocated = fixture.call('allocated')
                             fixture.cleanup_ready = False
                             assert_status('publication_commit_export', 'close', -9, loan)
                             assert fixture.call('allocated') == allocated
-                            assert_status('publication_commit_export', 'produce_material', -5, loan, configuration, 5, 0)
+                            assert_status('publication_commit_export', 'produce_storage_window', -5, value, loan, configuration, 5)
                             assert_status('publication_commit_export', 'length', -33, loan)
                             assert fixture.call('close', commit_input) == -9
                             fixture.cleanup_ready = True
@@ -1393,7 +1414,7 @@ try:
                             assert_status('publication_commit_export', 'length', -2, loan)
                             assert_status('publication_commit_export', 'count', material_expected['count'], value, configuration)
                             assert fixture.queries == expected['source_queries']
-                            assert call('publication', 'commit_progress', value, 2) == commit_start_work + commit_work
+                            assert call('publication', 'work', value) == commit_start_work + commit_work
                             commit_material_cases.append('same_material_cleanup_retry_and_retired_read_refusal')
                         if commit_index_key:
                             key_expected = json.loads((root / 'scripts/fixtures/python-local-commit-index-key.json').read_text())
@@ -1406,7 +1427,7 @@ try:
                             commit_index_key_cases.append('original_key_and_current_authority_refusal')
                             assert_status('publication_commit_export', 'produce_index_key', 0, key_loan, configuration)
                             assert_status('publication_commit_export', 'produce_index_key', -32, key_loan, denied_configuration)
-                            assert_status('publication_commit_export', 'produce_material', -33, key_loan, configuration, 7, 0)
+                            assert_status('publication_commit_export', 'produce_storage_window', -33, value, key_loan, configuration, 7)
                             assert_status('publication_commit_export', 'produce', -33, key_loan, configuration)
                             assert material_bytes(key_loan) == original_index_key
                             commit_index_key_cases.append('immutable_projection_and_cached_current_access')
@@ -1429,7 +1450,7 @@ try:
                         assert_status('publication_commit_export', 'produce', -32, commit_export, denied_configuration)
                         assert_status('publication_commit_export', 'produce', 0, commit_export, configuration)
                         if commit_materials:
-                            assert_status('publication_commit_export', 'produce_material', -33, commit_export, configuration, 5, 0)
+                            assert_status('publication_commit_export', 'produce_storage_window', -33, value, commit_export, configuration, 5)
                         if commit_index_key:
                             assert_status('publication_commit_export', 'produce_index_key', -33, commit_export, configuration)
                         assert_status('publication_commit_export', 'produce', -32, commit_export, denied_configuration)
@@ -1471,7 +1492,7 @@ try:
                             assert original_index_key == hashlib.sha256(key_preimage).hexdigest().encode('ascii')
                             commit_index_key_cases.append('key_matches_original_index_scope')
                             assert fixture.queries == expected['source_queries']
-                            assert call('publication', 'commit_progress', value, 2) == commit_start_work + commit_work
+                            assert call('publication', 'work', value) == commit_start_work + commit_work
                             commit_index_key_cases.append('shared_work_and_source_queries_unchanged')
 
                         assert index['invocation_cid'] == json.loads(body['manifest'])['invocation_cid']
@@ -1504,53 +1525,48 @@ try:
                             publisher_ticket = ticket
                             fixture.inputs[publisher_ticket] = b''
 
-                            def publisher_authority(fact):
-                                # Expect the exact original request context. This
-                                # fixture callback is not a product policy issuer.
-                                assert fact.namespace_id == intent_facts['namespace_id']
-                                assert fact.authority_scope_cid == CONFIGURATION['authority_scope_cid']
-                                assert fact.run_definition_cid == original_request['run_definition_cid']
-                                assert fact.publication_request_cid == original_request['publication_request_cid']
-                                assert fact.public_index_entry_cid == (None if fact.stage == 'request' else index['public_index_entry_cid'])
-                                fixture.publisher_seen.append(fact)
-                                if fixture.publisher_revoke_after_auth:
+                            def physical_current():
+                                observed = fixture.publisher_fence_ready
+                                fixture.publisher_checks.append(observed)
+                                if fixture.publisher_revoke_after_current:
                                     fixture.publisher_fence_ready = False
-                                return fixture.publisher_answer
+                                return observed
 
-                            callbacks = _PublisherCallbacks(lambda: fixture.publisher_fence_ready,
-                                                            publisher_authority)
+                            callbacks = _PublisherCallbacks(physical_current)
                             fixture.publisher_bridge._inputs[publisher_ticket] = _PhysicalInput(
                                 b'', lambda: True, lambda _: True, callbacks)
                             port = call('publisher', 'reserve', preflight, store_input, publisher_ticket,
-                                        128 * 8192 + 4096 + sys.getsizeof(callbacks) +
+                                        4096 + sys.getsizeof(callbacks) +
                                         sys.getsizeof(fixture.publisher_bridge._inputs[publisher_ticket]))
                             assert port > 0
                             assert_status('publisher', 'install', 0, port, configuration)
-                            assert fixture.publisher_seen == []
                             for stage in publisher_expected['stage_ordinals']:
+                                before = len(fixture.publisher_checks)
                                 assert_status('publisher', 'authorize', 0, port, configuration, stage,
                                               0 if stage == 0 else value)
-                            assert [fact.stage for fact in fixture.publisher_seen] == publisher_expected['stages']
-                            publisher_cases.append('original_six_facts_and_owner_generated_index_all_stages')
-                            before = len(fixture.publisher_seen)
+                                assert fixture.publisher_checks[before:] == [True, True]
+                            publisher_cases.append('physical_current_checks_both_boundaries_of_all_stages')
+                            before = len(fixture.publisher_checks)
                             assert_status('publisher', 'authorize', -32, port, denied_configuration, 0, 0)
                             assert_status('publisher', 'authorize', -2, port, configuration, 1, value + 100000)
-                            assert len(fixture.publisher_seen) == before
+                            assert len(fixture.publisher_checks) == before
                             publisher_cases.append('current_run_source_and_foreign_index_refuse_before_callback')
-                            fixture.publisher_answer = False
-                            assert_status('publisher', 'authorize', -35, port, configuration, 0, 0)
-                            fixture.publisher_answer = None
+                            fixture.publisher_fence_ready = False
+                            assert_status('publisher', 'authorize', -32, port, configuration, 0, 0)
+                            fixture.publisher_fence_ready = None
                             assert_status('publisher', 'authorize', -36, port, configuration, 0, 0)
-                            fixture.publisher_answer = True
-                            publisher_cases.append('independent_denial_and_unknown_do_not_cache_or_resend')
-                            fixture.publisher_revoke_after_auth = True
-                            assert_status('publisher', 'authorize', -32, port, configuration, 0, 0)
-                            fixture.publisher_revoke_after_auth = False
-                            before = len(fixture.publisher_seen)
-                            assert_status('publisher', 'authorize', -32, port, configuration, 0, 0)
-                            assert len(fixture.publisher_seen) == before
                             fixture.publisher_fence_ready = True
-                            publisher_cases.append('authority_revocation_during_callback_is_fenced_afterwards')
+                            publisher_cases.append('physical_current_denial_and_unknown_do_not_cache_or_resend')
+                            fixture.publisher_revoke_after_current = True
+                            before = len(fixture.publisher_checks)
+                            assert_status('publisher', 'authorize', -32, port, configuration, 0, 0)
+                            assert fixture.publisher_checks[before:] == [True, False]
+                            fixture.publisher_revoke_after_current = False
+                            factory_before = len(fixture.publisher_checks)
+                            assert_status('publisher', 'authorize', -32, port, configuration, 0, 0)
+                            assert fixture.publisher_checks[factory_before:] == [False]
+                            fixture.publisher_fence_ready = True
+                            publisher_cases.append('revocation_after_first_physical_current_is_fenced_at_return')
                             assert fixture.call('close', store_input) == -9
                             allocated = fixture.call('allocated')
                             fixture.cleanup_ready = False

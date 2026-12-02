@@ -1,4 +1,10 @@
 ///|
+const CLIENT_TASK_MATERIAL_SLOT_BYTES : Int = 131072
+
+///|
+const CLIENT_TASK_MATERIAL_NAMESPACE : String = "client_task_run_materials"
+
+///|
 /// Pure material codec original. The owner parameter is retained DATA only;
 /// it does not certify a Plan/wire relationship or authorize execution. The
 /// enclosing Local Run capture and its original-purpose checks own that join.
@@ -259,7 +265,7 @@ fn[Plan, E] read_task_material_original_details_with_original(
   read_task_material_original_slots(
     key,
     cid,
-    (_, chunk_key) => read("client_task_run_materials", chunk_key),
+    (_, chunk_key) => read(CLIENT_TASK_MATERIAL_NAMESPACE, chunk_key),
     custody_lost,
     original,
     digest~,
@@ -294,8 +300,14 @@ fn client_task_material_original_read_workspace(
 }
 
 ///|
-// One decoder checks the exact key, revision and body in ordinal order. The
-// physical supplier can only take the current slot before the next check.
+/// The exact bounded task-material inventory, including its absence slot.
+pub fn client_task_material_read_keys(key : String) -> Array[String] {
+  Array::makei(4, index => key + ":" + index.to_string())
+}
+
+///|
+// Admit the exact key, revision and body in ordinal order, including when
+// the physical supplier fetched the requested rows together.
 fn[Plan, E] read_task_material_original_slots(
   key : String,
   cid : String,
@@ -321,8 +333,7 @@ fn[Plan, E] read_task_material_original_slots(
   let mut previous_length = 131072
   let mut canonical = saved_wire is Some(_)
   let observed : Array[String] = []
-  for index in 0..<4 {
-    let chunk_key = key + ":" + index.to_string()
+  for index, chunk_key in client_task_material_read_keys(key) {
     match read_slot(index, chunk_key) {
       Err(issue) => return Err(issue)
       Ok(None) => ended = true
@@ -332,7 +343,7 @@ fn[Plan, E] read_task_material_original_slots(
           row.key != chunk_key ||
           row.revision != 0L ||
           row.body.length() == 0 ||
-          row.body.length() > 131072 {
+          row.body.length() > CLIENT_TASK_MATERIAL_SLOT_BYTES {
           return Err(custody_lost)
         }
         total += row.body.length()

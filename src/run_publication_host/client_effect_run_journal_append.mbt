@@ -6,7 +6,7 @@
 pub struct ClientEffectRunJournalAppend {
   run : ClientRunJournalAppend
   preparing : ClientJournalPhysicalRow
-  ready : Bytes
+  ready : ClientJournalPhysicalMutation
   locator : (String, Bytes)
 }
 
@@ -14,7 +14,7 @@ pub struct ClientEffectRunJournalAppend {
 pub fn client_effect_run_journal_append_rows(
   candidate : ClientEffectRunJournalAppend,
 ) -> (ClientRunJournalAppend, ClientJournalPhysicalRow, Bytes, (String, Bytes)) {
-  (candidate.run, candidate.preparing, candidate.ready, candidate.locator)
+  (candidate.run, candidate.preparing, candidate.ready.body, candidate.locator)
 }
 
 ///|
@@ -26,7 +26,7 @@ pub fn client_effect_run_journal_append_wire_workspace(
   let (key, body, _, count) = client_run_journal_append_rows(candidate.run)
   let decoded_bytes = candidate.preparing.body.length().to_int64() +
     body.length().to_int64() +
-    candidate.ready.length().to_int64() +
+    candidate.ready.body.length().to_int64() +
     count.length().to_int64() +
     candidate.locator.1.length().to_int64()
   let existing_units = key.length().to_int64() +
@@ -68,7 +68,7 @@ pub fn client_effect_run_journal_append_wire(
   let before = candidate.preparing
   let no_tasks : ClientTaskMaterialsOriginal[Unit]? = None
   client_submitted_run_candidate_wire(
-    (key, before.key, before.body, body, candidate.ready),
+    (key, before.key, before.body, body, candidate.ready.body),
     issued=Some((issued_revision, count)),
     reference_locator=Some(candidate.locator),
     task_materials=no_tasks,
@@ -112,7 +112,7 @@ fn client_first_effect_saved_original_matches(
   candidate.preparing.key == preparing.submission.key &&
   candidate.preparing.revision == preparing.submission.revision &&
   candidate.preparing.body == preparing.submission.body &&
-  saved.submission.body == candidate.ready &&
+  saved.submission.body == candidate.ready.body &&
   locator.key == candidate.locator.0 &&
   locator.revision == 0L &&
   locator.body == candidate.locator.1 &&
@@ -295,11 +295,12 @@ pub fn[E] prepare_client_effect_run_journal_append(
     Err(issue) => return Err(issue)
   }
   let ready = match
-    client_submitted_intent_journal_row_body(
-      reference,
+    prepare_client_first_run_ready_mutation(
+      record.reference,
       intent,
-      run_admission=Some((request, definition_cid, 0L)),
-      run_state_observation=Some((0L, None)),
+      (request, definition_cid, 0L),
+      preparing.revision,
+      InitializeSavedObservation,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))

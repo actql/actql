@@ -1,4 +1,27 @@
 ///|
+fn local_issue_submission_epoch(
+  capture : @local_host.NativeLocalJournalCapture,
+  settings : LocalHostSettings,
+  scope : String,
+) -> @local_host.NativeClientSubmissionEpoch raise ClientStop {
+  match
+    capture.issue_epoch_in_original_read(
+      settings.principal,
+      settings.connection,
+      scope,
+      @env.now().to_double(),
+    ) {
+    Ok(value) => value
+    Err(issue) if issue.requires_transaction_reconciliation() =>
+      stop("LocalSubmissionEpochUnknown")
+    Err(@local_host.Epoch(Fenced)) => stop("LocalSubmissionEpochFenced")
+    Err(@local_host.Epoch(AuthorizationDenied)) =>
+      stop("LocalSubmissionAuthorizationDenied")
+    Err(_) => stop("LocalSubmissionEpochUnavailable")
+  }
+}
+
+///|
 // Issue only a Submission reference under the already acquired original Read.
 // No business preparation, Run, execution supply or initialization is selected.
 // The existing Epoch Owner retains its clock, current Account and lost-COMMIT
@@ -14,21 +37,7 @@ fn local_new_submission_reference(
       settings.connection,
     ),
   )
-  let epoch = match
-    capture.issue_epoch_in_original_read(
-      settings.principal,
-      settings.connection,
-      scope,
-      @env.now().to_double(),
-    ) {
-    Ok(value) => value
-    Err(issue) if issue.requires_transaction_reconciliation() =>
-      stop("LocalSubmissionEpochUnknown")
-    Err(@local_host.Epoch(Fenced)) => stop("LocalSubmissionEpochFenced")
-    Err(@local_host.Epoch(AuthorizationDenied)) =>
-      stop("LocalSubmissionAuthorizationDenied")
-    Err(_) => stop("LocalSubmissionEpochUnavailable")
-  }
+  let epoch = local_issue_submission_epoch(capture, settings, scope)
   let reference = @local_host.prepare_native_client_submission_reference(
     epoch,
     required(child, "request-id"),
@@ -64,16 +73,6 @@ priv struct LocalRunSubmission {
 }
 
 ///|
-fn local_run_random_nonce(
-  crypto : @local_crypto.Library,
-) -> String raise ClientStop {
-  let bytes = crypto
-    .random_bytes(32)
-    .unwrap_or_else(() => stop("LocalSubmissionNonceUnavailable"))
-  local_run_nonce_text(bytes)
-}
-
-///|
 // Encoding only. The selected caller obtains these bytes from its actual
 // captured Library, rather than importing another Library into the Read.
 fn local_run_nonce_text(bytes : Bytes) -> String {
@@ -90,19 +89,16 @@ fn local_run_nonce_text(bytes : Bytes) -> String {
 }
 
 ///|
-fn local_select_run_submission(
-  host : @local_host.NativeLocalHostConnection,
+// Explicit input was admitted before business preparation. Only a truly
+// fresh invocation may issue an epoch and sample correlation values here.
+fn LocalCommandBusinessPreparation::select_run_submission(
+  self : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
-  crypto : @local_crypto.Library,
-  scope : String,
-  input_root : String,
   child : @argparse.Matches,
-  public_run : Bool,
-  business? : LocalCommandBusinessPreparation? = None,
 ) -> LocalRunSubmission raise ClientStop {
   native_timing_begin(22)
   defer native_timing_end(22)
-  if business is Some(original) && original.submission is Some(selected) {
+  if self.submission is Some(selected) {
     if selected.fresh ||
       optional(child, "operation-attempt-id") != Some(selected.attempt) ||
       !local_submission_nonce_matches(
@@ -113,110 +109,36 @@ fn local_select_run_submission(
     }
     return selected
   }
-  match
-    (
-      optional(child, "submission-ref-file"),
-      optional(child, "operation-attempt-id"),
-    ) {
-    (Some(file), Some(attempt)) => {
-      let reference = @local_host.admit_native_client_submission_reference(
-        text_file(input_root, file, 4096L),
-      ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
-      if !local_submission_nonce_matches(
-          reference,
-          optional(child, "request-id"),
-        ) {
-        stop("LocalSubmissionIdentityMismatch")
-      }
-      if attempt.is_empty() || attempt.length() > 128 {
-        stop("InvalidOperationAttemptReference")
-      }
-      { reference, attempt, fresh: false, }
-    }
-    (None, None) if public_run => {
-      // request-id retains its existing meaning: an assertion of the saved
-      // original nonce. It is not a request to issue another epoch on retry.
-      if optional(child, "request-id") is Some(_) {
-        stop("OriginalSubmissionReferenceRequired")
-      }
-      let current = () => {
-        match business {
-          None => local_submit_allowed(host, settings, crypto, scope)
-          Some(original) =>
-            original.current(host, settings, original.environment)
-        }
-      }
-      if !current() {
-        stop("LocalSubmissionAuthorizationDenied")
-      }
-      let issued = match business {
-        None => {
-          let authority = local_host_result(host.epoch_authority())
-          authority.issue_epoch(scope, current(), @env.now().to_double())
-        }
-        Some(original) => {
-          if original.scope != scope || !current() {
-            stop("LocalSubmissionAuthorizationDenied")
-          }
-          match
-            original.capture.issue_epoch_in_original_read(
-              settings.principal,
-              settings.connection,
-              scope,
-              @env.now().to_double(),
-            ) {
-            Ok(epoch) => Ok(epoch)
-            Err(@local_host.Epoch(issue)) => Err(issue)
-            Err(issue) if issue.requires_transaction_reconciliation() =>
-              stop("LocalSubmissionEpochUnknown")
-            Err(_) => stop("LocalSubmissionEpochUnavailable")
-          }
-        }
-      }
-      let epoch = match issued {
-        Ok(value) => value
-        Err(issue) if issue.requires_transaction_reconciliation() =>
-          stop("LocalSubmissionEpochUnknown")
-        Err(Fenced) => stop("LocalSubmissionEpochFenced")
-        Err(AuthorizationDenied) => stop("LocalSubmissionAuthorizationDenied")
-        Err(_) => stop("LocalSubmissionEpochUnavailable")
-      }
-      let reference = @local_host.prepare_native_client_submission_reference(
-        epoch,
-        match business {
-          None => local_run_random_nonce(crypto)
-          Some(original) =>
-            local_run_nonce_text(
-              local_host_result(
-                original.capture.submission_nonce_in_original_read(
-                  settings.principal,
-                  settings.connection,
-                  scope,
-                ),
-              ),
-            )
-        },
-      ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
-      let attempt = match business {
-        None => local_run_random_nonce(crypto)
-        Some(original) =>
-          local_run_nonce_text(
-            local_host_result(
-              original.capture.submission_nonce_in_original_read(
-                settings.principal,
-                settings.connection,
-                scope,
-              ),
-            ),
-          )
-      }
-      if !current() {
-        stop("LocalSubmissionAuthorizationDenied")
-      }
-      { reference, attempt, fresh: true, }
-    }
-    _ => stop("OriginalSubmissionReferenceRequired")
+  if optional(child, "submission-ref-file") is Some(_) ||
+    optional(child, "operation-attempt-id") is Some(_) ||
+    optional(child, "request-id") is Some(_) {
+    stop("OriginalSubmissionReferenceRequired")
   }
+  let current = () => self.current(self.host, settings, self.environment)
+  if !current() {
+    stop("LocalSubmissionAuthorizationDenied")
+  }
+  let epoch = local_issue_submission_epoch(self.capture, settings, self.scope)
+  let nonce = () => {
+    local_run_nonce_text(
+      local_host_result(
+        self.capture.submission_nonce_in_original_read(
+          settings.principal,
+          settings.connection,
+          self.scope,
+        ),
+      ),
+    )
+  }
+  let reference = @local_host.prepare_native_client_submission_reference(
+    epoch,
+    nonce(),
+  ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
+  let attempt = nonce()
+  if !current() {
+    stop("LocalSubmissionAuthorizationDenied")
+  }
+  { reference, attempt, fresh: true, }
 }
 
 ///|
@@ -260,13 +182,13 @@ fn local_explicit_submission_preflight(
   operation : String,
   child : @argparse.Matches,
 ) -> LocalRunSubmissionPreflight raise ClientStop {
-  match
+  let (file, attempt) = match
     (
       optional(child, "submission-ref-file"),
       optional(child, "operation-attempt-id"),
     ) {
     (None, None) => return FreshSubmissionInput
-    (Some(_), Some(_)) => ()
+    (Some(file), Some(attempt)) => (file, attempt)
     _ => stop("OriginalSubmissionReferenceRequired")
   }
   let scope = local_host_result(
@@ -285,14 +207,16 @@ fn local_explicit_submission_preflight(
     ) {
     stop("LocalSubmissionAuthorizationDenied")
   }
-  // Only the explicit branch is reachable. It reads the original bounded
-  // file and attempt; it cannot enter fresh Epoch/nonce issuance.
-  let selection = local_select_run_submission(
-    host, settings, crypto, scope, input_root, child, true,
-  )
-  if selection.fresh {
-    stop("OriginalSubmissionReferenceRequired")
+  let reference = @local_host.admit_native_client_submission_reference(
+    text_file(input_root, file, 4096L),
+  ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
+  if !local_submission_nonce_matches(reference, optional(child, "request-id")) {
+    stop("LocalSubmissionIdentityMismatch")
   }
+  if attempt.is_empty() || attempt.length() > 128 {
+    stop("InvalidOperationAttemptReference")
+  }
+  let selection : LocalRunSubmission = { reference, attempt, fresh: false, }
   let intent = @run_host.prepare_client_submitted_intent(
     local_intent_wire(input_root, operation, child),
     65536,

@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import {createHash, type BinaryLike} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {dirname, relative} from 'node:path';
+import test from 'node:test';
+import {machineCid, type FamilyManifest} from './actql-spec-family.mjs';
+import {canonicalText, generateTests} from './check-canonical-json.mjs';
+import {verifyInferenceBarrierSchema} from './inference-barrier-contract.mjs';
+import {expectedCompilationManifests,
+  verifyCompilationManifests} from './compilation-manifests.mjs';
+
+type RecordBody = Record<string, unknown>;
+type GrammarManifest = RecordBody & {grammar_manifest_cid: string};
+const sha = (text: BinaryLike) => 'sha256:' + createHash('sha256').update(text).digest('hex');
+const read = <Value = unknown,>(path: string): Value => JSON.parse(readFileSync(path, 'utf8'));
+
+test('independent canonical manifest identity vectors', () => {
+  // Preserve the historical pre-structural vector; it is no longer a current
+  // schema-admissible manifest. Do not retarget its expected CID.
+  const grammarPreimage = '{"expression_contract_cid":' +
+    '"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",' +
+    '"expression_text_grammar_sha256":' +
+    '"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",' +
+    '"expression_text_rules_sha256":' +
+    '"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",' +
+    '"operations":["filter","values"],"source_grammar_cid":' +
+    '"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",' +
+    '"version":"actql-grammar-manifest/0.1"}';
+  const barrierPreimage = '{"contracts":[{"contract_cid":' +
+    '"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",' +
+    '"name":"artifact_barrier"}],"production_profile_registry_cid":' +
+    '"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",' +
+    '"version":"actql-barrier-contract-manifest/0.1"}';
+  assert.equal(sha(grammarPreimage),
+    'sha256:1610c0174e196a0d1173c9d11f0f6598e098e883468cea7bc035744edfc1f33a');
+  assert.equal(sha(barrierPreimage),
+    'sha256:4cf406b9a5e56f04a82aca30597cdb9d4f874242a590ea1e3873e7cb204c5bf9');
+  assert.equal(machineCid(JSON.parse(grammarPreimage)), sha(grammarPreimage));
+  assert.equal(machineCid(JSON.parse(barrierPreimage)), sha(barrierPreimage));
+});
+
+test('ContentRef barrier has a distinct current canonical identity', () => {
+  // This literal vector is independently hashed, not emitted by the compiler.
+  // The actual former Artifact vector above remains unchanged.
+  const preimage = '{"contracts":[{"contract_cid":"sha256:' +
+    'e'.repeat(64) + '","name":"content_barrier"}],' +
+    '"production_profile_registry_cid":"sha256:' + 'f'.repeat(64) +
+    '","version":"actql-barrier-contract-manifest/0.1"}';
+  const expected = 'sha256:0ba05a35a4a0ee26eeb46c70294441d3a1a556afaaede0f012d5111863624e79';
+  assert.equal(sha(preimage), expected);
+  assert.equal(machineCid(JSON.parse(preimage)), expected);
+  assert.notEqual(expected,
+    'sha256:4cf406b9a5e56f04a82aca30597cdb9d4f874242a590ea1e3873e7cb204c5bf9');
+});
+
+test('structural grammar and rules have distinct bound identity inputs', () => {
+  const preimage = '{"expression_contract_cid":"sha256:' + 'a'.repeat(64) +
+    '","expression_text_grammar_sha256":"' + 'b'.repeat(64) +
+    '","expression_text_rules_sha256":"' + 'c'.repeat(64) +
+    '","operations":["filter","values"],"source_grammar_cid":"sha256:' +
+    'd'.repeat(64) + '","structural_text_grammar_sha256":"' + 'e'.repeat(64) +
+    '","structural_text_rules_sha256":"' + 'f'.repeat(64) +
+    '","version":"actql-grammar-manifest/0.1"}';
+  // Literal preimage independently hashed with Python hashlib, not generated
+  // by the product compiler or the manifest writer.
+  const expected = 'sha256:9668c7a7f243c5d1b894d656110dee14357ab81072b380dcaf072d29fc31812c';
+  assert.equal(sha(preimage), expected);
+  const body: RecordBody = JSON.parse(preimage);
+  assert.equal(machineCid(body), expected);
+  for (const key of ['structural_text_grammar_sha256', 'structural_text_rules_sha256'] as const) {
+    assert.notEqual(machineCid({...body, [key]: '0'.repeat(64)}), expected);
+    const missing = {...body};
+    delete missing[key];
+    assert.notEqual(machineCid(missing), expected);
+    const schema = expectedCompilationManifests().contract.schemas.grammar_manifest;
+    assert.ok(schema.required.includes(key));
+    assert.deepEqual(schema.properties[key], {type: 'string', pattern: '^[0-9a-f]{64}$'});
+  }
+});
+
+test('query grammar and rules have independent manifest identity inputs', () => {
+  const preimage = '{"expression_contract_cid":"sha256:' + 'a'.repeat(64) +
+    '","expression_text_grammar_sha256":"' + 'b'.repeat(64) +
+    '","expression_text_rules_sha256":"' + 'c'.repeat(64) +
+    '","operations":["filter","values"],"query_text_grammar_sha256":"' +
+    '1'.repeat(64) + '","query_text_rules_sha256":"' + '2'.repeat(64) +
+    '","source_grammar_cid":"sha256:' + 'd'.repeat(64) +
+    '","structural_text_grammar_sha256":"' + 'e'.repeat(64) +
+    '","structural_text_rules_sha256":"' + 'f'.repeat(64) +
+    '","version":"actql-grammar-manifest/0.1"}';
+  // Independently hashed with Python hashlib and sorted compact JSON.
+  const expected = 'sha256:3f07536156edbf1728e2fb8da2446ab420a551d100d75e07dae16bc3e2007b48';
+  assert.equal(sha(preimage), expected);
+  const body: RecordBody = JSON.parse(preimage);
+  assert.equal(machineCid(body), expected);
+  const schema = expectedCompilationManifests().contract.schemas.grammar_manifest;
+  for (const key of ['query_text_grammar_sha256', 'query_text_rules_sha256'] as const) {
+    assert.notEqual(machineCid({...body, [key]: '0'.repeat(64)}), expected);
+    const missing = {...body};
+    delete missing[key];
+    assert.notEqual(machineCid(missing), expected);
+    assert.ok(schema.required.includes(key));
+    assert.deepEqual(schema.properties[key], {type: 'string', pattern: '^[0-9a-f]{64}$'});
+  }
+});
+
+test('current query grammar and rules bind the manifest', () => {
+  const {grammar_manifest_cid: current, ...body} =
+    read<GrammarManifest>('spec/manifests/actql-grammar-0.1.json');
+  assert.equal(body.query_text_grammar_sha256, sha(readFileSync('spec/grammar/actql-query-0.1.ebnf')).slice(7));
+  assert.equal(body.query_text_rules_sha256, sha(readFileSync('docs/spec/query-text.md', 'utf8')).slice(7));
+  assert.equal(sha(canonicalText(body)), current);
+});
+
+test('pinned manifests close over their source contracts and exact schemas', () => {
+  const expected = expectedCompilationManifests();
+  assert.deepEqual(verifyCompilationManifests(), expected);
+  const {grammar_manifest_cid: _grammarSelf, ...grammarBody} = expected.grammar;
+  const {barrier_contract_manifest_cid: _barrierSelf, ...barrierBody} =
+    expected.barrier;
+  assert.equal(expected.grammar.grammar_manifest_cid, machineCid(grammarBody));
+  assert.equal(expected.barrier.barrier_contract_manifest_cid,
+    machineCid(barrierBody));
+  assert.deepEqual(read('spec/manifests/actql-grammar-0.1.json'),
+    expected.grammar);
+  assert.deepEqual(read('spec/manifests/actql-barrier-contracts-0.1.json'),
+    expected.barrier);
+  assert.deepEqual(read('spec/contracts/actql-compilation-manifests.json'),
+    expected.contract);
+});
+
+test('current manifest metadata and canonical fixtures bind the complete document', () => {
+  const family = read<FamilyManifest>('spec/spec-family.json');
+  const generated = readFileSync(
+    'src/canonical_json/identity_vectors.generated_test.mbt', 'utf8');
+  for (const path of ['spec/manifests/actql-grammar-0.1.json',
+    'spec/manifests/actql-barrier-contracts-0.1.json']) {
+    const document = read<{grammar_manifest_cid?: string; barrier_contract_manifest_cid?: string}>(path);
+    // The registered machine import hashes the complete document, including
+    // its self CID. It is not the manifest's self-field-free identity.
+    const completeCid = sha(canonicalText(document));
+    const selfCid = document.grammar_manifest_cid ??
+      document.barrier_contract_manifest_cid;
+    assert.notEqual(completeCid, selfCid);
+    const owners = family.documents.flatMap(owner =>
+      (owner.machine_contracts ?? []).filter(ref =>
+        ref.path === path && ref.pointer === '').map(ref => ({owner, ref})));
+    assert.equal(owners.length, 1, `one manifest owner: ${path}`);
+    const [{owner, ref}] = owners;
+    assert.equal(ref.cid, completeCid, `stale complete manifest pin: ${path}`);
+    assert.ok(readFileSync(owner.path, 'utf8').includes(
+      `<!-- machine-import: ${relative(dirname(owner.path), path)}# ${completeCid} -->`),
+    `stale normative manifest import: ${path}`);
+    const fixture = generateTests([{id: `contract ${path}#`,
+      value: document, cid: completeCid}]);
+    assert.ok(generated.includes(fixture.slice(fixture.indexOf('///|'))),
+      `stale current canonical manifest fixture: ${path}`);
+  }
+});
+
+test('inference barrier binds the existing model Plan and adjacent fragment', () => {
+  const {schema, cid} = verifyInferenceBarrierSchema();
+  const modelPlan = read<{schemas: {inference_plan: {required: string[]; properties: RecordBody}}}>('spec/contracts/actql-stage-contracts.json').schemas.inference_plan;
+  assert.equal(cid,
+    'sha256:34f1a37cbaea973964f4cf84ca3806b2492df545b718042ad8057604c95cb6dd');
+  assert.equal(schema.additionalProperties, false);
+  assert.deepEqual(new Set(schema.required), new Set([
+    ...modelPlan.required.filter(key => key !== 'self_cid'),
+    'input_fragment_cid', 'barrier_cid',
+  ]));
+  assert.ok(!Object.hasOwn(schema.properties, 'self_cid'));
+  for (const [name, property] of Object.entries(modelPlan.properties)) {
+    if (name !== 'version' && name !== 'self_cid') {
+      assert.deepEqual((schema.properties as RecordBody)[name], property);
+    }
+  }
+  assert.deepEqual(schema.properties.version,
+    {const: 'actql-inference-barrier/0.1'});
+  const barrier = expectedCompilationManifests().barrier;
+  assert.deepEqual(barrier.contracts.find(entry => entry.name === 'inference_barrier'),
+    {name: 'inference_barrier', contract_cid: cid});
+});

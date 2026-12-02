@@ -225,14 +225,13 @@ fn sdk_journal_writer_capacity(bytes : Int, nodes : Int, depth : Int) -> Int64? 
 }
 
 ///|
-fn prepare_mock_effect_start_wire(
-  material : StoredMaterial,
+fn prepare_mock_effect_start(
   original : MockEffectJournalObservationOriginal,
   saved : @host.ClientSavedSubmissionSnapshot,
   locator : @host.ClientJournalPhysicalRow,
   dispatch : @host.ClientEffectFirstStartStep?,
   fund : (Int64, Int64) -> Result[Unit, Int],
-) -> Result[(@host.ClientEffectFirstStartStep, Bytes), Int] {
+) -> Result[(@host.ClientEffectFirstStartStep, Int), Int] {
   guard @host.client_saved_submission_run_row(saved) is Some(before) &&
     sdk_journal_writer_capacity(4096, 32, 2) is Some(request_scratch) else {
     return Err(-4)
@@ -279,49 +278,26 @@ fn prepare_mock_effect_start_wire(
     Ok(step) => step
     Err(_) if refused.val => return Err(-4)
     Err(Observation(_)) => return Err(-32)
-    Err(InvalidOriginal | ForeignRun | ChangedIntent) => return Err(-35)
+    Err(InvalidOriginal | ForeignRun | ChangedIntent | RequestCancelled) =>
+      return Err(-35)
     Err(CapacityExceeded) => return Err(-4)
     Err(Encoding(_)) => return Err(-34)
   }
-  let (_, body) = @host.client_effect_first_start_step_row(step)
-  let limit = Int::min(1048576, 6 * (body.length() + before.key.length()) + 160)
-  guard sdk_journal_writer_capacity(limit, 6, 1) is Some(scratch) &&
-    fund(
-      row_bytes + body.length().to_int64(),
-      scratch + 2L * body.length().to_int64() + limit.to_int64(),
-    )
-    is Ok(_) else {
-    return Err(-4)
-  }
   let source_count = if step.dispatch {
-    None
+    0
   } else {
-    Some(original.effect.sources.length())
+    original.effect.sources.length()
   }
-  sdk_start_step_wire(material.kind, before, body, limit, source_count~).map(wire => {
-    (step, @utf8.encode(wire))
-  })
+  Ok((step, source_count))
 }
 
 ///|
-fn produce_mock_effect_sdk_start(
+fn stage_mock_effect_sdk_start(
   value : Instance,
   handle : Int,
   material : StoredMaterial,
   run : StoredRun,
-) -> Int {
-  if value.closing ||
-    value.runtime_closing ||
-    material.closing ||
-    material.output_closed {
-    return -5
-  }
-  if material.produced && material.mock_start is Some(start) {
-    return observe_mock_effect_sdk_start(value, handle, start, false)
-  }
-  if material.invoked {
-    return -33
-  }
+) -> Result[(@host.ClientJournalPhysicalMutation, Int), Int] {
   let (rows, dispatch) = match
     mock_effect_start_dependencies(
       value,
@@ -329,17 +305,17 @@ fn produce_mock_effect_sdk_start(
       material.kind,
       Some(handle),
     ) {
-    Err(code) => return code
+    Err(code) => return Err(code)
     Ok(deps) => deps
   }
-  guard run.sdk_submission is Some(_) else { return -2 }
+  guard run.sdk_submission is Some(_) else { return Err(-2) }
   let capacity = match
     @resources.reserve_capacity(
       value.root,
       MOCK_EFFECT_START_CONTROLS,
       MOCK_EFFECT_START_CONTROLS,
     ) {
-    Err(_) => return -4
+    Err(_) => return Err(-4)
     Ok(capacity) => capacity
   }
   let start : StoredMockEffectSDKStart = {
@@ -351,20 +327,15 @@ fn produce_mock_effect_sdk_start(
     reading: false,
   }
   material.mock_start = Some(start)
-  material.invoked = true
-  let (step, wire) = match
+  let (step, source_count) = match
     with_mock_effect_start_read(value, handle, start, false, (
       original,
       saved,
       locator,
       dispatch,
       fund,
-    ) => {
-      prepare_mock_effect_start_wire(
-        material, original, saved, locator, dispatch, fund,
-      )
-    }) {
-    Err(code) => return code
+    ) => prepare_mock_effect_start(original, saved, locator, dispatch, fund)) {
+    Err(code) => return Err(code)
     Ok(projected) => projected
   }
   start.step = Some(step)
@@ -375,15 +346,10 @@ fn produce_mock_effect_sdk_start(
       0L,
     )
     is Ok(_) else {
-    return -4
+    return Err(-4)
   }
-  let code = status(
-    @buffers.supply_buffer_output(value.pool, material.slot, wire),
-  )
-  if code == 0 {
-    material.produced = true
-  }
-  code
+  let (row, body) = @host.client_effect_first_start_step_row(step)
+  Ok((sdk_start_mutation(row, body), source_count))
 }
 
 ///|
@@ -391,48 +357,30 @@ fn observe_mock_effect_sdk_start(
   value : Instance,
   handle : Int,
   start : StoredMockEffectSDKStart,
-  successor : Bool,
-  managed? : @local_host.ClientInstalledManagedRun? = None,
-  read_confirmed_claim? : Bool = false,
 ) -> Int {
   guard value.materials.get(handle) is Some(material) &&
     material.produced &&
-    (
-      !material.output_closed ||
-      (
-        read_confirmed_claim &&
-        successor &&
-        material.kind == 8 &&
-        start.confirmed
-      )
-    ) &&
+    !material.output_closed &&
     start.step is Some(step) else {
     return -2
   }
-  let outcome = with_mock_effect_start_read(
-    value,
-    handle,
-    start,
-    successor,
-    (original, saved, locator, _, _) => {
-      guard mock_effect_saved_snapshot_matches(original, saved, locator) &&
-        @host.client_saved_submission_run_row(saved) is Some(actual) else {
-        return Err(-35)
-      }
-      let (before, _) = @host.client_effect_first_start_step_row(step)
-      let matches = if successor {
-        @host.confirm_client_effect_first_start_step(step, actual)
-      } else {
-        mock_effect_start_same_row(actual, before)
-      }
-      if matches {
-        Ok(())
-      } else {
-        Err(-35)
-      }
-    },
-    managed~,
-  )
+  let outcome = with_mock_effect_start_read(value, handle, start, true, (
+    original,
+    saved,
+    locator,
+    _,
+    _,
+  ) => {
+    guard mock_effect_saved_snapshot_matches(original, saved, locator) &&
+      @host.client_saved_submission_run_row(saved) is Some(actual) else {
+      return Err(-35)
+    }
+    if @host.confirm_client_effect_first_start_step(step, actual) {
+      Ok(())
+    } else {
+      Err(-35)
+    }
+  })
   let settled = @resources.shrink_capacity_reservation(
     value.root,
     start.capacity,
@@ -443,9 +391,7 @@ fn observe_mock_effect_sdk_start(
     Err(code) => code
     Ok(_) if settled is Err(_) => -4
     Ok(_) => {
-      if successor {
-        start.confirmed = true
-      }
+      start.confirmed = true
       0
     }
   }
@@ -637,16 +583,7 @@ fn adopt_mock_effect_physical_start(
   if custody.invoked {
     return check_mock_effect_physical_start(value, custody, handle, claim)
   }
-  if !claim.confirmed {
-    return -35
-  }
-  let checked = observe_mock_effect_sdk_start(
-    value,
-    handle,
-    claim,
-    true,
-    read_confirmed_claim=true,
-  )
+  let checked = observe_mock_effect_sdk_start(value, handle, claim)
   if checked != 0 {
     return checked
   }

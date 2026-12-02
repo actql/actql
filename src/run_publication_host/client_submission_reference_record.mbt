@@ -1,4 +1,7 @@
 ///|
+const CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES : Int = 4096
+
+///|
 /// The original public token's shape and identity, not HMAC authentication.
 pub struct ClientSubmissionEpochToken {
   body : SubmissionEpoch
@@ -30,13 +33,21 @@ pub(all) enum ClientSubmissionReferenceRecordIssue {
 ///|
 fn submission_record_value(wire : String) -> @canonical.CanonicalValue? {
   @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-    max_input_bytes: 4096,
+    max_input_bytes: CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES,
     max_nodes: 32,
     max_depth: 4,
   })
   .to_option()
   .bind(value => {
-    Some(@canonical.from_source(value, 32, 4, 4096, data_keys=true)) catch {
+    Some(
+      @canonical.from_source(
+        value,
+        32,
+        4,
+        CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES,
+        data_keys=true,
+      ),
+    ) catch {
       _ => None
     }
   })
@@ -72,7 +83,7 @@ pub fn admit_client_submission_epoch_token(
   wire : String,
 ) -> Result[ClientSubmissionEpochToken, ClientSubmissionEpochTokenIssue] {
   let source = @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-    max_input_bytes: 4096,
+    max_input_bytes: CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES,
     max_nodes: 32,
     max_depth: 4,
   }).to_option()
@@ -81,7 +92,7 @@ pub fn admit_client_submission_epoch_token(
       max_nodes: 32,
       max_depth: 4,
       max_string_bytes: 1024,
-      max_total_string_bytes: 4096,
+      max_total_string_bytes: CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES,
     })
     is Ok(cursor) &&
     @decode.closed_object(cursor, [
@@ -141,6 +152,22 @@ pub fn client_submission_epoch_token_wire(
 }
 
 ///|
+fn canonical_client_submission_epoch_token(
+  value : ClientSubmissionEpochToken,
+) -> ClientSubmissionEpochToken? {
+  guard submission_record_value(value.wire) is Some(body) else { return None }
+  let wire = @canonical.stringify_value(
+    body,
+    CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES,
+    32,
+    4,
+  ) catch {
+    _ => return None
+  }
+  Some({ ..value, wire, })
+}
+
+///|
 /// Preserve the Native reference's original canonicalization, with no NFC or
 /// newline changes. Authentication and current epoch custody stay physical.
 pub fn prepare_client_submission_reference_record(
@@ -158,7 +185,7 @@ pub fn prepare_client_submission_reference_record(
     return Err(InvalidReference)
   }
   try {
-    let writer = @encode.writer(4096, 32, 4)
+    let writer = @encode.writer(CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES, 32, 4)
     @encode.begin_object(writer)
     @encode.key(writer, "epoch")
     @canonical.emit_value(body, writer)
@@ -166,7 +193,12 @@ pub fn prepare_client_submission_reference_record(
     @encode.string_value(writer, nonce)
     @encode.end_object(writer)
     let wire = @encode.finish(writer)
-    let epoch_wire = @canonical.stringify_value(body, 4096, 32, 4)
+    let epoch_wire = @canonical.stringify_value(
+      body,
+      CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES,
+      32,
+      4,
+    )
     let epoch = match admit_client_submission_epoch_token(epoch_wire) {
       Ok(value) => value
       Err(issue) => return Err(Epoch(issue))
@@ -190,7 +222,12 @@ pub fn admit_client_submission_reference_record(
     @canonical.object_field(value, "nonce") is Some(@canonical.String(nonce)) else {
     return Err(InvalidReference)
   }
-  let epoch_wire = @canonical.stringify_value(epoch, 4096, 32, 4) catch {
+  let epoch_wire = @canonical.stringify_value(
+    epoch,
+    CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES,
+    32,
+    4,
+  ) catch {
     _ => return Err(InvalidReference)
   }
   let epoch = match admit_client_submission_epoch_token(epoch_wire) {

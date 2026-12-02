@@ -37,7 +37,7 @@ fn sdk_saved_publication_binding(
     configuration.host_current is Some(current_handle) &&
     value.host_currents.get(current_handle) is Some(current) &&
     current.material is Some(adopted) &&
-    current.generation is Some((device, inode)) else {
+    current.publication_physical is Some({ database: (device, inode), .. }) else {
     return Err(-2)
   }
   @local_run.prepare_local_saved_run_publication_binding(
@@ -66,7 +66,7 @@ fn sdk_publication_material_wire(
     configuration.host_current is Some(current_handle) &&
     value.host_currents.get(current_handle) is Some(current) &&
     current.material is Some(adopted) &&
-    current.generation is Some((device, inode)) else {
+    current.publication_physical is Some({ database: (device, inode), .. }) else {
     return Err(-2)
   }
   let (row, submitted, rows, rows_material) = match

@@ -8,6 +8,10 @@ fn inspect_saved_effect_checkpoint_candidate(
   current : StoredHostCurrent,
   row : @host.ClientJournalPhysicalRow,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
+  read_publication : (String, String) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    Int,
+  ],
   effect_state : Ref[Bytes?],
 ) -> Result[@host.ClientRunJournalInspection, Int] {
   let decoded = @host.decode_client_run_journal_row_with_observation_originals(
@@ -54,6 +58,7 @@ fn inspect_saved_effect_checkpoint_candidate(
     binding,
     (policy, observation),
     read,
+    read_publication,
     effect_state,
     initial,
     capacity,
@@ -75,6 +80,10 @@ fn project_original_saved_effect_reference(
   binding : String,
   observations : (String?, String?),
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
+  read_publication : (String, String) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    Int,
+  ],
   effect_state : Ref[Bytes?],
   initial : Int64,
   capacity : @resources.CapacityReservation,
@@ -127,6 +136,7 @@ fn project_original_saved_effect_reference(
         131072,
         8192,
         64,
+        program=Some(@host.client_request_program_cid(run.request)),
       )
       is Err(_) {
       return Err(-32)
@@ -150,6 +160,7 @@ fn project_original_saved_effect_reference(
       row,
       run,
       read,
+      read_publication,
       -32,
       fund,
       completed=row.revision != 4L,

@@ -5,18 +5,21 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from actql_sdk._local_core import LocalCoreError
 from actql_sdk._local_product import _OriginalExecution
 from actql_sdk._local_work import OriginalLocalWork
 
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location('cancellation_worker_fixture',
-    ROOT / 'scripts/fixtures/python-local-public-cancellation-abi.py')
+FIXTURE_PATH = ROOT / 'scripts/fixtures/python-local-public-cancellation-abi.py'
+SPEC = importlib.util.spec_from_file_location('cancellation_worker_fixture', FIXTURE_PATH)
 FIXTURE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(FIXTURE)
+with patch.object(sys, 'path', [str(FIXTURE_PATH.parent), *sys.path]):
+    SPEC.loader.exec_module(FIXTURE)
 
 
 class CancellationWorkerOracleTests(unittest.TestCase):

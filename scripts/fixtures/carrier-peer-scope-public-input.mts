@@ -4,7 +4,7 @@ import {nearestCarrierSourceRows, nearestCarrierSourceSchemas} from './nearest-c
 import type {PublicQuerySuccess} from './public-query-input.mjs';
 type NeighborExpectation = {rows: {neighbor: Readonly<Record<string, unknown>>}[]};
 type OriginalSchema = {columns: readonly {contract: Readonly<Record<string, unknown>>}[]};
-const originalDirectory = new URL('../../reviews/2026-10-12-frontend-carrier-peer-scope/', import.meta.url);
+const originalDirectory = new URL('./carrier-peer-scope/', import.meta.url);
 export const carrierPeerProgramWire = await readFile(new URL('independent.program.json', originalDirectory), 'utf8');
 export const carrierPeerOriginalExpectation = JSON.parse(await readFile(new URL('expected.json', originalDirectory), 'utf8')) as NeighborExpectation;
 const originalSchema = JSON.parse(await readFile(new URL('../../spec/frontend/fixtures/nearest-keep/expected-schema.json', import.meta.url), 'utf8')) as OriginalSchema;

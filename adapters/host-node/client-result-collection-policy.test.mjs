@@ -1,24 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFile} from 'node:fs/promises';
-import {parse} from 'acorn';
-import * as hostPolicy from './installed-host-policy.mjs';
+import {localResourceResultReadLimits} from './installed-host-policy.mjs';
 import {createResultFactory} from '../../packages/sdk/internal/result-read.mjs';
 
-// Execute the actual Host negotiation expression and SDK reader. Common policy
-// accessors and typed delivery are explicit ports, not a Task/Store substitute.
-const source = await readFile(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-const declarations = [];
-function visit(value) {
-  if (value === null || typeof value !== 'object') return;
-  if (value.type === 'VariableDeclarator' && value.id.name === 'resultReadLimits') declarations.push(value.init);
-  for (const child of Object.values(value)) {
-    if (Array.isArray(child)) child.forEach(visit);
-    else if (child !== null && typeof child === 'object') visit(child);
-  }
-}
-visit(parse(source, {ecmaVersion: 'latest', sourceType: 'module'}));
-assert.equal(declarations.length, 1);
+// Use the shared installed Host limit projection and the SDK reader with
+// explicit Common policy accessors and typed delivery ports.
 function negotiated({retained = 536870912n, rows = 2097152, transfer = 100000000000n, requestMemory} = {}) {
   const original = Object.freeze({});
   const moon = {
@@ -31,9 +17,7 @@ function negotiated({retained = 536870912n, rows = 2097152, transfer = 100000000
     },
     clientLocalResourcePolicyRowCeiling(value) {assert.equal(value, original); return rows;},
   };
-  const node = declarations[0];
-  return Function('moon', 'localResourceResultReadLimits', 'requestMemory', `return (${source.slice(node.start, node.end)});`)(
-    moon, hostPolicy.localResourceResultReadLimits, requestMemory);
+  return localResourceResultReadLimits(moon, requestMemory);
 }
 const ref = Object.freeze({namespaceId: 'collection-fixture',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`, runDefinitionCid: `sha256:${'b'.repeat(64)}`});

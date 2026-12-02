@@ -376,6 +376,7 @@ fn assemble_client_native_local_product_originals(
   assets : ClientLocalProductAssets,
   runtime : ClientNativeLocalRuntime,
   finite_run_profile? : Bool = false,
+  shared_journal? : Bool = false,
   mock? : @authorization.LocalMockAccountSubjects? = None,
   mock_preparation? : (
     Array[(String, String)],
@@ -424,6 +425,7 @@ fn assemble_client_native_local_product_originals(
           signature_library,
           observed_at,
           assets,
+          shared_journal~,
           mock~,
           mock_preparation~,
         )
@@ -489,12 +491,8 @@ fn assemble_client_native_local_product_originals(
         )
       }
     }
-    if initial_host_signing is Some(_) {
-      // Preserve the supplied operator original, including its exact bytes.
-      // Pure assembly proves no path/custody/current or absent-file witness.
-      // The physical initializer must retain the actual selected Host input.
-      originals.push(("host.json", @utf8.encode(host_configuration.unwrap())))
-    }
+    // The separate physical operator selection supplies host.json, including
+    // its actual file generation, when the settings manifest is assembled.
     originals.push(("runtime.json", @utf8.encode(runtime.wire)))
     Ok(originals)
   } catch {
@@ -536,6 +534,7 @@ pub fn client_native_local_finite_product_originals(
   observed_at : String,
   assets : ClientLocalProductAssets,
   runtime : ClientNativeLocalRuntime,
+  shared_journal? : Bool = false,
   mock? : @authorization.LocalMockAccountSubjects? = None,
   mock_preparation? : (
     Array[(String, String)],
@@ -552,6 +551,7 @@ pub fn client_native_local_finite_product_originals(
     assets,
     runtime,
     finite_run_profile=true,
+    shared_journal~,
     mock~,
     mock_preparation~,
     host_configuration~,

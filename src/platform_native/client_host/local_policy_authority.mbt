@@ -99,9 +99,9 @@ fn NativeLocalPolicyAuthority::current_with_material_for(
         Ok(value) => value
         Err(_) => return false
       }
-    None => {
-      let body = match
-        @host.client_local_adopted_authority_scope_body(
+    None =>
+      match
+        @host.client_local_adopted_authority_scope_cid(
           material,
           self.host.database,
           self.principal,
@@ -110,11 +110,6 @@ fn NativeLocalPolicyAuthority::current_with_material_for(
         Ok(value) => value
         Err(_) => return false
       }
-      match local_adoption_digest(self.crypto, body) {
-        Ok(value) => value
-        Err(_) => return false
-      }
-    }
   }
   if scope != self.scope {
     return false

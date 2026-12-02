@@ -37,7 +37,7 @@ export function createSqliteTransaction(database: TransactionDatabase, prefix: s
     }
   };
   const transact = <Result extends SynchronousRuntimeData>(body: () => Result,
-    begin: 'BEGIN' | 'BEGIN IMMEDIATE'): Result => {
+    begin: 'BEGIN' | 'BEGIN IMMEDIATE', observeRollback?: () => void): Result => {
     assertUsable();
     try { database.exec(begin); }
     catch (cause) {
@@ -57,17 +57,22 @@ export function createSqliteTransaction(database: TransactionDatabase, prefix: s
       return value;
     } catch (cause) {
       let rollbackCause: unknown;
+      let rolledBack = false;
       let state = inspect();
       if (state.active === true) {
-        try { database.exec('ROLLBACK'); }
+        try { rolledBack = database.exec('ROLLBACK') === undefined; }
         catch (error) { rollbackCause = error; }
         state = inspect();
       }
       if (state.active !== false) unusable = true;
       const outcome = phase === 'commit' || state.active !== false ?
         'unknown' : 'failed';
-      if (outcome === 'failed' && rollbackCause === undefined &&
-          state.stateCause === undefined) throw cause;
+      if (outcome === 'failed' && rollbackCause === undefined && state.stateCause === undefined) {
+        if (rolledBack) {
+          try { observeRollback?.(); } catch { /* Preserve the original failure. */ }
+        }
+        throw cause;
+      }
       throw failure(phase === 'commit' ? `${prefix}CommitOutcomeUnknown` :
         `${prefix}RollbackFailed`, cause, {
         operation: phase, outcome, rollbackCause,
@@ -76,7 +81,8 @@ export function createSqliteTransaction(database: TransactionDatabase, prefix: s
     }
   };
   return Object.freeze({
-    run: <Result extends SynchronousRuntimeData>(body: () => Result) => transact(body, 'BEGIN IMMEDIATE'),
+    run: <Result extends SynchronousRuntimeData>(body: () => Result, observeRollback?: () => void) =>
+      transact(body, 'BEGIN IMMEDIATE', observeRollback),
     read: <Result extends SynchronousRuntimeData>(body: () => Result) => transact(body, 'BEGIN'),
     assertUsable,
     get connectionUsable() { return !unusable; }});

@@ -331,6 +331,7 @@ test "finite packaged profile retains File and runtime within eight installation
     "2026-10-12T00:00:00.000Z",
     product_test_assets(),
     runtime,
+    shared_journal=true,
   ).unwrap()
   assert_eq(originals.length(), 11)
   assert_eq(
@@ -352,6 +353,24 @@ test "finite packaged profile retains File and runtime within eight installation
   let config = product_asset_value(
     product_test_original(originals, "config.json"),
   ).unwrap()
+  let location = client_local_journal_state_directory()
+  let root = "/Users/operator/.actql-local"
+  assert_eq(
+    product_test_text(product_test_field(config, ["state_dir"])),
+    root + "/" + location,
+  )
+  assert_eq(
+    product_test_text(
+      product_test_field(config, ["native", "local", "state_parent"]),
+    ),
+    root,
+  )
+  assert_eq(
+    product_test_text(
+      product_test_field(config, ["native", "local", "state_name"]),
+    ),
+    location,
+  )
   assert_eq(
     @canonical.stringify_value(
       product_test_field(config, ["native", "local", "installation_files"]),
@@ -364,7 +383,7 @@ test "finite packaged profile retains File and runtime within eight installation
 }
 
 ///|
-test "fresh selected Mock signer retains actual Host configuration and independent Sign tuple" {
+test "fresh Mock signing selection validates its Host original without staging a copy" {
   let runtime = runtime_test_admit(runtime_test_manifest()).unwrap()
   let subjects : @authorization.LocalMockAccountSubjects = {
     account_id: "local-cli",
@@ -394,16 +413,8 @@ test "fresh selected Mock signer retains actual Host configuration and independe
   }
   let host_wire = "{\"version\":\"actql-host/0.1\"}"
   let originals = select(subjects, Some(host_wire))
-  assert_eq(originals.length(), 12)
-  assert_eq(
-    product_test_original(originals, "host.json"),
-    "{\"version\":\"actql-host/0.1\"}",
-  )
-  let host = admit_client_host_signer_configuration(
-    product_test_original(originals, "host.json"),
-    { max_wire_bytes: 65536, max_nodes: 1024, max_depth: 16, max_signers: 64, },
-  ).unwrap()
-  assert_false(host.has_explicit_signers())
+  assert_eq(originals.length(), 11)
+  assert_false(originals.any(original => original.0 == "host.json"))
   assert_true(
     client_native_local_finite_product_originals(
       "/Users/operator/.actql-local",

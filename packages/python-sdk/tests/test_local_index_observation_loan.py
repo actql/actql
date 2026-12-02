@@ -1,4 +1,4 @@
-"""Nominal scalar transport only; actual ABI43 Wasm consumption is unverified."""
+"""Nominal original lookup transport using a Core fixture."""
 import copy
 import unittest
 
@@ -12,10 +12,10 @@ class IndexObservationLoanTests(unittest.TestCase):
         state.update(lookup=0, lookup_retire=-9, reference=0)
         original_call = core._call
         def call(family, name, *args):
-            if name in ('prepare_lookup', 'retire_lookup', 'produce_lookup_reference'):
+            if name in ('prepare_lookup', 'retire_lookup', 'produce_lookup_dependencies'):
                 calls.append((family, name, args))
                 return state[{'prepare_lookup': 'lookup', 'retire_lookup': 'lookup_retire',
-                              'produce_lookup_reference': 'reference'}[name]]
+                              'produce_lookup_dependencies': 'reference'}[name]]
             return original_call(family, name, *args)
         core._call = call
         return core, parent, response, publisher, output, calls, state
@@ -27,7 +27,7 @@ class IndexObservationLoanTests(unittest.TestCase):
         self.assertIs(core._loans[7], parent)
         self.assertIs(core._loans[8], response)
         self.assertIs(core._loans[6], publisher)
-        self.assertFalse(any(name in ('finish_commit', 'finish_observation', 'reserve') for _, name, _ in calls))
+        self.assertFalse(any(name in ('finish_commit', 'advance_wait_observation', 'reserve') for _, name, _ in calls))
 
     def test_copies_foreign_family_and_revision_refuse_before_io(self):
         core, parent, response, publisher, output, calls, _ = self.bridge()
@@ -63,22 +63,17 @@ class IndexObservationLoanTests(unittest.TestCase):
 
     def test_request_and_actual_attempt_reference_selection_uses_existing_output(self):
         core, parent, response, _, output, calls, state = self.bridge()
-        for field, ordinal in (('request', 0), ('attempt', 1)):
-            core.produce_publication_lookup_reference(output, 31, field=field)
-            self.assertEqual(calls[-1], ('publication_commit_export', 'produce_lookup_reference',
-                                        (43, 31, ordinal)))
-        for value, current, field in ((copy.copy(output), 31, 'request'),
-                                      (parent, 31, 'attempt'),
-                                      (output, True, 'request'), (output, 0, 'request'),
-                                      (output, 31, 'identity'), (output, 31, True)):
+        core.produce_publication_lookup_dependencies(output, 31)
+        self.assertEqual(calls[-1], ('publication_commit_export', 'produce_lookup_dependencies', (43, 31)))
+        for value, current in ((copy.copy(output), 31), (parent, 31), (output, True), (output, 0)):
             before = len(calls)
             with self.assertRaises(ValueError):
-                core.produce_publication_lookup_reference(value, current, field=field)
+                core.produce_publication_lookup_dependencies(value, current)
             self.assertEqual(len(calls), before)
         for code in (-32, -35, -36, -9, -5):
             state['reference'] = code
             with self.assertRaises(LocalCoreError):
-                core.produce_publication_lookup_reference(output, 31, field='attempt')
+                core.produce_publication_lookup_dependencies(output, 31)
             self.assertIs(core._loans[9], output)
             self.assertIs(core._loans[8], response)
 
@@ -88,8 +83,8 @@ class IndexObservationLoanTests(unittest.TestCase):
         core._loans[10] = dependent
         core.prepare_publication_lookup(parent, response, publisher, 31)
         core.prepare_publication_observation(parent, dependent, publisher, 31)
-        state['finish'] = 1
-        self.assertEqual(core.finish_publication_observation(parent, 31), 'append_unknown')
+        state['advance'] = 1
+        self.assertEqual(core.advance_wait_publication_observation(parent, 31, 7), (0, 'append_unknown'))
         self.assertIs(core._loans[8], response)
         self.assertIs(core._loans[10], dependent)
         self.assertFalse(core.retire_publication_lookup(parent))

@@ -23,8 +23,8 @@ type Receipt = {source: string; entry: string; target: string; plan_only: boolea
   local_stock_file_control: LocalStockFileControl};
 type CPlan = {steps: {original: string[]; selected: string[]; receipt: string}[]};
 type CResult = {exit: unknown; original: string[]; selected: unknown; output: Member};
-type SourceRecipe = {patch: {sha256: unknown}; target: unknown; required_defines: unknown;
-  outputs: Record<string, unknown>; inputs: {root: string; path: string; output: string}[];
+type SourceRecipe = {patch: {path: string}; target: unknown; required_defines: unknown;
+  outputs: string[]; inputs: {root: string; path: string; output: string; bytes?: unknown; sha256?: unknown}[];
   source_targets: Record<string, AllocatorSelection & {binary_inputs: Record<string, unknown>}>};
 type ProviderOptions = {packageVersion?: string; platform?: string};
 
@@ -146,25 +146,37 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   if (selectedVersion !== undefined) for (const path of ['scripts/release-version.mjs', 'scripts/python_release_cohort.py',
     'src/cmd/native_client/version_stub.c'])
     assert(paths.has(join(repository, path)), 'Completed versioned provider lacks its original version projection');
-  const recipe = await readFile(join(repository, 'packages/python-local-runtime/native/pre-root/scoped-read-source.json'));
+  const allocatorSource = join(repository, 'packages/python-local-runtime/native/pre-root');
+  const recipe = await readFile(join(allocatorSource, 'scoped-read-source.json'));
   assert.equal(receipt.allocator.recipe_sha256, digest(recipe));
   const parsed = JSON.parse(recipe.toString('utf8')) as SourceRecipe;
-  assert.equal(receipt.allocator.patch_sha256, parsed.patch.sha256);
+  // The patch and provider sources are repository files of the same source;
+  // compare the receipt with the actual patch, not with a committed digest.
+  assert(typeof parsed.patch.path === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(parsed.patch.path));
+  assert.equal(receipt.allocator.patch_sha256, digest(await readFile(join(allocatorSource, parsed.patch.path))));
+  const staged = receipt.allocator.outputs as Record<string, unknown>;
+  assert(staged && typeof staged === 'object' && Array.isArray(parsed.outputs));
+  assert.deepEqual(Object.keys(staged).sort(), [...parsed.outputs].sort());
+  // Toolchain binaries are staged unpatched and keep their pinned identity.
+  const toolchainBinaries = (pins: Record<string, unknown>) => {
+    const replaced = new Set();
+    for (const input of parsed.inputs) if (input.root === 'moonbit' && Object.hasOwn(pins, input.path)) {
+      assert.deepEqual(staged[input.output], pins[input.path]); replaced.add(input.path);
+    }
+    assert.deepEqual([...replaced].sort(), Object.keys(pins).sort());
+  };
   if (target === 'darwin-arm64') {
     assert.equal(receipt.allocator.target, parsed.target);
     assert.deepEqual(receipt.allocator.required_defines, parsed.required_defines);
-    assert.deepEqual(receipt.allocator.outputs, parsed.outputs);
+    toolchainBinaries(Object.fromEntries(parsed.inputs
+      .filter(input => input.root === 'moonbit' && input.path.startsWith('lib/') && !input.path.startsWith('lib/runtime/'))
+      .map(input => [input.path, {bytes: input.bytes, sha256: input.sha256}])));
   } else {
     const triple = 'x86_64-unknown-linux-gnu', selected = parsed.source_targets[triple];
     assert.equal(receipt.allocator.target, triple);
     assert.deepEqual(receipt.allocator.required_defines, selected.required_defines);
     assert.deepEqual(receipt.allocator.required_source_parameters, selected.required_source_parameters);
-    const outputs = {...parsed.outputs}, replaced = new Set();
-    for (const input of parsed.inputs) if (input.root === 'moonbit' && Object.hasOwn(selected.binary_inputs, input.path)) {
-      outputs[input.output] = selected.binary_inputs[input.path]; replaced.add(input.path);
-    }
-    assert.deepEqual([...replaced].sort(), Object.keys(selected.binary_inputs).sort());
-    assert.deepEqual(receipt.allocator.outputs, outputs);
+    toolchainBinaries(selected.binary_inputs);
     const control = receipt.local_stock_file_control;
     assert.equal(control.source, source);
     assert.equal(control.recipe.path, join(repository, 'src/cmd/native_client/stock_file_control.linux-x64.json'));

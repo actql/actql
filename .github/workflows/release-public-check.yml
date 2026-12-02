@@ -249,7 +249,7 @@ jobs:
       - name: Install the pinned formatter for original source verification
         shell: bash
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           formatter_toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$formatter_toolchain" >> "$GITHUB_ENV"
           echo "$formatter_toolchain/bin" >> "$GITHUB_PATH"

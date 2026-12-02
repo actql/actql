@@ -240,6 +240,29 @@ test "main output bypasses buffered replies only for actual Local payload routes
     env=Map([]),
   )
   assert_true(local_payload_already_streamed(local_read))
+  assert_false(local_command_preparation_selected(local_read))
+  assert_true(
+    local_command_preparation_selected(
+      local_read,
+      retained_stream_selected=true,
+    ),
+  )
+  assert_false(
+    local_command_preparation_operation_selected(
+      local_read,
+      "read",
+      false,
+      retained_stream_selected=true,
+    ),
+  )
+  assert_true(
+    local_command_preparation_operation_selected(
+      local_read,
+      "read",
+      true,
+      retained_stream_selected=true,
+    ),
+  )
   let remote_read = command().parse(
     argv=[
       "read", "--ref-file", "original.json", "--result-name", "answer", "--attempt-id",
@@ -248,9 +271,79 @@ test "main output bypasses buffered replies only for actual Local payload routes
     env=Map([]),
   )
   assert_false(local_payload_already_streamed(remote_read))
+  assert_false(
+    local_command_preparation_selected(
+      remote_read,
+      retained_stream_selected=true,
+    ),
+  )
+  assert_false(
+    local_command_preparation_operation_selected(
+      remote_read,
+      "read",
+      true,
+      retained_stream_selected=true,
+    ),
+  )
   let local_status = command().parse(
     argv=["--mode", "local", "status", "original-run"],
     env=Map([]),
   )
   assert_false(local_payload_already_streamed(local_status))
+  let local_grant = command().parse(
+    argv=[
+      "--mode", "local", "lookup-preparation-grant", "--grant-ref-file", "grant.json",
+      "--operation-cid", "sha256:original", "--issuer-file", "issuer.json",
+    ],
+    env=Map([]),
+  )
+  assert_false(local_payload_already_streamed(local_grant))
+  assert_false(local_command_preparation_selected(local_grant))
+  assert_true(
+    local_command_preparation_selected(
+      local_grant,
+      retained_stream_selected=true,
+    ),
+  )
+  assert_true(
+    local_command_preparation_operation_selected(
+      local_grant,
+      "lookup-preparation-grant",
+      false,
+      retained_stream_selected=true,
+    ),
+  )
+  let local_raw = command().parse(
+    argv=[
+      "--mode", "local", "lookup-preparation-raw", "--submission-ref-file", "submission.json",
+      "--ref-file", "run.json", "--grant-ref-file", "grant.json", "--operation-cid",
+      "sha256:original", "--use-id", "original-use",
+    ],
+    env=Map([]),
+  )
+  assert_false(local_payload_already_streamed(local_raw))
+  assert_false(local_command_preparation_selected(local_raw))
+  assert_true(
+    local_command_preparation_selected(local_raw, retained_stream_selected=true),
+  )
+  assert_true(
+    local_command_preparation_operation_selected(
+      local_raw,
+      "lookup-preparation-raw",
+      false,
+      retained_stream_selected=true,
+    ),
+  )
+}
+
+///|
+// Only this original Store's ACK settles its cleanup. Keep the call directly
+// around work so no additional callback holds decoded material through close.
+fn local_result_store_close(
+  store : @local_store.Store,
+  attempt_id : String,
+) -> Unit raise ClientStop {
+  if !(store.close() is Ok(true)) {
+    stop("LocalReadStoreCleanupPending attempt-id=" + attempt_id)
+  }
 }

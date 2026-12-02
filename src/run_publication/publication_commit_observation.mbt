@@ -49,7 +49,7 @@ pub fn PublicationCommitPreparation::begin_observed_commit(
   // observations still take the complete validator above. Physical reads,
   // current checks, the observed child and separate cleanup remain unchanged.
   let stored_inputs = match inputs.origin {
-    StoredInputs | OwnedInputs => true
+    StoredInputs(_) | OwnedInputs => true
     BorrowedInputs => false
   }
   if stored_inputs &&
@@ -79,6 +79,79 @@ pub fn PublicationCommitPreparation::advance_observed_commit(
   let result = child.advance(quantum)
   preparation.peak = Int::max(preparation.peak, preparation.live + child.peak)
   result
+}
+
+///|
+/// Bounded progress of a stored publication's two immutable checks.
+pub(all) enum PublicationStoredReadProgress {
+  StoredReadPending(PublicationCommitReadView?, Int)
+  StoredReadAwaitingCurrent(PublicationCommitReadView)
+  StoredReadRefused(PublicationCommitReadView?, Bool, Bool)
+}
+
+///|
+/// Drive both existing validators without a physical supplier. The caller
+/// still owns current authorization, observed Store rows and cleanup. Retain
+/// the actual view on refusal if its borrow was already issued.
+pub fn PublicationCommitPreparation::advance_stored_read(
+  owner : PublicationCommitPreparation,
+  original_view : PublicationCommitReadView?,
+  remaining : Int,
+  per_phase : Int,
+) -> PublicationStoredReadProgress {
+  if remaining <= 0 || remaining > per_phase {
+    return StoredReadRefused(
+      original_view,
+      original_view is Some({ observed: Some(_), .. }),
+      true,
+    )
+  }
+  let mut view = original_view
+  let mut steps = remaining
+  // Eight existing 256-operation slices fit in one turn. Large originals
+  // still yield with the same per-phase work ceiling.
+  for _ in 0..<8 {
+    let result = match view {
+      None => owner.advance(256)
+      Some(original) => owner.advance_observed_commit(original, 256)
+    }
+    match result {
+      Err(_) =>
+        return StoredReadRefused(
+          view,
+          view is Some({ observed: Some(_), .. }),
+          false,
+        )
+      Ok((false, _)) => {
+        if steps <= 1 {
+          return StoredReadRefused(view, view is Some(_), true)
+        }
+        steps -= 1
+      }
+      Ok((true, _)) =>
+        match view {
+          Some(original) => return StoredReadAwaitingCurrent(original)
+          None => {
+            guard owner.finish_view() is Ok(original) else {
+              return StoredReadRefused(None, false, false)
+            }
+            guard owner.read_view_inputs(original) is Ok(inputs) &&
+              owner.begin_observed_commit(
+                original,
+                inputs.request,
+                inputs.attempt,
+                inputs.index_entry,
+              )
+              is Ok(_) else {
+              return StoredReadRefused(Some(original), false, false)
+            }
+            view = Some(original)
+            steps = per_phase
+          }
+        }
+    }
+  }
+  StoredReadPending(view, steps)
 }
 
 ///|

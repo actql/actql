@@ -1,0 +1,140 @@
+{
+  "source": "6d2d750040a41e304aeb65f2c4f4107864be4a41",
+  "tree": "dc705a2b997df49af4da7f98f26eb2bee2e13a20",
+  "previousRevision": "bbd440aaa040412885d3b3974c9eec09597af733",
+  "target": "js",
+  "rule": "literal-target-selectors-with-bound-source-membership",
+  "toolchain": {
+    "path": "toolchain.json",
+    "mode": "100644",
+    "object": "8f3b73c148c66b2d9fca6570d4020af34ddc01ef",
+    "bytes": 753,
+    "sha256": "8a3a1396f02ba4d5d780382960d1bcf95ccc8d6b97c3da446c0899b98874819a"
+  },
+  "configuration": {
+    "path": "src/client_local_host/moon.pkg",
+    "mode": "100644",
+    "object": "0dc019a66fed42b89559ecc8e686b8fb0ffd380c",
+    "bytes": 13315,
+    "sha256": "81258269defe3b20e883af92cd7ad932917705f5db72c87b2b121a8770931202"
+  },
+  "previousConfiguration": {
+    "path": "src/client_local_host/moon.pkg",
+    "mode": "100644",
+    "object": "92215601a7dd5bfac457009699c0ff40fa7d7cd6",
+    "bytes": 13328,
+    "sha256": "51810036d1e9e55f09f581066463cb8a11ce7041e35b851141ce9e47985f3c99"
+  },
+  "whiteboxImport": {
+    "package": "actql/actql/s7_memory_test_bridge",
+    "alias": "memory_test"
+  },
+  "previousFixture": {
+    "path": "src/client_local_host/terminal_serialization_sql_parity_js_wbtest.mbt",
+    "mode": "100644",
+    "object": "19ccbd4bcf1279b441e62734b170f6c36f39f593",
+    "targets": [
+      "js"
+    ]
+  },
+  "fixture": {
+    "path": "src/client_local_host/terminal_serialization_sql_parity_wbtest.mbt",
+    "mode": "100644",
+    "object": "dac3d6ee60649af137e4ae4eef5fc71c87e64df3",
+    "bytes": 7129,
+    "sha256": "931a74abb5c1680e5549a44d2f363978698685cb416107f47590c783fe40b317",
+    "targets": [
+      "js",
+      "wasm",
+      "native"
+    ]
+  },
+  "bridge": {
+    "directory": "src/s7_memory_test_bridge",
+    "imports": [
+      "actql/actql/run_publication_host",
+      "moonbitlang/core/encoding/utf8"
+    ],
+    "members": [
+      {
+        "path": "src/s7_memory_test_bridge/funded_read.mbt",
+        "mode": "100644",
+        "object": "6ec9daf9991ba0efa784b171c2365959eee93ee3",
+        "bytes": 13217,
+        "sha256": "a8a3ce66743ae1e3a8a16cb8019ef0fcc651e55303fd94e2f778ee1247419d86"
+      },
+      {
+        "path": "src/s7_memory_test_bridge/funded_read_wbtest.mbt",
+        "mode": "100644",
+        "object": "7d9a481fae20632267cbcabaf3efc1db26a311f1",
+        "bytes": 4882,
+        "sha256": "3d606aefa3c5bba0f7bdba90a8e9e0450bed5aa7bd082977965c72a7a64bfa49"
+      },
+      {
+        "path": "src/s7_memory_test_bridge/moon.pkg",
+        "mode": "100644",
+        "object": "adae4f7920028dbf546e0dac7fcc83af89bddb71",
+        "bytes": 142,
+        "sha256": "cc45aadd0613034fa4b638abd169b4ce26516cb5980429de004f22cd064358a3"
+      },
+      {
+        "path": "src/s7_memory_test_bridge/original_check_refusals.mbt",
+        "mode": "100644",
+        "object": "0eecb09b723e8e31399925dd49eae2f0fba2bca3",
+        "bytes": 2757,
+        "sha256": "45069a32c5ad73cb6638cf7b52abd193898583efe22ce83c424d42b627495799"
+      },
+      {
+        "path": "src/s7_memory_test_bridge/submission_fixture.mbt",
+        "mode": "100644",
+        "object": "7ef93ad672a61a4e121fcdaf0ff1528c0b6f8b3a",
+        "bytes": 3551,
+        "sha256": "5f5d1cca14cc98311a98e0837806888c934f8359442bbbfc57729c5cf9e915a5"
+      },
+      {
+        "path": "src/s7_memory_test_bridge/writable_journal_wbtest.mbt",
+        "mode": "100644",
+        "object": "7f1b01c14c2162b3757bc52eb3b5c991caa2d132",
+        "bytes": 8226,
+        "sha256": "0b469f9105a9717ede714a6c09b58fa2f94e17623f273898a4277957c2b7e472"
+      }
+    ]
+  },
+  "retainedAuthorityInputs": [
+    {
+      "path": "src/client_local_host/preparation_request_retained_intent.mbt",
+      "mode": "100644",
+      "object": "2e100c85a751438172352c99948e3a545be8da9d",
+      "bytes": 6717,
+      "sha256": "b7f0e210192f45cd0c2cec744e5ef2936bb32f1a0ca497165bd07a3b22acc79b"
+    },
+    {
+      "path": "src/client_local_host/preparation_request_intent_js_wbtest.mbt",
+      "mode": "100644",
+      "object": "659fc8edfb812714dd29dc1e34dab308d6a40270",
+      "bytes": 45271,
+      "sha256": "b386e302f87d6d2f7388d60f51dd23d58a1d2e0612d9aced70e23eaff45a0b4d"
+    },
+    {
+      "path": "src/physical_strategy_host/task_completion_current_js_wbtest.mbt",
+      "mode": "100644",
+      "object": "368ce08f4c072353573fff009c0c1a32c6bc175c",
+      "bytes": 46131,
+      "sha256": "5a07f61bcf6322ca6b5b18566d56b71fa6f4d861b176fc518c65a3226f02b7d3"
+    },
+    {
+      "path": "src/effect_program_binding/moon.pkg",
+      "mode": "100644",
+      "object": "e6367159d13d9a7d2de845e44a2db58ee3d4fc7e",
+      "bytes": 520,
+      "sha256": "6c95011433d5c8df669857b0fb6dc8af182e357e12f7d66cd7f3a795fb9c1ef0"
+    },
+    {
+      "path": "src/execution_authorization/moon.pkg",
+      "mode": "100644",
+      "object": "6e76bb35175dbe4041338a70a7b91b573206aeb8",
+      "bytes": 435,
+      "sha256": "628b93c8c76191c2af413b5f0dac4f395ff02b3c506c0b1d5daf2a40719e5697"
+    }
+  ]
+}

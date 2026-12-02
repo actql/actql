@@ -10,10 +10,10 @@ navigation index and the current Program construction contract.
 Paths below are repository-relative. A row can group operations sharing a test
 suite; grouping does not waive operation-specific or overloaded-Carrier cases.
 
-Current Graph support is classified only by the existing
-[family coverage inventory](../reviews/2026-09-19-sga-veca-tea-local-coverage.json).
+Current Graph support is classified only by the
+[Graph profile classification](../../scripts/fixtures/graph-profile-classification.json).
 Blocked operations below point to typed refusal evidence, not successful
-execution. The shared public Host test derives its cases from that inventory
+execution. The shared public Host test derives its cases from that classification
 and checks refusal before Run admission, acquisition I/O and dispatch. The
 legacy tuple-style constructor input remains refused; the current `graph`
 constructor has construction, resource and lifecycle evidence in that same

@@ -1,5 +1,10 @@
 # Conditional DISTINCT structure and serial custody
 
+> The evidence-custody layer (source bindings, claim graphs, recorded reports
+> and artifact authentication) was removed. The Lean checks, MoonBit tests and
+> mutation runners remain as ordinary tests. Passages below that describe
+> recorded evidence reports are historical design notes.
+
 This is the intermediate completion unit agreed after #148. It derives selected
 child **filled-container entry** bounds from an admitted input contract and
 checks the real registered numeric/NULL serial route. It does not close the
@@ -82,12 +87,6 @@ every internal allocation's final Host reservation-to-holding transfer. That
 boundary remains explicitly unproved here. No ordinary execution is rejected
 because runtime byte sizing is unavailable.
 
-The [installed scratch retirement correction](parent-control/CUSTODY.md) makes
-that stop/cleanup distinction explicit at the existing task reservation owner.
-Its finite source-free serial regression retains reservation through actual
-child cleanup false/error/retry and preserves final cumulative work. It does not
-close successful accepted-output last-holder or complete allocation-byte bounds.
-
 ## The 256-byte obligation remains open
 
 `generated_sequence_capacity` uses 256 per selected node/container ceiling;
@@ -98,15 +97,11 @@ measurement or a formal proof of a runtime byte bound. The chain-specific Ref,
 closure, array growth and edge-wrapper sizing derivation is still missing.
 The fixed value is unchanged and is not renamed into a convenient logical fee.
 
-The [native parent startup diagnostic](parent-control/README.md) independently
-binds actual captures and requested object extents for one existing two-child
-registered pipeline. Its included startup lower bound is 616 bytes, already
-above the separate 512-byte parent component under the pinned native layout.
-This contradicts that standalone component premise, not the total reservation:
-child/base slack and complete parent/edge upper bounds must still be examined.
-Native-containing capacity campaigns and their final audits require its
-separate source-bound receipt; portable-only runs cannot reuse it as portable
-layout evidence. Unconditional allocation-byte claims remain rejected.
+The former native parent machine-code correspondence checks (disassembly of
+the generated Native object against pinned struct layouts) were removed: they
+broke on every compiler or field change while their size and lifetime bounds
+remained pending. The parent/edge allowance stays an unproved declared
+premise. Unconditional allocation-byte claims remain rejected.
 
 The structural claim gate rejects unconditional allocation-byte claims and
 omitted runtime premises. It sits at evidence issuance/admission, not normal
@@ -129,37 +124,20 @@ admit it. A structural proof alone cannot supply those facts.
   and local-minimum shrinking run on JS; each minimized mutation and restored
   success is separately replayed on JS/Wasm/native. Anchors retain the same
   DISTINCT occurrence, resource transition and, for copying, exact checked edge.
-* Audit: target, program, observed profile, source overlay, input/log receipt and
-  content-addressed executed binaries are independently checked. Intact native
-  evidence substituted into JS/Wasm slots and unconditional-byte claims fail at
-  the actual audit entrypoint.
-
-The target-substitution audit keeps its healthy independent CLI and all ten
-negative full validations. Mutation inputs and their complete producer wires
-are prepared sequentially and retained compressed; only archive descriptors
-survive preparation. At most two fresh Node worker isolates reconstruct unions
-and validate negatives, with no shared validation result. Each result must have
-its exact expected refusal and a joined normal worker exit. Per-case logs and
-the execution census distinguish preparation, running, closed and unexecuted
-cases, including abnormal exits or incomplete results. Timings separate serial
-preparation from worker loading, union construction and validation.
-
-Within one physical evidence reader, repeated capacity-binary references share
-only a digest and nanosecond file-identity metadata for an unchanged read-only
-regular original. Every receipt still compares its own expected digest; changed
-identity refuses reuse. Writable, linked or virtual inputs keep full hashing,
-and independent negative readers share neither digests nor validation results.
-The CLI and per-worker timings report successful hash calls/bytes and reuse
-separately from semantic validation; these counters are not a latency claim.
 
 ```
 node --test proofs/relation-pipeline/capacity.test.mjs
 node proofs/relation-pipeline/capacity/check.mjs
-node proofs/relation-pipeline/capacity/run.mjs all
-node proofs/relation-pipeline/capacity/audit.mjs
-node proofs/relation-pipeline/capacity/audit-target-regression.mjs
-node scripts/local-checks.mjs run pipeline-evidence
+node proofs/relation-pipeline/capacity/run.mjs all normal
+node proofs/relation-pipeline/capacity/run.mjs all support
+node proofs/relation-pipeline/capacity/run.mjs all mutants
+node proofs/relation-pipeline/capacity/run.mjs all mutants 1/2
 ```
+
+`normal` runs the registered corpus and workspace boundaries, `support` the
+backing probes and Lean structure checks, and `mutants`
+the capacity mutations (optionally one `index/count` shard). Omitting the role
+runs all three.
 
 Use the repository MoonBit pin and existing Lean pin. Run one heavy gate at a
 time, without editing its worktree. Common changes are the harness's retained
@@ -183,10 +161,8 @@ persist. This does not alter the separate ordinary mutation workspace runner.
 The source-restoration `finally` and completed-report boundary remain after both
 blocks. A failed mutated or healthy phase cannot write a completed campaign.
 The complete CI still runs final normal verification and independent audits.
-Downstream child verification must remain after restoration, durable campaign
-persistence and explicit closure of the campaign's own fixture; batching does
-not authorize sharing a live fixture or moving custody/native child probes into
-the mutation or restored block.
+Batching does not authorize sharing a live fixture between the mutation and
+restored blocks.
 
 Each mutation's `durationMs` remains the wall span from the first mutated probe
 through its healthy replay completion. With separate blocks that span includes

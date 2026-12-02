@@ -56,25 +56,17 @@ fn local_read_evidence_packet(
         Err(_) => return Err(Encoding)
       }
   }
-  try {
-    let writer = @encode.writer(65536, 16, 4)
-    @encode.begin_object(writer)
-    for
-      (name, body) in [
-        ("authorization_context", bodies.authorization.wire),
-        ("data_ceiling", bodies.ceiling.wire),
-        ("egress_admission", bodies.egress.wire),
-        ("request", request),
-      ] {
-      @encode.key(writer, name)
-      @encode.string_value(writer, body)
+  @host.encode_client_local_read_evidence_body(
+    request,
+    bodies.authorization.wire,
+    bodies.ceiling.wire,
+    bodies.egress.wire,
+  ).map_err(issue => {
+    match issue {
+      CapacityExceeded => CapacityExceeded
+      Encoding => Encoding
     }
-    @encode.end_object(writer)
-    Ok(@utf8.encode(@encode.finish(writer)))
-  } catch {
-    @encode.OutputLimit => Err(CapacityExceeded)
-    _ => Err(Encoding)
-  }
+  })
 }
 
 ///|
@@ -155,18 +147,35 @@ fn NativeLocalHostConnection::validate_read_evidence(
   }
   // Each saved row resolves its own exact original. The closed signed append
   // is distinct from an ordinary selected file and cannot repair a missing CID.
-  let (file, read_wire, upgrade) = match
+  let (file, read_wire, upgrade, standard) = match
     self.session.settings.files
     .iter()
     .find_first(file => file.content_cid == read_cid) {
     Some(file) => {
       let wire = @utf8.decode(file.body) catch { _ => return Err(CustodyLost) }
-      (file, wire, None)
+      (file, wire, None, None)
     }
-    None => {
-      if capture is Some(_) {
+    None if capture is Some(original_capture) => {
+      // A current standard stdout receipt stores the digest of the derived
+      // finite selection, while the SDK read remains the saved Run original.
+      // Recompute through the same adopted profile before using either.
+      guard epoch_text(egress, "sink") == Some("stdout") else {
         return Err(AuthorizationDenied)
       }
+      guard reads is Some(current_reads) else { return Err(CustodyLost) }
+      let policy = match
+        self.bind_adopted_sdk_run_policy(original_capture, current_reads) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match policy.standard_stdout_original(reads) {
+        Ok((wire, cid)) if cid == read_cid =>
+          (policy.read_file, wire, None, Some(policy))
+        Ok(_) => return Err(CustodyLost)
+        Err(issue) => return Err(issue)
+      }
+    }
+    None => {
       let upgrade = match self.retained_policy_upgrade() {
         Ok(Some(value)) => value
         Ok(None) => return Err(CustodyLost)
@@ -179,7 +188,7 @@ fn NativeLocalHostConnection::validate_read_evidence(
         actual == read_cid) {
         return Err(CustodyLost)
       }
-      (upgrade.files[0], wire, Some(upgrade))
+      (upgrade.files[0], wire, Some(upgrade), None)
     }
   }
   let policies = match self.journal.publication_originals(policy_wire) {
@@ -346,14 +355,15 @@ fn NativeLocalHostConnection::validate_read_evidence(
       (expires_at, None)
     }
     AcceptedRunProfile(roles) => {
-      let policy = match upgrade {
-        Some(saved) => {
+      let policy = match (standard, upgrade) {
+        (Some(policy), None) => Ok(policy)
+        (_, Some(saved)) => {
           if saved.scope != scope {
             return Err(AuthorizationDenied)
           }
           policy_binding_from_upgrade(self, crypto, saved)
         }
-        None => {
+        (None, None) => {
           guard self.session.settings.files
             .iter()
             .find_first(candidate => candidate.content_cid == roles.profile_cid)
@@ -406,7 +416,12 @@ fn NativeLocalHostConnection::validate_read_evidence(
         return Err(CustodyLost)
       }
       let (reference, saved) = match
-        policy.restore_read_original(record, reads~, capture~) {
+        policy.restore_read_original(
+          record,
+          reads~,
+          capture~,
+          stdout=selection.sink is Stdout,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -440,6 +455,7 @@ fn NativeLocalHostConnection::validate_read_evidence(
     selection_cid: read_cid,
     material_receiver: None,
     material_original,
+    table_stdout: None,
     file_destination: None,
     file_original,
     file_store: None,
@@ -723,12 +739,13 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
         Ok(value) => value
         Err(_) => return Err(Encoding)
       }
+      let limits = @host.client_publication_read_evidence_limits()
       let (entry_count, byte_count) = match
         read_client_journal_evidence_usage(
           self.host.database,
           request_wire,
-          64L,
-          65536L,
+          limits.rows,
+          limits.body_bytes,
           operations,
         ) {
         Ok(value) => value
@@ -736,14 +753,17 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
         Err(issue) => return Err(Physical(issue))
       }
       if entry_count < 0L ||
-        entry_count > 64L ||
+        entry_count > limits.rows ||
         entry_count > count.to_int64() ||
         byte_count < 0L ||
-        byte_count > 65536L {
+        byte_count > limits.body_bytes {
         return Err(CustodyLost)
       }
       let entries = entry_count.to_int()
-      let used_bytes = byte_count.to_int()
+      let usage : @host.ClientJournalPhysicalInventory = {
+        rows: entry_count,
+        body_bytes: byte_count,
+      }
       let scope = @host.client_request_scope_cid(original)
       // The same durable per-Run reservation covers bounded originals, before
       // copying/encoding. Existing reservation loss cannot be silently repaired.
@@ -796,8 +816,10 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
               count,
               self.host.journal.max_records,
             ) ||
-            entries >= 64 ||
-            packet.length() > 65536 - used_bytes {
+            !@host.client_publication_read_evidence_append_fits(
+              usage,
+              packet.length().to_int64(),
+            ) {
             return Err(CapacityExceeded)
           }
           match

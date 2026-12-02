@@ -12,7 +12,7 @@ import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {releaseCarrierPeerFixturePaths, releaseCarrierPeerEnvironment} from './release-carrier-peer-scope-fixtures.mjs';
 import {createTransportOwner, transportModes} from './fixtures/packed-query-transport-owner.mjs';
-import {auditCarrierPeerTransport} from '../reviews/2026-10-14-carrier-peer-scope-release-matrix/public-audit.mjs';
+import {auditCarrierPeerTransport} from './release-carrier-peer-scope-public-audit.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const [input, receiptPath, ...extra] = process.argv.slice(2);

@@ -4,22 +4,40 @@
 test "SDK grant requires exact retained original evidence and preserves selected expiry" {
   let fixture = sdk_read_fixture()
   let at = "2026-10-13T00:00:04.000Z"
-  let original = prepare_local_sdk_read_originals(
-    fixture.preflight,
-    fixture.account,
-    fixture.original,
-    fixture.selection,
-    "sha256:" + "a".repeat(64),
-    fixture.owner,
-    fixture.view,
-    "answer",
-    "jsonl",
-    "sdk-read-original",
-    at,
-    16,
-  ).unwrap()
+  fn prepare_original(attempt_id : String) {
+    prepare_local_sdk_read_originals(
+      fixture.preflight,
+      fixture.account,
+      fixture.original,
+      fixture.selection,
+      "sha256:" + "a".repeat(64),
+      fixture.owner,
+      fixture.view,
+      "answer",
+      "jsonl",
+      attempt_id,
+      at,
+      16,
+    ).unwrap()
+  }
+  let original = prepare_original("sdk-read-original")
+  let other = prepare_original("sdk-read-other")
   let (key, packet) = local_sdk_read_evidence_packet(original).unwrap()
-  assert_eq(key, original.egress.1)
+  let (other_key, other_packet) = local_sdk_read_evidence_packet(other).unwrap()
+  assert_eq(key, @publication.delivery_attempt_storage_key("sdk-read-original"))
+  assert_eq(
+    other_key,
+    @publication.delivery_attempt_storage_key("sdk-read-other"),
+  )
+  assert_false(other_key == key)
+  let other_fields = @json.parse(@utf8.decode(other_packet))
+  guard other_fields is Object(other_fields) else {
+    fail("Expected second exact evidence object")
+  }
+  assert_eq(
+    other_fields.get("egress_admission"),
+    Some(@json.to_json(other.egress.0)),
+  )
   assert_true(packet.length() <= 65536)
   let parsed = @json.parse(@utf8.decode(packet))
   guard parsed is Object(parsed) else { fail("Expected exact evidence object") }

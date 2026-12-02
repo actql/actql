@@ -553,16 +553,14 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
     // Pinned Native StringBuilder doubling and Map/Array bucket growth are
     // independent contiguous constructors, not the logical R/E sum. The
     // largest malformed envelope collection has at most one entry per byte.
-    let bytes = layout.envelope_bytes.to_int64()
-    let mut capacity = 8L
-    while capacity < bytes * 2L {
-      capacity *= 2L
-    }
     contiguous = Int64::max(
       contiguous,
-      Int64::max(
-        header + (capacity + 1L) * unit,
-        array_header + (capacity + 1L) * pointer,
+      native_private_store_layout_block(
+        layout.envelope_bytes,
+        header,
+        unit,
+        array_header,
+        pointer,
       ),
     )
   }
@@ -581,6 +579,25 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
     NativeClientMockModelIssue::Original(OriginalResources(@arena.Read(issue)))
   })
   .map(_ => retained)
+}
+
+///|
+fn native_private_store_layout_block(
+  envelope_bytes : Int,
+  header : Int64,
+  unit : Int64,
+  array_header : Int64,
+  pointer : Int64,
+) -> Int64 {
+  let bytes = envelope_bytes.to_int64()
+  let mut capacity = 8L
+  while capacity < bytes * 2L {
+    capacity *= 2L
+  }
+  Int64::max(
+    header + (capacity + 1L) * unit,
+    array_header + (capacity + 1L) * pointer,
+  )
 }
 
 ///|

@@ -66,7 +66,7 @@ class AsyncResult:
                 if len(result) >= rows or retained > size:
                     raise ClientError('ResultRetainedLimit', attempt_id=reader.attempt_id, rows_yielded=reader.rows_yielded)
                 result.append(row)
-        reader._verify_terminal(aggregate=True)
+            await reader._verify_terminal(aggregate=True)
         return result
 
     async def delivery_attempt(self, attempt_id):
@@ -114,7 +114,7 @@ class AsyncReader:
         self._advance = None
         self._returning = False
         self._natural_eof = False
-        self._terminal_current = None
+        self._terminal_stream = None
 
     @property
     def attempt_id(self):
@@ -153,7 +153,7 @@ class AsyncReader:
             try:
                 row = await self._next_value()
             except StopAsyncIteration:
-                self._verify_terminal()
+                await self._verify_terminal()
                 raise
             return await self._return_row(row)
         finally:
@@ -173,20 +173,47 @@ class AsyncReader:
             self._result._run._client._redact_connection_failure(failure)
             raise
 
-    def _verify_terminal(self, *, aggregate=False):
-        check = self._terminal_current
-        self._terminal_current = None
-        if check is None:
+    async def _verify_terminal(self, *, aggregate=False):
+        stream = self._terminal_stream
+        self._terminal_stream = None
+        if stream is None:
             return
         rows = 0 if aggregate else self.rows_yielded
         if not self._natural_eof:
             if aggregate:
                 raise ClientError('ReadOutcomeUnknown', attempt_id=self.attempt_id, rows_yielded=rows)
             return
-        try:
-            check()
-        except Exception:
-            raise ClientError('ReadOutcomeUnknown', attempt_id=self.attempt_id, rows_yielded=rows) from None
+        await self._finish_local_terminal(stream, rows)
+
+    async def _finish_local_terminal(self, stream, rows):
+        from ._local_sdk_response import LocalSDKResponseCleanupPending
+        client = self._result._run._client
+        failure = None
+        async with client._response_cleanup_lock:
+            response = self._response
+            if response is None or response.stream is not stream:
+                raise ClientError('ReadOutcomeUnknown', attempt_id=self.attempt_id, rows_yielded=rows)
+            try:
+                stream._finish_public_terminal()
+            except LocalSDKResponseCleanupPending:
+                raise ClientError('ReaderCleanupFailed', attempt_id=self.attempt_id,
+                                  rows_yielded=self.rows_yielded) from None
+            except Exception:
+                failure = ClientError('ReadOutcomeUnknown', attempt_id=self.attempt_id,
+                                      rows_yielded=rows)
+            try:
+                await client._release_response(response)
+            except Exception:
+                cleanup = ClientError('ReaderCleanupFailed', attempt_id=self.attempt_id,
+                                      rows_yielded=self.rows_yielded)
+                if failure is None:
+                    raise cleanup from None
+                failure.cleanup_error = cleanup
+            else:
+                self._response = None
+                client._readers.discard(self)
+        if failure is not None:
+            raise failure from None
 
     async def _return_row(self, row):
         if self._closed:
@@ -271,7 +298,8 @@ class AsyncReader:
                 from ._local_sdk_response import OriginalLocalSDKResponseStream
                 stream = self._response.stream
                 if type(stream) is OriginalLocalSDKResponseStream:
-                    self._terminal_current = stream._terminal_current
+                    stream._bind_public_terminal()
+                    self._terminal_stream = stream
             async for chunk in client._chunks(self._response, min(8192, self._limits['row_wire'])):
                 if self._closed:
                     return
@@ -326,11 +354,12 @@ class AsyncReader:
             raise failure from None
         finally:
             self._closed = True
-            try:
-                await self._release()
-            except ClientError as cleanup:
-                if failure is None:
-                    raise
-                # Preserve the original read/cancellation and the same pending
-                # response. A cleanup failure supplies no resend permission.
-                failure.cleanup_error = cleanup
+            if not (self._natural_eof and self._terminal_stream is not None):
+                try:
+                    await self._release()
+                except ClientError as cleanup:
+                    if failure is None:
+                        raise
+                    # Preserve the original read/cancellation and the same pending
+                    # response. A cleanup failure supplies no resend permission.
+                    failure.cleanup_error = cleanup

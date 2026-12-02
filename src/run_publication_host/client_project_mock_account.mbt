@@ -14,6 +14,34 @@ pub fn[T] client_project_mock_account_subjects(
   (@authorization.LocalMockAccountSubjects, Array[(String, String)]),
   Unit,
 ]? {
+  client_project_mock_account_subjects_by_resource(
+    selected,
+    connection,
+    declaration,
+    writes,
+    write => write.mapping.resource,
+    task_slots,
+    task_at,
+    prepare,
+  )
+}
+
+///|
+/// Use the resource from an already admitted Mapping. Host adapters retain
+/// different native Mapping carriers but share the subject selection.
+pub fn[T, W] client_project_mock_account_subjects_by_resource(
+  selected : Array[T],
+  connection : (T) -> String,
+  declaration : (T) -> @row_host.RowDeclaration,
+  writes : (T) -> Array[W],
+  write_resource : (W) -> String,
+  task_slots : Int,
+  task_at : (Int) -> String?,
+  prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
+) -> Result[
+  (@authorization.LocalMockAccountSubjects, Array[(String, String)]),
+  Unit,
+]? {
   guard task_slots >= 0 else { return Some(Err(())) }
   let mut source_slots = 0L
   let mut target_slots = 0L
@@ -61,7 +89,7 @@ pub fn[T] client_project_mock_account_subjects(
     }
     let previous_sources = targets.length()
     for write in writes(source) {
-      let subject = (connection(source), write.mapping.resource)
+      let subject = (connection(source), write_resource(write))
       let mut duplicate = false
       for index, existing in targets {
         if existing == subject {

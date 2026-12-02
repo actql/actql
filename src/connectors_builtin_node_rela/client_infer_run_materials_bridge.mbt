@@ -225,10 +225,19 @@ pub fn client_program_issue_request_infer_run_materials(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
+  request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-) -> Result[String, @client_local_host.ClientRequestProgramPlanIssue] {
+) -> Result[
+  (@publication_host.ClientCapturedInferRunMaterials, String),
+  @client_local_host.ClientRequestProgramPlanIssue,
+] {
   @client_local_host.issue_request_model_run_materials(
-    parent, input, compiled, definition,
-  )
+    parent, input, request, compiled, definition,
+  ).map(material => {
+    (
+      material,
+      @publication_host.client_captured_infer_run_materials_wire(material),
+    )
+  })
 }

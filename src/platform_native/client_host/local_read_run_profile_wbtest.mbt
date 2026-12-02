@@ -143,3 +143,70 @@ test "accepted Run Policy selection is explicit finite exclusive and closed" {
     is Err(InvalidOriginal),
   )
 }
+
+///|
+test "adopted SDK read matches only its finite original Result selector" {
+  let profile = "sha256:" + "a".repeat(64)
+  let policy = "sha256:" + "b".repeat(64)
+  let foreign = "sha256:" + "c".repeat(64)
+  let selected = @publication.issue_local_sdk_result_read_selection(
+    profile, policy,
+  ).unwrap()
+  let wire = @publication.local_sdk_result_read_selection_wire(selected)
+  let cid = @publication.local_sdk_result_read_selection_cid(selected)
+  let body = @utf8.encode(wire)
+  assert_true(
+    matches_saved_sdk_read(body, cid, profile, policy, "local-cli", "local"),
+  )
+  assert_false(
+    matches_saved_sdk_read(body, foreign, profile, policy, "local-cli", "local"),
+  )
+  assert_false(
+    matches_saved_sdk_read(body, cid, foreign, policy, "local-cli", "local"),
+  )
+  assert_false(
+    matches_saved_sdk_read(body, cid, profile, foreign, "local-cli", "local"),
+  )
+  assert_false(
+    matches_saved_sdk_read(body, cid, profile, policy, "other-cli", "local"),
+  )
+  assert_false(
+    matches_saved_sdk_read(body, cid, profile, policy, "local-cli", "other"),
+  )
+  let changed = @utf8.encode(wire.replace(old="jsonl", new="textx"))
+  assert_eq(changed.length(), body.length())
+  assert_false(
+    matches_saved_sdk_read(changed, cid, profile, policy, "local-cli", "local"),
+  )
+  for scope in [@publication.WorkerAnswer, @publication.RequestedNamedOriginal] {
+    let alternate = @publication.issue_local_sdk_result_read_selection(
+      profile,
+      policy,
+      scope~,
+    ).unwrap()
+    assert_false(
+      matches_saved_sdk_read(
+        @utf8.encode(
+          @publication.local_sdk_result_read_selection_wire(alternate),
+        ),
+        @publication.local_sdk_result_read_selection_cid(alternate),
+        profile,
+        policy,
+        "local-cli",
+        "local",
+      ),
+    )
+  }
+}
+
+///|
+test "adopted SDK read construction quotes bounded scratch and raw allocation" {
+  let (small, small_raw) = saved_sdk_read_construction_working(1, 1).unwrap()
+  let (large, large_raw) = saved_sdk_read_construction_working(8192, 8192).unwrap()
+  assert_eq(large - small, 6L * 8191L)
+  assert_eq(large_raw, small_raw)
+  assert_true(large_raw > 2L * 8192L)
+  assert_true(saved_sdk_read_construction_working(0, 1) is None)
+  assert_true(saved_sdk_read_construction_working(8193, 1) is None)
+  assert_true(saved_sdk_read_construction_working(1, 8193) is None)
+}

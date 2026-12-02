@@ -14,8 +14,13 @@ struct NativeLocalSavedEffectReview {
   mut approval_attempted : Bool
   mut approval_original : NativeLocalSavedEffectApprovalOriginal?
   mut retained_persisted : @checkpoint.PersistedCheckpoint?
-  mut _retained_checkpoint : @publication_store.EffectCheckpointCustody?
+  mut _retained_checkpoint : (
+    @publication_store.EffectCheckpointCustody,
+    Int64,
+    Int64,
+  )?
   mut _retained_continuation : String?
+  mut _checkpoint_approval_read : NativeSavedEffectCheckpointApprovalRead?
   mut _retained_original : NativeClientOriginalCheckpointMetadata?
   mut _retained_store_location : (String, UInt64, UInt64)?
   mut _retained_restoration : NativeLocalSavedEffectRestoration?
@@ -28,6 +33,12 @@ struct NativeLocalSavedEffectReview {
     NativeLocalSavedEffectPublicationIssue,
   ]?
   mut _retained_constructor_bytes : Int64
+}
+
+///|
+priv enum NativeSavedEffectCheckpointApprovalRead {
+  PrepareCheckpointApproval(NativeLocalStoreOperationReceiver)
+  CompleteCheckpointApproval(NativeLocalStoreOperationReceiver)
 }
 
 ///|
@@ -51,8 +62,8 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_review(
         // Approval alone adds the retained input proof and Some (2H/3R/1W)
         // plus the restoration slot (1R). The current reread coholds its
         // own proof and Some (2H/3R/1W) and returned pair (1H/2R).
-        record_headers: 14L,
-        reference_slots: 46L,
+        record_headers: 16L,
+        reference_slots: 50L,
         scalar_words: 10L,
         owned_utf16_units: 0L,
         owned_wire_bytes: 0L,
@@ -75,6 +86,7 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_review(
     retained_persisted: None,
     _retained_checkpoint: None,
     _retained_continuation: None,
+    _checkpoint_approval_read: None,
     _retained_original: None,
     _retained_store_location: None,
     _retained_restoration: None,
@@ -173,12 +185,50 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
     }
     // Observe first; then grow this SAME Read before ciphertext/decrypt/JSON.
     // The Store rechecks the exact revision/extent, not a caller byte guess.
+    let stamped = self.store.uses_stamped_publication_reads()
+    let controls = @execution.preparation_representation_cost({
+      // The stamped case coholds the captured pair, Store transition and
+      // Common stamp/currentness owner across rollback and scope return.
+      record_headers: if stamped {
+        22L
+      } else {
+        6L
+      },
+      reference_slots: if stamped {
+        42L
+      } else {
+        11L
+      },
+      scalar_words: if stamped {
+        24L
+      } else {
+        6L
+      },
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    }).unwrap()
     match
-      capture.prepare_private_store_layouts_construction(1, _ => Some(layout)) {
+      capture.prepare_private_store_layouts_construction(
+        1,
+        _ => Some(layout),
+        additional_retained=controls,
+      ) {
       Ok(retained) => self._retained_constructor_bytes = retained
       Err(Original(issue)) => return Err(issue)
       Err(_) => return Err(Encoding)
     }
+    let (header, unit, _, array_header, pointer) = @bootstrap.native_managed_value_layout()
+    guard @execution.preparation_representation_cost(layout.workspace)
+      is Some(workspace) else {
+      return Err(Encoding)
+    }
+    let fallback_block = native_private_store_layout_block(
+      layout.envelope_bytes,
+      header,
+      unit,
+      array_header,
+      pointer,
+    )
     let key = match
       native_local_private_evidence_key(
         host,
@@ -205,22 +255,18 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
     if !current() {
       return Err(Journal(AuthorizationDenied))
     }
-    let restored = match
-      self.store.restore_confirmed_effect_checkpoint_custody(
+    let (restored, persisted, continuation) = match
+      self.store.observe_restored_effect_checkpoint(
         checkpoint.artifact,
         authority,
         capture.crypto,
         key,
-        continuation_extent=Some(extent),
+        extent,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Journal(PublicationObservation(issue)))
     }
-    self._retained_checkpoint = Some(restored)
-    let (persisted, continuation) = match restored.confirm() {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(PublicationObservation(issue)))
-    }
+    self._retained_checkpoint = Some((restored, workspace, fallback_block))
     self._retained_continuation = Some(continuation)
     self.retained_persisted = Some(persisted)
     self._retained_original = Some(metadata)
@@ -255,6 +301,97 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
 }
 
 ///|
+fn NativeLocalSavedEffectReview::reobserve_saved_effect_checkpoint(
+  self : Self,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if !self.store.uses_stamped_publication_reads() {
+    return Ok(())
+  }
+  guard !self.retired &&
+    self._retained_checkpoint is Some((custody, workspace, block)) else {
+    return Err(Journal(CustodyLost))
+  }
+  self
+  .saved_capture_store_current()
+  .bind(_ => {
+    custody
+    .reobserve_saved_pair(self._retained_constructor_bytes, workspace, block)
+    .map_err(issue => Journal(PublicationObservation(issue)))
+  })
+}
+
+///|
+/// Observe the Publication pair just before the original Journal flight.
+/// The caller consumes this proof on that same Journal owner; opening the
+/// sibling Store from inside its flight would violate the shared Read route.
+pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(
+  self : Self,
+  journal : NativeLocalStoreOperation,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if !self.store.uses_stamped_publication_reads() {
+    return Ok(())
+  }
+  self._checkpoint_approval_read = None
+  let receiver = journal.receiver
+  guard self.capture.original_resources is Some(resources) &&
+    resources.store_operation is None &&
+    self.capture.opening is JournalAcquired(host) &&
+    physical_equal(receiver.capture, self.capture) &&
+    receiver.domain is StoreRunObservationDomain &&
+    receiver.phase == StoreRouteIdle &&
+    !receiver.closing &&
+    !receiver.closed &&
+    journal.bridge is Some(bridge) &&
+    !self.store.matches_original_operation(bridge) &&
+    (host.database.matches_original_store_operation(bridge) || !receiver.ready) else {
+    return Err(OriginalResourceScopePending)
+  }
+  let observed = if !self.approval_attempted {
+    PrepareCheckpointApproval(receiver)
+  } else {
+    guard self._retained_restoration is Some(restoration) &&
+      restoration.phase is ConstructorAttempted &&
+      restoration.candidate is Some(candidate) else {
+      return Err(OriginalResourceScopePending)
+    }
+    if candidate is Err(_) {
+      // The original Journal observes this failed constructor before it
+      // returns the original cause. No approved material will be consumed.
+      return Ok(())
+    }
+    CompleteCheckpointApproval(receiver)
+  }
+  match self.reobserve_saved_effect_checkpoint() {
+    Err(issue) => Err(issue)
+    Ok(_) => {
+      self._checkpoint_approval_read = Some(observed)
+      Ok(())
+    }
+  }
+}
+
+///|
+fn NativeLocalSavedEffectReview::take_checkpoint_approval_read(
+  self : Self,
+  completing : Bool,
+) -> Bool {
+  if !self.store.uses_stamped_publication_reads() {
+    return true
+  }
+  let proof = self._checkpoint_approval_read
+  self._checkpoint_approval_read = None
+  let receiver = match (proof, completing) {
+    (Some(PrepareCheckpointApproval(receiver)), false)
+    | (Some(CompleteCheckpointApproval(receiver)), true) => receiver
+    _ => return false
+  }
+  self.capture.original_resources is Some(resources) &&
+  resources.store_operation is Some(active) &&
+  physical_equal(active, receiver) &&
+  receiver.phase == StoreRouteRead
+}
+
+///|
 /// Retire only this command's aliases, including failed/partial restoration.
 /// This is not historical evidence deletion or a physical Store cleanup ACK.
 pub fn NativeLocalSavedEffectReview::retire_read_aliases(
@@ -263,6 +400,7 @@ pub fn NativeLocalSavedEffectReview::retire_read_aliases(
   self.retired = true
   self._retained_checkpoint = None
   self._retained_continuation = None
+  self._checkpoint_approval_read = None
   self._retained_original = None
   self._retained_store_location = None
   self.retained_persisted = None

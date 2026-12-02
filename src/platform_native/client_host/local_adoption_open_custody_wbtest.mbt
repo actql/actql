@@ -222,6 +222,7 @@ test "existing-only competing acquisition cleanup never releases the original se
 ///|
 test "existing-only managed Root cleanup preserves equal-path distinct originals and borrowed Root" {
   let (path, name, borrowed, _) = local_selected_source("open-custody-managed")
+  borrowed.create_directory("open-custody-managed.host").unwrap() |> ignore
   let failed = adoption_open_refusal(
     begin_existing_native_local_host_adoption_with_custody(
       path,

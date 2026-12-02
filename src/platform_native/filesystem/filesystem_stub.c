@@ -72,6 +72,7 @@ typedef struct {
   bool census_cleanup_unconfirmed;
   char *census_cleanup_error;
   int32_t test_census_close_failures;
+  bool directory_lock_attempted;
   bool namespace_cleanup_unconfirmed;
   char *namespace_cleanup_error;
   int32_t test_namespace_close_failures;
@@ -1130,6 +1131,35 @@ int32_t actql_native_filesystem_private_root_identity(
   root->result_device = (uint64_t)status.st_dev;
   root->result_inode = (uint64_t)status.st_ino;
   return 1;
+}
+
+
+/* Lock this already adopted descriptor. No path or new descriptor supplies
+ * ownership. Its existing Root close returns the lock after owned children. */
+MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_lock_original_directory(
+  actql_native_filesystem_root *root,
+  uint64_t device,
+  uint64_t inode
+) {
+  if (!actql_native_filesystem_private_root_identity(root)) return 0;
+  if (root->result_device != device || root->result_inode != inode) {
+    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
+      "Host directory lock original changed");
+    return 0;
+  }
+  if (root->directory_lock_attempted) {
+    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
+      "Host directory lock already attempted");
+    return 0;
+  }
+  root->directory_lock_attempted = true;
+  if (flock(root->fd, LOCK_EX | LOCK_NB) != 0) {
+    actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
+      "acquire original Host directory lock", errno);
+    return 0;
+  }
+  // Preserve the lock on refusal. Only this Root's close releases the FD.
+  return actql_native_filesystem_private_root_identity(root);
 }
 
 void *actql_native_filesystem_open_private_root_with_diagnostics(

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {gunzipSync} from 'node:zlib';
 import {checkRegistration, operation, pointer, type executionContract} from './graph-registration.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 
@@ -43,20 +42,6 @@ type SourceView = {contract_cid: string; output: {schema: {cid: string}}};
 type Catalog = {catalog_cid: string; contracts: CarrierContract[]; source_views: SourceView[]};
 type Environment = {evidence_bundle_cid: string; connector_catalogs: Catalog[];
   contract_registry: CarrierContract[]; source_views: SourceView[]};
-type ContractRecord<Body> = {body: Body; cid: string};
-type SavedPreimages = {records: {
-  'spec/contracts/actql-aoa.json': GraphOwner;
-  'spec/dependencies/aoa-pipeline-registry.json': unknown;
-  'spec/contracts/actql-protocol-schemas.json': Protocol;
-}; constructor_registry: ContractRecord<unknown> & {source_revision: string};
-  constructor_value_grammar: ContractRecord<unknown> & {source_revision: string}};
-type Preimage<Body> = ContractRecord<Body> & {canonicalPreimage: string};
-type Signed64Preimages = {
-  graphExecution: Preimage<ReturnType<typeof executionContract<CompleteGraphDefinitions>>>;
-  canonicalGrammar: Preimage<unknown>;
-  selectedRegistry: Preimage<GraphRegistry>;
-};
-
 const read = <Value,>(path: string): Value => JSON.parse(readFileSync(path, 'utf8'));
 const aoa = read<GraphOwner>('spec/contracts/actql-aoa.json');
 const registry = read<GraphRegistry>(aoa.pipeline_registry_file);
@@ -156,90 +141,16 @@ test('SourceView Graph fixture owns independent schema and the complete CID chai
 });
 
 test('constructor pins a distinct complete execution contract and exact shared dependencies', () => {
-  checkRegistration(aoa, law, protocol, registry);
-  const historical: SavedPreimages = JSON.parse(gunzipSync(readFileSync('scripts/fixtures/pre-signed64-type-closure.json.gz')).toString('utf8'));
-  const prior = historical.records;
-  assert.equal(cid(prior['spec/contracts/actql-aoa.json'].execution_contracts[operation]),
-    'sha256:d567ede4e421b6aaa6df39bf9fe03dfaaff129fb85ab9489faa6ffb61a8fa282');
-  assert.equal(cid(prior['spec/dependencies/aoa-pipeline-registry.json']),
-    'sha256:e22e68346562f75943e37453469d40c378bfe6994b124977f73addc1c23e76b6');
-  assert.equal(historical.constructor_registry.source_revision,
-    'f9720668eaec295295935f1c3cdd075df7e58434');
-  assert.equal(cid(historical.constructor_registry.body),
-    'sha256:a39ed49bed5ddd2dd6442a1dd92493a89fd47d563d36d255023e80ac10270041');
-  assert.equal(historical.constructor_registry.cid, cid(historical.constructor_registry.body));
-  const signed64 = read<Signed64Preimages>('portability/corpus/signed64-identities.json');
-  assert.equal(canonical(signed64.graphExecution.body), signed64.graphExecution.canonicalPreimage);
-  assert.equal(cid(signed64.graphExecution.body), signed64.graphExecution.cid);
-  const originalGrammar = JSON.parse(signed64.canonicalGrammar.canonicalPreimage);
-  assert.equal(canonical(originalGrammar), signed64.canonicalGrammar.canonicalPreimage);
-  assert.equal(cid(originalGrammar), signed64.canonicalGrammar.cid);
-  assert.equal(signed64.graphExecution.body.dependencies.canonical_value_contract.cid,
-    signed64.canonicalGrammar.cid);
-
-  // The current protocol adds one Bytes arm. All original arms and the
-  // containing Graph definition must still agree with the retained preimages.
-  const grammar = protocol.schemas.canonical_value_contract;
-  const beforeBytes = structuredClone(grammar);
-  const arms = beforeBytes.$defs.value_contract.oneOf;
-  const bytesIndex = arms.findIndex(arm => arm.properties?.type?.const === 'bytes');
-  assert(bytesIndex >= 0);
-  const [bytes] = arms.splice(bytesIndex, 1);
-  assert.deepEqual(bytes, {
-    type: 'object', required: ['type', 'nullable'], additionalProperties: false,
-    properties: {type: {const: 'bytes'}, nullable: {type: 'boolean'}},
-  });
-  assert.deepEqual(beforeBytes, originalGrammar);
-  const expected = structuredClone(signed64.graphExecution.body);
-  expected.dependencies.canonical_value_contract.cid = cid(grammar);
-  expected.params_schema.$defs.value_contract.oneOf.splice(bytesIndex, 0, bytes);
-  assert.deepEqual(body, expected);
-  assert.equal(cid(expected), 'sha256:1c871512fceef5e68415511a2fe40a62df2c287fb31360edca749b3f13921113');
-
-  assert.equal(canonical(signed64.selectedRegistry.body), signed64.selectedRegistry.canonicalPreimage);
-  assert.equal(cid(signed64.selectedRegistry.body), signed64.selectedRegistry.cid);
-  assert.equal(signed64.selectedRegistry.cid, 'sha256:6030e6f28f5c30c4ad9cb3b159b67bf8ab6ad15cd92cc528418ea3345558ba12');
-  const retained = structuredClone(registry);
-  retained['REL.derive'].execution_extensions.ordered_bindings.cid =
-    signed64.selectedRegistry.body['REL.derive'].execution_extensions.ordered_bindings.cid;
-  retained['ACTQL.expression_fragment/0.1'].execution_contract.cid =
-    signed64.selectedRegistry.body['ACTQL.expression_fragment/0.1'].execution_contract.cid;
-  retained['TEA.calendar.series'].execution_contract.cid =
-    signed64.selectedRegistry.body['TEA.calendar.series'].execution_contract.cid;
-  assert.equal(registry['REL.values'].execution_contract.cid, cid(aoa.execution_contracts['REL.values']));
-  for (const migrated of [operation, 'REL.values']) {
-    retained[migrated].execution_contract.cid = signed64.selectedRegistry.body[migrated].execution_contract.cid;
-  }
-  assert.deepEqual(retained, signed64.selectedRegistry.body);
-  assert.equal(cid(registry), aoa.pipeline_registry_cid);
-  assert.equal(body.dependencies.graph_law.cid,
-    'sha256:6a6da6032f71b2b5e629ece1155c98e9dc92fd16e7b204a5f4925e2d74453e34');
-  assert.equal(cid(prior['spec/contracts/actql-protocol-schemas.json'].schemas.canonical_value_contract),
-    'sha256:2eeca1588b33cf19cfdbd1891820a6657ccd5a80cade9c159784d2e744cbbe6c');
-  assert.equal(historical.constructor_value_grammar.source_revision,
-    historical.constructor_registry.source_revision);
-  assert.equal(cid(historical.constructor_value_grammar.body),
-    'sha256:08c311d9a05b323ea6fde184981a965773ee71059c61bf3a830ab0e295c21947');
-  assert.equal(historical.constructor_value_grammar.cid, cid(historical.constructor_value_grammar.body));
-  assert.equal(body.dependencies.canonical_value_contract.cid, cid(grammar));
+  assert.deepEqual(checkRegistration(aoa, law, protocol, registry), body);
+  assert.equal(body.dependencies.canonical_value_contract.cid, cid(protocol.schemas.canonical_value_contract));
   assert.equal(registry[operation]!.execution_contract.pointer, pointer);
   assert.equal(registry[operation]!.execution_contract.cid, cid(body));
 });
 
-test('Graph migration preserves the frozen prior registry and replaces the constructor contract', () => {
+test('Graph registration has variable relation inputs and joins the local family profile', () => {
   assert.ok(registry[operation]);
-  // Later scalar and graph additions cannot recreate an earlier registry by
-  // deleting one operation and substituting a few current dependency pins.
-  // Retain the exact published pre-constructor body and its independent CID.
-  const historical = read<Record<string, object>>('portability/fixtures/pipeline-registry-exact-strings.json');
-  assert.equal(Object.hasOwn(historical[operation], 'execution_contract'), false);
-  assert.deepEqual(historical['BRIDGE.rows.to_graph'],
-    {inputs: ['relation', 'relation'], output: 'graph'});
-  assert.equal(cid(historical), 'sha256:579c3a62fc22e6fea165bdd5714e3ca26206f606e43098434e84c02c8c0651cc');
-  assert.deepEqual(historical[operation], {inputs: ['relation', 'relation'], output: 'graph'});
   assert.deepEqual(registry[operation].finite_inputs, {repeated_input: 'relation', minimum_inputs: 0});
   assert.equal(aoa.local_family_execution_profile.registry_operations.includes(operation), true);
-  assert.equal(aoa.local_family_execution_profile.registry_operations.length, 38);
   assert.deepEqual(body.finite_inputs, {repeated_input: 'relation', minimum_inputs: 0});
   // Variable occurrence count is deliberate; no invented pair of input edges.
   assert.equal(Object.hasOwn(body, 'inputs'), false);

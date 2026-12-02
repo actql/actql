@@ -31,6 +31,12 @@ fn close_local_session_owned_root_descriptors(
       Ok(_) => ()
     }
   }
+  if session.saved_account is Some(account) {
+    match account.root.close() {
+      Err(issue) => return Err(Filesystem(issue))
+      Ok(_) => ()
+    }
+  }
   // Each open produced its own Root even when source and parent have the same
   // ownership DATA. Do not deduplicate by path, device/inode or serialized CID.
   // Avoid allocating a new collection on this cleanup path.

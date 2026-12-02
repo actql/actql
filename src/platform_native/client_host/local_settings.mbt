@@ -4,6 +4,7 @@ priv struct NativeLocalSelectedFile {
   generation : @filesystem.NativeFileGeneration
   body : Bytes
   content_cid : String
+  original : @host.ClientLocalJournalSettingsFile
 }
 
 ///|
@@ -21,6 +22,7 @@ priv struct NativeLocalConfigurationSelection {
   managed : NativeLocalManagedRoot?
   manifest : Bytes
   manifest_cid : String
+  original : @host.ClientLocalJournalSettingsOriginal
   operator_host : NativeLocalOperatorHostOriginal?
   model_providers : Array[String]?
 }
@@ -72,13 +74,30 @@ fn read_native_local_configuration_file(
     local_account_read(source, name, Some(65536L), construction, retain=true) {
     Err(issue) => Err(issue)
     Ok((body, generation)) =>
-      local_adoption_digest(crypto, body).map(content_cid => {
-        name,
-        generation,
-        body,
-        content_cid,
-      })
+      select_native_local_configuration_file(name, body, generation, crypto)
   }
+}
+
+///|
+fn select_native_local_configuration_file(
+  name : String,
+  body : Bytes,
+  generation : @filesystem.NativeFileGeneration,
+  crypto : @crypto.Library,
+) -> Result[NativeLocalSelectedFile, NativeLocalAdoptionIssue] {
+  @host.select_client_local_journal_settings_file(
+    name,
+    body,
+    (generation.device, generation.inode, generation.size),
+    bytes => local_adoption_digest(crypto, bytes),
+    InvalidInput,
+  ).map(original => {
+    name,
+    generation,
+    body,
+    content_cid: original.description().content_cid,
+    original,
+  })
 }
 
 ///|
@@ -291,6 +310,30 @@ fn quote_model_configuration_manifest(
 }
 
 ///|
+fn quote_native_local_settings_original(
+  count : Int,
+  prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
+) -> Bool {
+  let count = count.to_int64()
+  // The selected bodies and CID strings are borrowed by the common
+  // descriptors. The wrappers and copied vector remain with the selection.
+  let retained : @authorization.AccountConfigurationConstructionUnits = {
+    ..local_account_construction_zero,
+    record_headers: 2L + 2L * count,
+    reference_slots: 2L + 6L * count,
+    scalar_words: 3L * count,
+  }
+  prepare({
+    retained,
+    execution: {
+      ..retained,
+      record_headers: retained.record_headers + 2L,
+      reference_slots: retained.reference_slots + 2L * count,
+    },
+  })
+}
+
+///|
 fn select_native_local_configuration(
   source : @filesystem.Root,
   account_name : String,
@@ -309,6 +352,10 @@ fn select_native_local_configuration(
   if operator_host is Some(_) && !names.contains("host.json") {
     return Err(InvalidInput)
   }
+  if construction is Some(prepare) &&
+    !quote_native_local_settings_original(names.length(), prepare) {
+    return Err(ConfigurationLimit)
+  }
   let file_construction = if model_configurations is Some(_) {
     construction
   } else {
@@ -325,7 +372,7 @@ fn select_native_local_configuration(
     }
   }
   let names = names.copy()
-  names.sort()
+  names.sort_by((left, right) => left.lexical_compare(right))
   for index, name in names {
     if !local_adoption_name(name) ||
       name == account_name ||
@@ -380,18 +427,17 @@ fn select_native_local_configuration(
       value
     } else if name == "host.json" && operator_host is Some(original) {
       match original.check_current() {
-        Ok(_) => {
-          let content_cid = match local_adoption_digest(crypto, original.body) {
+        Ok(_) =>
+          match
+            select_native_local_configuration_file(
+              name,
+              original.body,
+              original.generation,
+              crypto,
+            ) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
-          {
-            name,
-            generation: original.generation,
-            body: original.body,
-            content_cid,
-          }
-        }
         Err(issue) => return Err(issue)
       }
     } else {
@@ -438,30 +484,23 @@ fn select_native_local_configuration(
     ) {
     return Err(ConfigurationLimit)
   }
-  let original_files : Array[@host.ClientLocalOriginalConfigurationFile] = files.map(file => {
-      content_cid: file.content_cid,
-      device: file.generation.device,
-      inode: file.generation.inode,
-      name: file.name,
-      size: file.generation.size,
-    },
-  )
   let original_managed : @host.ClientLocalOriginalManagedRoot? = managed.map(root => {
     device: root.ownership.device,
     inode: root.ownership.inode,
     path: root.path,
   })
-  let manifest = match
-    @host.client_local_configuration_selection_body(
-      original_files,
+  let original = match
+    @host.prepare_client_local_journal_settings_original(
+      files.map(file => file.original),
       original_managed,
       model_files~,
       model_bindings~,
     ) {
-    Ok(body) => body
+    Ok(value) => value
     Err(@host.ConfigurationLimit) => return Err(ConfigurationLimit)
     Err(_) => return Err(Encoding)
   }
+  let manifest = original.manifest()
   let manifest_cid = match local_adoption_digest(crypto, manifest) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -483,6 +522,7 @@ fn select_native_local_configuration(
     managed,
     manifest,
     manifest_cid,
+    original,
     operator_host,
     model_providers: model_configurations.map(models => {
       models.map(model => model.provider_id)
@@ -530,76 +570,24 @@ fn NativeLocalConfigurationSelection::check_source(
 }
 
 ///|
-fn NativeLocalConfigurationSelection::persist(
-  self : NativeLocalConfigurationSelection,
-  database : @sqlite.Database,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  match
-    insert_bootstrap_journal_value(
-      database,
-      "client_local_settings",
-      "manifest",
-      self.manifest,
-      bootstrap,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
-  }
-  for file in self.files {
-    match
-      insert_bootstrap_journal_value(
-        database,
-        "client_local_settings",
-        "file:" + file.name,
-        file.body,
-        bootstrap,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(Physical(issue))
-    }
-  }
-  Ok(())
-}
-
-///|
 fn NativeLocalConfigurationSelection::check_retained(
   self : NativeLocalConfigurationSelection,
   database : @sqlite.Database,
-  reads? : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard read_client_journal_value(
-      database, "client_local_settings", "manifest", reads,
-    )
-    is Ok(original) &&
+  guard database.read("client_local_settings", "manifest") is Ok(original) &&
     original.revision == 0L &&
     original.body == self.manifest else {
     return Err(CustodyLost)
   }
-  self.check_retained_files(database, reads)
-}
-
-///|
-fn NativeLocalConfigurationSelection::check_retained_files(
-  self : NativeLocalConfigurationSelection,
-  database : @sqlite.Database,
-  reads : NativeClientJournalReadAccess?,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
   for file in self.files {
-    guard read_client_journal_value(
-        database,
-        "client_local_settings",
-        "file:" + file.name,
-        reads,
-      )
+    guard database.read("client_local_settings", "file:" + file.name)
       is Ok(original) &&
       original.revision == 0L &&
       original.body == file.body else {
       return Err(CustodyLost)
     }
   }
-  // This operation uses exactly these admitted files and manifest. Other
-  // configuration rows are not its targets and are not an integrity sweep.
+  // Check exactly the selected installation originals.
   Ok(())
 }
 

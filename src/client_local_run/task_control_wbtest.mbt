@@ -375,3 +375,58 @@ test "Core control refuses a genuine fused task before work rather than inventin
     0,
   )
 }
+
+///|
+test "managed task continuation spends one work quantum across original phases" {
+  let phases = [
+    StartTask,
+    ExecuteTask,
+    PrepareTaskFinalization,
+    FinalizeTask,
+    CompleteTask,
+  ]
+  let index = Ref(0)
+  let calls : Array[LocalManagedTaskPhase] = []
+  let advance = phase => {
+    calls.push(phase)
+    index.val += 1
+    if phase is CompleteTask {
+      1
+    } else {
+      0
+    }
+  }
+  let next = () => phases[index.val]
+  assert_eq(advance_local_managed_task(next, advance, () => Ok(true)), 0)
+  assert_eq(calls, [StartTask, ExecuteTask, PrepareTaskFinalization])
+  assert_eq(advance_local_managed_task(next, advance, () => Ok(true)), 1)
+  assert_eq(calls, phases)
+}
+
+///|
+test "managed task continuation returns at a replaced read, repeated phase or pause" {
+  let started = Ref(false)
+  let next = () => if started.val { ExecuteTask } else { StartTask }
+  let advance = phase => {
+    started.val = phase is StartTask
+    0
+  }
+  assert_eq(advance_local_managed_task(next, advance, () => Ok(false)), 0)
+  assert_true(started.val)
+  started.val = false
+  assert_eq(advance_local_managed_task(next, advance, () => Err(-41)), -41)
+  let calls = Ref(0)
+  let repeat = _ => {
+    calls.val += 1
+    0
+  }
+  assert_eq(
+    advance_local_managed_task(() => FeedTask, repeat, () => Ok(true)),
+    0,
+  )
+  assert_eq(calls.val, 1)
+  assert_eq(
+    advance_local_managed_task(() => ExecuteTask, _ => 4, () => Ok(false)),
+    4,
+  )
+}

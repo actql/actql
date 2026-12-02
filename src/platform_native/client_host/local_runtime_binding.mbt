@@ -587,15 +587,24 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
     connection,
     scope,
   }
+  self.retain_packaged_runtime_original(binding, access)
+}
+
+///|
+fn NativeLocalHostConnection::retain_packaged_runtime_original(
+  self : NativeLocalHostConnection,
+  binding : NativeLocalRuntimeBinding,
+  access : NativeLocalRuntimeBindingAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
   if !local_runtime_binding_current_with_access(binding, access) {
     return Err(AuthorizationDenied)
   }
   // Rebinding cannot replace another physical observation or original role set.
   if self.packaged_runtime is Some(previous) {
-    if !physical_equal(previous.current, current) ||
+    if !physical_equal(previous.current, binding.current) ||
       previous.files.map(file => (file.name, file.content_cid)) !=
-      files.map(file => (file.name, file.content_cid)) ||
-      previous.scope != scope {
+      binding.files.map(file => (file.name, file.content_cid)) ||
+      previous.scope != binding.scope {
       return Err(ChangedIntent)
     }
   } else {

@@ -196,6 +196,10 @@ fn[T] command_preparation_result(
         Some(name) => "LocalCommandPreparationUnavailable:" + name + ":" + kind
       }
       let disclosed = match issue {
+        CommandAdoption(InterruptedInitialization) if stage
+          is Some("retained-installation") =>
+          message +
+          ". Local installation did not finish initializing. Use a new, unused --state-dir."
         CommandCapture(original) =>
           message + ":" + command_adoption_capture_cause(original)
         CommandFilesystem(original) =>
@@ -215,6 +219,7 @@ fn local_command_preparation_operation_selected(
   matches : @argparse.Matches,
   operation : String,
   business_selected : Bool,
+  retained_stream_selected? : Bool = false,
 ) -> Bool raise ClientStop {
   operation == "check" ||
   operation == "explain" ||
@@ -223,9 +228,21 @@ fn local_command_preparation_operation_selected(
     matches.subcommand is Some((selected, _)) &&
     selected == operation &&
     (
+      selected == "connect" ||
+      selected == "checkpoint-state" ||
+      selected == "delivery-attempt" ||
+      selected == "lookup-policy-upgrade" ||
       selected == "new-submission" ||
       selected == "lookup-submission" ||
       selected == "lookup-request" ||
+      (
+        retained_stream_selected &&
+        (
+          selected == "lookup-preparation-grant" ||
+          selected == "lookup-preparation-raw" ||
+          selected == "upgrade-policy"
+        )
+      ) ||
       selected == "cancel" ||
       selected == "reconcile" ||
       selected == "lookup-cancellation"
@@ -239,6 +256,13 @@ fn local_command_preparation_operation_selected(
   ) ||
   local_checkpoint_action_selected(matches, operation) ||
   (operation == "status" && local_command_status_selected(matches)) ||
+  (
+    operation == "read" &&
+    matches.subcommand is Some(("read", _)) &&
+    business_selected &&
+    retained_stream_selected &&
+    required(matches, "mode") == "local"
+  ) ||
   (
     operation == "result" &&
     matches.subcommand is Some(("result", child)) &&
@@ -255,6 +279,48 @@ fn local_command_preparation_operation_selected(
 }
 
 ///|
+// Select from the original Journal before opening an operator declaration.
+fn LocalCommandPreparationOriginal::retained_product_settings(
+  self : LocalCommandPreparationOriginal,
+  parent : String,
+) -> @run_host.ClientLocalRetainedProductSettings raise ClientStop {
+  guard self.host is Some(host) &&
+    self.pair is Some(pair) &&
+    self.read is Some(read) &&
+    self.retained_product is None else {
+    stop("LocalProductCustodyUnavailable")
+  }
+  let crypto = command_preparation_result(
+    self.library(true),
+    stage=Some("installation-signature"),
+  )
+  let original = @local_host.prepare_native_local_retained_product_opening(
+    parent,
+    self.profile.diagnostic_ceiling,
+    host,
+    pair,
+    read,
+    crypto,
+    self.metadata_retained,
+  )
+  self.retained_product = Some(original)
+  command_preparation_result(
+    self.leave(),
+    stage=Some("installation-read-return"),
+  )
+  let selected = command_preparation_result(
+    original.observe().map_err(issue => CommandAdoption(issue)),
+    stage=Some("retained-installation"),
+  )
+  self.metadata_retained = original.metadata_retained()
+  command_preparation_result(
+    self.enter(),
+    stage=Some("installation-read-reenter"),
+  )
+  selected
+}
+
+///|
 // The selected package and all of its original asset observations use the
 // Runtime's own full scopes. Only then enter the same consuming Read for the
 // retained Product/Host selection; do not nest Runtime acquisition inside it.
@@ -267,6 +333,8 @@ fn LocalCommandPreparationOriginal::execute_product_command(
       matches,
       operation,
       self.business is Some(_),
+      retained_stream_selected=self.native_storage.publication_snapshot_bytes
+        is Some(_),
     ) {
     stop("LocalCommandPreparationOperationUnavailable")
   }
@@ -290,171 +358,223 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     location.parent_path + "/" + location.directory_name
   }
   let (_, selected_child) = matches.subcommand.unwrap()
-  let quick_query = local_quick_query_requested(operation, selected_child)
-  let originals = if operation == "adopt" || quick_query {
-    let parent = command_preparation_result(
-      self.select_product_parent(location.parent_path),
-      stage=Some("product-parent"),
-    )
-    let ownership = parent
-      .bootstrap_parent_ownership()
-      .unwrap_or_else(() => stop("LocalProductHomeUntrusted"))
-    let intent = parent
-      .inspect_generation("product-initialization.json")
-      .unwrap_or_else(() => stop("LocalProductCustodyUnavailable"))
-    if intent is Some(_) {
-      None // Restore the original selection; never regenerate expiry or keys.
-    } else {
-      if parent
-        .inspect_directory(location.directory_name)
-        .unwrap_or_else(() => stop("LocalProductCustodyUnavailable"))
-        is Some(_) {
-        stop("LocalProductCustodyLost")
-      }
-      let (mock, mock_preparation, host_configuration) = match self.project {
-        Some(project) if operation == "adopt" &&
-          project.mock_declarations is Some(mock) => {
-          let (subjects, targets) = mock
-            .account_subjects(request => {
-              self.prepare_account_construction(request)
-            })
-            .unwrap_or_else(() => {
-              stop("LocalMockAccountConstructionUnavailable")
-            })
-            .unwrap_or_else(() => stop("LocalProjectBindingsUnavailable"))
-          let signing = !targets.is_empty()
-          let plural = targets.length() > 1
-          // The selected subject record, returned triple and its tagged
-          // options borrow the already funded target and Source arrays.
-          // The plural callback borrows the same installing command Read.
-          let controls : @authorization.AccountConfigurationConstructionUnits = {
-            record_headers: 3L +
-            (if signing { 2L } else { 0L }) +
-            (if plural { 3L } else { 0L }),
-            reference_slots: 12L +
-            (if signing { 2L } else { 0L }) +
-            (if plural { 5L } else { 0L }),
-            scalar_words: 1L +
-            (if signing { 2L } else { 0L }) +
-            (if plural { 1L } else { 0L }),
-            owned_utf16_units: 0L,
-            owned_wire_bytes: 0L,
-          }
-          if !self.prepare_account_construction({
-              retained: controls,
-              execution: controls,
-            }) {
-            stop("LocalMockAccountConstructionUnavailable")
-          }
-          let control = @authorization.local_mock_control_connection_prepared(
-              subjects.control_connection,
-              None,
-              None,
-              subjects.sources,
-              targets,
-              request => self.prepare_account_construction(request),
-            )
-            .unwrap_or_else(() => {
-              stop("LocalMockAccountConstructionUnavailable")
-            })
-            .unwrap_or_else(() => stop("LocalProjectBindingsUnavailable"))
-          if plural {
-            @authorization.validate_local_mock_inventory_prepared(
-              control,
-              subjects.sources,
-              subjects.model_tasks,
-              subjects.request_target,
-              targets,
-              request => self.prepare_account_construction(request),
-            )
-            .unwrap_or_else(() => {
-              stop("LocalMockAccountConstructionUnavailable")
-            })
-            .unwrap_or_else(() => stop("LocalProjectBindingsUnavailable"))
-          }
-          let host_configuration = if signing {
-            Some(self.select_operator_host(matches, true))
-          } else {
-            None
-          }
-          let selected = {
-            ..subjects,
-            control_connection: control,
-            signing_key_resource: if signing {
-              Some("key/initial-host-attestation")
-            } else {
-              None
-            },
-          }
-          let preparation = if plural {
-            Some(
-              (
-                targets,
-                fn(request : @authorization.AccountConfigurationConstruction) {
-                  self.prepare_account_construction(request)
-                },
-              ),
-            )
-          } else {
-            None
-          }
-          (Some(selected), preparation, host_configuration)
-        }
-        _ => (None, None, None)
-      }
-      let selected = @run_host.client_native_local_finite_product_originals(
-        configuration_root,
-        runtime.sqlite,
-        runtime.crypto,
-        local_utc_now(),
-        runtime.assets,
-        runtime.manifest,
-        query_contracts=runtime.physical
-          .query_contract_assets()
-          .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged")),
-        mock~,
-        mock_preparation~,
-        host_configuration~,
-      ).unwrap_or_else(() => stop("LocalProductDefaultsNotAdmitted"))
-      let selected = local_product_model_policy_originals(
-        selected,
-        Some(@local_values.client_local_resource_policy()),
-      )
-      if !(parent.bootstrap_parent_ownership() is Ok(current) &&
-        current == ownership) {
-        stop("LocalProductHomeUntrusted")
-      }
-      Some(selected)
+  let source_path = configuration_root + "/source"
+  let parent = command_preparation_result(
+    self.select_product_parent(location.parent_path),
+    stage=Some("product-parent"),
+  )
+  let first = parent
+    .inspect_directory(location.directory_name)
+    .unwrap_or_else(() => stop("LocalProductCustodyUnavailable"))
+    is None
+  let configuration_name = if first {
+    None
+  } else {
+    match self.retained_product_settings(configuration_root) {
+      @run_host.SdkProduct | @run_host.SdkEffectProduct(_) => None
+      @run_host.OperatorProduct(name) => Some(name)
     }
+  }
+  let declared_mock = self.project is Some(project) &&
+    project.profile == Some("mock")
+  let initial_signing = operation == "adopt" &&
+    selected_child.flags.get("initialize-signing").unwrap_or(false)
+  let operator_requested = initial_signing ||
+    optional(matches, "host-config") is Some(_)
+  let mock = if first &&
+    operation == "adopt" &&
+    (declared_mock || operator_requested) &&
+    self.project is Some(project) &&
+    project.mock_declarations is Some(declarations) {
+    Some(
+      declarations
+      .account_subjects(request => self.prepare_account_construction(request))
+      .unwrap_or_else(() => stop("LocalMockAccountConstructionUnavailable"))
+      .unwrap_or_else(() => stop("LocalProjectBindingsUnavailable")),
+    )
   } else {
     None
   }
-  command_preparation_result(
-    self.stage_product(location.parent_path, location.directory_name, originals),
-    stage=Some("product-stage"),
-  )
-  // Selection is remembered only after the original excluded Product capture
-  // staged these initial bodies. The Native Session still proves first-key
-  // eligibility independently; restored/missing adopted state cannot rekey.
-  self.initial_product_selected = originals is Some(_)
-  let original_runtime = text_file(configuration_root, "runtime.json", 65536L)
+  let sdk_mock = if declared_mock &&
+    !operator_requested &&
+    mock is Some((subjects, targets)) &&
+    !subjects.sources.is_empty() &&
+    targets.is_empty() &&
+    subjects.model_tasks.is_empty() {
+    Some(subjects)
+  } else {
+    None
+  }
+  let initial_operator = first &&
+    operation == "adopt" &&
+    ((declared_mock && sdk_mock is None) || operator_requested)
+  if first &&
+    declared_mock &&
+    operation != "adopt" &&
+    (
+      local_quick_query_requested(operation, selected_child) ||
+      matches.subcommand is Some(("run", _))
+    ) {
+    stop("ExplicitLocalAdoptionRequired")
+  }
+  if configuration_name is None && !initial_operator {
+    if operation == "result" {
+      return self.execute_adopted_saved_result(
+        configuration_root, runtime, selected_child,
+      )
+    }
+    if local_sdk_product_command_requested(matches) {
+      if operation == "adopt" {
+        return self.execute_sdk_product_adoption(
+          location,
+          configuration_root,
+          selected_child,
+          mock=sdk_mock,
+        )
+      }
+      return self.execute_sdk_product_operation(
+        location, configuration_root, runtime, matches, operation, selected_child,
+        first,
+      )
+    }
+    stop("LocalRunInstallationRequired")
+  }
+  let originals = if initial_operator {
+    let ownership = parent
+      .bootstrap_parent_ownership()
+      .unwrap_or_else(() => stop("LocalProductHomeUntrusted"))
+    let (mock, mock_preparation, host_configuration) = match mock {
+      Some((subjects, targets)) => {
+        let signing = !targets.is_empty()
+        let plural = targets.length() > 1
+        // The selected subject record, returned triple and its tagged
+        // options borrow the already funded target and Source arrays.
+        // The plural callback borrows the same installing command Read.
+        let controls : @authorization.AccountConfigurationConstructionUnits = {
+          record_headers: 3L +
+          (if signing { 2L } else { 0L }) +
+          (if plural { 3L } else { 0L }),
+          reference_slots: 12L +
+          (if signing { 2L } else { 0L }) +
+          (if plural { 5L } else { 0L }),
+          scalar_words: 1L +
+          (if signing { 2L } else { 0L }) +
+          (if plural { 1L } else { 0L }),
+          owned_utf16_units: 0L,
+          owned_wire_bytes: 0L,
+        }
+        if !self.prepare_account_construction({
+            retained: controls,
+            execution: controls,
+          }) {
+          stop("LocalMockAccountConstructionUnavailable")
+        }
+        let control = @authorization.local_mock_control_connection_prepared(
+            subjects.control_connection,
+            None,
+            None,
+            subjects.sources,
+            targets,
+            request => self.prepare_account_construction(request),
+          )
+          .unwrap_or_else(() => stop("LocalMockAccountConstructionUnavailable"))
+          .unwrap_or_else(() => stop("LocalProjectBindingsUnavailable"))
+        if plural {
+          @authorization.validate_local_mock_inventory_prepared(
+            control,
+            subjects.sources,
+            subjects.model_tasks,
+            subjects.request_target,
+            targets,
+            request => self.prepare_account_construction(request),
+          )
+          .unwrap_or_else(() => stop("LocalMockAccountConstructionUnavailable"))
+          .unwrap_or_else(() => stop("LocalProjectBindingsUnavailable"))
+        }
+        let host_configuration = if signing {
+          Some(self.select_operator_host(matches, true))
+        } else {
+          None
+        }
+        let selected = {
+          ..subjects,
+          control_connection: control,
+          signing_key_resource: if signing {
+            Some("key/initial-host-attestation")
+          } else {
+            None
+          },
+        }
+        let preparation = if plural {
+          Some(
+            (
+              targets,
+              fn(request : @authorization.AccountConfigurationConstruction) {
+                self.prepare_account_construction(request)
+              },
+            ),
+          )
+        } else {
+          None
+        }
+        (Some(selected), preparation, host_configuration)
+      }
+      _ => (None, None, None)
+    }
+    let selected = @run_host.client_native_local_finite_product_originals(
+      configuration_root,
+      runtime.sqlite,
+      runtime.crypto,
+      local_utc_now(),
+      runtime.assets,
+      runtime.manifest,
+      shared_journal=true,
+      query_contracts=runtime.physical
+        .query_contract_assets()
+        .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged")),
+      mock~,
+      mock_preparation~,
+      host_configuration~,
+    ).unwrap_or_else(() => stop("LocalProductDefaultsNotAdmitted"))
+    let selected = local_product_model_policy_originals(
+      selected,
+      Some(@local_values.client_local_resource_policy()),
+    )
+    if !(parent.bootstrap_parent_ownership() is Ok(current) &&
+      current == ownership) {
+      stop("LocalProductHomeUntrusted")
+    }
+    Some(selected)
+  } else {
+    None
+  }
+  if originals is Some(files) {
+    command_preparation_result(
+      self.stage_installation(location, files),
+      stage=Some("product-stage"),
+    )
+    self.initial_product_selected = true
+  }
+  let original_runtime = text_file(source_path, "runtime.json", 65536L)
   local_product_require_same_runtime_wire(
     original_runtime,
     @run_host.client_native_local_runtime_original(runtime.manifest),
   )
+  let configuration_name = configuration_name.unwrap_or("config.json")
   let configuration = local_host_configuration_text_file(
-    configuration_root, "config.json",
+    source_path, configuration_name,
   )
   let settings = local_host_settings(configuration)
+  if settings.state_parent != configuration_root {
+    stop("LocalPublicationOriginalLocationChanged")
+  }
   if settings.sqlite_library != runtime.sqlite ||
     settings.signature_library != runtime.crypto ||
     !settings.installation_files.contains("runtime.json") {
     stop("PackagedLocalRuntimeChanged")
   }
-  // The same Product capture has already staged or restored these originals
-  // under its retained Lock. Internal runtime/settings reads do not start a
-  // second Product operation; the adoption Owner still binds their exact
-  // selection and observes current Account state before protected work.
+  // Bind runtime and configuration bytes to the same adoption before the
+  // state owner enters its first or retained Journal Read.
   if optional(matches, "input-root") is None {
     matches.values["input-root"] = [
       @env.current_dir().unwrap_or_else(() => {
@@ -462,17 +582,101 @@ fn LocalCommandPreparationOriginal::execute_product_command(
       }),
     ]
   }
-  matches.values["config-root"] = [configuration_root]
-  matches.values["config-file"] = ["config.json"]
+  matches.values["config-root"] = [source_path]
+  matches.values["config-file"] = [configuration_name]
   let (_, child) = matches.subcommand.unwrap()
   execute_native_local_adoption(
     matches,
     operation,
     child,
-    packaged_runtime=Some(physical),
     preparation=Some(self),
     preparation_runtime=Some(runtime),
     configuration_original=Some((configuration, settings)),
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
+  self : LocalCommandPreparationOriginal,
+  location : LocalProductLocation,
+  parent : String,
+  child : @argparse.Matches,
+  mock? : @authorization.LocalMockAccountSubjects? = None,
+) -> String raise ClientStop {
+  guard self.native_storage.publication_snapshot_bytes is Some(_) &&
+    self.native_storage.journal_shared_wal_bytes > 0L else {
+    stop("LocalPublicationOriginalStorageUnavailable")
+  }
+  let source_path = parent + "/source"
+  self.stage_fresh_sdk_product(location, source_path, mock~)
+  self.prepare_sdk_product_journal(
+    parent,
+    source_path,
+    @run_host.client_local_product_sdk_settings(),
+    true,
+  )
+  command_preparation_result(
+    self.read_command(fn(host, capture) {
+      try {
+        let account = local_host_result(
+          capture.configuration_in_original_read(),
+        )
+        Ok(
+          local_adoption_metadata_reply(
+            true,
+            account.account_id(),
+            account.configuration_cid(),
+            host.adoption_cid(),
+            child,
+          ),
+        )
+      } catch {
+        ClientStop(message) => Err(message)
+      }
+    }),
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::stage_fresh_sdk_product(
+  self : LocalCommandPreparationOriginal,
+  location : LocalProductLocation,
+  source_path : String,
+  mock? : @authorization.LocalMockAccountSubjects? = None,
+) -> Unit raise ClientStop {
+  let at = local_utc_now()
+  let selected = match mock {
+    Some(subjects) => {
+      let prepare = request => self.prepare_account_construction(request)
+      guard @authorization.local_mock_control_connection_prepared(
+          subjects.control_connection,
+          None,
+          None,
+          subjects.sources,
+          [],
+          prepare,
+        )
+        is Some(Ok(control)) &&
+        control == subjects.control_connection else {
+        stop("LocalProjectBindingsUnavailable")
+      }
+      @run_host.client_local_product_sdk_mock_bootstrap_originals(
+        source_path,
+        at,
+        subjects,
+        [],
+        prepare,
+      )
+    }
+    None =>
+      @run_host.client_local_product_sdk_bootstrap_originals(source_path, at)
+  }
+  let originals = selected.unwrap_or_else(() => {
+    stop("LocalProductDefaultsNotAdmitted")
+  })
+  command_preparation_result(
+    self.stage_installation(location, originals.source_files()),
+    stage=Some("product-stage"),
   )
 }
 
@@ -497,7 +701,6 @@ fn LocalCommandPreparationOriginal::execute_operator_command(
     matches,
     operation,
     child,
-    packaged_runtime=Some(physical),
     preparation=Some(self),
     preparation_runtime=Some(runtime),
   )
@@ -520,6 +723,10 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
   preparation_runtime? : LocalPackagedRuntime? = None,
 ) -> String raise ClientStop {
   let settings = configuration.settings
+  guard settings.state_name == @run_host.client_local_journal_state_directory() &&
+    settings.managed_root == settings.state_parent else {
+    stop("LocalPublicationOriginalLocationChanged")
+  }
   let name = configuration.configuration_name
   let environment_name = configuration.environment_name
   // This selected status route returns State only on success. Its failures
@@ -536,13 +743,14 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
         source_name: settings.account_file,
         account_id: settings.account_id,
         configuration_files: selected_files,
-        managed_root_path: Some(settings.managed_root),
+        managed_root_path: Some(
+          settings.state_parent +
+          "/" +
+          @run_host.client_local_publication_results_directory(),
+        ),
       },
-      operation == "adopt" ||
-      (
-        local_quick_query_requested(operation, child) &&
-        self.initial_product_selected
-      ),
+      operation == "adopt" || self.initial_product_selected,
+      initialization=@local_host.WithOperationCustody,
       model_configurations=settings.model_http_installations.map(models => {
         models.map(selected => {
           provider_id: selected.provider_id,
@@ -575,17 +783,11 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
   // the original Session still checks eligibility before issuing material.
   let initialize_signing = (
       operation == "adopt" &&
-      (
-        child.flags.get("initialize-signing").unwrap_or(false) ||
-        self.initial_product_selected
-      )
+      child.flags.get("initialize-signing").unwrap_or(false)
     ) ||
-    (
-      local_quick_query_requested(operation, child) &&
-      self.initial_product_selected
-    )
+    (self.initial_product_selected && settings.initial_host_signing is Some(_))
   command_preparation_result(
-    self.prepare_adopted_journal(initialize_signing, {
+    self.prepare_adopted_journal({
       initialize_signing,
       ttl_ms: settings.ttl_ms,
       max_records: settings.record_limit,
@@ -596,6 +798,8 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
   )
   |> ignore
   if operation == "status" ||
+    operation == "delivery-attempt" ||
+    operation == "lookup-preparation-raw" ||
     operation == "cancel" ||
     operation == "approve" ||
     operation == "reject" ||
@@ -610,7 +814,13 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
     )
   }
   let crypto = self.inner_library.unwrap()
-  command_preparation_result(
+  let raw_return : Ref[LocalCommandPreparationRawReturn?]? = if operation ==
+    "lookup-preparation-raw" {
+    Some(Ref(None))
+  } else {
+    None
+  }
+  let reply = command_preparation_result(
     self.read_command(fn(host, capture) {
       try {
         // Join the already decoded DATA to this original captured selection
@@ -671,6 +881,103 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             child,
             capture=Some(capture),
           )
+        } else if operation == "checkpoint-state" {
+          local_checkpoint_metadata_lookup_with_capture(
+            host,
+            settings,
+            crypto,
+            input_root,
+            child,
+            capture=Some(capture),
+          )
+        } else if operation == "lookup-preparation-grant" {
+          let runtime = self.runtime.unwrap_or_else(() => {
+            stop("PackagedLocalRuntimeChanged")
+          })
+          let run_file = settings.run_file.unwrap_or_else(() => {
+            stop("LocalRunInstallationRequired")
+          })
+          capture
+          .bind_packaged_runtime_in_original_read(
+            runtime,
+            settings.principal,
+            settings.connection,
+            environment_name,
+            run_file,
+            "runtime.json",
+          )
+          .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged"))
+          local_preparation_grant_lookup(
+            host,
+            settings,
+            crypto,
+            input_root,
+            child,
+            capture=Some(capture),
+          )
+        } else if operation == "lookup-preparation-raw" {
+          guard self.host is Some(physical) &&
+            self.pair is Some(pair) &&
+            raw_return is Some(pending) else {
+            stop("LocalRunObservationOriginalUnavailable")
+          }
+          let sqlite = physical
+            .borrow_local_host_sqlite(pair)
+            .unwrap_or_else(() => stop("LocalRunObservationOriginalUnavailable"))
+          local_preparation_raw_lookup(
+            host,
+            settings,
+            crypto,
+            sqlite,
+            input_root,
+            child,
+            prepared=(self, configuration, capture, pending),
+          )
+        } else if operation == "delivery-attempt" {
+          let physical = self.host.unwrap_or_else(() => {
+            stop("LocalRunObservationOriginalUnavailable")
+          })
+          let pair = self.pair.unwrap_or_else(() => {
+            stop("LocalRunObservationOriginalUnavailable")
+          })
+          let sqlite = physical
+            .borrow_local_host_sqlite(pair)
+            .unwrap_or_else(() => stop("LocalRunObservationOriginalUnavailable"))
+          local_delivery_attempt_lookup(
+            host,
+            settings,
+            crypto,
+            sqlite,
+            input_root,
+            child,
+            prepared=(self, configuration, capture),
+          )
+        } else if operation == "lookup-policy-upgrade" ||
+          operation == "upgrade-policy" {
+          let runtime = self.runtime.unwrap_or_else(() => {
+            stop("PackagedLocalRuntimeChanged")
+          })
+          let run_file = settings.run_file.unwrap_or_else(() => {
+            stop("LocalRunInstallationRequired")
+          })
+          capture
+          .bind_packaged_runtime_in_original_read(
+            runtime,
+            settings.principal,
+            settings.connection,
+            environment_name,
+            run_file,
+            "runtime.json",
+          )
+          .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged"))
+          local_run_policy_upgrade_operation(
+            host,
+            settings,
+            crypto,
+            operation,
+            child,
+            capture=Some(capture),
+          )
         } else if operation == "lookup-cancellation" {
           local_cancellation_lookup(
             host,
@@ -697,9 +1004,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             sqlite,
             input_root,
             child,
-            self.cancellation_recovery,
-            capture=Some(capture),
-            prepared=Some((self, configuration)),
+            prepared=(self, configuration, capture),
           )
         } else if operation == "explain" {
           if optional(child, "run") is Some(_) {
@@ -781,33 +1086,43 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
           let runtime = preparation_runtime.unwrap_or_else(() => {
             stop("LocalRunObservationOriginalUnavailable")
           })
-          local_saved_run_status_command(
+          self.read_selected_status(
+            host, capture, configuration, runtime, crypto, input_root, child,
+          )
+        } else if operation == "read" {
+          let physical = self.host.unwrap_or_else(() => {
+            stop("LocalReadOriginalCustodyUnavailable")
+          })
+          let pair = self.pair.unwrap_or_else(() => {
+            stop("LocalReadOriginalCustodyUnavailable")
+          })
+          let sqlite = physical
+            .borrow_local_host_sqlite(pair)
+            .unwrap_or_else(() => stop("LocalReadOriginalCustodyUnavailable"))
+          // The retained context, Run pair, selection projections and
+          // callbacks coexist in this finite Read. Fund them before passing
+          // the first new alias to the existing stream.
+          let quote = local_host_metadata_price(
+            local_host_metadata_units(14L, 34L, 0L, 0L),
+          )
+          command_preparation_result(self.prepare_host_metadata(quote, quote))
+          local_result_stream(
             host,
             settings,
             crypto,
+            sqlite,
             input_root,
             child,
-            capture=Some(capture),
-            human_display=Some(wire => {
-              self.display_saved_waiting_run(capture, configuration, wire)
-            }),
-            original_reader=Some(id => {
-              self.refresh_run_observation_state(
-                host, capture, configuration, runtime, id,
-              )
-            }),
-            read_model_terminal=Some((selected, namespace_id) => {
-              self.read_model_terminal_observation_state(
-                host, capture, configuration, runtime, selected, namespace_id,
-              )
-            }),
+            prepared=(self, configuration, capture),
           )
         } else if local_quick_query_requested(operation, child) {
           let runtime = preparation_runtime.unwrap_or_else(() => {
             stop("LocalBusinessOriginalUnavailable")
           })
-          self.execute_original_quick_query(
-            host, capture, configuration, runtime, input_root, operation, child,
+          return Ok(
+            self.execute_original_quick_query(
+              host, capture, configuration, runtime, input_root, operation, child,
+            ),
           )
         } else if operation == "result" {
           let runtime = preparation_runtime.unwrap_or_else(() => {
@@ -832,87 +1147,16 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             child,
             configuration=Some(configuration),
           )
-          local_public_result(
-            host,
-            settings,
-            crypto,
-            sqlite,
-            child,
-            prepared=Some(selected),
-          )
+          selected.deliver(settings, crypto, child)
         } else if public_run && operation == local_run_original_operation() {
-          let preflight = local_explicit_submission_preflight(
-            host, capture, settings, crypto, input_root, operation, child,
-          )
-          if preflight is RetainedSubmissionRun(reply) {
-            let runtime = preparation_runtime.unwrap_or_else(() => {
-              stop("LocalReadOriginalCustodyUnavailable")
-            })
-            return Ok(
-              if child.flags.get("json").unwrap_or(false) {
-                self.present_retained_run(
-                  host, capture, configuration, runtime, crypto, child, reply,
-                )
-              } else {
-                let wire = self.present_retained_run(
-                  host, capture, configuration, runtime, crypto, child, reply,
-                )
-                self.display_saved_waiting_run(capture, configuration, wire)
-              },
-            )
-          }
-          let original_input = match preflight {
-            ExplicitSubmissionInput(selection, intent) =>
-              Some((selection, intent))
-            _ => None
-          }
           let runtime = preparation_runtime.unwrap_or_else(() => {
             stop("LocalBusinessOriginalUnavailable")
           })
-          let selection = self.prepare_business_submission(
-            host,
-            capture,
-            configuration,
-            runtime,
-            input_root,
-            operation,
-            child,
-            original_input~,
-          )
-          let physical = self.host.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          let pair = self.pair.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          let sqlite = physical
-            .borrow_local_host_sqlite(pair)
-            .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
-          self.execute_original_run_presentation(
-            host, capture, settings, crypto, sqlite, name, runtime, input_root, operation,
-            child, selection,
-          )
-        } else if operation == "adopt" &&
-          child.flags.get("migrate-journal").unwrap_or(false) {
-          let migrated = local_host_result(
-            capture.migrate_journal_append_metadata_in_original_read(
-              settings.principal,
-              settings.connection,
+          return Ok(
+            self.execute_selected_run(
+              host, capture, configuration, runtime, crypto, input_root, operation,
+              child,
             ),
-          )
-          match migrated {
-            Ok(_) => ()
-            Err(issue) => stop(local_journal_migration_issue(issue))
-          }
-          let account = local_host_result(
-            capture.configuration_in_original_read(),
-          )
-          local_adoption_metadata_reply(
-            true,
-            settings.account_id,
-            account.configuration_cid(),
-            host.adoption_cid(),
-            child,
           )
         } else {
           let runtime = self.runtime.unwrap()
@@ -936,7 +1180,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             stop("LocalConfigurationChanged")
           }
           let body = local_adoption_metadata_reply(
-            true,
+            operation == "adopt",
             settings.account_id,
             account.configuration_cid(),
             host.adoption_cid(),
@@ -973,6 +1217,14 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
       }
     }),
   )
+  if raw_return is Some(pending) {
+    guard pending.val is Some(original) else {
+      stop("LocalPreparationRawLookupUnavailable")
+    }
+    pending.val = None
+    self.finish_preparation_raw_return(original)
+  }
+  reply
 }
 
 ///|

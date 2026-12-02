@@ -8,7 +8,8 @@ pub fn[E] observe_client_decided_effect_checkpoint(
   store_binding : String,
   row : ClientJournalPhysicalRow,
   run : ClientRunJournalEncoding,
-  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  read_journal : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  read_publication : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
   fund : (Int, Int, Int) -> Result[Unit, E],
   completed? : Bool = false,
@@ -84,7 +85,7 @@ pub fn[E] observe_client_decided_effect_checkpoint(
       namespace_id,
       authority_scope_cid,
       definition_cid,
-      read,
+      read_journal,
       actual => {
         if actual.key == row.key &&
           actual.revision == row.revision &&
@@ -110,7 +111,7 @@ pub fn[E] observe_client_decided_effect_checkpoint(
     authority_scope_cid,
     checkpoint.artifact.checkpoint.checkpoint_id,
   )
-  match read("client_checkpoint_id_index", locator_key) {
+  match read_journal("client_checkpoint_id_index", locator_key) {
     Err(issue) => return Err(issue)
     Ok(Some(locator)) if locator.key == locator_key &&
       locator.revision == 0L &&
@@ -119,7 +120,7 @@ pub fn[E] observe_client_decided_effect_checkpoint(
   }
   let custody = if completed {
     confirm_client_completed_file_effect(
-      row, run, checkpoint, read, fund, custody_lost,
+      row, run, checkpoint, read_journal, fund, custody_lost,
     ).bind(_ => {
       observe_client_effect_completion_index(
         namespace_id,
@@ -127,7 +128,8 @@ pub fn[E] observe_client_decided_effect_checkpoint(
         definition_cid,
         row.key,
         checkpoint,
-        read,
+        read_journal,
+        read_publication,
         fund,
         custody_lost,
       )
@@ -137,7 +139,7 @@ pub fn[E] observe_client_decided_effect_checkpoint(
       request,
       run.definition,
       checkpoint,
-      read,
+      read_journal,
       custody_lost,
     )
   }

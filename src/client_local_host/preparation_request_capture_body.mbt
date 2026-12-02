@@ -79,6 +79,72 @@ fn[I] complete_request_capture_preparation(
 }
 
 ///|
+/// Borrow the completed Task compilation before adoption transfers its
+/// original parameter cursor. The returned material must be funded by the
+/// caller's current Request. The constructor cannot be retained or repeated.
+pub fn[I] with_request_captured_task_journal_materials(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  visit : (
+    @publication_host.ClientRunCompilation,
+    (
+      @publication_host.ClientCompiledRun,
+      @publication.PublicationContract,
+      (String, Int, Int, Int) -> Bool,
+    ) -> Result[
+      @publication_host.ClientCapturedTaskRunMaterials,
+      @publication_host.ClientTaskRunMaterialsIssue,
+    ],
+  ) -> Bool,
+) -> Result[Unit, @publication_host.ClientTaskRunMaterialsIssue] {
+  guard owner.phase == ProgramBodyReady &&
+    owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    owner.native_parameters_ready &&
+    owner.program_captured is Some(plan) &&
+    physical_equal(plan.request, request) &&
+    plan.compilation is Some(Tasks(_) as compilation) else {
+    return Err(RunMismatch)
+  }
+  let loan = Ref(Some((owner, plan.prepared, compilation, request)))
+  defer {
+    loan.val = None
+  }
+  let mut issued = false
+  let accepted = visit(compilation, (compiled, definition, fund) => {
+    guard loan.val is Some((parent, prepared, original, requested)) &&
+      parent.phase == ProgramBodyReady else {
+      return Err(@publication_host.RunMismatch)
+    }
+    loan.val = None
+    guard @publication_host.client_compiled_run_matches_pure_compilation(
+      compiled, prepared, original,
+    ) else {
+      return Err(@publication_host.RunMismatch)
+    }
+    let result = @publication_host.issue_original_client_captured_task_run_materials(
+      requested,
+      compiled,
+      definition,
+      parent.native_parameters,
+      (purpose, bytes, nodes, depth) => {
+        parent.phase == ProgramBodyReady &&
+        fund(purpose, bytes, nodes, depth) &&
+        parent.phase == ProgramBodyReady
+      },
+    )
+    issued = result is Ok(_)
+    result
+  })
+  if accepted && issued && owner.phase == ProgramBodyReady {
+    Ok(())
+  } else {
+    Err(RunMismatch)
+  }
+}
+
+///|
 /// Original cleanup ownership for a transferred captured Plan. A pending
 /// holder cannot adopt a second Run after an interrupted transition.
 struct ClientRequestCaptureTransfer[I] {

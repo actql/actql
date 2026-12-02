@@ -34,7 +34,7 @@ test('existing cross-language old-version refusals admit only their two exact ne
 });
 
 test('BigQuery Job format refusal admits only its original negative context once', () => {
-  const path = 'adapters/connectors/bigquery/test/bigquery-node-bridge.test.mjs';
+  const path = 'adapters/connectors/bigquery/test/bigquery-node-bridge.test.mts';
   const text = readFileSync(new URL('../' + path, import.meta.url), 'utf8');
   const inventory: Inventory = JSON.parse(readFileSync(new URL('./owned-contract-version-legacy.json', import.meta.url), 'utf8'));
   const found = occurrences(text, path);

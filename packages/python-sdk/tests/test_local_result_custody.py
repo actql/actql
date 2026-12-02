@@ -21,7 +21,7 @@ class ResultCustodyTests(unittest.TestCase):
         core._released = set()
         core._next_ticket = 1
         calls = []
-        state = {'close': -9, 'produce': 0, 'final': 0}
+        state = {'close': -9, 'produce': 0, 'final': 0, 'advance': 0}
         wire = '[{"e\u0301/~😀":"line\\r\\n","nullable":null}]'.encode('utf8')
 
         def call(family, name, *args):
@@ -37,10 +37,8 @@ class ResultCustodyTests(unittest.TestCase):
                 self.assertEqual(args[:2], (23, 1))
                 self.assertGreaterEqual(args[2], 2 * 65_536)
                 return 29
-            if name == 'progress':
-                return (0, 2)[args[1]]
-            if name == 'inputs_ready':
-                return -7
+            if name == 'advance_wait':
+                return state['advance']
             if name == 'produce_chunk':
                 return state['produce']
             if name == 'chunk_length':
@@ -55,14 +53,13 @@ class ResultCustodyTests(unittest.TestCase):
         return core, task, calls, state, wire
 
     def test_explicit_progress_and_repeated_chunk_read_do_not_advance_or_publish(self):
-        core, task, calls, _, wire = self.bridge()
+        core, task, calls, state, wire = self.bridge()
         result = core.reserve_result_export(task, 0)
-        core.start_result_export(result)
-        self.assertFalse(core.feed_result_export(result, 1))
-        progress = core.advance_result_export(result, 1)
-        self.assertEqual((progress.ready, progress.work), (False, 2))
-        self.assertNotIn(('result', 'finish_preparation', (23,)), calls)
-        core.finish_result_export_preparation(result)
+        self.assertFalse(core.advance_wait_result(result, 1))
+        self.assertEqual(calls[-1], ('result', 'advance_wait', (23, 1)))
+        state['advance'] = 1
+        self.assertTrue(core.advance_wait_result(result, 256))
+        self.assertEqual(calls[-1], ('result', 'advance_wait', (23, 256)))
         chunk = core.reserve_result_chunk(result, cleanup=lambda: False)
         self.assertEqual(core._inputs[1].payload, b'')
         core.produce_result_chunk(chunk)
@@ -83,10 +80,11 @@ class ResultCustodyTests(unittest.TestCase):
         chunk = core.reserve_result_chunk(result, cleanup=lambda: True)
         foreign, _, _, _, _ = self.bridge()
         baseline = len(calls)
-        for action in (lambda: core.start_result_export(copy.copy(result)),
+        for action in (lambda: core.advance_wait_result(copy.copy(result), 1),
                        lambda: foreign.close_result_export(result),
-                       lambda: core.feed_result_export(result, True),
-                       lambda: core.advance_result_export(result, 0),
+                       lambda: core.advance_wait_result(result, True),
+                       lambda: core.advance_wait_result(result, 0),
+                       lambda: core.advance_wait_result(result, 257),
                        lambda: core.reserve_result_export(task, -1),
                        lambda: core.read_result_chunk(copy.copy(chunk)),
                        lambda: core.read_material(chunk)):
@@ -121,10 +119,10 @@ class ResultCustodyTests(unittest.TestCase):
         with self.assertRaises(LocalCoreError):
             core.read_result_chunk(chunk)
         self.assertIs(core._loans[1], chunk)
-        original = core._call
-        core._call = original_byte_fixture_port(lambda family, name, *args: -33 if name == 'progress' else original(family, name, *args))
-        with self.assertRaises(LocalCoreError):
-            core.advance_result_export(result, 1)
+        for code in (-32, 2):
+            state['advance'] = code
+            with self.assertRaises(LocalCoreError):
+                core.advance_wait_result(result, 1)
 
 
 if __name__ == '__main__':

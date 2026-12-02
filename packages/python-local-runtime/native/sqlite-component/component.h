@@ -1,6 +1,7 @@
 #ifndef ACTQL_PRIVATE_SQLITE_COMPONENT_H
 #define ACTQL_PRIVATE_SQLITE_COMPONENT_H
 #include <stddef.h>
+#include <stdint.h>
 
 /* Source candidate only. The installed Library Owner must supply its original
  * current Host/domain; an address, recipe or successful call grants no authority. */
@@ -32,6 +33,12 @@ int actql_sqlite_component_descriptor_ack(void *unused);
  * substitute for the private recovery index. The copy Owner retains its
  * unique empty SHM and original source/copy cleanup separately. */
 int actql_sqlite_component_readonly_heap_wal(void *database);
+/* Before WAL access, bind the original selected main file to its already
+ * funded shared-memory extent. Keep the returned physical child through
+ * original SQLite close; a refused retirement retains the exact child. */
+int actql_sqlite_component_bind_shared_wal(void *database, uint64_t device,
+    uint64_t inode, size_t bytes, void **selected);
+int actql_sqlite_component_retire_shared_wal(void **selected);
 const char *actql_sqlite_component_source_id(void);
 /* One Library borrow, refused before initialization or after close. The table
  * contains no Host permission and cannot be persisted/reconstructed on reopen. */

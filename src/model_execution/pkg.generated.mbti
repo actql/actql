@@ -161,7 +161,17 @@ pub fn model_call_entry_http_request_bytes(ModelCallEntry, ModelPreparedCallSet)
 
 pub fn model_call_entry_journal_bound(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int64) -> Int?
 
+pub fn model_call_entry_journal_capacity_successor(ModelCallEntryJournalWrite, (Int64, Int64)?, (Int64, Int64, Int64), Int64, Int64, Int64) -> Result[ModelCallEntryJournalCapacity, ModelCallEntryJournalIssue]
+
+pub fn model_call_entry_journal_capacity_target(ModelCallEntryJournalWrite) -> @run_publication_host.ClientJournalPhysicalKey
+
 pub fn model_call_entry_journal_matches_saved(ModelCallEntryJournalProjection, ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientJournalPhysicalRow) -> Bool
+
+pub fn model_call_entry_journal_matches_settlement(ModelCallEntryJournalWrite, ModelCallSettlement, String, String) -> Bool
+
+pub fn model_call_entry_journal_write_matches_saved(ModelCallEntryJournalWrite, ModelPreparedCallSet, @run_publication_host.ClientJournalPhysicalRow) -> Bool
+
+pub fn model_call_entry_journal_write_rows(ModelCallEntryJournalWrite) -> (@run_publication_host.ClientJournalPhysicalExactRow, @run_publication_host.ClientJournalPhysicalMutation)
 
 pub fn model_call_entry_originals(ModelCallEntry) -> (Int, String, String, String)?
 
@@ -174,6 +184,8 @@ pub fn model_call_settlement(ModelExecution) -> ModelCallSettlement?
 pub fn model_call_settlement_export_limits(Int, Int) -> ModelCaptureExportLimits
 
 pub fn model_call_settlement_failure_raw(ModelCallSettlement) -> @run_publication.BoundModelRawResponse?
+
+pub fn model_call_settlement_journal_capacity_successor(ModelCallEntryJournalWrite, Int64, (Int64, Int64)?, (Int64, Int64, Int64), Int64, Int64, Int64) -> Result[ModelCallEntryJournalCapacity, ModelCallEntryJournalIssue]
 
 pub fn model_call_settlement_retains_strict_failure(ModelCallSettlement) -> Bool
 
@@ -366,6 +378,8 @@ pub fn poll_model_call_entry_persistence(ModelCallEntryPersistence, ModelCallEnt
 pub fn portable_model_http_configuration_construction_extent(Int, Int, Int, Int, normalize_keys? : Bool) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn portable_model_saved_chat_response(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int) -> Result[(ModelSavedRawReceipt, ModelPhysicalCallPoll), ModelRawCaptureSaveIssue]
+
+pub fn prepare_model_call_entry_journal_write(ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (@run_publication_host.ClientJournalPhysicalKey) -> Bool, (Int) -> Bool) -> Result[ModelCallEntryJournalWrite?, ModelCallEntryJournalIssue]
 
 pub fn prepare_model_http_chat_request(AdmittedStructuredModelProvider, ModelRequest, @check_environment.ModelResponseProfileInstallation, Int) -> Result[PreparedModelHttpChatRequest, OpenAIChatProjectionIssue]
 
@@ -580,6 +594,12 @@ pub struct ModelCallEntryAcknowledgement {
   entry : ModelCallEntry
 }
 
+pub struct ModelCallEntryJournalCapacity {
+  scope : (Int64, Int64)
+  namespace_totals : (Int64, Int64, Int64)
+  store_reservations : Int64
+}
+
 pub(all) enum ModelCallEntryJournalIssue {
   ForeignOriginal
   Limit
@@ -590,6 +610,8 @@ pub struct ModelCallEntryJournalProjection {
   body : Bytes
   // private fields
 }
+
+type ModelCallEntryJournalWrite
 
 pub struct ModelCallEntryPersistence {
   mut entry : ModelCallEntry?

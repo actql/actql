@@ -100,8 +100,12 @@ An original bounded read can observe a header, fund its exact extent and copy
 the row from the same read scope. A supported batch accepts a finite ordered
 list of known point targets. Complete raw row guards, when supplied, compare
 revision and bytes on that same physical read before returning any target body.
-Each target retains its position and absence, row or issue. An undersized batch
-response reports only the required extent. Selection happens before any query.
+Each target retains its position. A row refusal terminates the returned
+prefix after the earlier observed rows and absences. Successful batches return
+every requested position. The required response extent is 16 bytes of control,
+32 bytes per returned position, and the exact UTF-8 key and BLOB for each
+present row. An undersized response or a changed row guard returns only the
+separately funded control. The caller selects the bounds before any query.
 An adapter which lacks the physical batch leaves that supplier absent. Checked
 read facts expire at the existing scope boundary, including callbacks, await
 and physical return. The caller authenticates the returned original rows.

@@ -63,6 +63,47 @@ test "publisher port projects six original facts and reevaluates all stages" {
 }
 
 ///|
+test "local publisher decides namespace in Common and checks both physical boundaries" {
+  let fixture = commit_cursor_fixture(["answer"]).reference_inputs
+  let store = inventory_fixture_cid("a")
+  let checks = Ref(0)
+  let require_current = () => {
+    checks.val += 1
+    true
+  }
+  let port = install_publication_publisher_port(
+    fixture.request,
+    fixture.attempt,
+    store,
+    require_current,
+    authorize_local_publication_namespace,
+  ).unwrap()
+  for stage in [Request, Commit, ReturnCommitted] {
+    let index = if stage is Request { None } else { Some(fixture.index_entry) }
+    port.check(fixture.request, fixture.attempt, store, stage, index).unwrap()
+  }
+  assert_eq(checks.val, 7)
+  let foreign_request = commit_cursor_reseal(
+    fixture.request,
+    "namespace_id",
+    "other",
+  )
+  let foreign_attempt = commit_cursor_reseal(
+    fixture.attempt,
+    "publication_request_cid",
+    foreign_request.identity,
+  )
+  let foreign = install_publication_publisher_port(
+    foreign_request, foreign_attempt, store, require_current, authorize_local_publication_namespace,
+  ).unwrap()
+  assert_eq(
+    foreign.check(foreign_request, foreign_attempt, store, Request, None),
+    Err(AccessDenied),
+  )
+  assert_eq(checks.val, 10)
+}
+
+///|
 test "publisher port rejects copied intent foreign scope and Store before authorization" {
   let fixture = commit_cursor_fixture(["answer"]).reference_inputs
   let store = inventory_fixture_cid("a")
@@ -139,6 +180,204 @@ test "publisher port rejects copied intent foreign scope and Store before author
     )
   }
   assert_eq(calls.val, 0)
+}
+
+///|
+priv enum PublicationRequestDriveTestIssue {
+  RequestAuthority(PublicationPublisherIssue)
+  StorageUnknown
+  StorageConflict
+  StorageRefused
+} derive(Eq, Debug)
+
+///|
+test "publication drive observes the original commit before selecting an attempt" {
+  let fixture = commit_cursor_fixture(["answer"]).reference_inputs
+  let store = inventory_fixture_cid("a")
+  let fresh = issue_publication_attempt(
+    fixture.request,
+    fixture.run_definition,
+    "new-attempt",
+    inventory_fixture_cid("b"),
+    None,
+    "2026-09-18T00:00:01.001Z",
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let trace : Array[String] = []
+  let live = Ref(true)
+  let permitted = Ref(true)
+  let original_attempt_bound = Ref(false)
+  fn drive(
+    observation : () -> Result[
+      (PublicationContract, PublicationContract, String)?,
+      PublicationRequestDriveTestIssue,
+    ],
+  ) -> Result[String, PublicationRequestDriveTestIssue] {
+    trace.clear()
+    drive_publication_publisher_request(
+      fixture.request,
+      store,
+      () => live.val,
+      authorization => {
+        trace.push(authorization.stage)
+        permitted.val
+      },
+      issue => RequestAuthority(issue),
+      () => {
+        trace.push("physical observation")
+        observation()
+      },
+      () => {
+        trace.push("issue attempt")
+        Ok(fresh)
+      },
+      (port, attempt) => {
+        trace.push("commit continuation")
+        original_attempt_bound.val = physical_equal(
+            port.request,
+            fixture.request,
+          ) &&
+          physical_equal(port.attempt, fresh) &&
+          physical_equal(attempt, fresh)
+        Ok("fresh")
+      },
+    )
+  }
+  assert_eq(
+    drive(() => Ok(Some((fixture.attempt, fixture.index_entry, "stored")))),
+    Ok("stored"),
+  )
+  assert_eq(trace, ["request", "physical observation", "return_committed"])
+  assert_eq(
+    drive(() => Ok(Some((fresh, fixture.index_entry, "foreign")))),
+    Err(RequestAuthority(ReferenceMismatch)),
+  )
+  assert_eq(trace, ["request", "physical observation"])
+  assert_eq(drive(() => Err(StorageUnknown)), Err(StorageUnknown))
+  assert_eq(trace, ["request", "physical observation"])
+  permitted.val = false
+  assert_eq(drive(() => Ok(None)), Err(RequestAuthority(AccessDenied)))
+  assert_eq(trace, ["request"])
+  permitted.val = true
+  assert_eq(
+    drive(() => {
+      live.val = false
+      Ok(None)
+    }),
+    Err(RequestAuthority(NotCurrent)),
+  )
+  assert_eq(trace, ["request", "physical observation"])
+  live.val = true
+  assert_eq(drive(() => Ok(None)), Ok("fresh"))
+  assert_true(original_attempt_bound.val)
+  assert_eq(trace, [
+    "request", "physical observation", "issue attempt", "commit continuation",
+  ])
+}
+
+///|
+test "only a definite index conflict reobserves the earlier actual commit" {
+  let fixture = commit_cursor_fixture(["answer"]).reference_inputs
+  let fresh = issue_publication_attempt(
+    fixture.request,
+    fixture.run_definition,
+    "fresh",
+    inventory_fixture_cid("b"),
+    None,
+    "2026-09-18T00:00:01.001Z",
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let proposed = commit_cursor_reseal(
+    fixture.index_entry,
+    "publication_attempt_cid",
+    fresh.identity,
+  )
+  let store = inventory_fixture_cid("a")
+  let trace : Array[String] = []
+  let live = Ref(true)
+  let port = install_publication_publisher_port(
+    fixture.request,
+    fresh,
+    store,
+    () => live.val,
+    authorization => {
+      trace.push(authorization.stage)
+      true
+    },
+  ).unwrap()
+  fn drive(
+    physical : () -> PublicationPublisherPhysicalCommit[
+      String,
+      PublicationRequestDriveTestIssue,
+    ],
+    observe : () -> Result[
+      (PublicationContract, PublicationContract, String)?,
+      PublicationRequestDriveTestIssue,
+    ],
+  ) -> Result[String, PublicationRequestDriveTestIssue] {
+    trace.clear()
+    port.drive_commit(
+      fixture.request,
+      fresh,
+      store,
+      proposed,
+      issue => RequestAuthority(issue),
+      () => {
+        trace.push("original commit")
+        physical()
+      },
+      () => {
+        trace.push("retained index")
+        observe()
+      },
+    )
+  }
+  fn stored() -> Result[
+    (PublicationContract, PublicationContract, String)?,
+    PublicationRequestDriveTestIssue,
+  ] {
+    Ok(Some((fixture.attempt, fixture.index_entry, "stored")))
+  }
+  assert_eq(drive(() => Committed("committed"), stored), Ok("committed"))
+  assert_eq(trace, ["commit", "original commit"])
+  assert_eq(drive(() => Unknown(StorageUnknown), stored), Err(StorageUnknown))
+  assert_eq(trace, ["commit", "original commit"])
+  assert_eq(drive(() => Refused(StorageRefused), stored), Err(StorageRefused))
+  assert_eq(trace, ["commit", "original commit"])
+  assert_eq(
+    drive(() => DefiniteIndexConflict(StorageConflict), stored),
+    Ok("stored"),
+  )
+  assert_eq(trace, [
+    "commit", "original commit", "retained index", "return_committed",
+  ])
+  assert_eq(
+    drive(() => DefiniteIndexConflict(StorageConflict), () => Ok(None)),
+    Err(StorageConflict),
+  )
+  assert_eq(trace, ["commit", "original commit", "retained index"])
+  assert_eq(
+    drive(() => DefiniteIndexConflict(StorageConflict), () => {
+      Ok(Some((fresh, fixture.index_entry, "mismatched")))
+    }),
+    Err(RequestAuthority(ReferenceMismatch)),
+  )
+  assert_eq(trace, ["commit", "original commit", "retained index"])
+  assert_eq(
+    drive(
+      () => {
+        live.val = false
+        DefiniteIndexConflict(StorageConflict)
+      },
+      stored,
+    ),
+    Err(RequestAuthority(NotCurrent)),
+  )
+  assert_eq(trace, ["commit", "original commit"])
 }
 
 ///|
@@ -340,4 +579,103 @@ test "publisher port installation requires original admitted request attempt and
     is Err(NotCurrent),
   )
   assert_eq(calls.val, 0)
+}
+
+///|
+test "split publisher return binds a definite conflict before the original lookup" {
+  let fixture = commit_cursor_fixture(["answer"]).reference_inputs
+  let store = inventory_fixture_cid("a")
+  let current = Ref(true)
+  let checks = Ref(0)
+  let stages : Array[String] = []
+  let port = install_publication_publisher_port(
+    fixture.request,
+    fixture.attempt,
+    store,
+    () => {
+      checks.val += 1
+      current.val
+    },
+    authorization => {
+      stages.push(authorization.stage)
+      true
+    },
+  ).unwrap()
+  port.check(fixture.request, fixture.attempt, store, Request, None).unwrap()
+  checks.val = 0
+  let conflict : PublicationPublisherPhysicalCommit[String, String] = DefiniteIndexConflict(
+    "conflict",
+  )
+  let copied_attempt = admit_publication_contract(
+    "publication_attempt",
+    publication_contract_json(fixture.attempt),
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  assert_eq(copied_attempt.identity, fixture.attempt.identity)
+  assert_true(
+    port.admit_physical_commit_result(
+      fixture.request,
+      copied_attempt,
+      store,
+      conflict,
+    )
+    is Err(ForeignRequest),
+  )
+  assert_true(
+    port.admit_physical_commit_result(
+      fixture.request,
+      fixture.attempt,
+      inventory_fixture_cid("b"),
+      conflict,
+    )
+    is Err(InvalidStore),
+  )
+  assert_eq(checks.val, 0)
+  let unknown : PublicationPublisherPhysicalCommit[String, String] = Unknown(
+    "lost reply",
+  )
+  current.val = false
+  assert_true(
+    port.admit_physical_commit_result(
+      fixture.request,
+      fixture.attempt,
+      store,
+      unknown,
+    )
+    is Ok(Unknown("lost reply")),
+  )
+  assert_eq(checks.val, 0)
+  assert_true(
+    port.admit_physical_commit_result(
+      fixture.request,
+      fixture.attempt,
+      store,
+      conflict,
+    )
+    is Err(NotCurrent),
+  )
+  current.val = true
+  assert_true(
+    port.admit_physical_commit_result(
+      fixture.request,
+      fixture.attempt,
+      store,
+      conflict,
+    )
+    is Ok(DefiniteIndexConflict("conflict")),
+  )
+  assert_eq(checks.val, 2)
+  assert_eq(stages, ["request"])
+  port
+  .check_observed_commit(
+    fixture.request,
+    fixture.attempt,
+    store,
+    fixture.attempt,
+    fixture.index_entry,
+  )
+  .unwrap()
+  assert_eq(stages, ["request", "return_committed"])
 }

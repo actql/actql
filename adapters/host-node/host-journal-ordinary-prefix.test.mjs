@@ -89,9 +89,9 @@ async function fixture(label, {replaceBeforeJournalCapture, managedCompute = fal
     ${!resultPublication ? '' : `
     import {prepareHostResultPublicationInstallation} from './node-host-result-installation.mjs';
     const resultRuntime=Object.freeze({controlled:true});
-    const resultControl=Object.freeze(Object.fromEntries(['admit','recordTransition','deliveryTransition',
+    const resultControl=Object.freeze({...Object.fromEntries(['admit','recordTransition','deliveryTransition',
       'deliverySuccessValid','trustedClockNotBefore','recordAllowsCommit','effectFreeCommitValid']
-      .map(name=>[name,()=>{throw new Error(name+' unused');}])));
+      .map(name=>[name,()=>{throw new Error(name+' unused');}])),publicationCapacityFits:()=>true});
     export {openLocalPublicationStore as openOriginalHostPublicationStore,
       assertOriginalLocalPublicationStoreFacilityCurrent as assertOriginalHostPublicationStoreFacilityCurrent}
       from '../store-local/publication-store.mjs';

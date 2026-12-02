@@ -1,0 +1,236 @@
+///|
+/// The finite profile and original SDK selection from one adopted configuration.
+struct ClientLocalNodeValuesInstalledPolicy {
+  profile : ClientLocalRunPolicyProfile
+  result_policy : @publication.CapturedEffectDependencyBody
+  read : @publication.LocalSDKResultReadSelection
+  adoption_cid : String
+  authority_scope_cid : String
+}
+
+///|
+/// The finite installed originals required by the scoped Saved Run reader.
+pub fn ClientLocalNodeValuesInstalledPolicy::saved_policy(
+  self : ClientLocalNodeValuesInstalledPolicy,
+) -> (ClientLocalRunPolicyProfile, String, String) {
+  (
+    self.profile,
+    self.adoption_cid,
+    @publication.local_sdk_result_read_selection_cid(self.read),
+  )
+}
+
+///|
+pub fn select_client_local_node_values_installed_policy(
+  installation : ClientLocalJournalInstallationOriginal,
+  originals : ClientLocalProductCommonOriginals,
+  profile_wire : Bytes,
+  sdk_read_wire : Bytes,
+  observed_principal : String,
+  expected_connection : String?,
+  adoption : Bytes,
+) -> Result[
+  (ClientLocalNodeValuesInstalledPolicy, String),
+  ClientLocalRunPolicyProfileIssue,
+] {
+  guard adoption.length() > 0 &&
+    adoption.length() <= 8192 &&
+    profile_wire.length() > 0 &&
+    profile_wire.length() <= 8192 &&
+    sdk_read_wire.length() > 0 &&
+    sdk_read_wire.length() <= 8192 &&
+    installation.account.retains_original_bytes(originals.account) else {
+    return Err(InvalidOriginal)
+  }
+  let profile_text = @utf8.decode(profile_wire) catch {
+    _ => return Err(InvalidOriginal)
+  }
+  let read_text = @utf8.decode(sdk_read_wire) catch {
+    _ => return Err(InvalidOriginal)
+  }
+  let (profile, result_policy) = match
+    admit_client_local_run_policy_profile_with_result(profile_text, originals) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let profile_cid = client_local_run_policy_profile_cid(profile)
+  let (principal, connection, read) = match
+    @publication.local_sdk_requested_named_result_read_candidate_connection(
+      sdk_read_wire,
+    ) {
+    Some(connection) => {
+      guard @publication.admit_local_sdk_result_read_selection(
+          read_text,
+          profile_cid,
+          profile.result_policy_cid,
+          principal=observed_principal,
+          connection~,
+          requested_named=true,
+        )
+        is Ok(read) &&
+        client_local_product_standard_installation_control(
+          installation,
+          installation.account,
+          read,
+          observed_principal,
+        )
+        is Ok((principal, connection)) else {
+        return Err(InvalidOriginal)
+      }
+      (principal, connection, read)
+    }
+    None => {
+      let (principal, connection) = client_local_product_default_control()
+      guard admit_client_local_product_installed_sdk_read(
+          installation,
+          read_text,
+          profile_cid,
+          profile.result_policy_cid,
+        )
+        is Ok(read) else {
+        return Err(InvalidOriginal)
+      }
+      (principal, connection, read)
+    }
+  }
+  if expected_connection is Some(expected) && expected != connection {
+    return Err(InvalidOriginal)
+  }
+  let adoption_cid = "sha256:" + @sha.hex(adoption)
+  let body = match
+    client_local_authority_scope_body(
+      installation.account,
+      adoption_cid,
+      principal,
+      connection,
+    ) {
+    Ok(original) => original
+    Err(_) => return Err(InvalidOriginal)
+  }
+  let authority_scope_cid = "sha256:" + @sha.hex(body)
+  Ok(
+    (
+      { profile, result_policy, read, adoption_cid, authority_scope_cid, },
+      profile.result_policy_cid,
+    ),
+  )
+}
+
+///|
+/// The immutable scope selected with the original adopted SDK control subject.
+pub fn client_local_node_values_installed_scope_cid(
+  selected : ClientLocalNodeValuesInstalledPolicy,
+) -> String {
+  selected.authority_scope_cid
+}
+
+///|
+/// The restored principal and connection are derived from the admitted SDK read.
+pub fn client_local_node_values_installed_control(
+  selected : ClientLocalNodeValuesInstalledPolicy,
+) -> (String, String, Bool) {
+  let (principal, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
+    selected.read,
+  )
+  (
+    principal,
+    connection,
+    @publication.local_sdk_result_read_selection_uses_requested_named_authority(
+      selected.read,
+    ),
+  )
+}
+
+///|
+/// Evaluate the current Account at the subject and authority selected by the
+/// original installation. The caller supplies the named realization it owns.
+pub fn client_local_node_values_allows_submission(
+  selected : ClientLocalNodeValuesInstalledPolicy,
+  current_account : @authorization.AdmittedAccountConfiguration,
+  named_realization : String,
+) -> Bool {
+  let (principal, connection, named) = client_local_node_values_installed_control(
+    selected,
+  )
+  let (resource, operation) = if named {
+    (named_realization, "write")
+  } else {
+    ("run", "submit")
+  }
+  @authorization.evaluate_account(current_account, {
+    principal,
+    connection,
+    resource,
+    operation,
+  })
+  is @authorization.Allow(_)
+}
+
+///|
+/// Offer the SDK's original read selection and admitted source policy.
+pub fn client_local_node_values_installed_read_originals(
+  selected : ClientLocalNodeValuesInstalledPolicy,
+) -> (
+  @publication.LocalSDKResultReadSelection,
+  @publication.CapturedEffectDependencyBody,
+  String,
+) {
+  (selected.read, selected.result_policy, selected.adoption_cid)
+}
+
+///|
+/// Supply the existing managed issuer with the installed profile's dependencies
+/// and the exact deadlines from this Run's creation observation.
+pub fn client_local_node_values_retention_parameters(
+  selected : ClientLocalNodeValuesInstalledPolicy,
+  issued_at : String,
+) -> (String, String, String, String, String, String, String)? {
+  client_local_run_policy_retention_deadlines(issued_at).map(deadlines => {
+    let (available, deletion, metadata) = deadlines
+    let profile = selected.profile
+    (
+      profile.retention_contract_cid,
+      profile.result_policy_cid,
+      profile.metadata_retention_policy_cid,
+      profile.clock_contract_cid,
+      available,
+      deletion,
+      metadata,
+    )
+  })
+}
+
+///|
+pub fn bind_client_local_node_values_policy(
+  original : ClientLocalNodeValuesAdmission,
+  selected : ClientLocalNodeValuesInstalledPolicy,
+  retention : @publication.PublicationContract,
+) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue] {
+  guard @publication.run_definition_lifetime(original.definition)
+    is Some((issued_at, _)) else {
+    return Err(InvalidOriginal)
+  }
+  bind_client_local_run_policy_original(
+    selected.profile,
+    original.reference,
+    original.request,
+    original.definition,
+    retention,
+    issued_at,
+    selected.adoption_cid,
+    @publication.local_sdk_result_read_selection_cid(selected.read),
+  )
+}
+
+///|
+fn client_local_node_values_run_lifetime(
+  definition : @publication.PublicationContract,
+  started_at : String,
+) -> Bool {
+  guard @values.timestamp_epoch_milliseconds(started_at) is Some(start) &&
+    @values.epoch_milliseconds_timestamp(start + 86400000L) is Some(valid_until) else {
+    return false
+  }
+  @publication.run_definition_lifetime(definition) ==
+  Some((started_at, valid_until))
+}

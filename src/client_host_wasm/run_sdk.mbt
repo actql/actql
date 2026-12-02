@@ -5,6 +5,7 @@ priv struct StoredSDKRunConfiguration {
   read : @publication.LocalSDKResultReadSelection
   adoption_cid : String
   store_authority_cid : String
+  publication_store : @host.ClientLocalPublicationStoreOriginal
   portable_model : Int?
 }
 
@@ -15,7 +16,7 @@ fn sdk_run_append_issue(issue : @host.ClientRunJournalAppendIssue[Int]) -> Int {
     ChangedIntent => -45
     ForeignRun => -35
     CapacityExceeded => -4
-    InvalidOriginal => -31
+    InvalidOriginal | RequestCancelled => -31
     Encoding(_) => -34
   }
 }
@@ -28,19 +29,30 @@ fn sdk_run_journal_port(
   table : String,
   key : String,
   expected_body_length? : Int? = None,
+  maximum_body_length? : Int? = None,
+  phase_current? : (() -> Result[Unit, Int])? = None,
+  publication? : Bool = false,
 ) -> Result[@host.ClientJournalPhysicalRow?, Int] {
   guard configuration.sdk is Some(_) &&
     configuration.host_current is Some(current_handle) &&
     value.host_currents.get(current_handle) is Some(current) else {
     return Err(-32)
   }
+  let ticket = if publication {
+    current.publication_ticket
+  } else {
+    current.physical
+  }
   physical_journal_row(
-    current.physical,
-    () => run_configuration_current(value, configuration),
+    ticket,
+    phase_current.unwrap_or(() => {
+      run_configuration_current(value, configuration)
+    }),
     mode,
     table,
     key,
     expected_body_length~,
+    maximum_body_length~,
   )
 }
 
@@ -162,7 +174,19 @@ pub fn install_sdk_run_configuration(
   guard selected(nonce) is Some(value) &&
     value.host_currents.get(current_handle) is Some(current) &&
     current.account_original is Some(account) &&
-    current.adoption_original is Some(adoption) else {
+    current.adoption_original is Some(adoption) &&
+    current.installation_handle is Some(installation_handle) &&
+    current.publication_physical is Some(physical) &&
+    current.publication_authority_cid is Some(expected_authority) &&
+    value.original_metadata.get(installation_handle)
+    is Some(
+      {
+        produced: true,
+        output_closed: false,
+        installation: Some(installation),
+        ..
+      }
+    ) else {
     return -2
   }
   let read = name => sdk_selected_original(value, current, name, 65536)
@@ -249,15 +273,32 @@ pub fn install_sdk_run_configuration(
       Some(handle)
     }
   }
-  let connection = match @decode.lookup(fields, "local_project") {
-    None => "local"
-    Some(_) => {
-      guard required_int32(fields, "local_project") is Some(handle) &&
-        original_local_project_inputs(value, handle) is Some(_) &&
-        current.connection is Some(connection) else {
+  let local_project = @decode.lookup(fields, "local_project")
+  let (principal, connection, requested_named) = match
+    installation.standard_sdk_control {
+    Some(control) => {
+      guard local_project is None &&
+        @decode.lookup(fields, "mock_project") is None &&
+        portable_model is None &&
+        current.principal == Some(control.principal) &&
+        current.connection == Some(control.connection) else {
         return -32
       }
-      connection
+      (control.principal, control.connection, true)
+    }
+    None => {
+      let connection = match local_project {
+        None => "local"
+        Some(_) => {
+          guard required_int32(fields, "local_project") is Some(handle) &&
+            original_local_project_inputs(value, handle) is Some(_) &&
+            current.connection is Some(connection) else {
+            return -32
+          }
+          connection
+        }
+      }
+      ("local-cli", connection, false)
     }
   }
   let selection = match
@@ -265,12 +306,29 @@ pub fn install_sdk_run_configuration(
       read_wire,
       @host.client_local_run_policy_profile_cid(profile),
       "sha256:" + @sha.hex(originals.result_policy),
+      principal~,
       connection~,
-      permits_accepted_run_policy=@decode.lookup(fields, "local_project")
-        is Some(_),
+      permits_accepted_run_policy=local_project is Some(_),
+      requested_named~,
     ) {
     Ok(selection) => selection
     Err(_) => return -32
+  }
+  if installation.standard_sdk_control is Some(control) &&
+    control.read_cid !=
+    @publication.local_sdk_result_read_selection_cid(selection) {
+    return -32
+  }
+  let authority = "sha256:" + @sha.hex(store)
+  guard @host.select_client_local_publication_store(
+      installation.original,
+      "local",
+      expected_authority,
+      authority,
+      physical,
+    )
+    is Ok(publication_store) else {
+    return -32
   }
   let code = validate_host_current(nonce, current_handle)
   if code != 0 {
@@ -289,7 +347,8 @@ pub fn install_sdk_run_configuration(
       profile,
       read: selection,
       adoption_cid: "sha256:" + @sha.hex(adoption),
-      store_authority_cid: "sha256:" + @sha.hex(store),
+      store_authority_cid: authority,
+      publication_store,
       portable_model,
     }),
   }

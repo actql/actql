@@ -17,6 +17,26 @@ priv struct NativeLocalJournalOriginalResources {
 }
 
 ///|
+fn native_local_journal_original_resources(
+  host : @arena.InstalledArenaHost,
+  pair : @arena.InstalledArenaLocalHostResources,
+  read : @arena.InstalledArenaOriginalRead,
+  metadata_retained : Int64,
+) -> NativeLocalJournalOriginalResources {
+  {
+    host,
+    pair,
+    read,
+    // The existing caller's held Account/settings prefix uses this Read.
+    metadata_retained,
+    account_construction_issue: None,
+    active_phase: None,
+    interrupted: false,
+    store_operation: None,
+  }
+}
+
+///|
 /// Prepare the existing Journal capture using an already claimed same-Host
 /// pair. Retain the capture before open. This constructor performs no I/O,
 /// claim, Library selection, current admission or numerical capacity issue.
@@ -36,25 +56,15 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
   {
     session,
     library: None,
-    original_resources: Some({
-      host,
-      pair,
-      read,
-      // Same caller's already held Account/settings prefix, not a grant.
-      // Failed retained children stay in this amount until original cleanup.
-      metadata_retained,
-      account_construction_issue: None,
-      active_phase: None,
-      interrupted: false,
-      store_operation: None,
-    }),
+    original_resources: Some(
+      native_local_journal_original_resources(
+        host, pair, read, metadata_retained,
+      ),
+    ),
     command_preparation_journal: false,
     initial_signing: None,
-    read_callback_active: false,
-    read_facts_valid: false,
+    read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,
-    read_scopes: [],
-    read_decisions: [],
     read_bindings: [],
     read_committed_results: [],
     read_preimages: [],
@@ -63,6 +73,7 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
     opening_database: None,
     opening_physical_failure: None,
     opening_inspection: None,
+    initial_publication: None,
     crypto,
     ttl_ms,
     max_records,
@@ -244,8 +255,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
   self : NativeLocalJournalCapture,
   original : NativeLocalJournalOriginalResources,
 ) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
-  if (!self.session.existing_only && self.initial_signing is None) ||
-    !valid_local_journal_options(
+  if !valid_local_journal_options(
       self.ttl_ms,
       self.max_records,
       self.max_snapshot_bytes,
@@ -257,14 +267,15 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     Err(issue) => return Err(OriginalResources(issue))
     Ok(value) => value
   }
-  let (ownership, adoption_body, marker) = match
+  let canonical = self.session.canonical_journal is Some(_)
+  let (file, selection, publication) = match
     original.stage(@arena.HostRead, fn() {
       match self.session.require_current_original_read_roots() {
         Err(issue) => return Err(issue)
         Ok(_) => ()
       }
-      let (ownership, body) = match
-        self.session.prepare_journal_file(
+      let file = match
+        self.session.prepare_journal_file_original(
           self.crypto,
           construction=Some(value => {
             original.prepare_account_construction(value)
@@ -273,77 +284,149 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
         Err(issue) => return Err(issue)
         Ok(value) => value
       }
-      self.session
-      .prepare_journal_marker(ownership, body)
-      .map(first => (ownership, body, first))
+      let marker = match
+        self.session.observe_journal_marker(
+          file.ownership,
+          file.journal_custody,
+        ) {
+        Err(issue) => return Err(issue)
+        Ok(value) => value
+      }
+      if marker is None {
+        let files = self.session.settings.files
+        let count = files.length().to_int64() + 2L
+        let key_units = files
+          .iter()
+          .fold(init=0L, (total, file) => {
+            total + 5L + file.name.length().to_int64()
+          })
+        // The installation plan retains its own mutation records and keys
+        // through the first physical Write. All bodies alias admitted bytes.
+        let plan : @authorization.AccountConfigurationConstructionUnits = {
+          ..local_account_construction_zero,
+          record_headers: 3L + 2L * count,
+          reference_slots: 5L + 5L * count,
+          owned_utf16_units: key_units,
+        }
+        if !original.prepare_account_construction({
+            retained: plan,
+            execution: plan,
+          }) {
+          return Err(ConfigurationLimit)
+        }
+      }
+      let selection = match self.session.select_journal_adoption(file, marker) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let publication = if canonical && selection is @host.InitializeOriginal(_) {
+        match self.session.prepare_canonical_publication_file() {
+          Ok(value) => Some(value)
+          Err(issue) => return Err(issue)
+        }
+      } else {
+        None
+      }
+      Ok((file, selection, publication))
     }) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
   // Only the actual original marker selects first initialization. Existing
   // Session admission and the existing-only open retain missing-state refusals.
-  let first = if marker {
-    if self.session.existing_only {
-      return Err(CustodyLost)
-    }
-    true
-  } else {
-    // Retain the same existing-only open and original physical cleanup. A
-    // normal command does not copy/audit unrelated retained business history.
-    false
-  }
+  let ownership = file.ownership
+  let adoption_body = native_journal_adoption_row(selection).row.body
+  let first = selection is @host.InitializeOriginal(_)
   if !first && self.initial_signing is Some(_) {
     return Err(AmbiguousInitialization)
   }
-  let database = match
-    original.stage(@arena.HostSqlite, fn() {
-      let opening : Result[@sqlite.Database, NativeLocalAdoptionIssue] = if self.command_preparation_journal {
-        let selected = if first {
-          library.initialize_owned_journal_database_with_custody(
-            self.session.state_path + "/client.sqlite3",
-            ownership,
-            131072L,
-          )
+  if publication is Some((path, ownership)) &&
+    self.initialize_canonical_publication(original, library, path, ownership)
+    is Err(issue) {
+    return Err(issue)
+  }
+  let database_path = self.session.state_path +
+    "/" +
+    self.session.journal_filename()
+  let database = if self.session.retained_product is Some(retained) {
+    guard !first &&
+      canonical &&
+      physical_equal(retained.resources.host, original.host) &&
+      physical_equal(retained.resources.pair, original.pair) &&
+      physical_equal(retained.resources.read, original.read) &&
+      retained.physical is Some(physical) &&
+      ownership.device == physical.database.device &&
+      ownership.inode == physical.database.inode &&
+      retained.db is Some(database) else {
+      return Err(CustodyLost)
+    }
+    self.opening_database = Some(database)
+    retained.db = None
+    database
+  } else {
+    match
+      original.stage(@arena.HostSqlite, fn() {
+        let opening : Result[@sqlite.Database, NativeLocalAdoptionIssue] = if canonical {
+          let shared_wal_bytes = match
+            original.host.select_local_host_journal_shared_wal(original.pair) {
+            Ok(value) => value
+            Err(issue) => return Err(OriginalResources(issue))
+          }
+          match
+            library.open_owned_shared_journal_with_custody(
+              database_path,
+              ownership,
+              131072L,
+              shared_wal_bytes,
+              existing=!first,
+            ) {
+            Ok(database) => Ok(database)
+            Err(failure) => {
+              self.opening_physical_failure = Some(failure)
+              Err(Physical(failure.issue()))
+            }
+          }
+        } else if self.command_preparation_journal {
+          let selected = if first {
+            library.initialize_owned_journal_database_with_custody(
+              database_path, ownership, 131072L,
+            )
+          } else {
+            library.open_existing_journal_database_with_custody(
+              database_path, 131072L,
+            )
+          }
+          match selected {
+            Ok(database) => Ok(database)
+            Err(failure) => {
+              self.opening_physical_failure = Some(failure)
+              Err(Physical(failure.issue()))
+            }
+          }
         } else {
-          library.open_existing_journal_database_with_custody(
-            self.session.state_path + "/client.sqlite3",
-            131072L,
-          )
+          (if first {
+            library.initialize_owned_database(database_path, ownership, 131072L)
+          } else {
+            library.open_existing_database(database_path, 131072L)
+          }).map_err(issue => Physical(issue))
         }
-        match selected {
-          Ok(database) => Ok(database)
-          Err(failure) => {
-            self.opening_physical_failure = Some(failure)
-            Err(Physical(failure.issue()))
+        match opening {
+          Err(issue) => Err(issue)
+          Ok(database) => {
+            self.opening_database = Some(database)
+            Ok(database)
           }
         }
-      } else {
-        (if first {
-          library.initialize_owned_database(
-            self.session.state_path + "/client.sqlite3",
-            ownership,
-            131072L,
-          )
-        } else {
-          library.open_existing_database(
-            self.session.state_path + "/client.sqlite3",
-            131072L,
-          )
-        }).map_err(issue => Physical(issue))
-      }
-      match opening {
-        Err(issue) => Err(issue)
-        Ok(database) => {
-          self.opening_database = Some(database)
-          Ok(database)
-        }
-      }
-    }) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
+      }) {
+      Err(issue) => return Err(issue)
+      Ok(value) => value
+    }
   }
   let (epoch, journal) = match
-    original.bootstrap_read_stage(database, self.crypto, fn(bootstrap) {
+    original.bootstrap_read_stage(database, self.crypto, fn(
+      queries,
+      bootstrap,
+    ) {
       let initial = match self.initial_signing {
         None => None
         Some((material, policy)) =>
@@ -361,14 +444,14 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
       self.session.bind_journal_sqlite_originals(
         database,
         self.crypto,
-        adoption_body,
-        first,
+        selection,
         initial,
         self.ttl_ms,
         self.max_records,
         reads=Some(bootstrap.reads),
         bootstrap=Some(bootstrap),
         opening_ownership=Some(ownership),
+        canonical_queries=if canonical { Some(queries) } else { None },
         max_retained_intent_bytes=self.max_retained_intent_bytes,
       )
     }) {
@@ -437,11 +520,15 @@ fn NativeLocalJournalOriginalResources::check_opened_journal_originals(
     Ok(_) => ()
   }
   self.audit_read_stage(host.database, host.epoch.crypto, queries => {
-    host.session.settings.check_retained(
-      host.database,
-      reads=Some(queries.access()),
-    )
+    let selected = host.session.settings
+    queries.check_retained_configuration(selected, Some(selected.manifest))
   })
+}
+
+///|
+priv enum NativeLocalJournalCurrentRows {
+  ManifestCurrent(@host.ClientJournalPointFact?)
+  InstallationRowsCurrent(@host.ClientJournalOriginalDataStamp?)
 }
 
 ///|
@@ -454,59 +541,77 @@ fn NativeLocalJournalOriginalResources::check_journal_current(
     owner.generation.invalidate()
     owner.manifest = None
   })
-  // Runtime's current callback owns its same-pair Read bracket. An outer Read
-  // here would be a nested entry. Retain the whole original fence order.
-  match host.check_binding_read_prefix() {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  match
-    self.stage(@arena.HostSqlite, fn() { host.check_binding_sqlite_fence() }) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  let file = match
-    self.stage(@arena.HostRead, fn() {
-      match host.session.require_current_original_read_roots() {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
-      }
-      host.observe_binding_read_original(
-        construction=Some(value => self.prepare_account_construction(value)),
-      )
-    }) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  let checked = self.audit_read_stage(
-    host.database,
-    host.epoch.crypto,
-    queries => {
-      let reads = queries.access()
-      queries.with_stamped_journal_rows(reads, stamp => {
-        let updated = match queries.check_configuration_manifest(host, stamp) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        host.session.settings
-        .check_retained_files(host.database, Some(reads))
-        .bind(_ => {
-          local_adoption_row(
-            host.database,
-            host.adoption_body,
-            reads=Some(reads),
-          )
-        })
-        .map(_ => updated)
+  let checked = @host.check_client_journal_current(
+    host,
+    self,
+    // The Runtime callback owns its original Read bracket.
+    (host, _) => host.check_binding_read_prefix(),
+    (host, original) => {
+      original.stage(@arena.HostSqlite, fn() {
+        host.check_binding_sqlite_fence()
       })
     },
-    stamp_original=Some((host, file)),
+    (host, original) => {
+      original.stage(@arena.HostRead, fn() {
+        match host.session.require_current_original_read_roots() {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
+        host.observe_binding_read_original(
+          construction=Some(value => {
+            original.prepare_account_construction(value)
+          }),
+        )
+      })
+    },
+    (host, original, file) => {
+      original.audit_read_stage(
+        host.database,
+        host.epoch.crypto,
+        queries => {
+          let reads = queries.access()
+          if host.session.canonical_journal is Some(installation) {
+            return queries
+              .check_stamped_installation_rows(reads, host, installation)
+              .map(value => InstallationRowsCurrent(value))
+          }
+          queries.with_stamped_journal_rows(reads, stamp => {
+            let updated = match
+              queries.check_configuration_manifest(host, stamp) {
+              Ok(value) => value
+              Err(issue) => return Err(issue)
+            }
+            queries
+            .check_retained_configuration(host.session.settings, None)
+            .bind(_ => {
+              local_adoption_row(
+                host.database,
+                host.adoption_body,
+                reads=Some(reads),
+              )
+            })
+            .map(_ => ManifestCurrent(updated))
+          })
+        },
+        stamp_original=Some((host, file)),
+      )
+    },
   )
   match checked {
     Err(issue) => Err(issue)
-    Ok(fact) => {
-      if host.journal_stamp is Some(owner) {
-        owner.manifest = fact
+    Ok(rows) => {
+      match rows {
+        ManifestCurrent(fact) =>
+          if host.journal_stamp is Some(owner) {
+            owner.manifest = fact
+          }
+        InstallationRowsCurrent(Some(stamp)) => {
+          guard host.session.canonical_journal is Some(installation) &&
+            stamp.retain_installation_rows_after_return(installation) else {
+            return Err(CustodyLost)
+          }
+        }
+        InstallationRowsCurrent(None) => ()
       }
       admitted = true
       Ok(())

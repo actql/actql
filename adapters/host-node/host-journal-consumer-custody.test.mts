@@ -13,6 +13,8 @@ type FixtureInput = {
   prepare?: () => JournalView;
   retire?: () => void;
   controlClose?: () => CloseStatus;
+  closeSelectedValuesJournal?: () => Promise<CloseStatus>;
+  resultPublication?: {close(): Promise<CloseStatus>};
 };
 
 const source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');
@@ -34,10 +36,12 @@ const controls=nodes.filter((node): node is VariableDeclarator & {init: CallExpr
 assert.equal(methods.length,1);assert.equal(controls.length,1);
 const make=compileFunction(`
   let hostJournal,hostJournalClose,hostJournalOpen,hostJournalOwnership,hostJournalFlight,observedClose;
-  let hostJournalAdmitRootFormat;
+  let hostJournalOpenValuesPublisher,valuesPublisherFlight,valuesPublisher;
+  let hostJournalAdmitRootFormat,hostJournalOpenValues,hostJournalOpenValuesState,hostJournalCloseValues;
+  let closeSelectedValuesJournal=input.closeSelectedValuesJournal;
   let sourceManaged=input.source,sourceManagedClose=input.source?.close;
   let computeManaged,computeManagedClose,computeManagedFlight,sourceInitializationServices;
-  let resultReadWorkspace,resultPublication,resultPublicationClose,resultPublicationFlight;
+  let resultReadWorkspace,resultPublication=input.resultPublication,resultPublicationClose,resultPublicationFlight;
   let hostInitialization,sourceInitializationSelection;
   let control={},controlClose=input.controlClose,originals=input.originals;
   let originalInstallation={},duty;
@@ -49,7 +53,7 @@ const make=compileFunction(`
   return {preparation,initialControl,held:()=>record.hostJournal};`,
   ['input','prepareHostJournalInstallation','assertInitialControlHostPreparation',
     'clientOperationError']) as
-  (input: {source: FixtureInput['source']; originals: object; retire: () => void; controlClose: () => CloseStatus},
+  (input: Omit<FixtureInput,'view'|'prepare'> & {originals: object; retire: () => void; controlClose: () => CloseStatus},
     prepare: (original: object) => JournalView, assertCurrent: (original: object) => void,
     error: (code: string) => Error) => {
       preparation: {prepareHostJournal(): Promise<JournalView>};
@@ -59,14 +63,34 @@ const make=compileFunction(`
 
 // Exact actual Host consumer/lifecycle statements, with explicit stopping
 // supplier/child ports. These tests issue no SQLite facility or resource grant.
-function fixture({view,source:child,prepare,retire=()=>{},controlClose=()=>({pending:false})}: FixtureInput){
-  const originals=Object.freeze({}),input={source:child,originals,retire,controlClose};
+function fixture({view,source:child,prepare,retire=()=>{},controlClose=()=>({pending:false}),
+    closeSelectedValuesJournal,resultPublication}: FixtureInput){
+  const originals=Object.freeze({}),input={source:child,originals,retire,controlClose,closeSelectedValuesJournal,resultPublication};
   let prepares=0;
   const f=make(input,held=>{assert.strictEqual(held,originals);prepares++;
     return prepare===undefined?view:prepare();},held=>assert.strictEqual(held,originals),
     code=>Object.assign(new Error(code),{code}));
   return {...f,prepares:()=>prepares};
 }
+
+test('initial shutdown waits for the same canonical Journal before closing Publisher',async()=>{
+  const called: string[]=[];
+  let first=true;
+  const f=fixture({view:{assertCurrent(){},close(){called.push('journal-parent');return {pending:false};}},
+    async closeSelectedValuesJournal(){
+      called.push('journal-child');
+      const pending=first;
+      first=false;
+      return {pending};
+    },
+    resultPublication:{async close(){called.push('publisher');return {pending:false};}},
+    controlClose(){called.push('control');return {pending:false};}});
+  await f.preparation.prepareHostJournal();
+  await assert.rejects(f.initialControl.close(),{code:'InstalledHostJournalCleanupPending'});
+  assert.deepEqual(called,['journal-child']);
+  assert.deepEqual(await f.initialControl.close(),{pending:false});
+  assert.deepEqual(called,['journal-child','journal-child','publisher','journal-parent','control']);
+});
 
 test('actual Host awaits the Journal facility after subject retention and before first root-format I/O',()=>{
   const host=ast.body.map(node=>(node as typeof node & {declaration?: AnyNode}).declaration??node).find((node): node is FunctionDeclaration=>

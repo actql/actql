@@ -130,6 +130,11 @@ test "native publication payload streams, verifies and reclaims exactly" {
   writer.append(b"abc").unwrap()
   writer.append(b"def").unwrap()
   let info = writer.seal().unwrap()
+  guard recorded_allocation(store, request).unwrap()
+    is Some({ name, identity: Some(identity), }) else {
+    fail("sealed payload has no owned allocation")
+  }
+  assert_eq(store.root.inspect_directory(name).unwrap(), Some(identity))
   guard store.reconcile_payload(request).unwrap() is Some(reconciled) else {
     fail("sealed payload was not reconciled")
   }
@@ -149,6 +154,7 @@ test "native publication payload streams, verifies and reclaims exactly" {
   assert_true(reader.next(4).unwrap().eof)
   reader.finish().unwrap()
   store.reclaim_payload(info.material_generation_cid).unwrap()
+  assert_eq(store.root.inspect_directory(name).unwrap(), None)
   let released = store.capacity_usage().unwrap()
   assert_eq(released.reserved_bytes, 0L)
   assert_eq(released.reserved_objects, 0L)
@@ -2430,4 +2436,131 @@ test "independent Native Store fixtures cannot consume another case retained cap
   same.reclaim_payload(retained.material_generation_cid).unwrap()
   assert_true(same.close().unwrap())
   assert_true(fresh.close().unwrap())
+}
+
+///|
+test "native publication recovery refuses a foreign Intent before any durable transition" {
+  guard native_payload_fixture("foreign-intent-recovery", 32L)
+    is Some((store, authority, _, _)) else {
+    return
+  }
+  let foreign = native_payload_cid(authority + "-foreign")
+  assert_true(foreign != authority)
+  let request = native_payload_request(foreign, "retained-intent", 16L)
+  let key = record_key(request)
+  let initial = @payload.prepare_publication_payload_record(request)
+  let body = @utf8.encode(
+    @payload.publication_payload_record_durable_json(initial).unwrap(),
+  )
+  // Seed only the actual durable metadata and reservation an interrupted
+  // foreign owner could have left before opening an allocation.
+  store.admit_initial_payload(request, key, body).unwrap()
+  let before = store.database.read("publication_payload", key).unwrap()
+  assert_eq(before.revision, 0L)
+  assert_eq(before.body, body)
+  let result = store.recover()
+  let after = store.database.read("publication_payload", key).unwrap()
+  assert_true(result is Err(StateCollision))
+  assert_eq(after.revision, before.revision)
+  assert_eq(after.body, before.body)
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 16L)
+  assert_eq(store.capacity_usage().unwrap().reserved_objects, 1L)
+
+  // Retire only the exact injected negative control, then prove the same
+  // recovery operation still advances an admissible original and closes.
+  store.database.begin_immediate().unwrap()
+  store.database
+  .remove_exact("publication_payload", key, after.revision, after.body)
+  .unwrap()
+  assert_true(
+    store.database
+    .release_capacity_in_transaction("publication_payload", key, 16L, 1L)
+    .unwrap(),
+  )
+  store.database.commit().unwrap()
+  let original = native_payload_request(authority, "same-store", 16L)
+  let original_body = @utf8.encode(
+    @payload.publication_payload_record_durable_json(
+      @payload.prepare_publication_payload_record(original),
+    ).unwrap(),
+  )
+  store
+  .admit_initial_payload(original, record_key(original), original_body)
+  .unwrap()
+  assert_eq(store.recover().unwrap().reclaimed, 1)
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_true(store.close().unwrap())
+}
+
+///|
+test "native publication confirms only the exact SQLite collision successor" {
+  guard native_payload_fixture("transition-collision-successor", 32L)
+    is Some((store, authority, _, _)) else {
+    return
+  }
+  let unrelated_request = native_payload_request(
+    authority, "collision-other", 16L,
+  )
+  let unrelated_record = @payload.prepare_publication_payload_record(
+    unrelated_request,
+  )
+  let unrelated_transition = @payload.prepare_publication_payload_reserved(
+    unrelated_record,
+  ).unwrap()
+  let unrelated_body = @utf8.encode(
+    @payload.publication_payload_transition_durable_json(unrelated_transition).unwrap(),
+  )
+  for (token, exact) in [("collision-first", true), ("collision-wrong", false)] {
+    let request = native_payload_request(authority, token, 16L)
+    let key = record_key(request)
+    let initial = @payload.prepare_publication_payload_record(request)
+    let body = @utf8.encode(
+      @payload.publication_payload_record_durable_json(initial).unwrap(),
+    )
+    store.admit_initial_payload(request, key, body).unwrap()
+    let transition = @payload.prepare_publication_payload_reserved(initial).unwrap()
+    let exact_body = @utf8.encode(
+      @payload.publication_payload_transition_durable_json(transition).unwrap(),
+    )
+    assert_eq(unrelated_body.length(), exact_body.length())
+    assert_true(unrelated_body != exact_body)
+    let actual_body = if exact { exact_body } else { unrelated_body }
+    // The known SQLite successor is already durable while the original
+    // live record still offers expected revision 0.
+    assert_eq(
+      store.database
+      .compare_exchange("publication_payload", key, 0L, actual_body)
+      .unwrap(),
+      1L,
+    )
+    let result = persist_transition(store, transition)
+    let observed = store.database.read("publication_payload", key).unwrap()
+    assert_eq(observed.revision, 1L)
+    assert_eq(observed.body, actual_body)
+    if exact {
+      assert_true(result is Ok(_))
+      assert_true(
+        @payload.publication_payload_record_state(initial) is @payload.Reserved,
+      )
+    } else {
+      assert_true(result is Err(StateCollision))
+      assert_true(
+        @payload.publication_payload_record_state(initial) is @payload.Intent,
+      )
+      store.database.begin_immediate().unwrap()
+      store.database
+      .remove_exact("publication_payload", key, 1L, actual_body)
+      .unwrap()
+      assert_true(
+        store.database
+        .release_capacity_in_transaction("publication_payload", key, 16L, 1L)
+        .unwrap(),
+      )
+      store.database.commit().unwrap()
+    }
+  }
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 16L)
+  assert_eq(store.recover().unwrap().reclaimed, 1)
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_true(store.close().unwrap())
 }

@@ -161,7 +161,7 @@ fn[Store, E] captured_task_publication_companions_match(
   let candidate = step.candidate
   submitted.key == candidate.preparing.key &&
   submitted.revision == candidate.preparing.revision + 1L &&
-  submitted.body == candidate.ready &&
+  submitted.body == candidate.ready.body &&
   captured_task_publication_locator_matches(step, locator)
 }
 
@@ -170,7 +170,7 @@ fn[Store, E] captured_task_publication_locator_matches(
   step : LocalCapturedTaskPublicationStep[Store, E],
   locator : @host.ClientJournalPhysicalRow,
 ) -> Bool {
-  let (key, body) = step.candidate.locator
+  let { target: { key, .. }, body, .. } = step.candidate.locator
   locator.key == key && locator.revision == 0L && locator.body == body
 }
 

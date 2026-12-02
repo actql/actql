@@ -28,8 +28,7 @@ fn NativeLocalReadPolicyBinding::observed_read_evidence(
   guard self.capture is Some(owner) &&
     !owner.closing &&
     owner.read_operation_issue is None &&
-    owner.read_callback_active &&
-    owner.read_facts_valid &&
+    owner.read_operation.may_reuse() &&
     owner.opening is JournalAcquired(host) &&
     physical_equal(host, self.host) &&
     host.journal.operation_active else {
@@ -66,8 +65,7 @@ fn NativeLocalReadPolicyBinding::remember_read_evidence(
   guard self.capture is Some(owner) &&
     !owner.closing &&
     owner.read_operation_issue is None &&
-    owner.read_callback_active &&
-    owner.read_facts_valid &&
+    owner.read_operation.may_reuse() &&
     owner.opening is JournalAcquired(host) &&
     physical_equal(host, self.host) &&
     host.journal.operation_active else {

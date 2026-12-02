@@ -358,6 +358,94 @@ fn reserve_program_publication_phase(
 }
 
 ///|
+/// Fund the Journal's original Model material on the same adopted Run. Each
+/// returned constructor retains its output on this body through retirement.
+pub fn prepare_installed_node_infer_journal_materials(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  material : @publication_host.ClientCapturedInferRunMaterials,
+  current : () -> Bool,
+) -> Result[
+  @publication_host.ClientLocalNodeInferFirstWriteMaterials,
+  @publication_host.ClientJournalEncodingIssue,
+] {
+  guard current() &&
+    physical_equal(owner.request, request) &&
+    installed_managed_run_compilation_original(owner, prepared)
+    is Some(compilation) &&
+    @publication_host.client_local_node_infer_first_write_matches_run(
+      material, prepared, request, compilation,
+    ) &&
+    managed_run_publication_body(owner, prepared) is Ok(holder) else {
+    return Err(@publication_host.Encoding)
+  }
+  @publication_host.prepare_client_local_node_infer_first_write_materials(
+    material,
+    installed_node_journal_material_funding(owner, prepared, holder, current),
+    current,
+  )
+}
+
+///|
+pub fn prepare_installed_node_captured_task_journal_materials(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  material : @publication_host.ClientCapturedTaskRunMaterials,
+  current : () -> Bool,
+) -> Result[
+  @publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials,
+  @publication_host.ClientJournalEncodingIssue,
+] {
+  guard current() &&
+    physical_equal(owner.request, request) &&
+    managed_run_publication_body(owner, prepared) is Ok(holder) else {
+    return Err(@publication_host.Encoding)
+  }
+  @publication_host.prepare_client_local_node_captured_task_first_write_materials(
+    material,
+    installed_node_journal_material_funding(owner, prepared, holder, current),
+    current,
+  )
+}
+
+///|
+fn installed_node_journal_material_funding(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  holder : @resources.PreparationBodyBorrow[
+    @publication_host.PreparedClientProgram,
+  ],
+  current : () -> Bool,
+) -> (Int64, Int64) -> Bool {
+  (retained, scratch) => {
+    guard current() &&
+      managed_run_publication_body(owner, prepared) is Ok(actual) &&
+      physical_equal(holder, actual) &&
+      @resources.preparation_body_borrow_reserved_extents(holder)
+      is Ok((held, peak)) &&
+      @execution.checked_preparation_add_product(held, retained, 1L)
+      is Some(next_held) &&
+      @execution.checked_preparation_add_product(next_held, scratch, 1L)
+      is Some(next_peak) &&
+      reserve_program_publication_phase(
+        holder,
+        prepared,
+        next_held,
+        Int64::max(peak, next_peak),
+      )
+      is Ok(_) &&
+      current() &&
+      managed_run_publication_body(owner, prepared) is Ok(actual) &&
+      physical_equal(holder, actual) else {
+      return false
+    }
+    true
+  }
+}
+
+///|
 /// The fixed actual Run supplies its existing private body holder. No caller
 /// provides a substitute borrow, raw preparation input or second owner. This
 /// is original correspondence DATA; the later Resource grow owns currentness.

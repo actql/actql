@@ -94,6 +94,27 @@ pub fn read_client_effect_material_journal_packet(
 }
 
 ///|
+fn ClientEffectMaterialJournalPacket::matches_run(
+  self : ClientEffectMaterialJournalPacket,
+  request_scope_cid : String,
+  definition_cid : String,
+) -> Bool {
+  self.request_scope_cid == request_scope_cid &&
+  self.run_definition_cid == definition_cid &&
+  self.materials_cid == "sha256:" + @sha.hex(@utf8.encode(self.materials_wire))
+}
+
+///|
+fn ClientEffectMaterialJournalPacket::matches_submission(
+  self : ClientEffectMaterialJournalPacket,
+  record : ClientSubmittedJournalEncoding,
+) -> Bool {
+  self.intent_cid == client_submitted_intent_cid(record.intent) &&
+  self.submission_reference ==
+  client_submission_reference_record_wire(record.reference)
+}
+
+///|
 fn effect_material_journal_text(
   object : @decode.ObjectView,
   key : String,

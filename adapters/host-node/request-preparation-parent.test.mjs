@@ -2710,6 +2710,13 @@ function normalizationPublicationFixture(failure) {
     wire: 'original checked retention'});
   let invocationDataPolicy;
   const control = {
+    selectLocalNodePublicationClock(observedAt, retainUntil) {
+      assert.equal(observedAt, '2026-11-18T00:00:00.000Z');
+      assert.equal(retainUntil, undefined);
+      return {original: {}, observedAt, retainUntil, availableUntil: '2026-11-18T01:00:00.000Z',
+        deleteBy: '2026-11-18T02:00:00.000Z', extensionCeilingAt: '2026-11-25T00:00:00.000Z',
+        metadataDeleteBy: '2026-11-25T00:00:00.000Z'};
+    },
     prepareCheckedClientCompiledRun(actual) {assert.strictEqual(actual, prepared); return compiled;},
     defineCheckedClientCompiledRun(actual) {assert.strictEqual(actual, compiled); return definition;},
     issueCheckedClientCompiledInvocation(actual, run, policy) {
@@ -2724,6 +2731,7 @@ function normalizationPublicationFixture(failure) {
       assert.equal(selection.availableUntil, '2026-11-18T01:00:00.000Z');
       assert.equal(selection.deleteBy, '2026-11-18T02:00:00.000Z');
       assert.equal(selection.metadataDeleteBy, '2026-11-25T00:00:00.000Z');
+      assert.equal(selection.extensionCeilingAt, '2026-11-25T00:00:00.000Z');
       assert(dependencies.length > 0); return retention;
     },
     preparedClientNormalizationEvidence(actual, limits) {
@@ -2868,6 +2876,42 @@ test('authoring original Task admission retains the same proof for Model and Con
   }
 });
 
+
+test('Model publication consumes the retention acknowledged by its original first Write', () => {
+  const f = normalizationPublicationFixture(), graph = {}, policy = 'admitted-policy';
+  const compiled = {kind: 'infer', admission: {}, compiledPlan: {identity: 'compiled'}};
+  f.options.control.prepareCheckedClientCompiledRun = () => compiled;
+  f.options.control.defineCheckedClientCompiledRun = () => ({identity:'model-run',wire:'{}'});
+  f.options.control.checkClientCompiledRunOwner = (actual, prepared) => {
+    assert.strictEqual(actual, compiled);
+    assert.strictEqual(prepared, f.options.preparedProgram);
+  };
+  let currentChecks = 0, releases = 0;
+  const admitted = inferTaskRunAdmission({...f.options, inferGraph:graph});
+  const retention = Object.freeze({name:'result_retention_policy',identity:'accepted-retention',wire:'retained'});
+  const binding = {};
+  f.options.control.issueProgramInitialRetention = () => assert.fail('Issuer was already called by the first Write');
+  f.options.moon.clientProgramReleaseInferInvocationBinding = actual => {
+    assert.strictEqual(actual, binding);
+    releases++;
+    return true;
+  };
+  const publish = dataPolicyCid => inferTaskPublicationPlan({...f.options, admitted, modelEvidence: [],
+    managedPublication: {value:f.options.publicationPreparation, request:f.options.requestIdentity,
+      runtime:f.options.moon, prepared:f.options.preparedProgram},
+    assertCurrent() {currentChecks++;},
+    acceptedRetention: {retention, dataPolicyCid:policy},
+    operation: {bindIssuedInvocation() {
+      return {binding, invocation: {}, observation: {wire: JSON.stringify({
+        data_policy_cid: dataPolicyCid, captured_input_artifact_cids:[],
+      })}};
+    }},
+  });
+  assert.strictEqual(publish(policy).plan.results[0].retention, retention);
+  assert.throws(() => publish('foreign-current-policy'), /FirstWritePolicyMismatch/u);
+  assert.equal(currentChecks, 1);
+  assert.equal(releases, 1);
+});
 
 test('same recovery finish waits for its actual dispatch reclamation before original Request abort', async () => {
   const f = await fixture();

@@ -181,8 +181,8 @@ test('the Query coverage runner retains its prepared software handoff',()=>{
   const caller=readFileSync(new URL('./native-query-coverage.mjs',import.meta.url),'utf8');
   assert(caller.indexOf('selectNativeQueryTests(owner, readNativeQuerySources(root), env)')<
     caller.indexOf('preparedNativeQuerySoftware(root, env)'));
-  assert(caller.includes('moon = prepared.moon; env = prepared.environment; targetDirectory = prepared.targetDirectory;'));
-  assert(caller.includes("await runPhase('execute', args);\n  prepared?.verify();"));
+  assert.match(caller, /moon = prepared\.moon;\s+env = prepared\.environment;\s+targetDirectory = prepared\.targetDirectory;/u);
+  assert.match(caller, /await runPhase\('execute', args\);\s+prepared\?\.verify\(\);/u);
   const entry=readFileSync(new URL('./native-query-coverage.test.mjs',import.meta.url),'utf8');
   assert.equal(entry.split("import './native-query-preparation.test.mjs';").length,2);
 });

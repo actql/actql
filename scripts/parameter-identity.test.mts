@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import {gunzipSync} from 'node:zlib';
 import {verifyIdentity} from './check-canonical-json.mjs';
 import { generateIdentityTests, projectedBody, project, identityDefinitions, valuesSchema, checkIdentitySchema } from './parameter-identity.mjs';
 
@@ -17,9 +16,6 @@ type Tagged<Kind extends string> = Extract<Branch, {
   properties: {$actql_value: {prefixItems: readonly [{const: Kind}, unknown]}};
 }>;
 type Signed64Corpus = {parameterIdentities: {integer: string; body: unknown; cid: string; canonicalPreimage: string}[]};
-type PriorIdentitySnapshot = {records: Record<string, {
-  artifact_schemas: {parameter_values: {$defs: {projected_value: {oneOf: unknown[]}}}};
-}>};
 
 const read = <Data,>(path: string): Data => JSON.parse(readFileSync(path, 'utf8'));
 const corpus = () => read<Corpus>('portability/corpus/parameter-identities.json');
@@ -122,13 +118,9 @@ test('independent signed64 identity projection preserves exact range and adjacen
   assert.notDeepEqual(escaped, project(type, '1'));
 });
 
-test('signed64 identity adds one closed tag without changing legacy alternatives', () => {
-  const prior = (JSON.parse(gunzipSync(readFileSync('scripts/fixtures/pre-signed64-type-closure.json.gz'))
-    .toString('utf8')) as PriorIdentitySnapshot).records;
-  const old = prior['spec/contracts/actql-protocol-schemas.json'].artifact_schemas.parameter_values.$defs;
+test('signed64 identity is one closed tag', () => {
   const current = identityDefinitions();
   const branches = current.projected_value.oneOf;
-  assert.deepEqual(branches.slice(0, -1), old.projected_value.oneOf);
   const tag = branches.at(-1) as Tagged<'int64'>;
   assert.equal(tag.properties.$actql_value.prefixItems[0].const, 'int64');
   assert.equal(tag.additionalProperties, false);

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+from struct import pack, unpack_from
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import RLock
@@ -13,10 +14,29 @@ from actql_sdk._local_files import LocalFileRoot
 from actql_sdk._local_installation import OriginalLocalInstallation, LocalInstallationCleanupPending
 from actql_sdk._local_storage import LocalByteStore, LocalStorageCommitUnknown
 from local_abi_declaration_fixture import original_byte_fixture_port
+from test_local_submission import EPOCH_KEY, EPOCH_NAMESPACE, EPOCH_POINT, epoch_body, epoch_transition
 
 
 def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()
+
+
+def first_journal_write_fixture(authentication_key, settings, files, adoption):
+    rows = [(EPOCH_NAMESPACE, EPOCH_POINT, epoch_body(authentication_key)),
+            ('client_cancel_custody', 'issued', b'0'), ('client_run_custody', 'issued', b'0'),
+            ('client_submitted_intent_usage', 'retained', b'0:0'),
+            ('client_submitted_intent_custody', 'issued', b'0'),
+            ('client_submission_name_custody', 'issued', b'0'),
+            ('client_submission_name_custody', 'retained', b'0')]
+    rows.append(('client_local_settings', 'manifest', settings))
+    rows.extend(('client_local_settings', 'file:' + file['name'], file['body'].encode())
+                for file in files)
+    rows.append(('client_local_adoption', 'adoption', adoption))
+    packet = bytearray(pack('<II', len(rows), 0))
+    for namespace, key, body in rows:
+        namespace, key = namespace.encode(), key.encode()
+        packet += pack('<IIIq', len(namespace), len(key), len(body), -1) + namespace + key + body
+    return bytes(packet)
 
 
 class OriginalLocalInstallationTests(unittest.TestCase):
@@ -32,6 +52,7 @@ class OriginalLocalInstallationTests(unittest.TestCase):
         calls = []
         outputs = {}
         projections = {}
+        first_settings = {}
         # Independent opaque material, not an assertion of Account/Policy
         # validation. The real Core must still perform its own admission.
         packet = {name: '{"original":"e\u0301\\r\\n","null":null}' for name in (
@@ -54,18 +75,41 @@ class OriginalLocalInstallationTests(unittest.TestCase):
                 return 0
             if family == 'original' and name == 'produce':
                 original, kind = projections[args[0]]
-                fields = json.loads(source(original))
+                received = source(original)
+                if kind & 31 == 9:
+                    key, initialization, settings, *physical, configuration_bytes, journal_bytes = unpack_from(
+                        '<32sIIQQQQqQQqII', received)
+                    self.assertEqual(len(received), 112 + configuration_bytes + journal_bytes)
+                    self.assertIn(initialization, outputs)
+                    self.assertEqual(physical[-1], 0)
+                    manifest, files = first_settings.pop(settings)
+                    outputs[args[0]] = first_journal_write_fixture(
+                        key, manifest, files, received[112 + configuration_bytes:])
+                    return 0
+                if kind == 10:
+                    flags, minimum, sample, key = unpack_from('<Iqq32s', received)
+                    key, clock, replacement = epoch_transition(
+                        received[52:], (key, minimum) if flags & 1 else None,
+                        sample if flags & 2 else None)
+                    outputs[args[0]] = pack('<q32s', clock, key) + (replacement or b'')
+                    return 0
+                fields = json.loads(received)
+                first = kind == 4 and fields.pop('first_write')
+                if kind == 1:
+                    fields.pop('retained_sdk', None)
                 # Canonical transport only for the independent scalar double.
                 # No Scope, Allow, Run, publication or ACK is emitted here.
                 body = json.dumps(fields if kind == 1 else {'kind': kind, 'fields': fields}, ensure_ascii=False,
                                   sort_keys=True, separators=(',', ':'))
+                if first:
+                    first_settings[args[0]] = body.encode(), fields['files']
                 outputs[args[0]] = encode({'body': body, 'cid': 'sha256:' + hashlib.sha256(body.encode()).hexdigest()})
                 return 0
             if name == 'length':
                 return len(outputs[args[0]])
             if family == 'buffer' and name == 'byte':
                 return outputs[args[0]][args[1]]
-            if family == 'current' and name in ('bind', 'validate'):
+            if family == 'current' and name in ('bind', 'validate', 'enter_read', 'leave_read'):
                 self.assertIsNotNone(core._journal_callbacks(args[0] - 100).reader)
                 return 0
             if name == 'close':
@@ -248,7 +292,7 @@ class OriginalLocalInstallationTests(unittest.TestCase):
             core, calls = self.core()
             value = self.create(core, path)
             original = {str(p.relative_to(path)): p.read_bytes() for p in path.rglob('*.json')}
-            epoch = value._store.read('submission-epoch-authority')
+            epoch = value._store.read(EPOCH_KEY)
             generation = value._store.observe_generation()
             value.binding.inspect(lambda _: None)
             self.assertTrue(value.close())
@@ -256,7 +300,7 @@ class OriginalLocalInstallationTests(unittest.TestCase):
             other_core, other_calls = self.core()
             reopened = self.create(other_core, path)
             self.assertEqual(reopened._store.observe_generation(), generation)
-            self.assertEqual(reopened._store.read('submission-epoch-authority'), epoch)
+            self.assertEqual(reopened._store.read(EPOCH_KEY), epoch)
             self.assertEqual({str(p.relative_to(path)): p.read_bytes() for p in path.rglob('*.json')}, original)
             self.assertFalse(any(family == 'bootstrap' for family, _, _ in other_calls))
             self.assertTrue(reopened.close())
@@ -288,7 +332,7 @@ class OriginalLocalInstallationTests(unittest.TestCase):
             self.assertFalse(any(family == 'bootstrap' for family, _, _ in calls))
 
     def test_named_source_or_managed_directory_change_invalidates_current(self):
-        for name in ('source', 'source/results'):
+        for name in ('source', 'results'):
             with self.subTest(name=name), TemporaryDirectory(prefix='actql-install-') as directory:
                 path = Path(directory)
                 core, calls = self.core()
@@ -327,29 +371,36 @@ class OriginalLocalInstallationTests(unittest.TestCase):
         with TemporaryDirectory(prefix='actql-install-') as directory:
             path = Path(directory)
             core, _ = self.core()
-            original = LocalByteStore.compare_exchange_many
+            original = LocalByteStore._finish_sqlite_write
             batches = []
-            def lose(store, writes, *args, **kwargs):
-                result = original(store, writes, *args, **kwargs)
-                if any(write.key == 'submission-epoch-authority' for write in writes):
-                    batches.append(writes)
-                    raise LocalStorageCommitUnknown(store)
-                return result
-            with patch.object(LocalByteStore, 'compare_exchange_many', autospec=True, side_effect=lose):
+
+            def lose(store, database, step):
+                if step == 'commit' and store._physical_path.name == 'client.sqlite3':
+                    batches.append(store._connection.execute('''
+                        SELECT namespace,record_key,revision,body FROM actql_records
+                        WHERE (namespace,record_key) IN (('client_submission_epoch','authority'),
+                        ('client_local_adoption','adoption'),('client_local_settings','manifest'))
+                        ORDER BY namespace''').fetchall())
+                    original(store, database, step)
+                    raise OSError('Initial Local Journal COMMIT response lost')
+                return original(store, database, step)
+
+            with patch.object(LocalByteStore, '_finish_sqlite_write', autospec=True, side_effect=lose):
                 with self.assertRaises(LocalInstallationCleanupPending) as raised:
                     self.create(core, path)
+            self.assertIsInstance(raised.exception.__cause__, LocalStorageCommitUnknown)
             pending = raised.exception.cleanup_installation
-            self.assertEqual(len(batches), 1)
-            keys = {write.key for write in batches[0]}
-            self.assertIn('submission-epoch-authority', keys)
-            self.assertIn(pending._store.namespaced_key('client_local_adoption', 'adoption'), keys)
-            self.assertIn(pending._store.namespaced_key('client_local_settings', 'manifest'), keys)
-            retained_key = pending._store.read('submission-epoch-authority')
             self.assertTrue(pending.close())
+            self.assertEqual(len(batches), 1)
+            self.assertEqual([row[:3] for row in batches[0]], [
+                ('client_local_adoption', 'adoption', 0),
+                ('client_local_settings', 'manifest', 0),
+                (EPOCH_NAMESPACE, EPOCH_POINT, 0)])
+            retained = batches[0][2][3]
             next_core, calls = self.core()
             with patch.object(LocalByteStore, 'compare_exchange_many', side_effect=AssertionError('Reopen replayed initialization')):
                 reopened = self.create(next_core, path)
-            self.assertEqual(reopened._store.read('submission-epoch-authority'), retained_key)
+            self.assertEqual(reopened._store.read(EPOCH_KEY).payload, retained)
             self.assertFalse(any(family == 'bootstrap' for family, _, _ in calls))
             self.assertTrue(reopened.close())
 

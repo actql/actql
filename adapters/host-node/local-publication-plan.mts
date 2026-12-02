@@ -1,10 +1,14 @@
 import {randomUUID} from 'node:crypto';
 import {checked} from '../host-common/runtime-result.mjs';
 import {localContractLimits as limits, localOutputLimits} from './local-publication-limits.mjs';
-import {cid, policyCid, instant} from './local-query-invocation.mjs';
+import {cid, policyCid} from './local-query-invocation.mjs';
+import {localResultRetentionPolicyWire, type LocalNodePublicationClockSelection as RetentionTimes,
+  type PreparedLocalResultRetentionBody} from '../host-common/runtime-effect-preparation-control.mjs';
 
 type ContractLimits = typeof limits;
-type RetentionTimes = Readonly<{availableUntil: string; deleteBy: string; metadataDeleteBy: string}>;
+type ClockControl = Readonly<{
+  selectLocalNodePublicationClock(observedAt: string, retainUntil?: string): RetentionTimes;
+}>;
 type EffectRetentionTimes = RetentionTimes & Readonly<{
   expiresAt: string | undefined;
   retentionContractCid: string;
@@ -24,14 +28,15 @@ type ManagedPublication = Readonly<{
   retiringModel?: boolean;
 }>;
 type RetentionIssuer<Retention> = {
-  seal(kind: 'result_retention_policy', wire: string, bounds: ContractLimits): Retention;
+  seal(kind: 'result_retention_policy', wire: string | PreparedLocalResultRetentionBody,
+    bounds: ContractLimits): Retention;
 };
-type ProgramRetentionIssuer<Retention> = {
+type ProgramRetentionIssuer<Retention> = ClockControl & {
   issueProgramInitialRetention(owner: unknown, prepared: unknown, request: unknown,
     policy: string, selection: RetentionTimes, contracts: typeof retentionDependencies,
     bounds: ContractLimits): Retention;
 };
-type PublicationIssuer<Retention> = RetentionIssuer<Retention> & {
+type PublicationIssuer<Retention> = RetentionIssuer<Retention> & ClockControl & {
   sealRunEvidence(kind: 'normalization_journal' | 'authoring_context', wire: string,
     bounds: ContractLimits): unknown;
   preparedClientNormalizationEvidence(prepared: unknown, bounds: ContractLimits): unknown;
@@ -68,6 +73,7 @@ type PublicationPlanOptions<Retention> = {
   modelEvidence?: readonly unknown[];
   outputLimits?: Readonly<Record<keyof typeof localOutputLimits, number | undefined>>;
   retentionSelection?: RetentionTimes;
+  preparedSourceFreeRetention?: true;
   originalRetention?: Retention | null;
 } & (
   | {effectCompilation: object; preparedEffect: unknown; moon: EffectResultBindings}
@@ -81,7 +87,7 @@ type EffectAdmissionBindings = {
   clientProgramAllowedEffectRunAuthorization(allowed: unknown): unknown;
   strategyPublicationContractJson(contract: unknown): string;
 };
-type EffectAdmissionControl = {
+type EffectAdmissionControl = ClockControl & {
   admit(kind: 'compiled_plan' | 'run_definition', wire: string, bounds: ContractLimits): PublicationContract;
   originalCheckedClientEffectPublication?(allowed: unknown, definition: unknown,
     bounds: ContractLimits): {admission: unknown; runDefinition: PublicationContract};
@@ -124,35 +130,21 @@ export function localPublicationPlan<Retention>(options: PublicationPlanOptions<
   return buildLocalPublicationPlan(options).plan;
 }
 
-// The same installed Host retention clocks feed early input custody and
-// final publication. This DATA resolves no permission or additional lifetime.
-export function localRetentionTimes(now: () => string, retainUntil?: string): RetentionTimes {
-  const at = Date.parse(now());
-  const availableAt = retainUntil === undefined ? at + 60 * 60 * 1000
-    : Math.max(at + 60 * 60 * 1000, Date.parse(retainUntil));
-  return Object.freeze({availableUntil: instant(availableAt),
-    deleteBy: instant(availableAt + 60 * 60 * 1000),
-    metadataDeleteBy: instant(Math.max(at + 7 * 24 * 60 * 60 * 1000,
-      availableAt + 2 * 60 * 60 * 1000))});
-}
-
 export function keyedInputRetentionSelection<Selection>(acquired: {selectRetention(): Selection}): Selection {
   return acquired.selectRetention();
 }
 
-function issueLocalResultRetention<Retention>(control: RetentionIssuer<Retention>,
-  dataPolicyCid: string, selection: RetentionTimes): Retention {
-  const {availableUntil, deleteBy, metadataDeleteBy} = selection;
-  return control.seal('result_retention_policy', JSON.stringify({
-    version: 'actql-result-retention-policy/0.1',
-    retention_contract_cid: retentionDependencies[0].cid,
-    effective_data_policy_cid: dataPolicyCid,
-    available_until: availableUntil, delete_by: deleteBy,
-    extension_ceiling_at: metadataDeleteBy,
-    metadata_retention_policy_cid: retentionDependencies[1].cid,
-    metadata_delete_by: metadataDeleteBy,
-    clock_contract_cid: retentionDependencies[2].cid,
-  }), limits);
+function issueLocalResultRetention<Retention>(control: PublicationIssuer<Retention>,
+  dataPolicyCid: string, now: () => string, retainUntil: string | undefined,
+  selection: RetentionTimes | undefined, preparedSourceFreeRetention: true | undefined): Retention {
+  const policy = {retentionContractCid: retentionDependencies[0].cid, effectiveDataPolicyCid: dataPolicyCid,
+    metadataRetentionPolicyCid: retentionDependencies[1].cid, clockContractCid: retentionDependencies[2].cid};
+  if (selection === undefined && preparedSourceFreeRetention) {
+    return control.seal('result_retention_policy',
+      {kind: 'prepared_local_result_retention', policy, observedAt: now(), retainUntil}, limits);
+  }
+  return control.seal('result_retention_policy', localResultRetentionPolicyWire(policy,
+    selection ?? control.selectLocalNodePublicationClock(now(), retainUntil)), limits);
 }
 
 // The Host already owns this mutable managed record. Borrow its current
@@ -181,7 +173,7 @@ export function managedProgramInitialRetention<Retention>(moon: unknown, control
   current();
   managedProgramPublicationCurrent(moon, prepared, admitted, managed, owner, request);
   const retention = control.issueProgramInitialRetention(owner, prepared, request, policy,
-    localRetentionTimes(now), retentionDependencies, limits);
+    control.selectLocalNodePublicationClock(now()), retentionDependencies, limits);
   // Callback-free failure/retirement guards precede any further current hook.
   // A retired record must not touch its old runtime or hide a primary cause.
   managedProgramPublicationCurrent(moon, prepared, admitted, managed, owner, request);
@@ -197,9 +189,10 @@ export function buildLocalPublicationPlan<Retention>({control, admission, runDef
   sourceEvidence, authorityScopeCid, namespaceId, storeAuthorityCid,
   dataPolicyCid, createdAt, now, resultCount, retainUntil,
   compiled, preparedProgram, publicationOriginal, authoringContextOriginal, effectCompilation, preparedEffect, moon,
-  modelEvidence = [], outputLimits = localOutputLimits, retentionSelection, originalRetention}: PublicationPlanOptions<Retention>) {
+  modelEvidence = [], outputLimits = localOutputLimits, retentionSelection,
+  originalRetention, preparedSourceFreeRetention}: PublicationPlanOptions<Retention>) {
   const retention = originalRetention ?? issueLocalResultRetention(control, dataPolicyCid,
-    retentionSelection ?? localRetentionTimes(now, retainUntil));
+    now, retainUntil, retentionSelection, preparedSourceFreeRetention);
   const normalizationJournal = preparedProgram === undefined
     // Unselected Effect/legacy material retains its existing separate profile.
     ? control.sealRunEvidence('normalization_journal', JSON.stringify({
@@ -280,7 +273,7 @@ export function effectPublicationAdmission<Moon extends EffectAdmissionBindings,
     if (retentionSelection !== undefined) return retentionSelection;
     try {
       const run = JSON.parse(runDefinition.wire) as {valid_until?: string};
-      retentionSelection = Object.freeze({...localRetentionTimes(now, run.valid_until),
+      retentionSelection = Object.freeze({...control.selectLocalNodePublicationClock(now(), run.valid_until),
         expiresAt: run.valid_until,
         retentionContractCid: retentionDependencies[0].cid,
         metadataRetentionPolicyCid: retentionDependencies[1].cid,

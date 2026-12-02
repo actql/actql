@@ -5,10 +5,11 @@ import {chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
-import {partJobs} from '../proofs/relation-pipeline/proof-parts.mjs';
 import type {WorkflowJob} from './local-checks.mjs';
 
-const pipelineJobs = [...Object.values(partJobs), 'pipeline-validation', 'pipeline-evidence'];
+// Hosted-only wrappers used to exercise the CI-only route.
+const pipelineJobs = ['client-supported-versions', 'client-direct-model', 'main-performance'];
+const proofJobs = ['proof-checks', 'pipeline-differential', 'proof-mutations'];
 
 type Fixture = ReturnType<typeof fixture>;
 type WorkflowFixture = {jobs: Record<string, WorkflowJob>};
@@ -16,13 +17,11 @@ type WorkflowFixture = {jobs: Record<string, WorkflowJob>};
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'actql-local-checks-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
-  for (const directory of ['scripts', 'proofs/relation-pipeline', '.github/workflows', 'bin', 'home']) mkdirSync(join(root, directory), {recursive: true});
+  for (const directory of ['scripts', '.github/workflows', 'bin', 'home']) mkdirSync(join(root, directory), {recursive: true});
   for (const name of ['local-checks.mjs', 'local-checks-changed.mjs', 'local-checks-guard.mjs', 'local-checks-supervisor.mjs',
     'local-checks-policy.mjs', 'test-execution.mjs', 'test-execution-reporter.mjs', 'packed-query-evidence.mjs']) {
     copyFileSync(new URL(name, import.meta.url), join(root, 'scripts', name));
   }
-  copyFileSync(new URL('../proofs/relation-pipeline/proof-parts.mjs', import.meta.url),
-    join(root, 'proofs/relation-pipeline/proof-parts.mjs'));
   symlinkSync(new URL('../node_modules', import.meta.url), join(root, 'node_modules'));
   const job = {steps: [{name: 'actual job step', env: {EXPECTED: 'from workflow'},
     run: 'printf "%s\\n" "$EXPECTED" >> calls; printf "done\\n"'}], 'timeout-minutes': 20};
@@ -32,6 +31,7 @@ function fixture(t: TestContext) {
   writeFileSync(join(root, '.github/workflows/ci.yml'), JSON.stringify({jobs: {
     lint: job, core: job, future: job, 'native-macos': job,
     ...Object.fromEntries(pipelineJobs.map(name => [name, pipelineJob])),
+    ...Object.fromEntries(proofJobs.map(name => [name, job])),
   }}));
   const moon = join(root, 'bin/moon');
   writeFileSync(moon, `#!${process.execPath}\nconst fs=require('fs');
@@ -334,17 +334,17 @@ test('CI-only pipeline list and dry-run report literal commands without fake con
   assert.deepEqual(readdirSync(join(f.root, 'home')), []);
 });
 
-test('changed pipeline paths report all CI-only wrappers without suggesting a heavy bypass', t => {
+test('changed pipeline paths report the proof jobs as heavy candidates', t => {
   const f = fixture(t);
   const git = join(f.root, 'bin/git');
   writeFileSync(git, `#!${process.execPath}\nconsole.log('proofs/relation-pipeline/capacity/run.mjs');\n`);
   chmodSync(git, 0o755);
   const result = f.run(['changed']);
   assert.equal(result.status, 0, result.stderr);
-  for (const name of pipelineJobs) {
-    assert.match(result.stdout, new RegExp(`run ${name} --dry-run  # CI only:`, 'u'));
+  for (const name of proofJobs) {
+    assert.match(result.stdout, new RegExp(`run ${name} --allow-heavy`, 'u'));
   }
-  assert.doesNotMatch(result.stdout, /--allow-heavy/u);
+  assert.doesNotMatch(result.stdout, /CI only/u);
   for (const path of ['calls', '_build', '.artifacts']) {
     assert.equal(existsSync(join(f.root, path)), false, path);
   }

@@ -431,6 +431,28 @@ pub fn Root::bootstrap_parent_ownership(
 }
 
 ///|
+#borrow(root)
+extern "C" fn lock_original_directory_ffi(
+  root : Root,
+  device : UInt64,
+  inode : UInt64,
+) -> Bool = "actql_native_filesystem_lock_original_directory"
+
+///|
+/// Take one nonblocking flock on the same already adopted directory FD.
+/// The caller retains this Root until the original database acknowledges close.
+pub fn Root::lock_original_directory(
+  self : Root,
+  original : NativeFileOwnership,
+) -> Result[Unit, NativeFilesystemIssue] {
+  if lock_original_directory_ffi(self, original.device, original.inode) {
+    Ok(())
+  } else {
+    Err(Lock(decode_diagnostic_message(root_error_ffi(self))))
+  }
+}
+
+///|
 pub fn Root::acquire_lock(
   self : Root,
   name : String,

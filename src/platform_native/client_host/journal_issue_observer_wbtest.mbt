@@ -21,6 +21,7 @@ fn test_observe_adoption(
     CustodyLost => emit(105)
     SourceChanged => emit(106)
     AmbiguousInitialization => emit(107)
+    InterruptedInitialization => emit(130)
     Closed => emit(108)
     Encoding => emit(109)
     Crypto(p0) => {
@@ -34,6 +35,7 @@ fn test_observe_adoption(
     ReadAcquisitionFailure(_) => emit(112)
     ReadPending(_, _) => emit(113)
     WritePending(_, _) => emit(114)
+    PublicationBootstrap(_) => emit(129)
     Physical(p0) => {
       emit(115)
       test_observe_sql(p0, emit, depth - 1)

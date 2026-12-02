@@ -23,10 +23,14 @@ import {
   "actql/actql/connectors/duckdb/host" @acquisition_host,
   "actql/actql/connectors/duckdb/acquisition" @duckdb_acquisition,
   "actql/actql/physical_resources" @resources,
+  "actql/actql/value_admission" @values,
   "moonbitlang/core/encoding/utf8",
 }
 
 import {
+  "actql/actql/frontend_source_map" @origin,
+  "actql/actql/s7_memory_test_bridge" @memory_test,
+  "actql/actql/client_local_host/installed_families",
   "actql/actql/canonical_json" @identity,
   "moonbitlang/core/debug",
   "moonbitlang/core/json",

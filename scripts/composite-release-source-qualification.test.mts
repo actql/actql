@@ -57,9 +57,9 @@ test('Composite acceptance rejects runtime package contract lock fixture and ora
     'release/client-cohort.json', 'scripts/package-release.mjs',
     'scripts/fixtures/composite-vector-source-input.mjs',
     'scripts/fixtures/composite-vector-installed-source.mjs',
-    'reviews/2026-10-14-composite-vector-release-matrix/public-audit.mjs',
+    'scripts/release-composite-vector-public-audit.mjs',
     'scripts/unreviewed-harness.mjs', 'scripts/unreviewed-harness.mts',
-    'reviews/synthetic/README.md', 'reviews/synthetic/evidence.json']) {
+    'docs/reviews/synthetic/README.md', 'docs/reviews/synthetic/evidence.json']) {
     const f = await fixture(t);
     await f.edit(path); f.commit();
     assert.throws(() => qualifyCompositeReleaseSource(f.root, f.base),

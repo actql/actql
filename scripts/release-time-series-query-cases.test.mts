@@ -64,9 +64,7 @@ test('existing default authorization does not write a retained credential', asyn
 });
 test('separate-process reread and original bounded recipes parse without starting the product', () => {
   const root = fileURLToPath(new URL('../', import.meta.url));
-  for (const path of ['scripts/fixtures/release-time-series-reread.mjs',
-    'reviews/2026-10-14-time-series-release-matrix/prepared-checks.mjs',
-    'reviews/2026-10-14-time-series-release-matrix/prepared-release-public.mjs']) {
+  for (const path of ['scripts/fixtures/release-time-series-reread.mjs']) {
     execFileSync(process.execPath, ['--check', resolve(root, path)], {timeout: 10000});
   }
 });
@@ -74,7 +72,7 @@ test('separate-process reread and original bounded recipes parse without startin
 
 // The audit consumes saved observations and the original independent fixture;
 // these synthetic mutations establish no product execution qualification.
-import {auditTimeSeriesTransport} from '../reviews/2026-10-14-time-series-release-matrix/public-audit.mjs';
+import {auditTimeSeriesTransport} from './release-time-series-public-audit.mjs';
 const counts = (acceptedRuns: number) => ({acceptedRuns, sourceIo: 0, sourceReads: 0, sourceReadSessions: 0});
 function auditControl() {
   const providerObservation = {forbiddenProcesses: 0, forbiddenFetches: 0, sourceSecrets: 0};

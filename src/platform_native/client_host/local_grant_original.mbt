@@ -426,7 +426,11 @@ fn NativeLocalHostConnection::local_grant_custody(
       Ok(result) => {
         guard original.grant is SigningGrant(_) else { return Err(CustodyLost) }
         let history = match
-          local_initial_signing_original_history_locked(self, original) {
+          local_initial_signing_original_history_locked(
+            self,
+            original,
+            operations~,
+          ) {
           Ok(value) if value.observed_outcome() ==
             @credential_resource.Succeeded => value
           _ => return Err(CustodyLost)
@@ -523,7 +527,7 @@ fn NativeLocalHostConnection::local_grant_custody(
       Err(issue) => return Err(issue)
     }
     let target = match
-      read_local_preparation_target_record(self, original, row) {
+      read_local_preparation_target_record(self, original, row, reads~) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -680,34 +684,45 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original(
 fn NativeLocalCredentialIssuerBinding::lookup_grant_original(
   self : NativeLocalCredentialIssuerBinding,
   reference : NativeLocalGrantOriginal,
+  capture? : NativeLocalJournalCapture? = None,
+  operations? : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeLocalGrantOriginal?, NativeClientRunJournalIssue] {
   if reference.grant is SigningGrant(_) {
     return Err(AuthorizationDenied)
   }
-  self.host.journal.transaction(() => {
-    if self.require_current(self.host, self.operation_cid) is Err(_) {
-      return Err(AuthorizationDenied)
-    }
-    guard local_owned_grant_original(
+  let reads = operations.map(value => value.reads)
+  self.host.journal.transaction_with_reads(
+    () => {
+      if self.require_current(self.host, self.operation_cid, capture~) is Err(_) {
+        return Err(AuthorizationDenied)
+      }
+      guard local_owned_grant_original(
+          self.crypto,
+          reference.operation_id,
+          reference.request,
+          reference.issuer_selection_cid,
+          reference.grant,
+        )
+        is Ok(exact) &&
+        exact.operation_cid == self.operation_cid &&
+        exact.operation_cid == reference.operation_cid &&
+        exact.intent == reference.intent &&
+        reference.issuer_selection_cid == self.file.content_cid else {
+        return Err(ChangedIntent)
+      }
+      let request = reference.request
+      if @host.client_request_authority_scope_cid(request) != self.scope {
+        return Err(ForeignRun)
+      }
+      self.host.lookup_local_grant_original_locked(
         self.crypto,
-        reference.operation_id,
-        reference.request,
-        reference.issuer_selection_cid,
-        reference.grant,
+        reference,
+        capture~,
+        operations~,
       )
-      is Ok(exact) &&
-      exact.operation_cid == self.operation_cid &&
-      exact.operation_cid == reference.operation_cid &&
-      exact.intent == reference.intent &&
-      reference.issuer_selection_cid == self.file.content_cid else {
-      return Err(ChangedIntent)
-    }
-    let request = reference.request
-    if @host.client_request_authority_scope_cid(request) != self.scope {
-      return Err(ForeignRun)
-    }
-    self.host.lookup_local_grant_original_locked(self.crypto, reference)
-  })
+    },
+    reads~,
+  )
 }
 
 ///|
@@ -717,14 +732,17 @@ fn NativeLocalHostConnection::lookup_local_grant_original_locked(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
   reference : NativeLocalGrantOriginal,
+  capture? : NativeLocalJournalCapture? = None,
+  operations? : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeLocalGrantOriginal?, NativeClientRunJournalIssue] {
   let request = reference.request
-  match self.journal.retained(request) {
+  let reads = operations.map(value => value.reads)
+  match self.journal.retained(request, reads~) {
     Ok(Some(_)) => ()
     Ok(None) => return Err(CustodyLost)
     Err(issue) => return Err(issue)
   }
-  match self.local_grant_custody(crypto) {
+  match self.local_grant_custody(crypto, capture~, operations~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -733,7 +751,13 @@ fn NativeLocalHostConnection::lookup_local_grant_original_locked(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let row = match self.database.read("client_local_grant_originals", key) {
+  let row = match
+    read_client_journal_value(
+      self.database,
+      "client_local_grant_originals",
+      key,
+      reads,
+    ) {
     Ok(value) => value
     Err(@sqlite.NotFound) => return Ok(None)
     Err(issue) => return Err(Physical(issue))

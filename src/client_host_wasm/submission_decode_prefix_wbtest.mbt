@@ -17,6 +17,7 @@ fn submission_decode_prefix_fixture() -> (
     slot,
     saved_result: None,
     saved_snapshot: None,
+    lookup_capacity: None,
     append_plan: Idle,
     append_reader_serial: 0L,
     failure_preparation: None,

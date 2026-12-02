@@ -996,32 +996,18 @@ test('HTTP publication current refusal keeps its primary and still finishes the 
 });
 
 
-// Keep the whole HTTP handler and all real wire/preparation imports. Only the
-// existing Result service entrance is an explicit delivery port in this Source
-// component; no grant, Core, actual Host or durable Result is claimed here.
-async function httpHandlerWithDeliveryPort({statePort = false} = {}) {
+// Existing state-port fixture. The Result tests below use the imported handler.
+async function httpHandlerWithStatePort() {
   const file = new URL('./client-http.mjs', import.meta.url);
   const source = await readFile(file, 'utf8');
   const ast = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
   const imports = ast.body.filter(node => node.type === 'ImportDeclaration');
-  assert.equal(imports.filter(node => node.source.value === './result-access.mjs').length, 1);
-  const port = `export const deliverAuthorizedResult = (service, ...args) => service.deliver(...args);
-    export const describeAuthorizedResult = (service, ...args) => {
-      if (typeof service.describe !== 'function') throw new Error('UnselectedDescriptionPort');
-      return service.describe(...args);
-    };
-    export const inspectAuthorizedDeliveryAttempt = (service, ...args) => {
-      if (typeof service.inspectDelivery !== 'function') throw new Error('UnselectedLookupPort');
-      return service.inspectDelivery(...args);
-    };`;
   let projected = source;
   for (const node of [...imports].reverse()) {
     const state = `export const observeClientRunState = (_observation, service, ...args) => service.observe(...args);`;
-    const specifier = node.source.value === './result-access.mjs'
-      ? 'data:text/javascript;base64,' + Buffer.from(port).toString('base64')
-      : statePort && node.source.value === './client-run-state.mjs'
-        ? 'data:text/javascript;base64,' + Buffer.from(state).toString('base64')
-        : new URL(node.source.value, file).href;
+    const specifier = node.source.value === './client-run-state.mjs'
+      ? 'data:text/javascript;base64,' + Buffer.from(state).toString('base64')
+      : new URL(node.source.value, file).href;
     projected = projected.slice(0, node.source.start) + JSON.stringify(specifier) +
       projected.slice(node.source.end);
   }
@@ -1031,26 +1017,25 @@ async function httpHandlerWithDeliveryPort({statePort = false} = {}) {
 
 test('HTTP read response close releases its original Request when end callback is absent',
   {timeout: 10000}, async () => {
-    const createHandler = await httpHandlerWithDeliveryPort();
     const events = [];
     const finishes = [];
     let handlerSettled = false, originalEndCallback;
     let responseClosed;
     const closed = new Promise(resolve => { responseClosed = resolve; });
-    const handler = createHandler({
+    const handler = createClientHttpHandler({
       authenticate: () => 'principal', authorizeConnection: () => true,
       prepareRequest(operation, original) {
         assert.equal(operation, 'read');
         return {body: original, bindRequest() {}, beforeReply() {},
           finish(terminal) {finishes.push(terminal); events.push('request-finished');}};
       },
-      resultService: {async deliver(request, sink, signal) {
+      async deliverResult(request, sink, signal) {
         assert.equal(request.resultName, 'answer');
         assert.equal(signal.aborted, false);
         await sink.write(Buffer.from('{"value":1}\n'));
         await sink.finish();
         events.push('delivery-port-returned');
-      }},
+      },
     });
     await withServer((request, response) => {
       const end = response.end;
@@ -1095,23 +1080,22 @@ test('HTTP read response close releases its original Request when end callback i
 // The same whole-handler component, with real ServerResponse callback/close
 // events and explicit delivery/preparation ports; no Result authority is issued.
 async function httpReadEndSettlement(mode) {
-  const createHandler = await httpHandlerWithDeliveryPort();
   const primary = new Error('OriginalResponseFailure');
   const late = new Error('LateNativeCallbackFailure');
   const finishes = [], destroys = [], physicalErrors = [];
   let originalCallback, nativeCallbacks = 0, responseObject;
   let ended;
   const handlerEnded = new Promise(resolve => { ended = resolve; });
-  const handler = createHandler({
+  const handler = createClientHttpHandler({
     authenticate: () => 'principal', authorizeConnection: () => true,
     prepareRequest(_operation, original) {
       return {body: original, bindRequest() {}, beforeReply() {},
         finish(terminal) {finishes.push(terminal);}};
     },
-    resultService: {async deliver(_request, sink) {
+    async deliverResult(_request, sink) {
       await sink.write(Buffer.from('{"value":1}\n'));
       await sink.finish();
-    }},
+    },
   });
   await withServer((request, response) => {
     responseObject = response;
@@ -1185,7 +1169,6 @@ for (const operation of ['read', 'result-describe', 'delivery-attempt']) {
     {timeout: 10000}, async () => {
       // Actual ingress and registry association, with explicit service and
       // preparation ports. This does not issue Core capacity or a real Run.
-      const createHandler = await httpHandlerWithDeliveryPort();
       const registry = createEmbeddedHostRegistry(() => true);
       const host = {}, installation = {}, originals = {host, installation, generation: host};
       registry.registerPreparation(host, installation, host);
@@ -1204,20 +1187,22 @@ for (const operation of ['read', 'result-describe', 'delivery-attempt']) {
       const atService = request => {
         assert.strictEqual(registry.originalSourceRequest(host, installation, host, request),
           originalRequest);
-        assert.deepEqual(request.indexKey, originalRequest.ref);
+        assert.deepEqual(operation === 'delivery-attempt' ? request.ref : request.indexKey, originalRequest.ref);
         assert.equal(request.principalId, originalRequest.principalId);
         assert.equal(request.resultName, originalRequest.resultName);
         assert.equal(request.attemptId, originalRequest.attemptId);
         entered.push(request);
         throw primary;
       };
-      const handler = createHandler({
+      const handler = createClientHttpHandler({
         authenticate: () => 'original-principal', authorizeConnection: () => true,
         prepareRequest(actual, request) {
           originalRequest = request;
           return prepare(actual, request);
         },
-        resultService: {deliver: atService, describe: atService, inspectDelivery: atService},
+        ...(operation === 'result-describe' ? {describeResult: atService} : {}),
+        ...(operation === 'delivery-attempt' ? {deliveryAttempt: atService} : {}),
+        ...(operation === 'read' ? {deliverResult: atService} : {}),
       });
       await withServer(handler, async base => {
         const response = await fetch(`${base}/actql/client/0.1/${operation}`, {
@@ -1244,18 +1229,17 @@ for (const operation of ['read', 'result-describe', 'delivery-attempt']) {
 
 test('HTTP Result bind failure prevents service entry and finishes only its original Request',
   {timeout: 10000}, async () => {
-    const createHandler = await httpHandlerWithDeliveryPort();
     const primary = new Error('OriginalResultRequestBindFailure');
     const terminals = [];
     let services = 0, binds = 0;
-    const handler = createHandler({
+    const handler = createClientHttpHandler({
       authenticate: () => 'original-principal', authorizeConnection: () => true,
       prepareRequest(_operation, body) {
         return {body, beforeReply() {assert.fail('Failed bind cannot publish');},
           bindRequest() {binds++; throw primary;},
           finish(terminal) {terminals.push(terminal);}};
       },
-      resultService: {deliver() {services++; assert.fail('UnboundResultService');}},
+      deliverResult() {services++; assert.fail('UnboundResultService');},
     });
     await withServer(handler, async base => {
       const response = await fetch(`${base}/actql/client/0.1/read`, {
@@ -1277,7 +1261,7 @@ test('HTTP status service binds its prepared Request before fallback observation
   {timeout: 10000}, async () => {
     // The same whole handler and actual registry, with only this observation
     // service entrance selected as a port. No Run state authority is issued.
-    const createHandler = await httpHandlerWithDeliveryPort({statePort: true});
+    const createHandler = await httpHandlerWithStatePort();
     const registry = createEmbeddedHostRegistry(() => true);
     const host = {}, installation = {}, originals = {host, installation, generation: host};
     registry.registerPreparation(host, installation, host);

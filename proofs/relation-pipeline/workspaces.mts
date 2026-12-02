@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import { createOwnedScratch } from '../../scripts/owned-scratch.mjs';
-import { hash, snapshot } from './inventory.mjs';
+import { hash, snapshot, snapshotDirectories } from './inventory.mjs';
 
 type SourceSnapshot = { sources: Record<string, string>; digest: string };
 type WorkspaceRole = 'normal' | 'pristine' | 'mutable';
@@ -27,7 +27,6 @@ function rejectLinks(path: string): void {
   assert(!entry.isSymbolicLink(), 'Linked source or build path is not isolated');
   if (entry.isDirectory()) for (const child of readdirSync(path)) rejectLinks(join(path, child));
 }
-const sourceDirectories = ['src', 'vendor', 'proofs/bounded-session', 'proofs/relation-chain', 'proofs/relation-capacity', 'proofs/relation-pipeline'];
 export function workspaceIdentity<Role extends WorkspaceRole>(
   root: string, role: Role, expectedSource: SourceSnapshot | null = null,
 ): WorkspaceIdentity<Role> {
@@ -40,7 +39,7 @@ export function workspaceIdentity<Role extends WorkspaceRole>(
       const current = lstatSync(path);
       assert(!current.isSymbolicLink() && current.isDirectory() && current.dev === identity.dev && current.ino === identity.ino
         && realpathSync(root) === path, 'Execution workspace was replaced');
-      for (const directory of sourceDirectories) rejectLinks(join(path, directory));
+      for (const directory of snapshotDirectories) if (existsSync(join(path, directory))) rejectLinks(join(path, directory));
       const build = join(path, '_build');
       if (existsSync(build)) {
         rejectLinks(build);

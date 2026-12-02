@@ -13,20 +13,95 @@ pub(all) struct ClientLocalInitializationPhysical {
 }
 
 ///|
-pub fn client_local_initialization_record_body(
-  fields : Array[String],
-) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
-  let keys = [
+fn client_local_initialization_record_keys() -> Array[String] {
+  [
     "account_id", "configuration_cid", "content_cid", "nonce", "parent_device", "parent_inode",
     "root_device", "root_inode", "settings_cid", "source_device", "source_file",
     "source_inode", "source_path", "source_root_device", "source_root_inode", "source_size",
     "state_name", "version",
   ]
-  if fields.length() != keys.length() {
+}
+
+///|
+fn client_local_initialization_nonce_valid(nonce : String) -> Bool {
+  if nonce.length() != 64 {
+    return false
+  }
+  for index in 0..<nonce.length() {
+    let char = nonce[index]
+    if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f')) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Borrow the nonce from the closed marker. The caller still reconstructs
+/// and compares the complete marker against its current physical originals.
+pub fn client_local_initialization_record_nonce(
+  body : Bytes,
+) -> Result[String, ClientLocalOriginalCodecIssue] {
+  client_local_original_record_fields(
+    body,
+    client_local_initialization_record_keys(),
+  ).bind(fields => {
+    let nonce = fields[3]
+    if client_local_initialization_nonce_valid(nonce) {
+      Ok(nonce)
+    } else {
+      Err(InvalidOriginal)
+    }
+  })
+}
+
+///|
+// The closed marker owns the manifest identity before any role is selected.
+fn client_local_initialization_record_settings_cid(
+  body : Bytes,
+) -> Result[String, ClientLocalOriginalCodecIssue] {
+  client_local_original_record_fields(
+    body,
+    client_local_initialization_record_keys(),
+  ).map(fields => fields[8])
+}
+
+///|
+/// Encode the common preimage using the original owner's content digests.
+pub fn client_local_initialization_record_body(
+  account : @authorization.AdmittedAccountConfiguration,
+  physical : ClientLocalInitializationPhysical,
+  content_cid~ : String,
+  settings_cid~ : String,
+) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
+  guard client_local_initialization_nonce_valid(physical.nonce) &&
+    physical.source_generation.2 >= 0L else {
     return Err(InvalidOriginal)
   }
+  let fields = [
+    account.account_id(),
+    account.configuration_cid(),
+    content_cid,
+    physical.nonce,
+    physical.parent.0.to_string(),
+    physical.parent.1.to_string(),
+    physical.root.0.to_string(),
+    physical.root.1.to_string(),
+    settings_cid,
+    physical.source_generation.0.to_string(),
+    physical.source_file,
+    physical.source_generation.1.to_string(),
+    physical.source_path,
+    physical.source_root.0.to_string(),
+    physical.source_root.1.to_string(),
+    physical.source_generation.2.to_string(),
+    physical.state_name,
+    "actql-native-local-host-initialization/0.1",
+  ]
   client_local_original_record_body(
-    keys.mapi((index, key) => (key, fields[index])),
+    client_local_initialization_record_keys().mapi((index, key) => {
+      (key, fields[index])
+    }),
   )
 }
 
@@ -55,7 +130,7 @@ pub fn client_local_journal_custody_record(
     ("device", generation.0.to_string()),
     ("inode", generation.1.to_string()),
     ("intent_cid", intent_cid),
-    ("version", "actql-native-local-journal-custody/0.1"),
+    ("version", CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION),
   ])
 }
 
@@ -69,46 +144,53 @@ pub fn client_local_initialization_body(
   settings_original : Bytes,
   physical : ClientLocalInitializationPhysical,
 ) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
-  if physical.nonce.length() != 64 ||
-    physical.source_generation.2 < 0L ||
-    physical.source_generation.2 != account_original.length().to_int64() ||
-    account_original.length() > 1048576 ||
-    settings_original.length() > 8192 {
+  client_local_initialization_body_for_installation(
+    account,
+    account_original,
+    settings_original,
+    physical,
+    allow_prepared_wire=false,
+  )
+}
+
+///|
+fn client_local_initialization_body_for_installation(
+  account : @authorization.AdmittedAccountConfiguration,
+  account_original : Bytes,
+  settings_original : Bytes,
+  physical : ClientLocalInitializationPhysical,
+  allow_prepared_wire~ : Bool,
+) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
+  let account_size = account_original.length()
+  let oversized = account_size > @authorization.MAX_CONFIG_INPUT_BYTES
+  if physical.source_generation.2 != account_size.to_int64() ||
+    settings_original.length() > 8192 ||
+    (
+      oversized &&
+      (!allow_prepared_wire || !account.original_wire_was_prepared())
+    ) {
     return Err(InvalidOriginal)
   }
-  for index in 0..<physical.nonce.length() {
-    let char = physical.nonce[index]
-    if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f')) {
+  // An already admitted wire keeps the actual immutable original. Typed
+  // admission and other same-CID encodings still use the existing proof.
+  if !account.retains_original_bytes(account_original) {
+    if oversized {
+      return Err(InvalidOriginal)
+    }
+    let wire = @utf8.decode(account_original) catch {
+      _ => return Err(InvalidOriginal)
+    }
+    guard @authorization.admit_account_configuration_json(wire) is Ok(original) &&
+      original.configuration_cid() == account.configuration_cid() else {
       return Err(InvalidOriginal)
     }
   }
-  let wire = @utf8.decode(account_original) catch {
-    _ => return Err(InvalidOriginal)
-  }
-  guard @authorization.admit_account_configuration_json(wire) is Ok(original) &&
-    original.configuration_cid() == account.configuration_cid() else {
-    return Err(InvalidOriginal)
-  }
-  client_local_initialization_record_body([
-    account.account_id(),
-    account.configuration_cid(),
-    "sha256:" + @sha.hex(account_original),
-    physical.nonce,
-    physical.parent.0.to_string(),
-    physical.parent.1.to_string(),
-    physical.root.0.to_string(),
-    physical.root.1.to_string(),
-    "sha256:" + @sha.hex(settings_original),
-    physical.source_generation.0.to_string(),
-    physical.source_file,
-    physical.source_generation.1.to_string(),
-    physical.source_path,
-    physical.source_root.0.to_string(),
-    physical.source_root.1.to_string(),
-    physical.source_generation.2.to_string(),
-    physical.state_name,
-    "actql-native-local-host-initialization/0.1",
-  ])
+  client_local_initialization_record_body(
+    account,
+    physical,
+    content_cid="sha256:" + @sha.hex(account_original),
+    settings_cid="sha256:" + @sha.hex(settings_original),
+  )
 }
 
 ///|

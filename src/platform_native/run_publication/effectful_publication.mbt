@@ -140,7 +140,10 @@ fn validate_existing_effectful_commit(
   evidence : NativeEffectfulPublicationEvidence,
   request : @publication.PublicationContract,
   index : @publication.PublicationContract,
-) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
+) -> Result[
+  (@publication.PublicationContract, NativeRunPublicationResult),
+  NativeRunPublicationIssue,
+] {
   match require_effectful_publication_materials(service, evidence) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -187,22 +190,30 @@ fn validate_existing_effectful_commit(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  Ok({
+  let validated : NativeRunPublicationResult = {
     public_index_entry_cid: @publication.publication_contract_identity(index),
     publication_request_cid: projected.publication_request_cid,
     publication_attempt_cid: projected.publication_attempt_cid,
     committed: false,
     idempotent: true,
-  })
+  }
+  Ok((stored_attempt, validated))
 }
 
 ///|
-fn inspect_existing_effectful_commit(
+fn observe_existing_effectful_commit(
   service : NativeRunPublicationService,
   evidence : NativeEffectfulPublicationEvidence,
   intent : NativeRunPublicationIntent,
   request : @publication.PublicationContract,
-) -> Result[NativeRunPublicationResult?, NativeRunPublicationIssue] {
+) -> Result[
+  (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    NativeRunPublicationResult,
+  )?,
+  NativeRunPublicationIssue,
+] {
   let existing = match
     store_result(
       service.store.inspect_committed_publication(
@@ -219,30 +230,93 @@ fn inspect_existing_effectful_commit(
   }
   match existing {
     None => Ok(None)
-    Some(index) => {
+    Some(index) =>
       // This is a stored validator-admitted index, including a legitimate
       // earlier attempt of this original request. Do not expose unvalidated
       // retained references to the Host publication callback.
-      let validated = match
-        validate_existing_effectful_commit(service, evidence, request, index) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      match
-        authorize(
+      validate_existing_effectful_commit(service, evidence, request, index).map(validated => {
+          Some((validated.0, index, validated.1))
+        },
+      )
+  }
+}
+
+///|
+// The cancellation owner can only observe; it never enters attempt issuance.
+fn inspect_existing_effectful_commit(
+  service : NativeRunPublicationService,
+  evidence : NativeEffectfulPublicationEvidence,
+  intent : NativeRunPublicationIntent,
+  request : @publication.PublicationContract,
+) -> Result[NativeRunPublicationResult?, NativeRunPublicationIssue] {
+  match observe_existing_effectful_commit(service, evidence, intent, request) {
+    Ok(None) => Ok(None)
+    Err(issue) => Err(issue)
+    Ok(Some((attempt, index, result))) => {
+      let scope = match
+        native_publication_publisher_scope(
           service,
           intent,
           evidence.run_definition,
           request,
-          "return_committed",
-          Some(index),
         ) {
-        Ok(_) => ()
+        Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      Ok(Some(validated))
+      scope
+      .bind_attempt(request, attempt)
+      .bind(port => {
+        port
+        .check(
+          request,
+          attempt,
+          scope.store_authority,
+          ReturnCommitted,
+          Some(index),
+        )
+        .map_err(scope.denied)
+      })
+      .map(_ => Some(result))
     }
   }
+}
+
+///|
+fn drive_native_effectful_publication_request(
+  service : NativeRunPublicationService,
+  evidence : NativeEffectfulPublicationEvidence,
+  intent : NativeRunPublicationIntent,
+  request : @publication.PublicationContract,
+  issue_attempt : () -> Result[
+    @publication.PublicationContract,
+    NativeRunPublicationIssue,
+  ],
+  committed_at : String,
+) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
+  let scope = match
+    native_publication_publisher_scope(
+      service,
+      intent,
+      evidence.run_definition,
+      request,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  @publication.drive_publication_publisher_request(
+    request,
+    scope.store_authority,
+    scope.current,
+    scope.authorize,
+    scope.denied,
+    () => observe_existing_effectful_commit(service, evidence, intent, request),
+    issue_attempt,
+    (port, attempt) => {
+      commit_new_effectful_run_native(
+        service, evidence, intent, request, attempt, committed_at, scope, port,
+      )
+    },
+  )
 }
 
 ///|
@@ -253,6 +327,8 @@ fn commit_new_effectful_run_native(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   committed_at : String,
+  scope : NativePublicationPublisherScope,
+  port : @publication.PublicationPublisherPort,
 ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
   match require_effectful_publication_materials(service, evidence) {
     Ok(_) => ()
@@ -279,7 +355,13 @@ fn commit_new_effectful_run_native(
     Err(issue) => return Err(issue)
   }
   commit_effectful_index_native(
-    service, evidence, intent, request, attempt, index,
+    service,
+    evidence,
+    intent,
+    request,
+    attempt,
+    index,
+    () => Ok((scope, port)),
   )
 }
 
@@ -291,67 +373,58 @@ fn commit_effectful_index_native(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index : @publication.PublicationContract,
+  bind_in_original_fence : () -> Result[
+    (NativePublicationPublisherScope, @publication.PublicationPublisherPort),
+    NativeRunPublicationIssue,
+  ],
   recover_prepared? : (() -> Bool)? = None,
 ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
   (service.commit_guard)(() => {
-    match
-      authorize(
-        service,
-        intent,
-        evidence.run_definition,
-        request,
-        "commit",
-        Some(index),
-      ) {
-      Ok(_) => ()
+    let (scope, port) = match bind_in_original_fence() {
+      Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    let committed = service.store.commit_publication(
-      evidence.run_definition,
-      evidence.invocation,
-      evidence.definitions,
-      evidence.artifacts,
-      evidence.derivations,
-      evidence.orderings,
-      evidence.retentions,
-      evidence.bindings,
-      evidence.binding_schema_wires,
-      evidence.manifest,
-      evidence.receipt,
-      evidence.captured_run,
+    port.drive_commit(
       request,
       attempt,
+      scope.store_authority,
       index,
-      service.max_wire_bytes,
-      service.max_nodes,
-      service.max_depth,
-      effectful=Some(evidence.final_evidence),
-      recover_prepared~,
-    )
-    match committed {
-      Ok(value) =>
-        Ok({
-          public_index_entry_cid: value.public_index_entry_cid,
-          publication_request_cid: @publication.publication_contract_identity(
-            request,
-          ),
-          publication_attempt_cid: @publication.publication_contract_identity(
-            attempt,
-          ),
-          committed: value.committed,
-          idempotent: value.idempotent,
-        })
-      Err(@store.PublicationCommitConflict) if recover_prepared is Some(_) =>
-        Err(CommitConflict)
-      Err(@store.PublicationCommitConflict) =>
-        match
-          inspect_existing_effectful_commit(service, evidence, intent, request) {
-          Ok(Some(value)) => Ok(value)
-          Ok(None) => Err(CommitConflict)
-          Err(issue) => Err(issue)
+      scope.denied,
+      () => {
+        let committed = service.store.commit_publication(
+          evidence.run_definition,
+          evidence.invocation,
+          evidence.definitions,
+          evidence.artifacts,
+          evidence.derivations,
+          evidence.orderings,
+          evidence.retentions,
+          evidence.bindings,
+          evidence.binding_schema_wires,
+          evidence.manifest,
+          evidence.receipt,
+          evidence.captured_run,
+          request,
+          attempt,
+          index,
+          service.max_wire_bytes,
+          service.max_nodes,
+          service.max_depth,
+          effectful=Some(evidence.final_evidence),
+          recover_prepared~,
+        )
+        match native_publication_physical_commit(committed, request, attempt) {
+          // The recovery lease binds this exact prepared occurrence.
+          // A different committed index may not replace that occurrence.
+          @publication.DefiniteIndexConflict(issue) if recover_prepared
+            is Some(_) => @publication.Refused(issue)
+          outcome => outcome
         }
-      Err(issue) => Err(Store(issue))
-    }
+      },
+      () => {
+        observe_existing_effectful_commit(service, evidence, intent, request)
+      },
+    )
   })
 }
 
@@ -374,6 +447,16 @@ pub fn commit_recovered_effectful_index_native(
     request,
     attempt,
     index,
+    () => {
+      native_publication_publisher_scope(
+        service,
+        intent,
+        evidence.run_definition,
+        request,
+      ).bind(scope => {
+        scope.bind_attempt(request, attempt).map(port => (scope, port))
+      })
+    },
     recover_prepared=Some(lease_current),
   )
 }
@@ -407,56 +490,36 @@ pub fn commit_prepared_effectful_run_publication_native(
     @publication.publication_contract_identity(preparation.request) {
     return Err(CommitConflict)
   }
-  match
-    authorize(
-      service,
-      intent,
-      evidence.run_definition,
-      preparation.request,
-      "request",
-      None,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  match
-    inspect_existing_effectful_commit(
-      service,
-      evidence,
-      intent,
-      preparation.request,
-    ) {
-    Ok(Some(value)) => return Ok(value)
-    Ok(None) => ()
-    Err(issue) => return Err(issue)
-  }
-  let expected_attempt = match
-    issuance_result(
-      @publication.issue_publication_attempt(
-        preparation.request,
-        evidence.run_definition,
-        occurrence.attempt_id,
-        occurrence.fence_cid,
-        occurrence.external_idempotency_key,
-        occurrence.started_at,
-        service.max_wire_bytes,
-        service.max_nodes,
-        service.max_depth,
-      ),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if @publication.publication_contract_identity(expected_attempt) !=
-    @publication.publication_contract_identity(preparation.attempt) {
-    return Err(CommitConflict)
-  }
-  commit_new_effectful_run_native(
+  drive_native_effectful_publication_request(
     service,
     evidence,
     intent,
     preparation.request,
-    preparation.attempt,
+    () => {
+      let expected_attempt = match
+        issuance_result(
+          @publication.issue_publication_attempt(
+            preparation.request,
+            evidence.run_definition,
+            occurrence.attempt_id,
+            occurrence.fence_cid,
+            occurrence.external_idempotency_key,
+            occurrence.started_at,
+            service.max_wire_bytes,
+            service.max_nodes,
+            service.max_depth,
+          ),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if @publication.publication_contract_identity(expected_attempt) !=
+        @publication.publication_contract_identity(preparation.attempt) {
+        Err(CommitConflict)
+      } else {
+        Ok(preparation.attempt)
+      }
+    },
     occurrence.committed_at,
   )
 }
@@ -485,46 +548,26 @@ pub fn publish_effectful_run_native(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match
-    authorize(
-      service,
-      intent,
-      evidence.run_definition,
-      request,
-      "request",
-      None,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  match inspect_existing_effectful_commit(service, evidence, intent, request) {
-    Ok(Some(value)) => return Ok(value)
-    Ok(None) => ()
-    Err(issue) => return Err(issue)
-  }
-  let attempt = match
-    issuance_result(
-      @publication.issue_publication_attempt(
-        request,
-        evidence.run_definition,
-        occurrence.attempt_id,
-        occurrence.fence_cid,
-        occurrence.external_idempotency_key,
-        occurrence.started_at,
-        service.max_wire_bytes,
-        service.max_nodes,
-        service.max_depth,
-      ),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  commit_new_effectful_run_native(
+  drive_native_effectful_publication_request(
     service,
     evidence,
     intent,
     request,
-    attempt,
+    () => {
+      issuance_result(
+        @publication.issue_publication_attempt(
+          request,
+          evidence.run_definition,
+          occurrence.attempt_id,
+          occurrence.fence_cid,
+          occurrence.external_idempotency_key,
+          occurrence.started_at,
+          service.max_wire_bytes,
+          service.max_nodes,
+          service.max_depth,
+        ),
+      )
+    },
     occurrence.committed_at,
   )
 }

@@ -315,6 +315,25 @@ test "read grant and attempt bind an exact committed Result" {
     256,
     16,
   ).unwrap()
+  let authorization = delivery_test_cid("b")
+  let ceiling = delivery_test_cid("a")
+  let egress = delivery_test_cid("c")
+  let foreign = delivery_test_cid("d")
+  assert_true(
+    result_read_grant_matches_evidence(grant, authorization, ceiling, egress),
+  )
+  assert_false(
+    result_read_grant_matches_evidence(grant, foreign, ceiling, egress),
+  )
+  assert_false(
+    result_read_grant_matches_evidence(grant, authorization, foreign, egress),
+  )
+  assert_false(
+    result_read_grant_matches_evidence(grant, authorization, ceiling, foreign),
+  )
+  assert_false(
+    result_read_grant_matches_evidence(manifest, authorization, ceiling, egress),
+  )
   let grant_wire = publication_contract_json(grant)
   assert_true(grant_wire.contains("\"formats\":[\"json\",\"csv\"]"))
   assert_true(
@@ -808,6 +827,43 @@ test "delivery receipt and records preserve attempt occurrence" {
     256,
     16,
   ).unwrap()
+  let (planned_receipt, planned_record) = prepare_result_delivery_success(
+    index,
+    manifest,
+    grant,
+    attempt,
+    streaming,
+    12,
+    "d".repeat(64),
+    "2026-09-18T01:00:01.000Z",
+    32768,
+    256,
+    16,
+  ).unwrap()
+  assert_eq(
+    publication_contract_json(planned_receipt),
+    publication_contract_json(receipt),
+  )
+  assert_eq(
+    publication_contract_json(planned_record),
+    publication_contract_json(succeeded),
+  )
+  assert_true(
+    prepare_result_delivery_success(
+      index,
+      manifest,
+      grant,
+      attempt,
+      succeeded,
+      12,
+      "d".repeat(64),
+      "2026-09-18T01:00:02.000Z",
+      32768,
+      256,
+      16,
+    )
+    is Err(DeliveryIssuanceTransition(DeliveryStateMismatch)),
+  )
   assert_true(
     publication_contract_json(succeeded).contains(
       "\"result_delivery_receipt_cid\":\"" +

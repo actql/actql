@@ -417,7 +417,7 @@ pub fn client_submitted_intent_journal_row_body(
     })
   })
   let (maximum, construction_base) = match before_construction {
-    None => (262144, 0L)
+    None => (CLIENT_SUBMITTED_JOURNAL_BODY_BYTES, 0L)
     Some(_) => {
       // Complete fixed keys/punctuation/version, longest phase and null-key
       // spelling. Variable immutable Strings escape by at most six UTF8 bytes
@@ -448,7 +448,13 @@ pub fn client_submitted_intent_journal_row_body(
         bound < 2147483519L else {
         return Err(CapacityExceeded)
       }
-      (bound.to_int(), base)
+      // Funded status updates keep the same extent as the saved row.
+      let maximum = if run_state_original is Some(_) {
+        Int::min(bound.to_int(), CLIENT_SUBMITTED_JOURNAL_BODY_BYTES)
+      } else {
+        bound.to_int()
+      }
+      (maximum, base)
     }
   }
   try {
@@ -463,7 +469,7 @@ pub fn client_submitted_intent_journal_row_body(
         Int64::min(wire.length().to_int64(), batch_units),
         6L,
       ).unwrap()
-      match reserve(initial.to_int(), 16, 2) {
+      match reserve(Int64::min(initial, maximum.to_int64()).to_int(), 16, 2) {
         Err(issue) => return Err(issue)
         Ok(_) => ()
       }
@@ -566,16 +572,21 @@ pub fn[Plan] client_submitted_run_candidate_wire(
   fields : (String, String, Bytes, Bytes, Bytes),
   issued? : (Int64, Bytes)? = None,
   reference_locator? : (String, Bytes)? = None,
+  run_id_locator? : ClientSavedRunIdLocatorPlan? = None,
   task_materials? : ClientTaskMaterialsOriginal[Plan]? = None,
   preparing_revision~ : Int64,
 ) -> Result[String, ClientJournalEncodingIssue] {
   if preparing_revision < 0L || preparing_revision == 9223372036854775807L {
     return Err(Encoding)
   }
+  if run_id_locator is Some(locator) &&
+    (locator.request_key != fields.0 || locator.submission_key != fields.1) {
+    return Err(Encoding)
+  }
   try {
-    // At most three original chunks add one array and three closed objects.
+    // Allow the checked locator object plus up to three original Task chunks.
     // The existing complete transport byte allowance remains unchanged.
-    let writer = @encode.writer(1048576, 24, 3)
+    let writer = @encode.writer(1048576, 29, 3)
     @encode.begin_object(writer)
     for
       (key, text) in [
@@ -604,6 +615,32 @@ pub fn[Plan] client_submitted_run_candidate_wire(
       @encode.key(writer, "body")
       @encode.string_value(writer, @utf8.decode(body))
       @encode.end_object(writer)
+    }
+    @encode.key(writer, "run_id_locator")
+    match run_id_locator {
+      None => @encode.null_value(writer)
+      Some(locator) => {
+        @encode.begin_object(writer)
+        @encode.key(writer, "key")
+        @encode.string_value(writer, locator.target.key)
+        @encode.key(writer, "expected_revision")
+        match locator.previous {
+          None => @encode.null_value(writer)
+          Some(row) => @encode.string_value(writer, row.revision.to_string())
+        }
+        @encode.key(writer, "expected_body")
+        match locator.previous {
+          None => @encode.null_value(writer)
+          Some(row) => @encode.string_value(writer, @utf8.decode(row.body))
+        }
+        @encode.key(writer, "body")
+        match locator.mutation {
+          None => @encode.null_value(writer)
+          Some(mutation) =>
+            @encode.string_value(writer, @utf8.decode(mutation.body))
+        }
+        @encode.end_object(writer)
+      }
     }
     if task_materials is Some(original) {
       @encode.key(writer, "task_materials")

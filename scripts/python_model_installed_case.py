@@ -138,7 +138,7 @@ def _accept_response_loss(run, consumer, destination, version, env, fixture_root
     secret = secrets.token_urlsafe(24).encode('ascii')
     task = fixture['task_binding']['contract_cid']
     provider = fixture['deployment']['provider.json']['provider_id']
-    store = work / 'project/state/state/client.sqlite3'
+    installation = work / 'project/state'
     record = work / 'original.json'
     with controlled_model_peer(context, checked_request, b'Bearer ' + secret, reply,
                                lose_response=True) as (endpoint, observe):
@@ -177,7 +177,7 @@ def _accept_response_loss(run, consumer, destination, version, env, fixture_root
                 or len(warm_peer.request_hashes) != 1 or warm_peer.rejected
                 or warm_peer.trust_alerts or warm_peer.ambiguous_handshake_failures):
             raise ValueError('Expected one original controlled HTTPS response loss')
-        durable = observe_model_loss(store, warm['run'], warm['submission_cid'], task, provider)
+        durable = observe_model_loss(installation, warm['run'], warm['submission_cid'], task, provider)
         program = work / 'program.json'
         if sha256(program.read_bytes()).hexdigest() != case['program_sha256']:
             raise ValueError('Selected Portable Model Program changed during the response loss')
@@ -188,7 +188,7 @@ def _accept_response_loss(run, consumer, destination, version, env, fixture_root
         if (cold['run'] != warm['run'] or cold['submission_cid'] != warm['submission_cid']
                 or cold['state'] != durable['state']):
             raise ValueError('Cold reconciliation differs from the durably stopped original')
-        if observe_model_loss(store, warm['run'], warm['submission_cid'], task, provider) != durable:
+        if observe_model_loss(installation, warm['run'], warm['submission_cid'], task, provider) != durable:
             raise ValueError('Cold reconciliation changed the original Model Store holdings')
     return {'phases': [warm, cold], 'warm_peer': asdict(warm_peer), 'cold_peer_unchanged': True,
             'original_before_cold': durable, 'cold_original_unchanged': True}
@@ -261,7 +261,7 @@ def accept_installed_portable_model(run, consumer: Path, destination: Path, vers
                         raise ValueError('Expected exactly one controlled Portable Model HTTPS exchange')
                 elif peer != warm_peer:
                     raise ValueError('Cold Saved reached the original controlled Model peer')
-                holdings = observe_model_holdings(work / 'project/state/state/client.sqlite3', observed['run'],
+                holdings = observe_model_holdings(work / 'project/state', observed['run'],
                     fixture['task_binding']['contract_cid'], fixture['deployment']['provider.json']['provider_id'],
                     expected_usage=expected_usage, reservation=reservation)
                 if phase == 'initial':

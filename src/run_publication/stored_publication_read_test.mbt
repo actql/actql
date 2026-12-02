@@ -18,6 +18,9 @@ fn stored_publication_test_load(
   current : () -> Result[Unit, Int],
   max_contracts? : Int = 14,
   max_total_bytes? : Int = 1048576,
+  read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, Int]], Int])? = None,
+  read_captured_run? : ((String, Int) -> Result[Bytes?, Int])? = None,
+  fund_capture? : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)? = None,
 ) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[Int]] {
   let index = fixture.originals[7]
   let projected = project_public_index_read(index).unwrap()
@@ -43,12 +46,55 @@ fn stored_publication_test_load(
     4096,
     32,
     32768,
+    read_group~,
+    read_captured_run~,
+    fund_capture~,
   ).bind(value => {
     match value {
       Some(owner) => Ok(owner)
       None => Err(Missing(index_cid))
     }
   })
+}
+
+///|
+test "stored publication admits a bounded prefix before requesting the rest of its phase" {
+  let fixture = commit_read_fixture()
+  let rows = stored_publication_test_rows(fixture)
+  let index = publication_contract_identity(fixture.originals[7])
+  let mut pages = 0
+  let requested : Map[String, Unit] = Map([])
+  let owner = stored_publication_test_load(
+    fixture,
+    cid => if cid == index { Ok(rows.get(cid)) } else { Err(75) },
+    () => Ok(()),
+    read_group=Some(keys => {
+      pages += 1
+      let count = if pages == 1 { 3 } else { keys.length() }
+      let bodies = []
+      for ordinal in 0..<count {
+        let key = keys[ordinal]
+        if requested.contains(key) {
+          return Err(76)
+        }
+        requested[key] = ()
+        bodies.push(Ok(rows.get(key).map(text => @utf8.encode(text))))
+      }
+      Ok(bodies)
+    }),
+  ).unwrap()
+  assert_eq(pages, 5)
+  assert_eq(requested.length(), 13)
+  commit_read_complete(owner, 64) |> ignore
+  let view = owner.finish_view().unwrap()
+  for ordinal in 0..<14 {
+    assert_eq(
+      publication_contract_json(owner.view_contract(view, ordinal).unwrap()),
+      publication_contract_json(fixture.originals[ordinal]),
+    )
+  }
+  owner.release_view(view).unwrap()
+  fixture.preparation.cancel()
 }
 
 ///|
@@ -69,7 +115,8 @@ test "stored publication reads and validates every original body before Result s
     },
   ).unwrap()
   assert_eq(calls.length(), 14)
-  assert_true(checks >= calls.length() * 2 + 2)
+  // Entry, the index key, each actual contract body, and final return.
+  assert_eq(checks, calls.length() + 3)
   for original in fixture.originals {
     assert_eq(
       calls
@@ -285,5 +332,174 @@ test "stored publication distinguishes absent index from malformed or missing or
     })
     is Err(References),
   )
+  fixture.preparation.cancel()
+}
+
+///|
+test "stored publication refuses revocation in each physical contract read before another read" {
+  let fixture = commit_read_fixture()
+  let rows = stored_publication_test_rows(fixture)
+  for revoked_at in 1..<=rows.length() {
+    let mut reads = 0
+    let result = stored_publication_test_load(
+      fixture,
+      cid => {
+        reads += 1
+        Ok(rows.get(cid))
+      },
+      () => if reads >= revoked_at { Err(73) } else { Ok(()) },
+    )
+    assert_true(result is Err(Read(73)))
+    assert_eq(reads, revoked_at)
+  }
+  fixture.preparation.cancel()
+}
+
+///|
+test "funded stored capture reads only the indexed original within remaining bytes" {
+  let fixture = commit_read_fixture()
+  let rows = stored_publication_test_rows(fixture)
+  let capture = fixture.originals[4]
+  assert_eq(publication_contract_name(capture), "captured_run")
+  let capture_cid = publication_contract_identity(capture)
+  let capture_body = @utf8.encode(publication_contract_json(capture))
+  let index_cid = publication_contract_identity(fixture.originals[7])
+  let max_total_bytes = 65536
+  for mode in 0..<4 {
+    let mut consumed = @utf8.encode(index_cid).length()
+    let mut capture_calls = 0
+    let mut ordinary_calls_after_capture = 0
+    let mut current = true
+    let outcome = stored_publication_test_load(
+      fixture,
+      cid => {
+        guard cid != capture_cid else {
+          abort("ordinary read copied the indexed Capture")
+        }
+        if capture_calls != 0 {
+          ordinary_calls_after_capture += 1
+        }
+        let body = rows[cid]
+        consumed += @utf8.encode(body).length()
+        Ok(Some(body))
+      },
+      () => if current { Ok(()) } else { Err(78) },
+      max_total_bytes~,
+      read_captured_run=Some((cid, remaining) => {
+        capture_calls += 1
+        guard cid == capture_cid &&
+          remaining == max_total_bytes - consumed &&
+          remaining >= capture_body.length() else {
+          abort("expected the indexed Capture and remaining graph extent")
+        }
+        match mode {
+          0 => Ok(Some(capture_body))
+          1 => Err(77)
+          2 => {
+            current = false
+            Ok(Some(capture_body))
+          }
+          _ => Ok(Some(Bytes::make(remaining + 1, 0)))
+        }
+      }),
+    )
+    assert_eq(capture_calls, 1)
+    match mode {
+      0 => {
+        let owner = outcome.unwrap()
+        commit_read_complete(owner, 64) |> ignore
+        let view = owner.finish_view().unwrap()
+        assert_eq(
+          publication_contract_json(owner.view_contract(view, 4).unwrap()),
+          publication_contract_json(capture),
+        )
+        owner.release_view(view).unwrap()
+      }
+      1 => assert_true(outcome is Err(Read(77)))
+      2 => assert_true(outcome is Err(Read(78)))
+      _ => assert_true(outcome is Err(Bounds))
+    }
+    if mode != 0 {
+      assert_eq(ordinary_calls_after_capture, 0)
+    }
+  }
+  fixture.preparation.cancel()
+}
+
+///|
+test "separately bounded stored Capture requires construction funding after its current read" {
+  let fixture = commit_read_fixture()
+  let rows = stored_publication_test_rows(fixture)
+  let original = fixture.originals[4]
+  let capture_cid = publication_contract_identity(original)
+  let body = @utf8.encode(publication_contract_json(original))
+  for mode in 0..<4 {
+    let extent = if mode == 2 { body.length() - 1 } else { body.length() }
+    let mut capture_reads = 0
+    let mut construction_calls = 0
+    let mut later_reads = 0
+    let mut current = true
+    let outcome = stored_publication_test_load(
+      fixture,
+      cid => {
+        guard cid != capture_cid else {
+          abort("ordinary read copied the indexed Capture")
+        }
+        if capture_reads != 0 {
+          later_reads += 1
+        }
+        Ok(rows.get(cid))
+      },
+      () => if current { Ok(()) } else { Err(79) },
+      read_captured_run=Some((cid, limit) => {
+        guard cid == capture_cid && limit == extent else {
+          abort("expected the indexed Capture and its separate extent")
+        }
+        capture_reads += 1
+        if mode == 3 {
+          current = false
+        }
+        Ok(Some(body))
+      }),
+      fund_capture=Some(
+        (
+          extent,
+          inventory => {
+            guard current &&
+              capture_reads == 1 &&
+              inventory.record_headers > 0L &&
+              inventory.owned_wire_bytes >= body.length().to_int64() else {
+              abort(
+                "expected the funded constructor for the same current Capture",
+              )
+            }
+            construction_calls += 1
+            mode != 1
+          },
+        ),
+      ),
+    )
+    assert_eq(capture_reads, 1)
+    assert_eq(construction_calls, if mode < 2 { 1 } else { 0 })
+    if mode == 0 {
+      let owner = outcome.unwrap()
+      commit_read_complete(owner, 64) |> ignore
+      let view = owner.finish_view().unwrap()
+      assert_eq(
+        publication_contract_identity(owner.view_contract(view, 4).unwrap()),
+        capture_cid,
+      )
+      owner.release_view(view).unwrap()
+    } else {
+      assert_eq(later_reads, 0)
+      assert_true(
+        if mode == 3 {
+          outcome is Err(Read(79))
+        } else {
+          outcome is Err(Bounds)
+        },
+      )
+    }
+  }
   fixture.preparation.cancel()
 }

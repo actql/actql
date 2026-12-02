@@ -8,6 +8,7 @@ import {
   "actql/actql/platform_native/publication_store",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
+  "actql/actql/platform_native/trusted_clock",
   "actql/actql/remote_credential",
 }
 
@@ -16,7 +17,7 @@ pub fn admit_native_local_signing_key_selection(String) -> Result[NativeLocalSig
 
 pub fn admit_signed_native_credential_grant(@signature.Library, @remote_credential.RemoteCredentialSignatureEnvelope, Array[NativeCredentialAuthority]) -> Result[@remote_credential.RemoteCredentialGrant, NativeCredentialResourceIssue]
 
-pub fn bind_native_local_preparation_raw_lookup(@sqlite.Database, NativeLocalPreparationRawStore, @remote_credential.LocalPreparationCredentialGrant, @remote_credential.LocalPreparationCredentialScope, (NativeLocalPreparationCredentialAuthorization) -> Bool, () -> Bool) -> Result[NativeLocalPreparationRawLookup, NativeCredentialResourceIssue]
+pub fn bind_native_local_preparation_raw_lookup(@sqlite.Database, NativeLocalPreparationRawStore, @remote_credential.LocalPreparationCredentialGrant, @remote_credential.LocalPreparationCredentialScope, (NativeLocalPreparationCredentialAuthorization) -> Bool, () -> Bool, access? : @trusted_clock.NativeTrustedClockJournalAccess?) -> Result[NativeLocalPreparationRawLookup, NativeCredentialResourceIssue]
 
 pub fn bind_native_local_preparation_raw_store(@publication_store.Store, @signature.Library, Bytes) -> Result[NativeLocalPreparationRawStore, NativeCredentialResourceIssue]
 
@@ -54,9 +55,9 @@ pub fn native_local_signing_key_selection_allows_kind(NativeLocalSigningKeySelec
 
 pub fn native_local_signing_key_selection_projection(NativeLocalSigningKeySelection) -> (Bool, @remote_credential.LocalSigningPurpose, String, String, String, String, String, String)
 
-pub fn prepare_native_local_initial_host_signing_history_candidate(@sqlite.Database, @remote_credential.LocalSigningCredentialGrant) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue]
+pub fn prepare_native_local_initial_host_signing_history_candidate(@sqlite.Database, @remote_credential.LocalSigningCredentialGrant, access? : NativeLocalSigningHistoryReadAccess?) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue]
 
-pub fn prepare_native_local_original_signing_history_candidate(@sqlite.Database, @remote_credential.LocalSigningCredentialGrant) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue]
+pub fn prepare_native_local_original_signing_history_candidate(@sqlite.Database, @remote_credential.LocalSigningCredentialGrant, access? : NativeLocalSigningHistoryReadAccess?) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue]
 
 pub fn prepare_native_local_signing_history_candidate(@sqlite.Database, @remote_credential.LocalSigningCredentialGrant, String) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue]
 
@@ -198,6 +199,13 @@ pub(all) enum NativeLocalSigningHistoryOutcome {
   Failed
   Unknown
 } derive(Eq)
+
+pub(all) struct NativeLocalSigningHistoryReadAccess {
+  database : @sqlite.Database
+  lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
+  read : (String, String) -> Result[@sqlite.NativeJournalValue, @sqlite.NativeSqliteIssue]
+  scan : (String, String) -> Result[@sqlite.NativeJournalEntry, @sqlite.NativeSqliteIssue]
+}
 
 type NativeLocalSigningKeySelection
 

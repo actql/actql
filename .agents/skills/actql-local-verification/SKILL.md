@@ -46,11 +46,9 @@ cross-target CI obligations in [AGENTS.md](../../../AGENTS.md).
 Use the diff and imports to select applicable checks below; this is not a new
 unconditional suite or a complete dependency map.
 
-- Workflow/selector contracts: include their consuming artifact and aggregate
-  fixtures, even when those files were not edited. For example:
-  `node scripts/local-checks.mjs test node -- proofs/relation-pipeline/ci-artifacts.test.mjs scripts/ci-targets.test.mjs scripts/ci-preflight.test.mjs`.
-  Current-source and artifact identities remain required; past commits do not
-  require an additional declaration ledger.
+- Workflow/selector contracts: include their consuming aggregate fixtures,
+  even when those files were not edited. For example:
+  `node scripts/local-checks.mjs test node -- scripts/ci-targets.test.mjs scripts/ci-preflight.test.mjs`.
 - Owned identifiers and schema pins: select their real occurrence/vector
   validators, not only a test accepting the new spelling. For example, select
   `scripts/owned-contract-versions.test.mjs` through the Node wrapper and run

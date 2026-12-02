@@ -279,7 +279,7 @@ jobs:
           npm run build:typescript
       - name: Install pinned MoonBit for source and generation verification only
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -988,7 +988,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ordinary-python-priority-${{ github.sha }}
+          name: ordinary-python-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/ordinary-python-priority/producer.json
             ${{ runner.temp }}/ordinary-python-priority/source.json
@@ -1083,7 +1083,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ordinary-node-priority-${{ github.sha }}
+          name: ordinary-node-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ordinary-node-priority/
           if-no-files-found: warn
           retention-days: 30
@@ -1096,6 +1096,15 @@ jobs:
     permissions:
       contents: read
       actions: read
+    env:
+      PACKAGE_EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      NODE_RESULT: ${{ needs.ordinary-node-priority.result }}
+      PYTHON_RESULT: ${{ needs.ordinary-python-priority.result }}
+      NODE_PACKAGE_RUN_ID: ${{ inputs.package-run-id }}
+      NODE_PACKAGE_ARTIFACT_ID: ${{ inputs.package-artifact-id }}
+      PYTHON_PACKAGE_RUN_ID: ${{ inputs.python-package-run-id }}
+      PYTHON_PACKAGE_ARTIFACT_ID: ${{ inputs.python-package-artifact-id }}
+      PYTHON_PACKAGE_PRODUCER_JOB: ${{ inputs.python-package-producer-job }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -1111,45 +1120,20 @@ jobs:
         if: always()
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: ordinary-node-priority-${{ github.sha }}
+          name: ordinary-node-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ordinary-priority/node
       - name: Download original Python operation reports
         if: always()
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: ordinary-python-priority-${{ github.sha }}
+          name: ordinary-python-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ordinary-priority/python
           merge-multiple: false
       - name: Join unchanged raw platform reports
         if: always()
         run: |
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          import {readFile, mkdir, writeFile} from 'node:fs/promises';
-          import {join} from 'node:path';
-          const root = join(process.env.RUNNER_TEMP, 'ordinary-priority');
-          const nodeSource = JSON.parse(await readFile(join(root, 'node', 'source.json'), 'utf8'));
-          const pythonSource = JSON.parse(await readFile(join(root, 'python', 'source.json'), 'utf8'));
-          const sourceSha = nodeSource.sourceSha;
-          assert.match(sourceSha, /^[0-9a-f]{40}$/);
-          assert.equal(pythonSource.sourceSha, sourceSha, 'Different priority adapter build sources');
-          assert.equal(pythonSource.eventHeadSha, nodeSource.eventHeadSha, 'Different priority event heads');
-          const input = {sourceSha, platforms: {node: [], python: []}};
-          const paths = {
-            node: [join(root, 'node', 'measurement', 'measurements.json')],
-            python: [join(root, 'python', 'measurement', 'measurements.json')],
-          };
-          for (const platform of ['node', 'python']) {
-            for (const path of paths[platform]) {
-              let text;
-              try { text = await readFile(path, 'utf8'); }
-              catch (error) { if (error.code === 'ENOENT') continue; throw error; }
-              input.platforms[platform].push(JSON.parse(text));
-            }
-          }
-          await mkdir(root, {recursive: true});
-          await writeFile(join(root, 'input.json'), JSON.stringify(input, null, 2) + '\n');
-          NODE
+          node scripts/ordinary-priority-evidence.mjs \
+            "$RUNNER_TEMP/ordinary-priority" "$RUNNER_TEMP/ordinary-priority/input.json"
       - name: Require the measured public priority checkpoint
         if: always()
         run: node scripts/operation-performance.mjs --priority-transition "$RUNNER_TEMP/ordinary-priority/input.json" --output "$RUNNER_TEMP/ordinary-priority/assessment.json"
@@ -1157,7 +1141,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ordinary-priority-assessment-${{ github.sha }}
+          name: ordinary-priority-assessment-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ordinary-priority/
           if-no-files-found: warn
           retention-days: 30
@@ -1229,7 +1213,7 @@ jobs:
       - run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
       - name: Install pinned MoonBit
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"

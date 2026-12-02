@@ -69,7 +69,8 @@ async function collectNodeRunStop({ref, journal, store,
   return {cancelled, publicationCommitted, revisionUnchanged: after === before, frame: after};
 }
 
-export async function observeNodeRunCancellation(facts: StopFacts, originalFrame?: RunFrame) {
+export async function observeNodeRunCancellation(facts: StopFacts, originalFrame?: RunFrame):
+    Promise<Awaited<ReturnType<typeof collectNodeRunStop>> | Readonly<{cancelled: false}>> {
   if (typeof facts.journal?.lookupRunDefinition !== 'function' ||
       typeof facts.journal?.lookupReconciliationState !== 'function') return {cancelled: false};
   const before = originalFrame ?? facts.journal.lookupRunDefinition(facts.ref, facts.moon, facts.control);

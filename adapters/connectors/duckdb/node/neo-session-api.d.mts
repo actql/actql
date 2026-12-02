@@ -22,6 +22,7 @@ export interface DuckDBConnection {
   closeSync(): void;
   interrupt(): void;
   run(sql: string): Promise<unknown>;
+  stream(sql: string): Promise<AsyncIterable<DuckDBDataChunk> & {columnNames(): string[]}>;
   runAndReadAll(sql: string): Promise<{
     readonly columnCount: number;
     columnType(index: number): DuckDBType;
@@ -30,10 +31,14 @@ export interface DuckDBConnection {
   }>;
   prepare(sql: string): Promise<DuckDBPreparedStatement>;
   createAppender(table: string, schema?: string | null, catalog?: string | null): Promise<DuckDBAppender>;
-  extractStatements(sql: string): Promise<{
-    readonly count: number;
-    prepare(index: number): Promise<DuckDBPreparedStatement>;
-  }>;
+  extractStatements(sql: string): Promise<DuckDBExtractedStatements>;
+}
+
+export declare const DuckDBExtractedStatements: Readonly<{prototype: DuckDBExtractedStatements}>;
+
+export interface DuckDBExtractedStatements {
+  readonly count: number;
+  prepare(index: number): Promise<DuckDBPreparedStatement>;
 }
 
 export declare const DuckDBAppender: Readonly<{prototype: DuckDBAppender}>;
@@ -98,6 +103,7 @@ export interface DuckDBPreparedStatement {
   bindTimestampMilliseconds(parameterIndex: number, value: {readonly millis: bigint}): void;
   bindTimestampNanoseconds(parameterIndex: number, value: {readonly nanos: bigint}): void;
   bindNull(parameterIndex: number): void;
+  run(): Promise<unknown>;
   runAndReadAll(): Promise<{
     getRows(): DuckDBValue[][];
     getRowObjects(): Record<string, DuckDBValue>[];
@@ -139,6 +145,7 @@ export declare class DuckDBDataChunk {
   readonly rowCount: number;
   getColumnVector(index: number): DuckDBVector;
   getColumnValues(index: number): DuckDBValue[];
+  getRowObjects(columnNames: readonly string[]): Record<string, DuckDBValue>[];
   setColumnValues(index: number, values: readonly DuckDBValue[]): void;
 }
 

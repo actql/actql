@@ -17,14 +17,6 @@ import test_local_submission_append as append_fixture
 from local_abi_declaration_fixture import original_byte_fixture_port
 
 
-def saved_coordinates_wire(definition, name, *, result=0, binding=0):
-    return (bytes((2, result, binding)) + definition.encode('ascii')
-            + hashlib.sha256(name.encode('utf-8')).hexdigest().encode('ascii')
-            + ('sha256:' + 'f' * 64).encode('ascii')
-            + (3).to_bytes(8, 'little', signed=True) + (512).to_bytes(4, 'little')
-            + b'2030-01-01T00:00:00.000Z')
-
-
 class LocalSubmissionLookupTests(unittest.TestCase):
     def submit_body(self, reference):
         intent = {'kind': 'aql', 'input': {'text': 'SELECT 7', 'format': 'sql'},
@@ -218,6 +210,19 @@ class LocalSubmissionLookupTests(unittest.TestCase):
                 restoration=False, pending_saved_result=None):
         fixture = append_fixture.LocalSubmissionAppendTests()
         host, core, calls, _ = fixture.host(Path(directory))
+        if result_name is not None:
+            core._pending_saved_descriptors = {}
+            binding = host._installation.binding
+            inspect_original = binding.inspect_publication
+
+            def inspect_publication(consume, *, _sample_stamp=False, _closed_read=False):
+                # This older opaque bootstrap fixture still owns real SQLite
+                # reads. Its scalar Core has no adopted catalog stamp to lend.
+                return inspect_original(consume)
+
+            transport = patch.object(binding, 'inspect_publication', side_effect=inspect_publication)
+            transport.start()
+            self.addCleanup(transport.stop)
         if result_name is not None or saved_state or restoration:
             # Scalar metadata selects this transport branch only. It does not
             # prove actual SDK Account/profile/Run admission or Core execution.
@@ -226,7 +231,7 @@ class LocalSubmissionLookupTests(unittest.TestCase):
         self.addCleanup(host.close)
         reference = fixture.reference(host)
         base = core._call
-        outputs, sources = {}, {}
+        outputs, sources, saved_planning = {}, {}, {}
         counters = {'produce': 0, 'validate': 0}
 
         def current():
@@ -249,13 +254,31 @@ class LocalSubmissionLookupTests(unittest.TestCase):
                     self.assertLess(args[4], 262144)
                 sources[handle] = args[1]
                 return handle
-            if family == 'submission' and name == 'produce' and args[0] in sources:
+            if (family, name) in (('submission', 'produce'), ('submission', 'advance_saved_read')) and args[0] in sources:
                 counters['produce'] += 1
+                handle = args[0]
+                if result_name is not None:
+                    self.assertEqual((family, name), ('submission', 'advance_saved_read'))
+                    self.assertEqual(args[2:], (0, 0))
+                if result_name is not None and args[1] == 0 and handle in saved_planning:
+                    pending = saved_planning[handle]
+                    if pending is not None:
+                        callbacks = core._journal_callbacks(host._installation.binding._current.ticket)
+                        self.assertIsNone(callbacks.reader)
+                        self.assertFalse(host._installation._store._connection.in_transaction)
+                        saved_planning[handle] = pending - 1 if pending else None
+                        return 1 if pending else 2
                 current()
-                source = core._inputs[sources[args[0]] - 100].payload
+                source = core._inputs[sources[handle] - 100].payload
                 expected = ({'reference': json.dumps(reference, ensure_ascii=False, separators=(',', ':'))}
                             if run_reference is None else run_reference if result_name is None else
                             {**run_reference, "resultName": result_name})
+                if result_name is not None:
+                    selected = json.loads(source)
+                    self.assertEqual(selected['format'], 'jsonl')
+                    self.assertIn(selected['operation'], ('read', 'delivery-attempt'))
+                    self.assertTrue(selected['attemptId'])
+                    expected.update({key: selected[key] for key in ('format', 'operation', 'attemptId')})
                 if type(observed) is dict and 'expectedIntentCid' in observed:
                     submitted = self.submit_body(reference)
                     transported = json.loads(source)
@@ -264,23 +287,17 @@ class LocalSubmissionLookupTests(unittest.TestCase):
                     self.assertEqual(json.loads(transported['intent']),
                         {key: submitted[key] for key in ('kind', 'input', 'parameters')})
                 self.assertEqual(json.loads(source), expected)
-                if pending_saved_result is not None and counters['produce'] <= pending_saved_result:
+                if result_name is not None and handle not in saved_planning:
+                    saved_planning[handle] = pending_saved_result or 0
                     return 1
+                if result_name is not None:
+                    return 0
                 outputs[args[0]] = (observed if isinstance(observed, bytes) else
                                      json.dumps(observed, separators=(',', ':')).encode())
                 return 0
             if family == 'submission' and name == 'validate_append' and args[0] in sources:
                 counters['validate'] += 1
                 current()
-                return 0
-            if family == 'submission' and name == 'retire_output' and args[0] in outputs:
-                self.assertIsNotNone(result_name)
-                ticket = args[0] - 100
-                self.assertTrue(core._lock._is_owned())
-                self.assertEqual(core._inputs[ticket].payload, b'',
-                                 'Original physical output cache must be empty before returning its quote')
-                calls.append((family, name, args))
-                del outputs[args[0]]
                 return 0
             if restoration:
                 # Explicit constructor/current/retirement ports only. These
@@ -305,6 +322,28 @@ class LocalSubmissionLookupTests(unittest.TestCase):
             return base(family, name, *args)
 
         core._call = original_byte_fixture_port(call)
+        if run_reference is not None and result_name is None and not saved_state and not restoration:
+            # Simulate the already admitted output at the bounded transport.
+            # The real guest owns unavailable/foreign decisions.
+            def read_admission(output, active, family, operation, issue):
+                self.assertEqual((family, operation, issue), (
+                    'submission_lookup', 'read_saved_admission', 'read_saved_admission'))
+                self.assertEqual(active.handle, host._installation.binding._current.handle)
+                self.assertEqual(output.limit, 4096)
+                current()
+                counters['produce'] += 1
+                source = core._inputs[sources[output.handle] - 100].payload
+                self.assertEqual(json.loads(source), run_reference)
+                if type(observed) is not dict or observed.get('kind') != 'ready':
+                    raise LocalCoreError(issue, -42)
+                data = observed['admission'].encode('utf-8')
+                if json.loads(data)['ref'] != run_reference:
+                    raise LocalCoreError(issue, -32)
+                return data
+
+            transport = patch.object(core, '_read_closed_projection', side_effect=read_admission)
+            transport.start()
+            self.addCleanup(transport.stop)
         return host, core, calls, counters, reference
 
     def test_ready_lookup_uses_original_admission_without_preparation_or_resend(self):
@@ -466,32 +505,34 @@ class LocalSubmissionLookupTests(unittest.TestCase):
                 'kind': 'ready', 'intentCid': 'sha256:' + 'e' * 64,
                 'admission': json.dumps({'ref': foreign, 'durability': 'durable', 'revision': 7})},
                 run_reference=requested)
-            with self.assertRaisesRegex(ValueError, 'Foreign original Local Run admission'):
+            with self.assertRaises(LocalCoreError) as failure:
                 host._attach_original_run(requested)
+            self.assertEqual(failure.exception.code, -32)
             self.assertFalse(host._run_loans)
             self.assertTrue(host.close())
 
     def test_saved_result_reader_keeps_nominal_owner_without_compiling_or_delivering(self):
         reference = {'namespaceId': 'local', 'authorityScopeCid': 'sha256:' + 'a' * 64,
                      'runDefinitionCid': 'sha256:' + 'd' * 64}
-        packet = saved_coordinates_wire(reference['runDefinitionCid'], 'answer', result=2, binding=7)
         with TemporaryDirectory(prefix='actql-cold-read-') as directory:
-            host, core, calls, counts, _ = self.fixture(directory, packet,
+            host, core, calls, counts, _ = self.fixture(directory, None,
                 run_reference=reference, result_name='answer')
             store = host._installation._store
             with patch.object(store, 'compare_exchange_many_inspected',
                               side_effect=AssertionError('Metadata read must not write or deliver')):
-                output, definition = host._reserve_original_result_read(reference, 'answer')
-                metadata = host._read_original_result_projection(output, definition, 'answer')
-            result, binding, control = metadata
-            self.assertEqual((result, binding), (2, 7))
-            self.assertEqual((control.key, control.generation, control.extent, control.expires_at),
-                             ('sha256:' + 'f' * 64, 3, 512, '2030-01-01T00:00:00.000Z'))
+                output = host._reserve_original_result_read(
+                    reference, 'answer', 'jsonl', 'original-attempt', 'delivery-attempt')
+                host._installation.binding.inspect(lambda current: self.assertEqual(
+                    core.advance_saved_read_operation(output, current, descriptor=False), (1, None)))
+                self.assertEqual(core.advance_saved_read_operation(output, descriptor=False), (2, None))
+                host._installation.binding.inspect(lambda current: self.assertEqual(
+                    core.advance_saved_read_operation(output, current, descriptor=False), (0, None)))
+            self.assertEqual(core._inputs[output.ticket].payload, b'')
             self.assertIs(core._loans[output.ticket], output)
             self.assertIs(host._projections[-1], output)
             self.assertFalse(host._run_loans)
             self.assertFalse(host._prepared_inputs)
-            self.assertEqual(counts, {'produce': 1, 'validate': 0})
+            self.assertEqual(counts, {'produce': 3, 'validate': 0})
             self.assertFalse(any(family in ('program', 'compute', 'publication')
                                  for family, _, _ in calls))
             with patch.object(core, 'close_submission_lookup', return_value=False):
@@ -503,22 +544,28 @@ class LocalSubmissionLookupTests(unittest.TestCase):
     def test_saved_result_reader_rejects_changed_selection_with_same_cleanup_carrier(self):
         reference = {'namespaceId': 'local', 'authorityScopeCid': 'sha256:' + 'a' * 64,
                      'runDefinitionCid': 'sha256:' + 'd' * 64}
-        definition = reference['runDefinitionCid']
-        original = saved_coordinates_wire(definition, 'answer')
-        variants = (saved_coordinates_wire(definition, 'foreign'),
-                    saved_coordinates_wire('sha256:' + 'e' * 64, 'answer'),
-                    saved_coordinates_wire(definition, 'answer', binding=8),
-                    b'\x01' + original[1:], original[:-1])
-        for packet in variants:
-            with self.subTest(packet=packet), TemporaryDirectory(prefix='actql-cold-foreign-') as directory:
-                host, core, _, _, _ = self.fixture(directory, packet,
-                    run_reference=reference, result_name='answer')
-                output, definition = host._reserve_original_result_read(reference, 'answer')
-                with self.assertRaisesRegex(ValueError, 'Foreign original saved Local Result'):
-                    host._read_original_result_projection(output, definition, 'answer')
-                self.assertIs(host._projections[-1], output)
-                self.assertIs(core._loans[output.ticket], output)
-                self.assertTrue(host.close())
+        with TemporaryDirectory(prefix='actql-cold-foreign-') as directory:
+            host, core, _, _, _ = self.fixture(directory, None,
+                run_reference=reference, result_name='answer')
+            output = host._reserve_original_result_read(
+                reference, 'answer', 'jsonl', 'original-attempt', 'delivery-attempt')
+            host._installation.binding.inspect(lambda current: self.assertEqual(
+                core.advance_saved_read_operation(output, current, descriptor=False), (1, None)))
+            self.assertEqual(core.advance_saved_read_operation(output, descriptor=False), (2, None))
+            original_call = core._call
+            def refuse(family, operation, *args):
+                if (family, operation) == ('submission', 'advance_saved_read'):
+                    return -32
+                return original_call(family, operation, *args)
+
+            with patch.object(core, '_call', side_effect=refuse):
+                with self.assertRaises(LocalCoreError) as refusal:
+                    host._installation.binding.inspect(lambda current:
+                        core.advance_saved_read_operation(output, current, descriptor=False))
+            self.assertEqual(refusal.exception.code, -32)
+            self.assertIs(host._projections[-1], output)
+            self.assertIs(core._loans[output.ticket], output)
+            self.assertTrue(host.close())
 
 
 if __name__ == '__main__':

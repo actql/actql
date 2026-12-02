@@ -10,7 +10,7 @@ import {selectInstalledSourcefreeQuerySuite} from './release-sourcefree-query-ca
 import {temporalJoinSourceSuccesses as successes, temporalJoinSourceRefusals as refusals}
   from './fixtures/temporal-join-source-input.mjs';
 import {sourcefreeFixtureAuthorization} from './fixtures/release-sourcefree-authorization.mjs';
-import {auditTemporalJoinTransport} from '../reviews/2026-10-14-temporal-join-release-matrix/public-audit.mjs';
+import {auditTemporalJoinTransport} from './release-temporal-join-public-audit.mjs';
 
 test('temporal release preserves all original JSON SQL AQL controls, NULLs and operation ceilings', () => {
   const before = JSON.stringify({successes, refusals});
@@ -93,12 +93,10 @@ test('independent temporal audit detects lost NULL, ceiling result, replay, sche
     assert.throws(() => auditTemporalJoinTransport(altered));
   }
 });
-test('temporal bounded public recipes and independent audit parse without executing a product', async () => {
+test('temporal independent audit parses without executing a product', async () => {
   const root = fileURLToPath(new URL('../', import.meta.url));
-  for (const path of ['prepared-checks.mjs', 'prepared-release-public.mjs', 'public-audit.mjs']) {
-    execFileSync(process.execPath, ['--check', resolve(root,
-      'reviews/2026-10-14-temporal-join-release-matrix', path)], {timeout: 10000});
-  }
+  execFileSync(process.execPath, ['--check', resolve(root,
+    'scripts/release-temporal-join-public-audit.mjs')], {timeout: 10000});
   const consumer = await readFile(resolve(root, 'scripts/test-package-release-sourcefree-query.mjs'), 'utf8');
   assert.ok(consumer.includes('--temporal-join-only'));
 });

@@ -27,6 +27,7 @@ from typing import NoReturn as _NoReturn
 
 if TYPE_CHECKING:
     from ._local_effect_key_original import _OriginalEffectHostKey
+    from ._local_host_binding import _PublicationInspection
     from ._local_initial_preparation import _OriginalPythonPreparation
     from ._local_mock_file_writer import _MockFileReplacementAck, _MockFileTarget, _MockFileWriter
     from ._local_model_crypto import _OriginalModelEvidenceCrypto, _OriginalEffectSignatureCrypto
@@ -37,7 +38,6 @@ import httpx
 from . import _wire as wire, _local_review_crypto
 from ._local_core import (
     _INCREMENTAL_SAVED_RESULT_KIND, _NAMED_SUBMISSION_APPEND_KIND, _NAMED_SUBMISSION_KIND,
-    _SAVED_RESULT_COORDINATES_BYTES,
     _LOCAL_CSV_OFFER_KIND, _LOCAL_CSV_RESPONSE_KIND,
     _MOCK_EFFECT_COMPUTE_KIND, _MOCK_EFFECT_REVIEW_READ_KIND, _MOCK_EFFECT_REVIEW_EXTENT_KIND,
     _MOCK_EFFECT_CHECKPOINT_CONFIRM_KIND, _MOCK_EFFECT_WAITING_KIND, _MOCK_EFFECT_WAITING_FIELD_KIND,
@@ -52,7 +52,7 @@ from ._local_core import (
     _SAVED_EFFECT_FILE_PUBLISHED_KIND,
     _original_metadata_cleanup, _original_metadata_stopped, _TaskDrive,
 )
-from ._local_core import LocalCore, LocalCoreError, LocalCoreInitializationError, LocalCoreResources, _Input, _Output, _Workspace, _PublisherFact, _Task, _ResultExport, LocalTaskProgress, LocalResultProgress
+from ._local_core import LocalCore, LocalCoreError, LocalCoreInitializationError, LocalCoreResources, _Input, _Output, _Workspace, _Task, _ResultExport, LocalTaskProgress, _sdk_read_request_bytes
 from ._local_distribution import installed_local_components, LocalInstallationError, LocalComponents
 from ._local_files import (LocalFileRoot, _AllocationArea, _PayloadFile, _NameAdoption, _FileFinalization, _FileReader,
     LocalAreaAcquisitionError, LocalFileAcquisitionError, LocalReaderAcquisitionError)
@@ -66,19 +66,21 @@ from ._local_commit_projection import OriginalCommitProjection
 from ._local_reader_facts import OriginalReaderFacts
 from ._local_observation_transfer import OriginalObservationTransfer
 from ._local_store_reconciliation import OriginalStoreReconciliation
-from ._local_sdk_read_storage import OriginalSDKReadEvidenceStore, SDKReadEvidenceCleanupPending
 from ._local_sdk_delivery_storage import OriginalSDKDeliveryStore, SDKDeliveryStorageCleanupPending
 from ._local_response import OriginalLocalResponseStream
 from ._local_sdk_response import OriginalLocalSDKResponseStream
 from ._local_sdk_payload_reader import OriginalSDKPayloadReader, SDKPayloadReaderCleanupPending
 from ._local_work import OriginalLocalWork
-from ._local_saved_read import OriginalSavedResultRead, _SavedRunControl
+from ._local_saved_read import OriginalSavedResultRead
 from ._local_check import OriginalLocalCheck
+from ._local_sqlite_format_generated import RUN_ID_LOCATOR_NAMESPACE as _RUN_ID_LOCATOR_NAMESPACE
 from ._local_storage import (
+    _PublicationWindowProject,
     ByteFence, ByteWrite, CapacityReservation, LocalStorageError, StoredBytes,
     _ModelRawFence, _NamespaceReader, LocalRunDefinitionConflict,
 )
 from ._local_storage import LocalStorageCommitUnknown as _LocalStorageCommitUnknown
+from ._local_storage import LocalStoragePublicationIndexConflict
 from ._local_native_store import _OriginalNativeStoreSelection
 from ._values import canonical_bytes as _canonical_bytes, content_cid, wire_bytes
 
@@ -86,6 +88,7 @@ _T = TypeVar('_T')
 _LOCAL_SELECTION = {'mode': 'local', 'owner': 'local', 'durability': 'durable',
                     'consentRefs': [], 'runners': []}
 _PUBLICATION_WORK_QUANTUM = 256
+_PUBLICATION_CAPTURE_QUANTUM = 8192
 _EXECUTION_WORK_QUANTUM = 256
 _MOCK_REVIEW_HOLDINGS = (
     (0, 'effect_capture_custody', 'effect_capture', 'capture_key', 'capture_cid'),
@@ -442,7 +445,6 @@ class InstalledLocalHost:
         self._reader_facts: list[OriginalReaderFacts] = []
         self._observation_transfers: list[OriginalObservationTransfer] = []
         self._store_observations: dict[int, OriginalStoreReconciliation] = {}
-        self._sdk_read_evidence: dict[int, OriginalSDKReadEvidenceStore] = {}
         self._sdk_deliveries: dict[int, OriginalSDKDeliveryStore] = {}
         self._observation_attempts: set[int] = set()
         self._publication_write_attempts: set[int] = set()
@@ -1137,10 +1139,8 @@ class InstalledLocalHost:
                     and self._pending_publication_write._publication is publication):
                 return False
             key = None if publication is None else publication.ticket
-            evidence = self._sdk_read_evidence.get(key) if key is not None else None
             delivery = self._sdk_deliveries.get(key) if key is not None else None
-            if (evidence is not None and evidence._active
-                    or delivery is not None and (delivery._active or delivery._payload_reader_borrows)):
+            if delivery is not None and (delivery._active or delivery._payload_reader_borrows):
                 return False
             if live and original.prepared_file:
                 # Read return and transport return are separate. A transient
@@ -1164,15 +1164,10 @@ class InstalledLocalHost:
                         if not projection.close():
                             raise LocalProductCleanupPending(self)
                         self._commit_projections.remove(projection)
-                    if key is not None:
-                        if evidence is not None:
-                            if not evidence.close():
-                                raise LocalProductCleanupPending(self)
-                            del self._sdk_read_evidence[key]
-                        if delivery is not None:
-                            if not delivery.close():
-                                raise LocalProductCleanupPending(self)
-                            del self._sdk_deliveries[key]
+                    if key is not None and delivery is not None:
+                        if not delivery.close():
+                            raise LocalProductCleanupPending(self)
+                        del self._sdk_deliveries[key]
                     if publication is not None:
                         if not self._close_original_publications((publication,)):
                             raise LocalProductCleanupPending(self)
@@ -1447,7 +1442,7 @@ class InstalledLocalHost:
                 and original.publisher is loss[1] and observation is not None
                 and observation._projection is projection and observation._publisher is loss[1]
                 and self._pending_publication_write is not projection
-                and loss[2].cleanup_store is self._active()._store
+                and loss[2].cleanup_store is self._active()._publication_store
                 and work._future.exception() is loss[2] and work._cleanup_error is loss[3])
             # Only the published caller supplies this exact projection AFTER
             # complete original index/state readback and protected Run-read.
@@ -1503,9 +1498,16 @@ class InstalledLocalHost:
             else:
                 streams.append(OriginalLocalResponseStream(self, raw))
         try:
-            installation.binding.inspect(lambda _:
-                self._core.validate_publication_run(projection._publication,
-                    run.handle, configuration.handle))
+            observed = (self._store_observations.get(projection._publication.ticket)
+                        if wait and configuration.sdk else None)
+            # With the exact observation already present, ensure only checks
+            # its identity. The SDK state supplier enters its own current Read
+            # for the same Run binding before it can prepare or write state.
+            if (observed is None or observed._projection is not projection
+                    or self._pending_publication_write is not None):
+                installation.binding.inspect(lambda _:
+                    self._core.validate_publication_run(projection._publication,
+                        run.handle, configuration.handle))
             self._ensure_original_publication_observation(projection)
             if configuration.sdk:
                 self._project_original_sdk_run_state(run, projection, consume)
@@ -1606,7 +1608,7 @@ class InstalledLocalHost:
                     held.output = output
                     self._projections.append(output)
                     self._append_sources[output.ticket] = source
-                    installation.binding.inspect(lambda current:
+                    installation.binding.inspect_publication_observation(lambda current:
                         self._core.produce_unpublished_state(output, current))
                     held.prepared = True
                 if held.run is not run or held.projection is not None or not held.prepared or held.output is None:
@@ -1620,7 +1622,7 @@ class InstalledLocalHost:
                         self._core.read_unpublished_state_candidate(output, current)))
                     packet = _object(packets[0], 1048576)
                 else:
-                    installation.binding.inspect(lambda current: packets.append(
+                    installation.binding.inspect_publication_observation(lambda current: packets.append(
                         self._core.read_unpublished_state(output, current)))
                     packet = _object(packets[0], 1048576)
                 fields = {'kind', 'key', 'revision', 'body', 'state'}
@@ -1637,8 +1639,9 @@ class InstalledLocalHost:
                         int(revision), packet['body'].encode('utf-8')),)
                     with installation.binding.fenced() as fences:
                         def inspect(reader: Any) -> None:
-                            installation.binding.inspect_reader(reader, lambda current:
-                                self._core.validate_unpublished_state(output, current))
+                            installation.binding.inspect_publication_observation(
+                                lambda current: self._core.validate_unpublished_state(output, current),
+                                journal_reader=reader)
                         held.write_attempted = True
                         result = store.compare_exchange_many_inspected(writes, fences,
                             inspect=inspect, current=installation.binding._current_observer)
@@ -1649,7 +1652,7 @@ class InstalledLocalHost:
                     self._core.confirm_unpublished_state(output, current)
                     held.metadata_confirmed = True
                     consume(raw)
-                installation.binding.inspect(confirm)
+                installation.binding.inspect_publication_observation(confirm)
                 if not self._close_projection(output):
                     raise LocalProductCleanupPending(self)
                 held.output = None
@@ -1684,6 +1687,7 @@ class InstalledLocalHost:
         if self._state_observing:
             raise ValueError('Original SDK state observation is already active')
         execution = self._execution_for_run(run, projection._publication)
+        stamped_read = store._ordinary
         with self._core._lock, ExitStack() as active:
             self._state_observing = True
             active.callback(setattr, self, '_state_observing', False)
@@ -1717,7 +1721,8 @@ class InstalledLocalHost:
                     self._core.emit_publication_sdk_run_state(body, created_output, configuration.handle)
 
                 with observation._serialized_facts():
-                    installation.binding.inspect(prepare_and_emit)
+                    installation.binding.inspect(prepare_and_emit, _sample_stamp=stamped_read,
+                                                 _closed_read=stamped_read)
                 held.prepared = True
             if held.run is not run or held.projection is not projection or not held.prepared:
                 raise LocalProductCleanupPending(self)
@@ -1738,17 +1743,27 @@ class InstalledLocalHost:
                 if replace and not held.write_attempted:
                     writes = (ByteWrite(store.namespaced_key('client_submitted_intents', key.decode('ascii')),
                                         revision, raw_packet[_SDK_RUN_STATE_HEADER.size:state_offset]),)
-                    with installation.binding.fenced() as fences:
-                        def inspect(reader: Any) -> None:
-                            def validate(_: _Output) -> None:
+                    binding = installation.binding
+                    with binding.fenced() as fences:
+                        def inspect(reader: _NamespaceReader) -> None:
+                            def validate(_: _Output, publication: _NamespaceReader) -> None:
+                                if publication.read_reserved_capacity is None:
+                                    raise ValueError('Original Publication reservation reader is unavailable')
+                                for _, capacity in observation._originals:
+                                    if (publication.read_reserved_capacity(
+                                            publication, capacity.namespace, capacity.key) != capacity):
+                                        raise LocalStorageError('Original Publication capacity changed')
                                 observation._before_lookup()
                                 self._core.validate_publication_sdk_run_state(output, configuration.handle)
                                 observation._validate_facts()
-                            installation.binding.inspect_reader(reader, validate)
+
+                            binding.inspect_reader(reader, lambda current:
+                                binding.inspect_publication_in_current(current, validate,
+                                    publication_fences=tuple(row for row, _ in observation._originals)))
+
                         held.write_attempted = True
                         result = store.compare_exchange_many_inspected(
-                            writes, (*fences, *(row for row, _ in observation._originals)),
-                            inspect=inspect, current=installation.binding._current_observer)
+                            writes, fences, inspect=inspect, current=binding._current_observer)
                     if result is None:
                         raise LocalStorageError('Original SDK state metadata conflict; lookup is required')
                     del writes
@@ -1764,7 +1779,8 @@ class InstalledLocalHost:
                     if consume(raw) is not None:
                         raise ValueError('Invalid synchronous original SDK state consumer')
                     observation._validate_facts()
-                installation.binding.inspect(confirm_and_consume)
+                installation.binding.inspect(confirm_and_consume, _sample_stamp=stamped_read,
+                                             _closed_read=stamped_read)
             if execution is not None and execution.prepared_file:
                 held.read_returned = True
             retain_state = execution is not None and not self._original_work_failed(
@@ -1815,31 +1831,23 @@ class InstalledLocalHost:
         """
         self._ensure_original_publication_observation(projection)
         delivery = self._original_sdk_delivery_store(run, projection)
-        clock = self._original_sdk_delivery_clock(
-            execution=self._execution_for_run(run, projection._publication))
-        # Reuse the physical clock projection only; its timestamp has no
-        # independent expiry or authorization meaning outside the Core Owner.
-        tick = _object(self._core._inputs[clock.ticket].payload, 256)
-        request = self._copy(wire_bytes({'result_name': result_name, 'format': format,  # type: ignore[no-untyped-call]
-            'attempt_id': attempt_id, 'observed_at': tick['observed_at']}),
+        observed_at_ms = self._original_physical_observed_at_ms()
+        request = self._fill_original_input(
+            _sdk_read_request_bytes(result_name, format, attempt_id, observed_at_ms),
             execution=self._execution_for_run(run, projection._publication))
         streams: list[OriginalLocalSDKResponseStream] = []
         try:
             delivery.persist(request, run.handle)
-            fact, control_wire = delivery.prepare_live_payload(request, clock)
-            control = _SavedRunControl.from_wire(control_wire)
+            fact = delivery.prepare_live_payload(request, observed_at_ms)
             try:
-                reader = OriginalSDKPayloadReader(delivery, request, clock, fact)
+                reader = OriginalSDKPayloadReader(delivery, request, observed_at_ms, fact)
             except SDKPayloadReaderCleanupPending as failure:
                 # Constructor custody precedes every fallible source callback.
                 # Keep it in the Host cleanup inventory before attempting close.
                 streams.append(OriginalLocalSDKResponseStream(self, failure.cleanup_reader))
                 raise
-            stream = OriginalLocalSDKResponseStream(self, reader, live_control=control)
+            stream = OriginalLocalSDKResponseStream(self, reader)
             streams.append(stream)
-            if not self._core.close_input(clock):
-                raise LocalProductCleanupPending(self)
-            self._inputs.remove(clock)
         except BaseException:
             for original in streams:
                 if not original._close():
@@ -1852,16 +1860,20 @@ class InstalledLocalHost:
         stream._attached = True
         return response
 
-    def _original_sdk_delivery_clock(self, *, execution: _OriginalExecution | None = None) -> _Input:
+    def _original_model_clock_input(self) -> _Input:
         """Reserve one physical clock input; this renews no grant or attempt."""
         observed_at = self._original_physical_observed_at()
-        return self._copy(wire_bytes({'observed_at': observed_at}), execution=execution)  # type: ignore[no-untyped-call]
+        return self._copy(wire_bytes({'observed_at': observed_at}))  # type: ignore[no-untyped-call]
 
-    def _original_physical_observed_at(self) -> str:
+    def _original_physical_observed_at_ms(self) -> int:
         self._active()
         now = self._now()
         if type(now) is not int or not 0 <= now <= 253402300799999:
             raise ValueError('Invalid Local physical observation time')
+        return now
+
+    def _original_physical_observed_at(self) -> str:
+        now = self._original_physical_observed_at_ms()
         seconds, milliseconds = divmod(now, 1000)
         return datetime.fromtimestamp(seconds, timezone.utc).replace(
             microsecond=milliseconds * 1000).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
@@ -1873,17 +1885,12 @@ class InstalledLocalHost:
         self._ensure_original_publication_observation(projection)
         observation = self._original_sdk_read_observation(run, projection)
         projection._ready()
-        now = self._now()
-        if type(now) is not int or not 0 <= now <= 253402300799999:
-            raise ValueError('Invalid Local physical observation time')
-        seconds, milliseconds = divmod(now, 1000)
-        observed_at = datetime.fromtimestamp(seconds, timezone.utc).replace(
-            microsecond=milliseconds * 1000).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+        observed_at_ms = self._original_physical_observed_at_ms()
         # The existing private request shape remains opaque to Python. Core
         # selects/validates the original format and saved metadata scope. The
         # supplied current clock never renews the old attempt or grant.
-        source = self._copy(wire_bytes({'result_name': result_name, 'format': 'jsonl',  # type: ignore[no-untyped-call]
-            'attempt_id': attempt_id, 'observed_at': observed_at}),
+        source = self._fill_original_input(
+            _sdk_read_request_bytes(result_name, 'jsonl', attempt_id, observed_at_ms),
             execution=self._execution_for_run(run, projection._publication))
         streams: list[OriginalLocalResponseStream] = []
         try:
@@ -2138,14 +2145,7 @@ class InstalledLocalHost:
         with self._core._lock:
             scopes: list[str] = []
             def original_scope(current: _Output) -> None:
-                self._core.produce_host_current(current)
-                body = _object(self._core.read_host_current(current), 65536)
-                if set(body) != {'account', 'account_configuration_cid', 'authority_scope_cid'}:
-                    raise ValueError('Invalid original Local current projection')
-                scope = body['authority_scope_cid']
-                if not wire.valid(scope, {'type': 'string', 'pattern': '^sha256:[0-9a-f]{64}$'}):  # type: ignore[no-untyped-call]
-                    raise ValueError('Invalid original Local authority scope')
-                scopes.append(scope)
+                scopes.append(self._core.read_host_authority_scope(current))
             installation.binding.inspect(original_scope)
             if installation._epoch is None:
                 raise ValueError('Original Local epoch custody is unavailable')
@@ -3300,6 +3300,12 @@ class InstalledLocalHost:
             raise ValueError('Foreign original Local Effect publication handoff')
         selected_header: list[bytes] = []
 
+        def inspect_publication(reader: _NamespaceReader, consume: Callable[[_Output], object]) -> None:
+            binding.inspect_publication_observation(consume, journal_reader=reader)
+
+        # The first descriptor transfer already validates the durable index.
+        borrow_current = inspect_publication if final_publication else binding.inspect_reader
+
         def transfer(operation: int, packet: bytes, current: _Output) -> tuple[_Output, bytes]:
             source = self._fill_original_input(packet)
             output = self._reserve(lambda: self._core.reserve_submission_projection(
@@ -3366,7 +3372,7 @@ class InstalledLocalHost:
                 self._core.validate_saved_effect_resolution(output, current)
                 original.file_journal_writes = tuple(writes)
                 identity.append(header[end:].decode('ascii'))
-            binding.inspect_reader(reader, prepare)
+            borrow_current(reader, prepare)
 
         retained_reserve = 32768 if final_publication else (
             len(rows) * min(262144, store._max_record_bytes) + 32768)
@@ -3383,7 +3389,7 @@ class InstalledLocalHost:
 
             def inspect(reader: _NamespaceReader) -> None:
                 files.current()
-                binding.inspect_reader(reader, lambda current:
+                borrow_current(reader, lambda current:
                     self._core.validate_saved_effect_resolution(output, current))
 
             with binding.fenced() as fences:
@@ -3494,7 +3500,7 @@ class InstalledLocalHost:
             envelope = self._copy(b'{}')
             publisher = self._reserve(lambda: self._core.reserve_publisher(
                 preflight, envelope, current=physical.current_callback,
-                authorize=physical.authorize_callback, cleanup=lambda: True, original=physical))
+                cleanup=lambda: True, original=physical))
             self._publishers.append(publisher)
             current(lambda: self._core.install_publisher(publisher, configuration.handle))
             current(lambda: self._core.authorize_publisher(publisher, configuration.handle, stage='request'))
@@ -3506,7 +3512,8 @@ class InstalledLocalHost:
             publication = self._reserve(lambda: self._core.reserve_publication(
                 completion, request, cleanup=lambda: True))
             self._publications.append(publication)
-            current(lambda: self._core.prepare_publication(publication, configuration.handle))
+            current(lambda: self._core.prepare_resolved_effect_publication(
+                publication, configuration.handle))
             if not self._core.retire_publication_output(publication):
                 raise LocalProductCleanupPending(self)
         return self._drive_original_publication(
@@ -3627,7 +3634,7 @@ class InstalledLocalHost:
                 self._core.produce_cancellation_append(output, current)
                 packets.append(_object(self._core.read_cancellation_append(output, current), 1048576))
 
-            installation.binding.inspect(prepare)
+            installation.binding.inspect_publication_observation(prepare)
             packet = packets[0]
             if (set(packet) != {'response', 'writes'} or type(packet['response']) is not str
                     or type(packet['writes']) is not list or len(packet['writes']) > 4):
@@ -3661,8 +3668,9 @@ class InstalledLocalHost:
             if writes:
                 with installation.binding.fenced() as fences:
                     def inspect(reader: Any) -> None:
-                        installation.binding.inspect_reader(reader, lambda current:
-                            self._core.validate_cancellation_append(output, current))
+                        installation.binding.inspect_publication_observation(
+                            lambda current: self._core.validate_cancellation_append(output, current),
+                            journal_reader=reader)
                     result = store.compare_exchange_many_inspected(tuple(writes), fences,
                         inspect=inspect, current=installation.binding._current_observer)
                 if result is None:
@@ -3719,14 +3727,33 @@ class InstalledLocalHost:
                 configuration.handle, source, kind, cleanup=lambda: True))
             self._projections.append(output)
             self._append_sources[output.ticket] = source
+            binding = installation.binding
+            project = self._project_configuration
+            mock = project is not None and project._mock_inputs is not None
+
+            def inspect(consume: Callable[[_Output], object], *, closed: bool = False) -> None:
+                if mock:
+                    binding.inspect_publication(lambda current, _reader: consume(current))
+                else:
+                    binding.inspect(consume, _sample_stamp=closed, _closed_read=closed)
+
+            if kind == 5:
+                admission: list[bytes] = []
+                def attach(current: _Output) -> None:
+                    raw = self._core.read_saved_submission_admission(output, current)
+                    if file_start is not None:
+                        # The saved admission and live File claim share this original Store snapshot.
+                        self._runs.observe_sdk_file_start(file_start)
+                    admission.append(raw)
+                inspect(attach, closed=file_start is None and binding._store._ordinary)
+                if not self._close_projection(output):
+                    raise LocalProductCleanupPending(self)
+                return admission[0]
             captured: list[dict[str, Any]] = []
             def observe(current: _Output) -> None:
                 raw = self._core.produce_and_read_submission_lookup(output, current)
-                if file_start is not None:
-                    # Run/read and the live File claim use this same Store snapshot.
-                    self._runs.observe_sdk_file_start(file_start)
                 captured.append(_object(raw, output.limit))
-            installation.binding.inspect(observe)
+            inspect(observe)
             original = captured[0]
             action = None
             expected_identity = None
@@ -3750,20 +3777,9 @@ class InstalledLocalHost:
             fields = ({'kind'} if observed_kind == 'missing' else {'kind', 'intentCid'}
                       if observed_kind == 'preparing' else {'kind', 'intentCid', 'admission'}
                       if observed_kind == 'ready' else {'kind', 'intentCid', 'problemCode', 'problemClassification'}
-                      if observed_kind == 'preparation_failed' else set())
+                      if observed_kind in ('not_accepted', 'preparation_failed') else set())
             if not fields or set(original) != fields:
                 raise ValueError('Invalid original Local submission lookup')
-            if kind == 5:
-                if original['kind'] != 'ready' or type(original.get('admission')) is not str:
-                    raise ValueError('Original Local Run is unavailable')
-                saved = _object(original['admission'].encode('utf-8'), 4096)
-                if (not wire.negotiated(saved, 'admission', _LOCAL_SELECTION)  # type: ignore[no-untyped-call]
-                        or saved['ref'] != captured_reference):
-                    raise ValueError('Foreign original Local Run admission')
-                admission: bytes = wire_bytes(saved)  # type: ignore[no-untyped-call]
-                if not self._close_projection(output):
-                    raise LocalProductCleanupPending(self)
-                return admission
             if observed_kind == 'missing':
                 result: dict[str, Any] = {'kind': 'unresolvable',
                     'submissionRef': captured_reference,
@@ -3775,7 +3791,7 @@ class InstalledLocalHost:
                     if type(original['admission']) is not str:
                         raise ValueError('Invalid original saved Local admission')
                     result['admission'] = _object(original['admission'].encode('utf-8'), 4096)
-                elif observed_kind == 'preparation_failed':
+                elif observed_kind in ('not_accepted', 'preparation_failed'):
                     result['problem'] = {'code': original['problemCode'],
                                          'classification': original['problemClassification']}
             if not wire.submission_outcome(result, _LOCAL_SELECTION, captured_reference, lookup=True):  # type: ignore[no-untyped-call]
@@ -3786,7 +3802,8 @@ class InstalledLocalHost:
                 raise LocalProductCleanupPending(self)
             return raw
 
-    def _reserve_original_result_read(self, reference: object, result_name: str) -> tuple[_Output, str]:
+    def _reserve_original_result_read(self, reference: object, result_name: str,
+                                      format: str, attempt_id: str, operation: str) -> _Output:
         installation = self._active()
         configuration = self._configuration
         selected = _object(wire_bytes(reference), 8192)  # type: ignore[no-untyped-call]
@@ -3796,35 +3813,14 @@ class InstalledLocalHost:
                 or not wire.bounded_text(result_name)):  # type: ignore[no-untyped-call]
             raise ValueError('Invalid original saved Local Result selection')
         with self._core._lock:
-            source = self._copy(wire_bytes({**selected, 'resultName': result_name}))  # type: ignore[no-untyped-call]
+            source = self._copy(wire_bytes({**selected, 'resultName': result_name,
+                'format': format, 'attemptId': attempt_id, 'operation': operation}))  # type: ignore[no-untyped-call]
             output = self._reserve(lambda: self._core.reserve_submission_projection(
                 configuration.handle, source,
                 _INCREMENTAL_SAVED_RESULT_KIND, cleanup=lambda: True))
             self._projections.append(output)
             self._append_sources[output.ticket] = source
-            definition = selected['runDefinitionCid']
-            assert isinstance(definition, str)
-            return output, definition
-
-    def _read_original_result_projection(self, output: _Output, definition: str,
-                                         result_name: str) -> tuple[int, int, _SavedRunControl] | None:
-        installation = self._active()
-        with self._core._lock:
-            packets: list[bytes | None] = []
-            installation.binding.inspect(lambda current:
-                packets.append(self._core.advance_and_read_saved_result(output, current)))
-            if len(packets) != 1:
-                raise ValueError('Incomplete original saved Local Result projection')
-            packet = packets[0]
-            if packet is None:
-                return None
-            name_digest = hashlib.sha256(result_name.encode('utf-8')).hexdigest().encode('ascii')
-            if (len(packet) != _SAVED_RESULT_COORDINATES_BYTES or packet[0] != 2
-                    or packet[1] > 7 or packet[2] > 7
-                    or packet[3:74] != definition.encode('ascii') or packet[74:138] != name_digest):
-                raise ValueError('Foreign original saved Local Result projection')
-            control = _SavedRunControl.from_wire(packet[138:])
-            return packet[1], packet[2], control
+            return output
 
     def _close_projection(self, output: _Output) -> bool:
         """Release only original transport loans after successful cleanup."""
@@ -4213,7 +4209,8 @@ class InstalledLocalHost:
             candidate = captured[0]
             fields = {'run_key', 'submission_key', 'preparing', 'run', 'submitted',
                       'issued_revision', 'issued_body', 'preparing_revision'}
-            if (not fields | {'reference_locator'} <= set(candidate) <= fields | {'task_materials', 'reference_locator'}
+            locators = {'reference_locator', 'run_id_locator'}
+            if (not fields | locators <= set(candidate) <= fields | locators | {'task_materials'}
                     or any(type(candidate[key]) is not str for key in fields)):
                 raise ValueError('Invalid original Core Run row projection')
             locator = candidate['reference_locator']
@@ -4229,6 +4226,38 @@ class InstalledLocalHost:
             # DATA shares the original ready transaction, never a Run grant.
             locator_write = ByteWrite(store.namespaced_key('client_run_reference_index',
                                          locator['key']), None, locator_body)
+            locator_writes = [locator_write]
+            run_id_locator = candidate['run_id_locator']
+            if run_id_locator is not None:
+                if (type(run_id_locator) is not dict
+                        or set(run_id_locator) != {'key', 'expected_revision', 'expected_body', 'body'}):
+                    raise ValueError('Invalid original Core Run ID locator projection')
+                key = run_id_locator['key']
+                revision = run_id_locator['expected_revision']
+                expected_body = run_id_locator['expected_body']
+                body = run_id_locator['body']
+                if (type(key) is not str or len(key) != 64
+                        or any(char not in '0123456789abcdef' for char in key)
+                        or (revision is None) != (expected_body is None)
+                        or (expected_body is not None and type(expected_body) is not str)
+                        or (body is not None and type(body) is not str)):
+                    raise ValueError('Invalid original Core Run ID locator projection')
+                expected = None
+                if revision is not None:
+                    if (type(revision) is not str or not revision.isascii() or not revision.isdecimal()
+                            or len(revision) > 19 or (len(revision) > 1 and revision.startswith('0'))):
+                        raise ValueError('Invalid original Core Run ID locator revision')
+                    expected = int(revision)
+                    if expected > 2**63 - 1 or (body is not None and expected == 2**63 - 1):
+                        raise ValueError('Invalid original Core Run ID locator revision')
+                # Core rechecks the expected body and revision in the callback
+                # below, including when the plan keeps the original row.
+                if body is not None:
+                    payload = body.encode('utf-8')
+                    if not 0 < len(payload) <= 4096:
+                        raise ValueError('Invalid bounded original Core Run ID locator body')
+                    locator_writes.append(ByteWrite(
+                        store.namespaced_key(_RUN_ID_LOCATOR_NAMESPACE, key), expected, payload))
             material_writes: list[ByteWrite] = []
             if 'task_materials' in candidate:
                 chunks = candidate['task_materials']
@@ -4269,7 +4298,7 @@ class InstalledLocalHost:
                           None, candidate['run'].encode('utf-8')),
                 ByteWrite(submitted_key, int(candidate['preparing_revision']),
                           candidate['submitted'].encode('utf-8')),
-            ) + tuple(material_writes) + (locator_write,)
+            ) + tuple(material_writes) + tuple(locator_writes)
             try:
                 with installation.binding.fenced() as fences:
                     def inspect(reader: Any) -> None:
@@ -4974,54 +5003,68 @@ class InstalledLocalHost:
     def _advance_original_mock_effect_tasks(self, start: _PhysicalStart) -> bool:
         return self._step_original_mock_effect(start, _MOCK_EFFECT_COMPUTE_KIND, 'advance_mock_effect_tasks')
 
-    def _save_original_start_step(self, output: _Output, *, effect_claim: bool = False) -> int | None:
-        """Forward one Core-produced Run-row CAS, then observe its original successor."""
+    def _save_original_start_step(self, output: _Output, *, dispatch: bool) -> int:
+        """Stage and apply the original Run-row CAS in the borrowed Write."""
         installation = self._active()
         store = installation._store
         if store is None:
             raise ValueError('Original Local Store is unavailable')
         with self._core._lock:
-            self._core._owned_output(output)
+            self._core._owned_output(output, 'material')
             if not any(original is output for original in self._step_outputs):
                 raise ValueError('Foreign original Local start step')
             if output.ticket in self._step_write_attempts or self._pending_start_write is not None:
                 raise LocalStorageError('Original Local start write requires lookup; replay is unavailable')
-            captured: list[dict[str, Any]] = []
-            installation.binding.inspect(lambda current: captured.append(_object(
-                self._core.read_sdk_start_step(output, current), 1048576)))
-            candidate = captured[0]
-            fields = {'kind', 'key', 'revision', 'body'}
-            if (set(candidate) != (fields | {'source_count'} if effect_claim else fields) or
-                    any(type(candidate[key]) is not str for key in fields) or
-                    candidate['kind'] not in ('dispatch', 'claim')):
-                raise ValueError('Invalid original Core start step projection')
-            count = candidate.get('source_count')
-            if effect_claim and (candidate['kind'] != 'claim'
-                                 or type(count) is not int or not 0 <= count < 2**31):
-                raise ValueError('Invalid original Mock Effect Source count')
-            revision = candidate['revision']
-            if (not revision.isascii() or not revision.isdecimal() or
-                    (len(revision) > 1 and revision.startswith('0')) or
-                    len(revision) > 19 or int(revision) >= 2**63 - 1):
-                raise ValueError('Invalid original Core start step generation')
-            writes = (ByteWrite(store.namespaced_key('client_runs', candidate['key']),
-                                int(revision), candidate['body'].encode('utf-8')),)
+            staged: tuple[ByteWrite, int] | None = None
+
+            def project(ordinal: int, consume: Callable[[ByteWrite], None]) -> None:
+                if ordinal != 0 or staged is None:
+                    raise ValueError('Incomplete original Local start mutation')
+                consume(staged[0])
+
+            def inspect(reader: _NamespaceReader, take: Callable[[], None]) -> None:
+                def stage(current: _Output) -> None:
+                    nonlocal staged
+                    staged = self._core.stage_sdk_start_step(output, current)
+                    self._step_write_attempts.add(output.ticket)
+                    self._pending_start_write = output
+                    take()
+                installation.binding.inspect_reader(reader, stage)
+
             with installation.binding.fenced() as fences:
-                def inspect(reader: Any) -> None:
-                    installation.binding.inspect_reader(reader, lambda current:
-                        self._core.validate_sdk_start_step(output, current))
-                self._step_write_attempts.add(output.ticket)
-                self._pending_start_write = output
-                result = store.compare_exchange_many_inspected(
-                    writes, fences, inspect=inspect, current=installation.binding._current_observer)
+                result = store.compare_exchange_journal_projected_inspected(
+                    1, project, fences, inspect=inspect, current=installation.binding._current_observer,
+                    before_commit=lambda: None, _guest_prewrite=True)
             if result is None:
                 raise LocalStorageError('Original Local start write conflicted; lookup is required')
-            # Owner confirmation is a separate same-Store observation. No
-            # candidate, physical response or Bool can replace these facts.
-            installation.binding.inspect(lambda current:
-                self._core.confirm_sdk_start_step(output, current))
-            self._pending_start_write = None
-            return count
+            if staged is None:
+                raise ValueError('Original Local start mutation was not received')
+            if dispatch:
+                installation.binding.inspect(lambda current:
+                    self._core.confirm_sdk_dispatch_step(output, current))
+                self._pending_start_write = None
+            return staged[1]
+
+    def _activate_original_start_claim(self, run: _Run, step: _Output,
+                                       execution: _OriginalExecution | None) -> _PhysicalStart:
+        """Adopt the committed claim and its ownership in one returned Read."""
+        if self._pending_start_write is not step:
+            raise ValueError('Original Local physical claim write is unavailable')
+        starts: list[_PhysicalStart] = []
+
+        def activate(_: _Output) -> None:
+            start = self._runs.reserve_sdk_physical_start(run, step)
+            self._physical_starts.append(start)
+            if execution is not None:
+                execution.physical_start = start
+            self._runs.activate_sdk_physical_start(start)
+            starts.append(start)
+
+        self._active().binding.inspect(activate)
+        if len(starts) != 1 or self._pending_start_write is not step:
+            raise ValueError('Original Local physical claim changed before its Read returned')
+        self._pending_start_write = None
+        return starts[0]
 
     def _bind_original_publication(self, run: _Run) -> _Output:
         """Forward original Common row binding before dispatch; never a Store ACK."""
@@ -5118,19 +5161,9 @@ class InstalledLocalHost:
                         execution.file_dispatch_step = output
                     else:
                         execution.start_step = output
-                    installation.binding.inspect(lambda _: self._core.produce_material(output))
-                    count = self._save_original_start_step(output, effect_claim=kind == 8)
+                    count = self._save_original_start_step(output, dispatch=kind == 7)
                     if kind == 8:
-                        def retain_start(_: _Output) -> None:
-                            selected = self._runs.reserve_sdk_physical_start(run, output)
-                            execution.physical_start = selected
-                            self._physical_starts.append(selected)
-                        installation.binding.inspect(retain_start)
-                        selected = execution.physical_start
-                        if selected is None or count is None:
-                            raise ValueError('Original Mock Effect claim did not retain its Source selection')
-                        installation.binding.inspect(lambda _: self._runs.confirm_physical_start(selected))
-                        start = selected
+                        start = self._activate_original_start_claim(run, output, execution)
                     if not self._core.retire_material_output(output):
                         raise LocalProductCleanupPending(self)
             if start is None or count is None:
@@ -5263,7 +5296,7 @@ class InstalledLocalHost:
                     blocked = LocalProductCleanupPending(self)
                     if (execution is not None and execution.publication_reply_loss is None
                             and type(failure) is _LocalStorageCommitUnknown
-                            and failure.cleanup_store is self._active()._store
+                            and failure.cleanup_store is self._active()._publication_store
                             and execution.publication is self._pending_publication_write._publication
                             and execution.publisher is publisher
                             and self._pending_publication_publisher is publisher):
@@ -5324,13 +5357,13 @@ class InstalledLocalHost:
                         execution.start_step = output
                     elif kind == 7 and file:
                         execution.file_dispatch_step = output
-                installation.binding.inspect(lambda _: self._core.produce_material(output))
                 if kind == 5:
+                    installation.binding.inspect(lambda _: self._core.produce_material(output))
                     if not self._core.close_material(output):
                         raise LocalProductCleanupPending(self)
                     self._step_outputs.remove(output)
                     continue
-                self._save_original_start_step(output)
+                self._save_original_start_step(output, dispatch=kind == 7)
                 if kind == 7:
                     if file:
                         # File claim borrows this confirmed dispatch. Only the
@@ -5343,16 +5376,7 @@ class InstalledLocalHost:
                         self._step_outputs.remove(output)
                         self._step_write_attempts.discard(output.ticket)
                 else:
-                    starts: list[_PhysicalStart] = []
-                    def retain_start(_: _Output) -> None:
-                        start = self._runs.reserve_sdk_physical_start(run, output)
-                        self._physical_starts.append(start)
-                        if execution is not None:
-                            execution.physical_start = start
-                        starts.append(start)
-                    installation.binding.inspect(retain_start)
-                    start = starts[0]
-                    installation.binding.inspect(lambda _: self._runs.confirm_physical_start(start))
+                    start = self._activate_original_start_claim(run, output, execution)
                     if not self._core.retire_material_output(output):
                         raise LocalProductCleanupPending(self)
                     return start
@@ -5437,15 +5461,16 @@ class InstalledLocalHost:
             physical_publisher = _OriginalPublisherPort(installation.binding)
             publisher = self._reserve(lambda: self._core.reserve_publisher(
                 preflight, publisher_input, current=physical_publisher.current_callback,
-                authorize=physical_publisher.authorize_callback, cleanup=lambda: True,
-                original=physical_publisher))
+                cleanup=lambda: True, original=physical_publisher))
             self._publishers.append(publisher)
             if execution is not None:
                 execution.publisher = publisher
             installation.binding.inspect(lambda _:
                 self._core.install_publisher(publisher, configuration.handle))
             installation.binding.inspect(lambda _:
-                self._core.authorize_publisher(publisher, configuration.handle, stage='request'))
+                self._core.authorize_publisher(publisher, configuration.handle, stage='request'),
+                _sample_stamp=installation.binding._store._ordinary,
+                _closed_read=installation.binding._store._ordinary)
             if not self._core.retire_publication_preflight_output(preflight):
                 raise LocalProductCleanupPending(self)
             return preflight, publisher
@@ -5497,13 +5522,18 @@ class InstalledLocalHost:
                 or not any(original is compute for original in self._source_free_computes)
                 or any(original is compute for original, _ in self._source_free_invocations)):
             raise ValueError('Foreign original Local Model task/publication custody')
-        def step(work: Callable[[], _T]) -> _T:
-            return self._original_compute_read_step(compute, work)
-
         owned: list[_Task] = [] if retained_tasks is None else retained_tasks
         execution = self._current_execution()
         if execution is not None:
             execution.tasks = owned
+        sample_stamp = (type(compute) is _SourceFreeCompute and continue_model is None
+                        and execution is not None and execution.compute is compute
+                        and installation.binding._store._ordinary)
+
+        def step(work: Callable[[], _T], *, live_task: bool = False) -> _T:
+            return self._original_compute_read_step(
+                compute, work, _sample_stamp=sample_stamp and live_task)
+
         results: list[_ResultExport] | None = None
         try:
             if type(compute) is _PhysicalStart:
@@ -5518,12 +5548,13 @@ class InstalledLocalHost:
                             self._tasks.append(task)
                             owned.append(task)
                         return task
-                    task = step(select_task)
+                    task = step(select_task, live_task=True)
                     if task is None:
                         break  # Explicit Core-checked end, never reserve's -2.
                     previous_pause: _TaskDrive | None = None
                     while True:
-                        progress = step(lambda: self._core.drive_task_step(task, _EXECUTION_WORK_QUANTUM))
+                        progress = step(lambda: self._core.drive_task_step(
+                            task, _EXECUTION_WORK_QUANTUM), live_task=True)
                         if progress is _TaskDrive.COMPLETE:
                             break
                         if progress is _TaskDrive.PROGRESSED:
@@ -5620,7 +5651,7 @@ class InstalledLocalHost:
             if task not in self._tasks:
                 raise ValueError('Original Local Model task is unavailable')
             self._check_original_stop_interest(compute.start.run)
-            clock = self._original_sdk_delivery_clock()
+            clock = self._original_model_clock_input()
             prepared: _Output | None = None
             frame: list[tuple[bytes, bytes, bytes, bytes, bytes]] = []
 
@@ -5818,7 +5849,7 @@ class InstalledLocalHost:
     def _observe_original_model_clock(self, compute: _SourceFreeCompute,
                                       use: Callable[[_Input], _T]) -> _T:
         core = self._core
-        clock = self._original_sdk_delivery_clock()
+        clock = self._original_model_clock_input()
 
         def retire() -> None:
             with core._lock:
@@ -5913,7 +5944,7 @@ class InstalledLocalHost:
 
             def with_clock(current: _Output, use: Callable[[_Input], _T]) -> _T:
                 self._check_original_stop_interest(compute.start.run)
-                clock = self._original_sdk_delivery_clock()
+                clock = self._original_model_clock_input()
                 try:
                     return self._checked_original_read(current, lambda: use(clock))
                 finally:
@@ -6046,7 +6077,7 @@ class InstalledLocalHost:
 
             def inspect_clock(current: _Output, observe: Callable[[_Input], _T]) -> _T:
                 self._check_original_stop_interest(compute.start.run)
-                clock = self._original_sdk_delivery_clock()
+                clock = self._original_model_clock_input()
                 try:
                     return self._checked_original_read(current, lambda: observe(clock))
                 finally:
@@ -6184,7 +6215,7 @@ class InstalledLocalHost:
             retire()
 
     def _original_compute_read_step(self, compute: _SourceFreeCompute | _PhysicalStart,
-                                     work: Callable[[], _T]) -> _T:
+                                     work: Callable[[], _T], *, _sample_stamp: bool = False) -> _T:
         """One same-owner quantum; its current/Store reader ends before unlock.
 
         Original Compute/export/publication cursors remain owned between calls.
@@ -6196,7 +6227,8 @@ class InstalledLocalHost:
             installation = self._active()
             values: list[_T] = []
             installation.binding.inspect(lambda current: values.append(
-                self._checked_original_read(current, work)))
+                self._checked_original_read(current, work)), _sample_stamp=_sample_stamp,
+                _closed_read=_sample_stamp)
         return self._handoff_original_step(run, values[0])
 
     def _handoff_original_step(self, run: _Run, value: _T) -> _T:
@@ -6247,14 +6279,12 @@ class InstalledLocalHost:
         def step(work: Callable[[], _T]) -> _T:
             return self._original_compute_read_step(compute, work)
 
+        closed = installation.binding._store._ordinary
         for result in results:
-            step(lambda: self._core.start_result_export(result))
-            while not step(lambda: self._core.feed_result_export(result, _EXECUTION_WORK_QUANTUM)):
+            while not self._original_compute_read_step(compute, lambda:
+                    self._core.advance_wait_result(result, _EXECUTION_WORK_QUANTUM),
+                    _sample_stamp=closed):
                 pass
-            while not step(lambda: self._core.advance_result_export(
-                    result, _EXECUTION_WORK_QUANTUM)).ready:
-                pass
-            step(lambda: self._core.finish_result_export_preparation(result))
             while True:
                 def reserve_chunk() -> _Output:
                     chunk = self._reserve(lambda: self._core.reserve_result_chunk(result, cleanup=lambda: True))
@@ -6293,11 +6323,11 @@ class InstalledLocalHost:
                 execution.publication = publication
             return publication
         publication = step(reserve_publication)
-        step(lambda: self._core.prepare_publication(publication, configuration.handle))
-        while not step(lambda: self._core.advance_publication(
-                publication, configuration.handle, _PUBLICATION_WORK_QUANTUM)).ready:
+        while not self._original_compute_read_step(compute, lambda:
+                self._core.advance_wait_publication_capture(
+                    publication, configuration.handle, _PUBLICATION_CAPTURE_QUANTUM),
+                _sample_stamp=closed).ready:
             pass
-        step(lambda: self._core.finish_publication(publication, configuration.handle))
         with self._core._lock:
             if not self._core.retire_publication_output(publication):
                 raise LocalProductCleanupPending(self)
@@ -6366,16 +6396,35 @@ class InstalledLocalHost:
             if held.row is None or held.capacity is None:
                 raise ValueError('Original Local publication physical fences are unavailable')
             originals.append((held.row, held.capacity))
-        self._store_original_commit(projection, facts, tuple(originals), publisher,
-                                    effect_fences=effect_fences)
-        self._prepare_original_store_observation(projection, publisher, effect_fences=effect_fences)
-        while True:
-            action = self._advance_original_store_observation(projection)
-            handoff()
-            if action is not None:
-                break
-        if require_committed and action != 'adopt_committed_index':
-            raise LocalStorageError('Original Effect publication requires observation')
+        conflict: LocalStoragePublicationIndexConflict | None = None
+        try:
+            self._store_original_commit(projection, facts, tuple(originals), publisher,
+                                        effect_fences=effect_fences)
+        except LocalStoragePublicationIndexConflict as failure:
+            if (type(failure) is not LocalStoragePublicationIndexConflict
+                    or execution is None or execution.prepared_file or require_committed or effect_fences
+                    or failure.original_store is not self._active()._publication_store
+                    or self._pending_publication_write is not projection
+                    or self._pending_publication_publisher is not publisher):
+                raise
+            conflict = failure
+        try:
+            self._prepare_original_store_observation(
+                projection, publisher, effect_fences=effect_fences, conflict=conflict)
+            while True:
+                action = self._advance_original_store_observation(projection)
+                handoff()
+                if action is not None:
+                    break
+        except Exception as failure:
+            if conflict is not None:
+                raise conflict from failure
+            raise
+        if action != 'adopt_committed_index':
+            if conflict is not None:
+                raise conflict
+            if require_committed:
+                raise LocalStorageError('Original Effect publication requires observation')
         return projection
 
     def _prepare_original_payload(self, publication: _Output, index: int) -> _PayloadCustody:
@@ -6388,7 +6437,7 @@ class InstalledLocalHost:
         """
         installation = self._active()
         configuration = self._configuration
-        store = installation._store
+        store = installation._publication_store
         if (configuration is None or not configuration.sdk or store is None
                 or type(index) is not int or not 0 <= index < 2**31
                 or not any(original is publication for original in self._publications)):
@@ -6463,7 +6512,7 @@ class InstalledLocalHost:
         """Forward one Core-produced Intent CAS, then inspect actual saved bytes."""
         with self._core._lock:
             installation, configuration, record = self._payload_original(held)
-            store = installation._store
+            store = installation._publication_store
             if store is None:
                 raise ValueError('Original Local payload Store is unavailable')
             if record.ticket in self._payload_write_attempts:
@@ -6471,14 +6520,16 @@ class InstalledLocalHost:
             captured: list[bytes] = []
             installation.binding.inspect(lambda _: captured.append(
                 self._core.read_payload_record(record, configuration.handle)))
-            write = ByteWrite(store.namespaced_key('payload_record', held.generation), None, captured[0])
-            with installation.binding.fenced() as fences:
-                def inspect(reader: Any) -> None:
-                    installation.binding.inspect_reader(reader, lambda _:
-                        self._core.begin_payload_record(record, configuration.handle))
+            write = ByteWrite(store.namespaced_key('publication_payload', held.generation), None, captured[0])
+            binding = installation.binding
+            def apply(_: _Output, inspect: _PublicationInspection) -> tuple[int, ...] | None:
                 self._payload_write_attempts.add(record.ticket)
-                result = store.compare_exchange_many_inspected(
-                    (write,), fences, inspect=inspect, current=installation.binding._current_observer)
+                return store.compare_exchange_many_inspected((write,), (),
+                    inspect=lambda reader: inspect(reader, lambda:
+                        self._core.begin_payload_record(record, configuration.handle)),
+                    current=binding._current_observer)
+
+            result = binding.with_publication_store(apply)
             if result is None:
                 raise LocalStorageError('Original payload Intent conflicted; lookup is required')
             self._observe_original_payload_intent(held)
@@ -6487,7 +6538,7 @@ class InstalledLocalHost:
         """Read the same key without replay; Core confirms only actual Store bytes."""
         with self._core._lock:
             installation, configuration, record = self._payload_original(held, pending_confirmation=True)
-            store = installation._store
+            store = installation._publication_store
             if store is None or record.ticket not in self._payload_write_attempts:
                 raise ValueError('Original Local payload write observation is unavailable')
             observed: list[ByteFence] = []
@@ -6506,14 +6557,12 @@ class InstalledLocalHost:
                 if not self._core.close_input(source):
                     raise LocalProductCleanupPending(self)
                 self._inputs.remove(source)
-                observed.append(ByteFence(store.namespaced_key('payload_record', held.generation),
+                observed.append(ByteFence(store.namespaced_key('publication_payload', held.generation),
                                           actual.generation, actual.payload))
-            with installation.binding.fenced() as fences:
-                store.inspect_bounded_record_inspected(
-                    store.namespaced_key('payload_record', held.generation), 65536, fences,
-                    inspect=lambda reader, take:
-                        installation.binding.inspect_reader(reader, lambda _: take()),
-                    consume=consume, current=installation.binding._current_observer)
+            binding = installation.binding
+            binding.with_publication_store(lambda _, inspect: store.inspect_bounded_record_inspected(
+                store.namespaced_key('publication_payload', held.generation), 65536, (),
+                inspect=inspect, consume=consume, current=binding._current_observer))
 
             held.row = observed[0]
 
@@ -6521,7 +6570,7 @@ class InstalledLocalHost:
         """Reserve physical capacity once; only Core can prepare Reserved."""
         with self._core._lock:
             installation, configuration, record = self._payload_original(held)
-            store = installation._store
+            store = installation._publication_store
             results = installation._results
             if store is None or results is None:
                 raise ValueError('Original Local payload capacity supplier is unavailable')
@@ -6529,26 +6578,24 @@ class InstalledLocalHost:
                 raise LocalStorageError('Original capacity reservation requires lookup; replay is unavailable')
             self._observe_original_payload_intent(held)
             assert held.row is not None
-            with installation.binding.fenced() as metadata:
-                def inspect(reader: Any) -> None:
-                    def validate(_: _Output) -> None:
-                        self._core.read_payload_record(record, configuration.handle)
-                    installation.binding.inspect_reader(reader, validate)
+            binding = installation.binding
+            def apply(_: _Output, inspect: _PublicationInspection) -> None:
                 self._payload_capacity_attempts.add(record.ticket)
-                # Ordinary durable publications outlive the original File
-                # descriptors. The Store owns the durable reservation count.
-                # Neither inserted nor already-present is a Core transition.
-                max_objects = store._max_reservations if store._ordinary else results._max_files
-                store.reserve_capacity_inspected('publication_payload', held.row.key,
-                    held.maximum, 1, store._max_payload_bytes, max_objects,
-                    (*metadata, held.row), inspect=inspect, current=installation.binding._current_observer)
+                # This physical reservation lives longer than the file handle.
+                store.reserve_capacity_inspected('publication_payload', held.generation,
+                    held.maximum, 1, store._max_payload_bytes, store._max_reservations,
+                    (held.row,), inspect=lambda reader: inspect(reader, lambda:
+                        self._core.read_payload_record(record, configuration.handle)),
+                    current=binding._current_observer)
+
+            binding.with_publication_store(apply)
             self._observe_original_payload_capacity(held)
 
     def _observe_original_payload_capacity(self, held: _PayloadCustody) -> None:
         """Observe the original reservation, without reserving or writing again."""
         with self._core._lock:
             installation, configuration, record = self._payload_original(held, pending_confirmation=True)
-            store = installation._store
+            store = installation._publication_store
             if store is None or held.row is None or record.ticket not in self._payload_capacity_attempts:
                 raise ValueError('Original Local capacity observation is unavailable')
             observed: list[CapacityReservation] = []
@@ -6570,11 +6617,10 @@ class InstalledLocalHost:
                     raise LocalProductCleanupPending(self)
                 self._inputs.remove(source)
                 observed.append(actual)
-            with installation.binding.fenced() as metadata:
-                store.inspect_capacity_inspected('publication_payload', held.row.key, (*metadata, held.row),
-                    inspect=lambda reader, take:
-                        installation.binding.inspect_reader(reader, lambda _: take()),
-                    consume=consume, current=installation.binding._current_observer)
+            binding = installation.binding
+            binding.with_publication_store(lambda _, inspect: store.inspect_capacity_inspected(
+                'publication_payload', held.generation, (held.row,), inspect=inspect,
+                consume=consume, current=binding._current_observer))
             held.capacity = observed[0]
 
     def _save_original_payload_reserved(self, held: _PayloadCustody) -> None:
@@ -6594,7 +6640,7 @@ class InstalledLocalHost:
         installation, _, _ = self._payload_original(held)
         if child is not held.reservation and child is not held.writing:
             raise ValueError('Foreign original payload transition child')
-        store = installation._store
+        store = installation._publication_store
         if store is None or held.row is None or held.capacity is None:
             raise ValueError('Original payload physical fences are unavailable')
         if child.ticket in self._payload_transition_attempts:
@@ -6602,12 +6648,13 @@ class InstalledLocalHost:
         wire: list[bytes] = []
         installation.binding.inspect(lambda _: wire.append(read()))
         write = ByteWrite(held.row.key, held.row.generation, wire[0])
-        with installation.binding.fenced() as metadata:
+        binding = installation.binding
+        def apply(_: _Output, inspect: _PublicationInspection) -> int | None:
             self._payload_transition_attempts.add(child.ticket)
-            result = store.compare_exchange_reserved_inspected(write, held.capacity,
-                (*metadata, held.row), inspect=lambda reader:
-                    installation.binding.inspect_reader(reader, lambda _: begin()),
-                current=installation.binding._current_observer)
+            return store.compare_exchange_reserved_inspected(write, held.capacity,
+                (held.row,), inspect=lambda reader: inspect(reader, begin), current=binding._current_observer)
+
+        result = binding.with_publication_store(apply)
         if result is None:
             raise LocalStorageError('Original payload transition conflicted; lookup is required')
 
@@ -6616,7 +6663,7 @@ class InstalledLocalHost:
         installation, _, _ = self._payload_original(held, pending_confirmation=True)
         if child is not held.reservation and child is not held.writing:
             raise ValueError('Foreign original payload transition observation')
-        store = installation._store
+        store = installation._publication_store
         if store is None or child.ticket not in self._payload_transition_attempts:
             raise ValueError('Original payload transition observation is unavailable')
         observed: list[ByteFence] = []
@@ -6633,13 +6680,12 @@ class InstalledLocalHost:
             if not self._core.close_input(source):
                 raise LocalProductCleanupPending(self)
             self._inputs.remove(source)
-            observed.append(ByteFence(store.namespaced_key('payload_record', held.generation),
+            observed.append(ByteFence(store.namespaced_key('publication_payload', held.generation),
                                       actual.generation, actual.payload))
-        with installation.binding.fenced() as metadata:
-            store.inspect_bounded_record_inspected(store.namespaced_key('payload_record', held.generation),
-                65536, metadata, inspect=lambda reader, take:
-                    installation.binding.inspect_reader(reader, lambda _: take()),
-                consume=consume, current=installation.binding._current_observer)
+        binding = installation.binding
+        binding.with_publication_store(lambda _, inspect: store.inspect_bounded_record_inspected(
+            store.namespaced_key('publication_payload', held.generation), 65536, (),
+            inspect=inspect, consume=consume, current=binding._current_observer))
         held.row = observed[0]
 
     def _observe_original_payload_reserved(self, held: _PayloadCustody) -> None:
@@ -6686,7 +6732,7 @@ class InstalledLocalHost:
         """Supply actual allocation row/identity to the original Core child."""
         with self._core._lock:
             installation, configuration, record = self._payload_original(held)
-            store = installation._store
+            store = installation._publication_store
             if store is None or held.row is None or held.capacity is None:
                 raise ValueError('Original allocation physical fences are unavailable')
             if held.allocation is not None:
@@ -6722,18 +6768,16 @@ class InstalledLocalHost:
                 if not self._core.close_input(source):
                     raise LocalProductCleanupPending(self)
                 self._inputs.remove(source)
-            with installation.binding.fenced() as metadata:
-                store.inspect_bounded_record_inspected(
-                    store.namespaced_key('publication_payload_allocation', held.generation), 65536,
-                    (*metadata, held.row), inspect=lambda reader, take:
-                        installation.binding.inspect_reader(reader, lambda _: take()),
-                    consume=consume, current=installation.binding._current_observer)
+            binding = installation.binding
+            binding.with_publication_store(lambda _, inspect: store.inspect_bounded_record_inspected(
+                store.namespaced_key('publication_payload_allocation', held.generation), 65536,
+                (held.row,), inspect=inspect, consume=consume, current=binding._current_observer))
 
     def _save_original_allocation(self, held: _PayloadCustody) -> None:
         """Forward the original Core allocation CAS under original capacity/current."""
         with self._core._lock:
             installation, configuration, _ = self._payload_original(held)
-            store = installation._store
+            store = installation._publication_store
             child = held.allocation
             if store is None or child is None or held.row is None or held.capacity is None:
                 raise ValueError('Original allocation CAS custody is unavailable')
@@ -6762,13 +6806,15 @@ class InstalledLocalHost:
                     raise ValueError('Invalid original physical allocation generation')
             write = ByteWrite(store.namespaced_key(packet['namespace'], packet['material_generation_cid']),
                               None if generation is None else int(generation), packet['allocation_body'].encode('utf-8'))
-            with installation.binding.fenced() as metadata:
-                def inspect(reader: Any) -> None:
-                    installation.binding.inspect_reader(reader, lambda _:
-                        self._core.begin_payload_allocation(child, configuration.handle))
+            binding = installation.binding
+            def apply(_: _Output, inspect: _PublicationInspection) -> int | None:
                 held.allocation_attempts.add(child.ticket)
-                result = store.compare_exchange_attached_inspected(write, held.row, held.capacity,
-                    metadata, inspect=inspect, current=installation.binding._current_observer)
+                return store.compare_exchange_attached_inspected(write, held.row, held.capacity,
+                    (), inspect=lambda reader: inspect(reader, lambda:
+                        self._core.begin_payload_allocation(child, configuration.handle)),
+                    current=binding._current_observer)
+
+            result = binding.with_publication_store(apply)
             if result is None:
                 raise LocalStorageError('Original allocation CAS conflicted; lookup is required')
             self._observe_original_allocation(held)
@@ -6777,7 +6823,7 @@ class InstalledLocalHost:
         """Core revalidates actual same-Store allocation bytes, including pending close."""
         with self._core._lock:
             installation, configuration, _ = self._payload_original(held, pending_confirmation=True)
-            store = installation._store
+            store = installation._publication_store
             child = held.allocation
             if (store is None or child is None or held.allocation_attempts is None
                     or child.ticket not in held.allocation_attempts or held.row is None):
@@ -6799,11 +6845,9 @@ class InstalledLocalHost:
                     raise LocalProductCleanupPending(self)
                 self._inputs.remove(source)
                 observed.append(ByteFence(key, actual.generation, actual.payload))
-            with installation.binding.fenced() as metadata:
-                store.inspect_bounded_record_inspected(key, 65536, (*metadata, held.row),
-                    inspect=lambda reader, take:
-                        installation.binding.inspect_reader(reader, lambda _: take()),
-                    consume=consume, current=installation.binding._current_observer)
+            binding = installation.binding
+            binding.with_publication_store(lambda _, inspect: store.inspect_bounded_record_inspected(
+                key, 65536, (held.row,), inspect=inspect, consume=consume, current=binding._current_observer))
             held.allocation_row = observed[0]
 
     def _close_original_allocation_child(self, held: _PayloadCustody) -> None:
@@ -7197,8 +7241,14 @@ class InstalledLocalHost:
                 return None
             installation.binding.inspect(lambda _:
                 self._core.finish_publication_commit(publication, configuration.handle))
+            execution = self._current_execution()
+            live_compute = (execution is not None and execution.publication is publication
+                            and execution.compute is not None
+                            and not execution.prepared_file and not execution.prepared_effect
+                            and execution.compute.start is execution.physical_start)
             projection = OriginalCommitProjection(self._core, publication, configuration.handle,
-                                                  cleanup=_original_metadata_cleanup)
+                                                  cleanup=_original_metadata_cleanup,
+                                                  live_compute=live_compute)
             self._commit_projections.append(projection)
             return projection
 
@@ -7270,7 +7320,8 @@ class InstalledLocalHost:
 
     def _prepare_original_store_observation(
             self, projection: OriginalCommitProjection, publisher: _Output, *,
-            effect_fences: tuple[ByteFence, ...] = ()) -> None:
+            effect_fences: tuple[ByteFence, ...] = (),
+            conflict: LocalStoragePublicationIndexConflict | None = None) -> None:
         """Forward actual same-key lookup without a write, resend or ACK.
 
         All original readers/fences and both transfer workspaces are retained
@@ -7279,7 +7330,7 @@ class InstalledLocalHost:
         keeps the same holders and does not allocate another lookup attempt.
         """
         installation = self._active()
-        store = installation._store
+        store = installation._publication_store
         if (store is None or not any(value is projection for value in self._commit_projections)
                 or not any(value is publisher for value in self._publishers)):
             raise ValueError('Foreign original Local Store observation')
@@ -7313,8 +7364,18 @@ class InstalledLocalHost:
                 self._observation_transfers.append(transfer)
                 transfers.append(transfer)
                 transfer.reserve()
+            # Only the live worker that just committed this Compute selects the
+            # guest's combined original SDK start and Request check. Recovery
+            # and the other publication owners keep their separate calls.
+            live_sdk_transfer = (
+                self._core._ordinary_host and len(facts) == 1 and execution is not None
+                and self._current_execution() is execution and not retains_task_points
+                and execution.compute is not None
+                and execution.compute.start is execution.physical_start
+                and execution.publisher is publisher and not effect_fences and conflict is None)
             observation = OriginalStoreReconciliation(projection, facts, store, tuple(originals),
-                publisher, transfers[0], transfers[1], effect_points=effect_fences)
+                publisher, transfers[0], transfers[1], effect_points=effect_fences,
+                live_sdk_transfer=live_sdk_transfer, conflict=conflict)
             self._store_observations[key] = observation
             observation.prepare(binding=installation.binding)
 
@@ -7326,16 +7387,11 @@ class InstalledLocalHost:
             observation = self._store_observations.get(projection._publication.ticket)
             if observation is None or observation._projection is not projection:
                 raise ValueError('Original Local Store observation is unavailable')
-            # Keep a bounded 256-unit quantum; the physical driver hands off
-            # after this method releases its complete current/Store scopes.
-            # Do not reopen the complete current transaction every 16 units.
-            # Use the same original total work/fuel, without a larger quantum.
-            # Each advance retains before/after physical checks, failure state
-            # and the original observation owner.
-            progress = observation.advance(256)
-            if not progress.ready:
+            # One bounded Wait turn admits the original Read, advances the
+            # retained cursor and, when ready, reconciles it before yielding.
+            _, action = observation.advance_wait(1024)
+            if action is None:
                 return None
-            action = observation.finish()
             if action == 'adopt_committed_index':
                 pending = self._pending_publication_write is projection
                 if pending:
@@ -7397,26 +7453,6 @@ class InstalledLocalHost:
                 raise ValueError('Original SDK read Store observation is unavailable')
             return observation
 
-    def _original_sdk_read_evidence(self, run: _Run,
-                                    projection: OriginalCommitProjection) -> OriginalSDKReadEvidenceStore:
-        with self._core._lock:
-            observation = self._original_sdk_read_observation(run, projection)
-            key = projection._publication.ticket
-            original = self._sdk_read_evidence.get(key)
-            if original is not None:
-                if original._observation is not observation:
-                    raise ValueError('Foreign original SDK read Store holder')
-                return original
-            try:
-                original = OriginalSDKReadEvidenceStore(observation, cleanup=lambda: True)
-            except SDKReadEvidenceCleanupPending as failure:
-                # Retain before returning/trapping; do not construct a second
-                # workspace or repair a failed original holder on the next read.
-                self._sdk_read_evidence[key] = failure.cleanup_evidence
-                raise
-            self._sdk_read_evidence[key] = original
-            return original
-
     def _original_sdk_delivery_store(self, run: _Run,
                                      projection: OriginalCommitProjection) -> OriginalSDKDeliveryStore:
         """One original delivery workspace; no repair or replacement on refusal."""
@@ -7443,23 +7479,6 @@ class InstalledLocalHost:
         with self._core._lock:
             self._core._owned_input(request)
             self._original_sdk_delivery_store(run, projection).persist(request, run.handle)
-
-    def _persist_original_sdk_read_evidence(self, run: _Run,
-                                           projection: OriginalCommitProjection,
-                                           request: _Input) -> None:
-        """Same-Store physical evidence only; not grant usage, delivery or ACK."""
-        with self._core._lock:
-            self._core._owned_input(request)
-            self._original_sdk_read_evidence(run, projection).persist(request, run.handle)
-
-    def _project_original_sdk_read_grant(self, run: _Run,
-                                         projection: OriginalCommitProjection,
-                                         request: _Input,
-                                         consume: Callable[[ByteWrite], object]) -> None:
-        """Lookup the original evidence through Core without repeating a write."""
-        with self._core._lock:
-            self._core._owned_input(request)
-            self._original_sdk_read_evidence(run, projection).project_grant(request, run.handle, consume)
 
     def _project_original_run_state(self, projection: OriginalCommitProjection,
                                     consume: Callable[[bytes], object]) -> None:
@@ -7517,7 +7536,7 @@ class InstalledLocalHost:
         """
         installation = self._active()
         configuration = self._configuration
-        store = installation._store
+        store = installation._publication_store
         if (configuration is None or not configuration.sdk or store is None
                 or type(projection) is not OriginalCommitProjection
                 or projection._core is not self._core
@@ -7541,27 +7560,36 @@ class InstalledLocalHost:
                     self._reader_facts.append(fact)
             with ExitStack() as loans:
                 for fact in facts: loans.enter_context(fact.serialized())
-                counts: list[int] = []
+                entries: list[tuple[int, _PublicationWindowProject]] = []
                 def inspect_count(_: _Output) -> None:
                     self._core.authorize_publisher(publisher, configuration.handle, stage='request')
-                    if (projection._storage_counts()[1] != len(facts)
+                    count, results, project = projection._prepare_storage_entries()
+                    if (results != len(facts)
                             or any(fact._result != index for index, fact in enumerate(facts))):
                         raise ValueError('Incomplete original Local Result fact inventory')
                     for fact in facts: fact.validate()
-                    counts.append(projection.storage_count())
-                installation.binding.inspect(inspect_count)
+                    entries.append((count, project))
+                binding = installation.binding
+                # Publication and Journal have separate physical owners. The
+                # live Compute can keep stamped Journal data while the original
+                # Publication reader and writer still check their own state.
+                lend_journal_facts = projection._live_compute and not effect_fences
+                stamp_journal = lend_journal_facts and binding._store._ordinary
+                binding.inspect(inspect_count, _sample_stamp=stamp_journal,
+                                _lend_journal_facts=stamp_journal)
+                count, project = entries[0]
                 def before_commit() -> None:
                     for fact in facts: fact.before_commit(publisher)
-                with installation.binding.fenced() as fences:
+                def apply(_: _Output, inspect: _PublicationInspection) -> tuple[int, ...] | None:
                     self._publication_write_attempts.add(projection._publication.ticket)
                     self._pending_publication_write = projection
                     self._pending_publication_publisher = publisher
-                    generations = store.store_publication_projected_inspected(
-                        counts[0], projection.project_storage_entry, originals, (*fences, *effect_fences),
-                        inspect=lambda reader, consume:
-                            installation.binding.inspect_reader(reader, lambda _: consume()),
-                        current=installation.binding._current_observer, before_commit=before_commit,
-                        _effect_points=effect_fences)
+                    return store.store_publication_projected_inspected(
+                        count, project, originals, (), inspect=inspect, current=binding._current_observer,
+                        before_commit=before_commit, _publication_index_ordinal=count - 1)
+
+                generations = binding.with_publication_write(
+                    apply, effect_points=effect_fences, _lend_journal_facts=lend_journal_facts)
                 if generations is None:
                     raise LocalStorageError('Original publication write conflicted; lookup is required')
 
@@ -7751,10 +7779,6 @@ class InstalledLocalHost:
                 if not projection.close():
                     return False
                 self._commit_projections.remove(projection)
-            for key, evidence in tuple(self._sdk_read_evidence.items()):
-                if not evidence.close():
-                    return False
-                del self._sdk_read_evidence[key]
             for key, delivery in tuple(self._sdk_deliveries.items()):
                 if not delivery.close():
                     return False

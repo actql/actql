@@ -28,7 +28,7 @@ class PublicationWriteCurrentTests(unittest.TestCase):
     def invoke(self, store, binding, originals, writes, *, inspect=None, project=None, before=None):
         with binding.fenced() as fences:
             return store.store_publication_projected_inspected(
-                len(writes), project or (lambda ordinal, consume: consume(writes[ordinal])),
+                len(writes), project or (lambda ordinal, consume: consume((writes[ordinal],))),
                 originals, fences,
                 inspect=inspect or (lambda reader, consume: binding.inspect_reader(reader, lambda _: consume())),
                 current=binding.current, before_commit=before or (lambda: None))
@@ -50,7 +50,7 @@ class PublicationWriteCurrentTests(unittest.TestCase):
             phases.append(phase)
         def project(ordinal, consume):
             protected(ordinal)
-            consume(writes[ordinal])
+            consume((writes[ordinal],))
         self.assertEqual(self.invoke(store, binding, originals, writes, inspect=inspect,
             project=project, before=lambda: protected('publisher')), (0, 0))
         self.assertEqual(phases, [0, 1, 'publisher'])
@@ -72,7 +72,7 @@ class PublicationWriteCurrentTests(unittest.TestCase):
     def test_swallowed_projection_failure_cannot_commit_a_prefix(self):
         store, _, binding, originals, writes = self.fixture()
         def project(ordinal, consume):
-            consume(writes[ordinal])
+            consume((writes[ordinal],))
             raise OSError('Original projected transport failed')
         def inspect(reader, consume):
             def swallowed(_):
@@ -101,7 +101,7 @@ class PublicationWriteCurrentTests(unittest.TestCase):
         with binding.fenced() as fences:
             changed = ByteWrite(fences[0].key, None, fences[0].payload)
             with self.assertRaisesRegex(ValueError, 'original Local physical projection key'):
-                store.store_publication_projected_inspected(1, lambda _, consume: consume(changed),
+                store.store_publication_projected_inspected(1, lambda _, consume: consume((changed,)),
                     originals, fences,
                     inspect=lambda reader, consume: binding.inspect_reader(reader, lambda _: consume()),
                     current=binding.current, before_commit=lambda: self.fail('Fence write reached publisher'))
@@ -112,7 +112,8 @@ class PublicationWriteCurrentTests(unittest.TestCase):
             armed = False
             inserts = 0
             def execute(self, sql, *args, **kwargs):
-                if self.armed and sql.startswith('INSERT INTO core_bytes'): self.inserts += 1
+                if self.armed and sql.startswith('INSERT INTO main.actql_records'):
+                    self.inserts += 1
                 result = super().execute(sql, *args, **kwargs)
                 if self.armed and sql == 'COMMIT':
                     self.armed = False

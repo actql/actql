@@ -238,3 +238,38 @@ fn local_saved_state_issue(
     ModelProofRequired | Journal(_) => "LocalOriginalRunStateCustodyUnavailable"
   }
 }
+
+///|
+// The same bounded Status observes either adopted settings profile.
+fn LocalCommandPreparationOriginal::read_selected_status(
+  self : LocalCommandPreparationOriginal,
+  host : @local_host.NativeLocalHostConnection,
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  runtime : LocalPackagedRuntime,
+  crypto : @local_crypto.Library,
+  input_root : String,
+  child : @argparse.Matches,
+) -> String raise ClientStop {
+  local_saved_run_status_command(
+    host,
+    configuration.settings,
+    crypto,
+    input_root,
+    child,
+    capture=Some(capture),
+    human_display=Some(wire => {
+      self.display_saved_waiting_run(capture, configuration, wire)
+    }),
+    original_reader=Some(id => {
+      self.refresh_run_observation_state(
+        host, capture, configuration, runtime, id,
+      )
+    }),
+    read_model_terminal=Some((selected, namespace_id) => {
+      self.read_model_terminal_observation_state(
+        host, capture, configuration, runtime, selected, namespace_id,
+      )
+    }),
+  )
+}

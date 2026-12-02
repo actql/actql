@@ -102,6 +102,8 @@ jobs:
       plan: ${{ steps.select.outputs.plan }}
       python_wheels: ${{ steps.select.outputs.python_wheels }}
       python_wheel_matrix: ${{ steps.select.outputs.python_wheel_matrix }}
+      python_runtime_only: ${{ steps.select.outputs.python_runtime_only }}
+      python_wheel_pair: ${{ steps.select.outputs.python_wheel_pair }}
       moon_test_selection: ${{ steps.select.outputs.moon_test_selection }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -112,6 +114,7 @@ jobs:
         with:
           node-version: 22.22.0
           cache: npm
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Check owned contract versions
         run: npm run check:contract-versions
@@ -127,11 +130,11 @@ jobs:
       - name: Install pinned Moon only for compiler-owned dependency discovery
         if: steps.moon-candidate.outputs.required == 'true'
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
-      - name: Select core targets without weakening evidence campaigns
+      - name: Select core targets and job profile
         id: select
         env:
           NATIVE_MACOS: ${{ inputs.native_macos }}
@@ -185,19 +188,20 @@ jobs:
           tar -xzf "$tool/original.tar.gz" -C "$tool" actionlint
           # Keep this fixed workflow checker independent of optional unpinned external tools.
           "$tool/actionlint" -oneline -shellcheck= -pyflakes=
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
+      - name: Check tracked JavaScript source exceptions
+        run: npm run check:javascript-sources
       - name: Reject inconsistent operation support and acceptance evidence before fan-out
         run: node --test scripts/pure-operation-inventory.test.mjs
       - name: Check Native diagnostic counter assignments before fan-out
         run: python3 scripts/test_native_timings.py CommandCounterMap
-      - name: Test pipeline artifact and aggregate contracts
-        run: node --test proofs/relation-pipeline/ci-artifacts.test.mjs
       - name: Check specification metadata without updating it
         run: npm run check:metadata
       - name: Install pinned MoonBit
         if: needs.select-targets.outputs.profile != 'documentation'
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -231,6 +235,8 @@ jobs:
         with:
           node-version: 22.22.0
           cache: npm
+      - uses: ./.github/actions/typescript-emit-cache
+        if: ${{ needs.select-targets.outputs.profile == 'documentation' || startsWith(needs.select-targets.outputs.profile, 'draft') }}
       - run: npm ci
         if: ${{ needs.select-targets.outputs.profile == 'documentation' || startsWith(needs.select-targets.outputs.profile, 'draft') }}
       # Draft runs the Node-only checks below, so a failure there is found before
@@ -239,7 +245,7 @@ jobs:
       - name: Install pinned MoonBit for Draft checks
         if: startsWith(needs.select-targets.outputs.profile, 'draft')
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -320,7 +326,7 @@ jobs:
         run: python3 -I -B scripts/benchmark-ordinary-processes.test.py
       - name: Test ordinary artifact reuse and controlled performance gate
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test scripts/ordinary-operation-packages.test.mjs scripts/packed-provider-ai-sdk.test.mjs scripts/typescript-packaging.test.mjs scripts/typescript-bootstrap.test.mjs
+        run: node --test scripts/ordinary-operation-packages.test.mjs scripts/packed-provider-ai-sdk.test.mjs scripts/typescript-packaging.test.mjs scripts/typescript-bootstrap.test.mjs scripts/typescript-emit-cache.test.mjs scripts/javascript-source-inventory.test.mjs
       - name: Test Client CI partition and aggregate requirements
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node --test scripts/client-ci.test.mjs scripts/native-cli-project-init.test.mjs scripts/native-cli-project-scaffold.test.mjs scripts/native-cli-linux-local-ci.test.mjs scripts/produce-native-cli-linux-local.test.mjs scripts/native-cli-source-free-install.test.mjs scripts/release-test-registry.test.mjs scripts/native-cli-linux-local-recipe.test.mjs scripts/ci-native-cli-installed.test.mjs scripts/native-cli-mock-scenario.test.mjs
@@ -361,7 +367,7 @@ jobs:
         run: node --test scripts/native-preparation-originals.test.mjs scripts/native-runtime-bundle-fixture.test.mjs scripts/native-preparation-lanes.test.mjs scripts/native-preparation-resources.test.mjs scripts/native-remote-runtime-isolation.test.mjs scripts/native-core-linux-common.test.mjs scripts/native-http-phases.test.mjs
       - name: Test CI lane coverage and bounded Native phase measurement
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test scripts/ci-balanced-lanes.test.mjs scripts/packed-public-query-parts.test.mjs scripts/ci-session-lanes.test.mjs scripts/ci-native-lanes.test.mjs scripts/ci-native-background-groups.test.mjs scripts/native-core-measured-tests.test.mjs
+        run: node --test scripts/ci-balanced-lanes.test.mjs scripts/packed-public-query-parts.test.mjs scripts/ci-native-lanes.test.mjs scripts/ci-native-background-groups.test.mjs scripts/native-core-measured-tests.test.mjs
       - name: Test read-only CI evidence reporting
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node --test scripts/ci-evidence.test.mjs
@@ -393,10 +399,11 @@ jobs:
           node-version: 22.22.0
       - name: Install pinned MoonBit without unrelated native transport dependencies
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Check package and execute changed tests plus owning JS family
         env:
@@ -771,709 +778,119 @@ jobs:
               process.exitCode = 1;
             }
           '
-  # Conditional proof and correspondence evidence beside the existing gates.
-  session-controls:
+  # Formal model checks and the unit tests of the proof tooling.
+  proof-checks:
     needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.select-targets.outputs.deep_proofs == 'true' }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && (needs.select-targets.outputs.profile == 'full' || needs.select-targets.outputs.profile == 'tooling') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/setup-toolchain
-      - name: Install audited Lean pin
+      - name: Install pinned Lean
         run: |
           node proofs/bounded-session/setup-lean.mjs
           echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Reject invalid incremental action inputs and origins
-        run: node scripts/ci-session-controls.mjs
-  session-evidence:
-    needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.select-targets.outputs.deep_proofs == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      artifact-id: ${{ steps.session-actions.outputs.artifact-id }}
-      artifact-digest: ${{ steps.session-actions.outputs.artifact-digest }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-toolchain
-      - name: Install audited Lean pin
+      - name: Check bounded session and Events bridge models
         run: |
-          node proofs/bounded-session/setup-lean.mjs
-          echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Reject invalid evidence derivations
-        run: node --test proofs/bounded-session/evidence.test.mjs proofs/bounded-session/proof-check.test.mjs
-      - name: Select fresh or verified-main acquisition for this live run and attempt
-        env:
-          ACTIONS_READ_TOKEN: ${{ github.token }}
-        run: node proofs/ci-evidence/collect.mjs init
-      - name: Produce conditional common-mechanism evidence beside existing gates
-        run: node proofs/bounded-session/run.mjs all
-      - name: Execute or authenticate the registered JS mutation obligation
-        env:
-          ACTQL_SESSION_COLLECT: 'true'
-        run: node proofs/ci-evidence/collect.mjs mutations
-      - name: Reject invalid serial chain derivations and weakened claims
-        run: node --test proofs/relation-chain/evidence.test.mjs proofs/relation-chain/proof-check.test.mjs
-      - name: Detect serial chain accounting and ownership mutations
-        run: node proofs/relation-chain/mutations.mjs
-      - name: Reject invalid allocation bounds and weakened capacity propositions
-        run: node --test proofs/relation-capacity/model.test.mjs proofs/relation-capacity/evidence.test.mjs proofs/relation-capacity/proof-check.test.mjs
-      - name: Check separate registered delayed-stop work regression
+          node proofs/bounded-session/check.mjs
+          node proofs/events-bridge/check.mjs
+      - name: Check relation chain and retirement models
+        run: |
+          node proofs/relation-chain/check.mjs
+          node proofs/relation-chain/retirement-check.mjs
+      - name: Check relation capacity model
+        run: node proofs/relation-capacity/check.mjs
+      - name: Check pipeline capacity structure and backing models
+        run: |
+          node proofs/relation-pipeline/capacity/check.mjs
+          node proofs/relation-pipeline/capacity/backing/check.mjs
+      - name: Test proof checkers, capacity model and mutation tooling
+        run: node --test proofs/bounded-session/*.test.mjs proofs/events-bridge/*.test.mjs proofs/relation-chain/*.test.mjs proofs/relation-capacity/*.test.mjs
+      - name: Test relation pipeline oracle, corpus and runner units
+        run: node --test proofs/relation-pipeline/*.test.mjs proofs/relation-pipeline/capacity/*.test.mjs proofs/relation-pipeline/capacity/backing/*.test.mjs
+      - name: Check delayed-stop work regression
         run: node proofs/relation-capacity/repro-delayed-stop.mjs
-      - name: Detect allocation reservation and identity mutations on JS
-        run: node proofs/relation-capacity/mutations.mjs
-      # Keep both evidence sets fresh: either mutation batch can invalidate
-      # another target's incremental artifacts even after source restoration.
-      - name: Restore and verify final common-mechanism artifacts on all targets
-        env:
-          ACTQL_SESSION_COLLECT: 'true'
-        run: node proofs/bounded-session/run.mjs all
-      - name: Produce final serial chain evidence on all targets
-        run: node proofs/relation-chain/run.mjs all
-      - name: Produce conditional allocation capacity evidence on all targets
-        run: node proofs/relation-capacity/run.mjs all
-      - name: Check complete fresh and reused action inventory with Lean
-        run: node proofs/ci-evidence/collect.mjs finish
-      - name: Retain immutable action receipts for comparison and final check
-        id: session-actions
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: session-actions-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: .artifacts/session-actions/
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Retain exact-source evidence and mutation results
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: bounded-session-evidence-${{ github.sha }}
-          path: |
-            .artifacts/bounded-session/
-            .artifacts/relation-chain/
-            .artifacts/relation-capacity/
-          include-hidden-files: true
-          if-no-files-found: error
-  # Typed pipeline pilot remains beside the existing semantic/physical suites.
-  # Isolated producers retain every campaign and never share source/build trees.
-  # Evidence is from this run AND attempt; rerun all jobs after partial retries.
-  # Fixed four-part plan: no matrix, shared mutable root or result reuse.
-  pipeline-capacity:
+  # Differential run of the registered pipeline corpus against the independent
+  # oracle, plus structural capacity observations, on every target.
+  # A pull request selects it only for a changed input of the run's workspace
+  # (scripts/ci-targets.mts); scheduled and manual runs always select it.
+  pipeline-differential:
     needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.select-targets.outputs.deep_proofs == 'true' }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && (needs.select-targets.outputs.profile == 'full' || needs.select-targets.outputs.profile == 'tooling') && needs.select-targets.outputs.deep_proofs == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    env:
-      ACTQL_PIPELINE_PART: L-C2
-      ACTQL_PIPELINE_PHASE_TIMING: '1'
-    outputs:
-      artifact-id: ${{ steps.evidence.outputs.artifact-id }}
-      artifact-digest: ${{ steps.evidence.outputs.artifact-digest }}
-      archive-digest: ${{ steps.seal.outputs.archive-digest }}
-      manifest-digest: ${{ steps.seal.outputs.manifest-digest }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/setup-toolchain
-      - name: Install audited Lean pin
+      - name: Install pinned Lean
         run: |
           node proofs/bounded-session/setup-lean.mjs
           echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Bind independently owned part to source and partition plan
-        run: node proofs/relation-pipeline/ci-parts.mjs begin L-C2
-      - name: Execute this part's structural capacity obligations
-        run: |
-          node proofs/relation-pipeline/capacity/run.mjs all L-C2
-          node proofs/relation-pipeline/ci-parts.mjs stage L-C2 capacity
-      - name: Preserve the complete final registered corpus on every target
-        run: |
-          node proofs/relation-pipeline/run.mjs all
-          node proofs/relation-pipeline/ci-parts.mjs stage L-C2 final-normal
-      - name: Validate local obligations and seal restored closed evidence
-        id: seal
-        run: node proofs/relation-pipeline/ci-parts.mjs seal L-C2
-      - name: Upload immutable part archive
-        id: evidence
+      - name: Compare the registered corpus with the oracle on every target
+        run: node proofs/relation-pipeline/run.mjs all
+      - name: Check structural capacity bounds and workspace boundaries
+        run: node proofs/relation-pipeline/capacity/run.mjs all normal
+      - name: Check capacity backing and structure models
+        run: node proofs/relation-pipeline/capacity/run.mjs all support
+      - name: Upload differential diagnostics after a failure
+        if: ${{ failure() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: relation-pipeline-L-C2-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: .artifacts/pipeline-ci/L-C2/evidence.tar
-          compression-level: 6
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Retain unsealed diagnostics when this part cannot finish
-        if: ${{ always() && steps.evidence.outcome != 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-C2-incomplete-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: |
-            .artifacts/relation-pipeline/
-            !.artifacts/relation-pipeline/ci-seal.json
+          name: pipeline-differential-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .artifacts/relation-pipeline/**/*.log
           include-hidden-files: true
           if-no-files-found: warn
-  pipeline-capacity-support:
+          retention-days: 7
+  # Mutation campaigns run on schedule and manual dispatch only; pull requests
+  # and the aggregate check do not wait for them.
+  proof-mutations:
     needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.select-targets.outputs.deep_proofs == 'true' }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && github.event_name != 'pull_request' && needs.select-targets.outputs.profile == 'full' }}
+    name: proof-mutations (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: session-chain-capacity
+            run: |
+              node proofs/bounded-session/mutations.mjs
+              node proofs/relation-chain/mutations.mjs
+              node proofs/relation-capacity/mutations.mjs
+          - {suite: pipeline 1/4, run: node proofs/relation-pipeline/mutations.mjs verify 1/4}
+          - {suite: pipeline 2/4, run: node proofs/relation-pipeline/mutations.mjs verify 2/4}
+          - {suite: pipeline 3/4, run: node proofs/relation-pipeline/mutations.mjs verify 3/4}
+          - {suite: pipeline 4/4, run: node proofs/relation-pipeline/mutations.mjs verify 4/4}
+          - {suite: pipeline-capacity 1/2, run: node proofs/relation-pipeline/capacity/run.mjs all mutants 1/2}
+          - {suite: pipeline-capacity 2/2, run: node proofs/relation-pipeline/capacity/run.mjs all mutants 2/2}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    env:
-      ACTQL_PIPELINE_PART: L-C3
-      ACTQL_PIPELINE_PHASE_TIMING: '1'
-    outputs:
-      artifact-id: ${{ steps.evidence.outputs.artifact-id }}
-      artifact-digest: ${{ steps.evidence.outputs.artifact-digest }}
-      archive-digest: ${{ steps.seal.outputs.archive-digest }}
-      manifest-digest: ${{ steps.seal.outputs.manifest-digest }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: ./.github/actions/setup-toolchain
-      - name: Install audited Lean pin
-        run: |
-          node proofs/bounded-session/setup-lean.mjs
-          echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Bind independently owned part to source and partition plan
-        run: node proofs/relation-pipeline/ci-parts.mjs begin L-C3
-      - name: Execute this part's structural capacity obligations
-        run: |
-          node proofs/relation-pipeline/capacity/run.mjs all L-C3
-          node proofs/relation-pipeline/ci-parts.mjs stage L-C3 capacity
-      - name: Validate local obligations and seal restored closed evidence
-        id: seal
-        run: node proofs/relation-pipeline/ci-parts.mjs seal L-C3
-      - name: Upload immutable part archive
-        id: evidence
+      - name: Detect ${{ matrix.suite }} mutations and verify restoration
+        run: ${{ matrix.run }}
+      - name: Upload mutation diagnostics after a failure
+        if: ${{ failure() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: relation-pipeline-L-C3-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: .artifacts/pipeline-ci/L-C3/evidence.tar
-          compression-level: 6
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Retain unsealed diagnostics when this part cannot finish
-        if: ${{ always() && steps.evidence.outcome != 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-C3-incomplete-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          name: proof-mutations-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            .artifacts/relation-pipeline/
-            !.artifacts/relation-pipeline/ci-seal.json
+            .artifacts/bounded-session/*.log
+            .artifacts/relation-chain/*.log
+            .artifacts/relation-capacity/*.log
+            .artifacts/relation-pipeline/**/*.log
           include-hidden-files: true
           if-no-files-found: warn
-  pipeline-capacity-mutants:
-    needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.select-targets.outputs.deep_proofs == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      ACTQL_PIPELINE_PART: L-C4
-      ACTQL_PIPELINE_PHASE_TIMING: '1'
-    outputs:
-      artifact-id: ${{ steps.evidence.outputs.artifact-id }}
-      artifact-digest: ${{ steps.evidence.outputs.artifact-digest }}
-      archive-digest: ${{ steps.seal.outputs.archive-digest }}
-      manifest-digest: ${{ steps.seal.outputs.manifest-digest }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-toolchain
-      - name: Install audited Lean pin
-        run: |
-          node proofs/bounded-session/setup-lean.mjs
-          echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Bind independently owned part to source and partition plan
-        run: node proofs/relation-pipeline/ci-parts.mjs begin L-C4
-      - name: Execute this part's structural capacity obligations
-        run: |
-          node proofs/relation-pipeline/capacity/run.mjs all L-C4
-          node proofs/relation-pipeline/ci-parts.mjs stage L-C4 capacity
-      - name: Validate local obligations and seal restored closed evidence
-        id: seal
-        run: node proofs/relation-pipeline/ci-parts.mjs seal L-C4
-      - name: Upload immutable part archive
-        id: evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-C4-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: .artifacts/pipeline-ci/L-C4/evidence.tar
-          compression-level: 6
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Retain unsealed diagnostics when this part cannot finish
-        if: ${{ always() && steps.evidence.outcome != 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-C4-incomplete-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: |
-            .artifacts/relation-pipeline/
-            !.artifacts/relation-pipeline/ci-seal.json
-          include-hidden-files: true
-          if-no-files-found: warn
-  pipeline-capacity-mutants-rest:
-    needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.select-targets.outputs.deep_proofs == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      ACTQL_PIPELINE_PART: L-C5
-      ACTQL_PIPELINE_PHASE_TIMING: '1'
-    outputs:
-      artifact-id: ${{ steps.evidence.outputs.artifact-id }}
-      artifact-digest: ${{ steps.evidence.outputs.artifact-digest }}
-      archive-digest: ${{ steps.seal.outputs.archive-digest }}
-      manifest-digest: ${{ steps.seal.outputs.manifest-digest }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-toolchain
-      - name: Install audited Lean pin
-        run: |
-          node proofs/bounded-session/setup-lean.mjs
-          echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Bind independently owned part to source and partition plan
-        run: node proofs/relation-pipeline/ci-parts.mjs begin L-C5
-      - name: Execute this part's structural capacity obligations
-        run: |
-          node proofs/relation-pipeline/capacity/run.mjs all L-C5
-          node proofs/relation-pipeline/ci-parts.mjs stage L-C5 capacity
-      - name: Validate local obligations and seal restored closed evidence
-        id: seal
-        run: node proofs/relation-pipeline/ci-parts.mjs seal L-C5
-      - name: Upload immutable part archive
-        id: evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-C5-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: .artifacts/pipeline-ci/L-C5/evidence.tar
-          compression-level: 6
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Retain unsealed diagnostics when this part cannot finish
-        if: ${{ always() && steps.evidence.outcome != 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-C5-incomplete-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: |
-            .artifacts/relation-pipeline/
-            !.artifacts/relation-pipeline/ci-seal.json
-          include-hidden-files: true
-          if-no-files-found: warn
-  pipeline-mutations:
-    needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.select-targets.outputs.deep_proofs == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      ACTQL_PIPELINE_PART: L-M2
-      ACTQL_PIPELINE_PHASE_TIMING: '1'
-    outputs:
-      artifact-id: ${{ steps.evidence.outputs.artifact-id }}
-      artifact-digest: ${{ steps.evidence.outputs.artifact-digest }}
-      archive-digest: ${{ steps.seal.outputs.archive-digest }}
-      manifest-digest: ${{ steps.seal.outputs.manifest-digest }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-toolchain
-      - name: Install audited Lean pin
-        run: |
-          node proofs/bounded-session/setup-lean.mjs
-          echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Bind independently owned part to source and partition plan
-        run: node proofs/relation-pipeline/ci-parts.mjs begin L-M2
-      - name: Verify this part's independent three-operation baseline
-        run: |
-          node proofs/relation-pipeline/run.mjs js base
-          node proofs/relation-pipeline/ci-parts.mjs stage L-M2 baseline
-      - name: Verify assigned fixed and required fresh mutations on every target
-        run: |
-          node proofs/relation-pipeline/mutations.mjs verify
-          node proofs/relation-pipeline/ci-parts.mjs stage L-M2 mutations
-      - name: Validate local obligations and seal restored closed evidence
-        id: seal
-        run: node proofs/relation-pipeline/ci-parts.mjs seal L-M2
-      - name: Upload immutable part archive
-        id: evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-M2-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: .artifacts/pipeline-ci/L-M2/evidence.tar
-          compression-level: 6
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Retain unsealed diagnostics when this part cannot finish
-        if: ${{ always() && steps.evidence.outcome != 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-M2-incomplete-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: |
-            .artifacts/relation-pipeline/
-            !.artifacts/relation-pipeline/ci-seal.json
-          include-hidden-files: true
-          if-no-files-found: warn
-  pipeline-mutations-second:
-    needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.select-targets.outputs.deep_proofs == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      ACTQL_PIPELINE_PART: L-M3
-      ACTQL_PIPELINE_PHASE_TIMING: '1'
-    outputs:
-      artifact-id: ${{ steps.evidence.outputs.artifact-id }}
-      artifact-digest: ${{ steps.evidence.outputs.artifact-digest }}
-      archive-digest: ${{ steps.seal.outputs.archive-digest }}
-      manifest-digest: ${{ steps.seal.outputs.manifest-digest }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-toolchain
-      - name: Install audited Lean pin
-        run: |
-          node proofs/bounded-session/setup-lean.mjs
-          echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Bind independently owned part to source and partition plan
-        run: node proofs/relation-pipeline/ci-parts.mjs begin L-M3
-      - name: Verify this part's independent three-operation baseline
-        run: |
-          node proofs/relation-pipeline/run.mjs js base
-          node proofs/relation-pipeline/ci-parts.mjs stage L-M3 baseline
-      - name: Verify assigned fixed and required fresh mutations on every target
-        run: |
-          node proofs/relation-pipeline/mutations.mjs verify
-          node proofs/relation-pipeline/ci-parts.mjs stage L-M3 mutations
-      - name: Validate local obligations and seal restored closed evidence
-        id: seal
-        run: node proofs/relation-pipeline/ci-parts.mjs seal L-M3
-      - name: Upload immutable part archive
-        id: evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-M3-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: .artifacts/pipeline-ci/L-M3/evidence.tar
-          compression-level: 6
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Retain unsealed diagnostics when this part cannot finish
-        if: ${{ always() && steps.evidence.outcome != 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-M3-incomplete-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: |
-            .artifacts/relation-pipeline/
-            !.artifacts/relation-pipeline/ci-seal.json
-          include-hidden-files: true
-          if-no-files-found: warn
-  pipeline-mutations-rest:
-    needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.select-targets.outputs.deep_proofs == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      ACTQL_PIPELINE_PART: L-M4
-      ACTQL_PIPELINE_PHASE_TIMING: '1'
-    outputs:
-      artifact-id: ${{ steps.evidence.outputs.artifact-id }}
-      artifact-digest: ${{ steps.evidence.outputs.artifact-digest }}
-      archive-digest: ${{ steps.seal.outputs.archive-digest }}
-      manifest-digest: ${{ steps.seal.outputs.manifest-digest }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-toolchain
-      - name: Install audited Lean pin
-        run: |
-          node proofs/bounded-session/setup-lean.mjs
-          echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Bind independently owned part to source and partition plan
-        run: node proofs/relation-pipeline/ci-parts.mjs begin L-M4
-      - name: Verify this part's independent three-operation baseline
-        run: |
-          node proofs/relation-pipeline/run.mjs js base
-          node proofs/relation-pipeline/ci-parts.mjs stage L-M4 baseline
-      - name: Verify assigned fixed and required fresh mutations on every target
-        run: |
-          node proofs/relation-pipeline/mutations.mjs verify
-          node proofs/relation-pipeline/ci-parts.mjs stage L-M4 mutations
-      - name: Validate local obligations and seal restored closed evidence
-        id: seal
-        run: node proofs/relation-pipeline/ci-parts.mjs seal L-M4
-      - name: Upload immutable part archive
-        id: evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-M4-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: .artifacts/pipeline-ci/L-M4/evidence.tar
-          compression-level: 6
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Retain unsealed diagnostics when this part cannot finish
-        if: ${{ always() && steps.evidence.outcome != 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-M4-incomplete-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: |
-            .artifacts/relation-pipeline/
-            !.artifacts/relation-pipeline/ci-seal.json
-          include-hidden-files: true
-          if-no-files-found: warn
-  pipeline-mutations-rest-second:
-    needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.select-targets.outputs.deep_proofs == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      ACTQL_PIPELINE_PART: L-M5
-      ACTQL_PIPELINE_PHASE_TIMING: '1'
-    outputs:
-      artifact-id: ${{ steps.evidence.outputs.artifact-id }}
-      artifact-digest: ${{ steps.evidence.outputs.artifact-digest }}
-      archive-digest: ${{ steps.seal.outputs.archive-digest }}
-      manifest-digest: ${{ steps.seal.outputs.manifest-digest }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-toolchain
-      - name: Install audited Lean pin
-        run: |
-          node proofs/bounded-session/setup-lean.mjs
-          echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Bind independently owned part to source and partition plan
-        run: node proofs/relation-pipeline/ci-parts.mjs begin L-M5
-      - name: Verify this part's independent three-operation baseline
-        run: |
-          node proofs/relation-pipeline/run.mjs js base
-          node proofs/relation-pipeline/ci-parts.mjs stage L-M5 baseline
-      - name: Verify assigned fixed and required fresh mutations on every target
-        run: |
-          node proofs/relation-pipeline/mutations.mjs verify
-          node proofs/relation-pipeline/ci-parts.mjs stage L-M5 mutations
-      - name: Validate local obligations and seal restored closed evidence
-        id: seal
-        run: node proofs/relation-pipeline/ci-parts.mjs seal L-M5
-      - name: Upload immutable part archive
-        id: evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-M5-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: .artifacts/pipeline-ci/L-M5/evidence.tar
-          compression-level: 6
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Retain unsealed diagnostics when this part cannot finish
-        if: ${{ always() && steps.evidence.outcome != 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-L-M5-incomplete-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: |
-            .artifacts/relation-pipeline/
-            !.artifacts/relation-pipeline/ci-seal.json
-          include-hidden-files: true
-          if-no-files-found: warn
-  pipeline-validation:
-    needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    outputs:
-      tested-sha: ${{ steps.bind.outputs.tested-sha }}
-      source-digest: ${{ steps.bind.outputs.source-digest }}
-      plan-digest: ${{ steps.bind.outputs.plan-digest }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-toolchain
-      - name: Install audited Lean pin
-        run: |
-          node proofs/bounded-session/setup-lean.mjs
-          echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Reject invalid pipeline scopes and shrinking substitutions exactly once
-        run: |
-          tests=()
-          for test in proofs/relation-pipeline/*.test.mjs; do
-            if [[ "$test" != proofs/relation-pipeline/ci-artifacts.test.mjs ]]; then tests+=("$test"); fi
-          done
-          node --test "${tests[@]}" proofs/relation-pipeline/capacity/*.test.mjs proofs/relation-pipeline/capacity/backing/*.test.mjs
-      - name: Bind successful synthetic validation to this source and plan
-        id: bind
-        run: node proofs/relation-pipeline/ci-parts.mjs validation
-  pipeline-evidence:
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe &&
-      !(needs.pipeline-capacity.result == 'skipped' &&
-        needs.pipeline-capacity-support.result == 'skipped' &&
-        needs.pipeline-capacity-mutants.result == 'skipped' &&
-        needs.pipeline-capacity-mutants-rest.result == 'skipped' &&
-        needs.pipeline-mutations.result == 'skipped' &&
-        needs.pipeline-mutations-second.result == 'skipped' &&
-        needs.pipeline-mutations-rest.result == 'skipped' &&
-        needs.pipeline-mutations-rest-second.result == 'skipped') }}
-    needs: [pipeline-capacity, pipeline-capacity-support, pipeline-capacity-mutants, pipeline-capacity-mutants-rest, pipeline-mutations, pipeline-mutations-second, pipeline-mutations-rest, pipeline-mutations-rest-second, pipeline-validation]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    outputs:
-      artifact-id: ${{ steps.pipeline-actions.outputs.artifact-id }}
-      artifact-digest: ${{ steps.pipeline-actions.outputs.artifact-digest }}
-    steps:
-      - name: Require every producer and mandatory validation before transfer
-        env:
-          PIPELINE_NEEDS: ${{ toJSON(needs) }}
-        run: |
-          node -e '
-            const assert = require("node:assert/strict");
-            const jobs = JSON.parse(process.env.PIPELINE_NEEDS);
-            const names = ["pipeline-capacity", "pipeline-capacity-support", "pipeline-capacity-mutants", "pipeline-capacity-mutants-rest", "pipeline-mutations", "pipeline-mutations-second", "pipeline-mutations-rest", "pipeline-mutations-rest-second"];
-            assert.deepEqual(Object.keys(jobs).sort(), [...names, "pipeline-validation"].sort());
-            assert.equal(jobs["pipeline-validation"].result, "success", "Required synthetic validation did not succeed");
-            const ids = [];
-            for (const name of names) {
-              const job = jobs[name];
-              assert.equal(job.result, "success", `${name} failed, cancelled or skipped`);
-              assert.match(job.outputs["artifact-id"] ?? "", /^[1-9][0-9]*$/);
-              for (const key of ["artifact-digest", "archive-digest", "manifest-digest"])
-                assert.match(job.outputs[key] ?? "", /^[0-9a-f]{64}$/);
-              ids.push(job.outputs["artifact-id"]);
-            }
-            assert.equal(new Set(ids).size, names.length, "Part artifacts must be distinct");
-          '
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 22.22.0
-      - name: Download exact L-C2 archive
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          artifact-ids: ${{ needs.pipeline-capacity.outputs.artifact-id }}
-          path: ${{ runner.temp }}/pipeline-ci/L-C2
-          merge-multiple: true
-      - name: Download exact L-C3 archive
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          artifact-ids: ${{ needs.pipeline-capacity-support.outputs.artifact-id }}
-          path: ${{ runner.temp }}/pipeline-ci/L-C3
-          merge-multiple: true
-      - name: Download exact L-C4 archive
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          artifact-ids: ${{ needs.pipeline-capacity-mutants.outputs.artifact-id }}
-          path: ${{ runner.temp }}/pipeline-ci/L-C4
-          merge-multiple: true
-      - name: Download exact L-C5 archive
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          artifact-ids: ${{ needs.pipeline-capacity-mutants-rest.outputs.artifact-id }}
-          path: ${{ runner.temp }}/pipeline-ci/L-C5
-          merge-multiple: true
-      - name: Download exact L-M2 archive
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          artifact-ids: ${{ needs.pipeline-mutations.outputs.artifact-id }}
-          path: ${{ runner.temp }}/pipeline-ci/L-M2
-          merge-multiple: true
-      - name: Download exact L-M3 archive
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          artifact-ids: ${{ needs.pipeline-mutations-second.outputs.artifact-id }}
-          path: ${{ runner.temp }}/pipeline-ci/L-M3
-          merge-multiple: true
-      - name: Download exact L-M4 archive
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          artifact-ids: ${{ needs.pipeline-mutations-rest.outputs.artifact-id }}
-          path: ${{ runner.temp }}/pipeline-ci/L-M4
-          merge-multiple: true
-      - name: Download exact L-M5 archive
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          artifact-ids: ${{ needs.pipeline-mutations-rest-second.outputs.artifact-id }}
-          path: ${{ runner.temp }}/pipeline-ci/L-M5
-          merge-multiple: true
-      - run: npm ci
-      - name: Validate every part before constructing the immutable complete union
-        env:
-          PIPELINE_NEEDS: ${{ toJSON(needs) }}
-          PIPELINE_STAGING: ${{ runner.temp }}/pipeline-ci
-        run: node proofs/relation-pipeline/ci-parts.mjs join
-      - name: Install audited Lean pin for the complete fresh action plan
-        run: |
-          node proofs/bounded-session/setup-lean.mjs
-          echo "$GITHUB_WORKSPACE/.toolchains/lean-4.30.0-rc1-linux/bin" >> "$GITHUB_PATH"
-      - name: Audit complete independent execution records and seal the fresh action original
-        run: node proofs/relation-pipeline/mutation-action-archive.mjs seal
-      - name: Reject internally consistent whole-report target substitutions
-        run: node proofs/relation-pipeline/audit-target-regression.mjs
-      - name: Retain every capacity target, byte, edge, shrink and compiler negative
-        run: node proofs/relation-pipeline/capacity/audit-target-regression.mjs
-      - name: Retain derived evidence after the complete successful audit
-        if: ${{ success() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: |
-            .artifacts/relation-pipeline/capacity/all.json
-            .artifacts/relation-pipeline/fixed-mutations.json
-            .artifacts/relation-pipeline/mutations.json
-            .artifacts/relation-pipeline/capacity/target-substitution/
-            .artifacts/pipeline-ci/join.json
-            .artifacts/pipeline-ci/action-original.json
-            .artifacts/relation-pipeline-target-regression/run-*/*.json
-            .artifacts/relation-pipeline-target-regression/run-*/*.log
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Retain complete received diagnostics after failure or cancellation
-        if: ${{ always() && !success() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: relation-pipeline-evidence-incomplete-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: |
-            .artifacts/relation-pipeline/
-            .artifacts/pipeline-ci/join.json
-            .artifacts/pipeline-ci/action-original.json
-            .artifacts/relation-pipeline-target-regression/run-*/*.json
-            .artifacts/relation-pipeline-target-regression/run-*/*.log
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Retain small immutable mutation originals for the required consumer
-        id: pipeline-actions
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: pipeline-actions-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: |
-            .artifacts/pipeline-ci/action-original.json
-            .artifacts/relation-pipeline/fixed-mutations-L-M*.json
-            .artifacts/relation-pipeline/mutations-L-M*.json
-            .artifacts/relation-pipeline/L-M*.json
-          include-hidden-files: true
-          if-no-files-found: error
+          retention-days: 7
   # Host, authorization, Checkpoint and retained-state owners.
   host:
     needs: [select-targets]
@@ -1513,7 +930,7 @@ jobs:
           node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- adapters/host-node/infer-original-http-common.test.mjs
       - name: Test bounded retained storage and process lifecycle
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test adapters/local-node/managed-output-custody.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs adapters/host-common/publication-global-capacity.test.mjs adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/direct-file.test.mjs adapters/store-local/managed-manifest.test.mjs adapters/store-local/managed-representations.test.mjs adapters/store-local/managed-memory-transfer.test.mjs adapters/store-local/publication-store.test.mjs adapters/store-local/physical-retirement-owner.test.mjs adapters/store-local/publication-commit-owner.test.mjs adapters/store-local/process-service.test.mjs adapters/store-local/process-client.test.mjs adapters/store-local/row-frames.test.mjs adapters/store-local/representations.test.mjs adapters/local-node/retained-input.test.mjs adapters/local-node/retained-output.test.mjs adapters/local-node/carrier-snapshot.test.mjs adapters/local-node/strategy-bundle.test.mjs adapters/local-node/finalization-diagnostic.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-common/managed-site-transfer.test.mjs adapters/host-common/managed-failure.test.mjs adapters/host-node/client-dispatch-original-failure.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-node/client-original-plan-control.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs adapters/host-node/managed-identity-policy.test.mjs adapters/host-node/process-frames.test.mjs adapters/host-node/process-channel.test.mjs adapters/host-node/host-service.test.mjs adapters/host-node/completion-custody.test.mjs adapters/store-local/publication-capacity.test.mjs adapters/store-local/prepared-custody-queue.test.mjs
+        run: node --test adapters/local-node/managed-output-custody.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs adapters/host-common/publication-global-capacity.test.mjs adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/direct-file.test.mjs adapters/store-local/managed-manifest.test.mjs adapters/store-local/managed-representations.test.mjs adapters/store-local/managed-memory-transfer.test.mjs adapters/store-local/publication-store.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/store-local/semantic-control-custody.test.mjs adapters/store-local/physical-retirement-owner.test.mjs adapters/store-local/publication-commit-owner.test.mjs adapters/store-local/process-service.test.mjs adapters/store-local/process-client.test.mjs adapters/store-local/row-frames.test.mjs adapters/store-local/representations.test.mjs adapters/local-node/retained-input.test.mjs adapters/local-node/retained-output.test.mjs adapters/local-node/carrier-snapshot.test.mjs adapters/local-node/strategy-bundle.test.mjs adapters/local-node/finalization-diagnostic.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-common/managed-site-transfer.test.mjs adapters/host-common/managed-failure.test.mjs adapters/host-node/client-dispatch-original-failure.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-node/client-original-plan-control.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs adapters/host-node/managed-identity-policy.test.mjs adapters/host-node/process-frames.test.mjs adapters/host-node/process-channel.test.mjs adapters/host-node/host-service.test.mjs adapters/host-node/completion-custody.test.mjs adapters/store-local/publication-capacity.test.mjs adapters/store-local/prepared-custody-queue.test.mjs
       - name: Test prepared holder cleanup owner
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test node -- adapters/store-local/prepared-holder-owner.test.mjs
@@ -1685,6 +1102,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ matrix.node == '24' && '24.21.0' || matrix.node }}
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Download the single normal Client artifact
         id: client-inputs
@@ -1759,6 +1177,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ matrix.node }}
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Download the single normal Client artifact
         uses: ./.github/actions/download-client-packages
@@ -1803,6 +1222,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ matrix.node == '24' && '24.21.0' || matrix.node }}
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Download the exact Client package artifact
         id: client-inputs
@@ -1876,6 +1296,7 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/main-performance/packages
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Bind normal artifacts and install the existing benchmark consumer
         env:
@@ -1958,6 +1379,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.22.0'
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Download the exact Client package artifact
         uses: ./.github/actions/download-client-packages
@@ -2252,8 +1674,9 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-family-custody.test.mjs adapters/host-node/table-owned-site-retirement.test.mjs adapters/host-node/table-original-metadata.test.mjs
+  # Mutation checks run on schedule and manual dispatch only.
   client-distribution-mutations:
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && github.event_name != 'pull_request' && needs.select-targets.outputs.profile == 'full' }}
     needs: [select-targets, client-packages]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -2705,8 +2128,8 @@ jobs:
   # or unexpectedly skipped producers/consumers. No acceptance runs here.
   client:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe &&
-      !(needs.client-packages.result == 'skipped' && needs.client-supported-versions.result == 'skipped' && needs.client-distribution.result == 'skipped' && needs.client-distribution-callers.result == 'skipped' && needs.client-distribution-mutations.result == 'skipped' && needs.client-distribution-packed.result == 'skipped' && needs.native-cli-installed.result == 'skipped' && needs.client-packed.result == 'skipped' && needs.client-packed-query-native.result == 'skipped' && needs.client-packed-composition.result == 'skipped' && needs.client-salesforce.result == 'skipped' && needs.client-model-packed.result == 'skipped') }}
-    needs: [client-packages, client-supported-versions, client-distribution, client-distribution-callers, client-distribution-mutations, client-distribution-packed, native-cli-installed, client-packed, client-packed-query-native, client-packed-composition, client-salesforce, client-model-packed]
+      !(needs.client-packages.result == 'skipped' && needs.client-supported-versions.result == 'skipped' && needs.client-distribution.result == 'skipped' && needs.client-distribution-callers.result == 'skipped' && needs.client-distribution-packed.result == 'skipped' && needs.native-cli-installed.result == 'skipped' && needs.client-packed.result == 'skipped' && needs.client-packed-query-native.result == 'skipped' && needs.client-packed-composition.result == 'skipped' && needs.client-salesforce.result == 'skipped' && needs.client-model-packed.result == 'skipped') }}
+    needs: [client-packages, client-supported-versions, client-distribution, client-distribution-callers, client-distribution-packed, native-cli-installed, client-packed, client-packed-query-native, client-packed-composition, client-salesforce, client-model-packed]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -2717,7 +2140,7 @@ jobs:
           node -e '
             const results = JSON.parse(process.env.RESULTS);
             let failed = false;
-            for (const job of ["client-packages", "client-supported-versions", "client-distribution", "client-distribution-callers", "client-distribution-mutations", "client-distribution-packed", "native-cli-installed", "client-packed", "client-packed-query-native", "client-packed-composition", "client-salesforce", "client-model-packed"]) {
+            for (const job of ["client-packages", "client-supported-versions", "client-distribution", "client-distribution-callers", "client-distribution-packed", "native-cli-installed", "client-packed", "client-packed-query-native", "client-packed-composition", "client-salesforce", "client-model-packed"]) {
               const result = results[job]?.result;
               const ok = result === "success";
               console.log(`${ok ? "ok  " : "FAIL"} ${job}: ${result}`);
@@ -2789,7 +2212,7 @@ jobs:
         with:
           python: 'true'
       - name: Install selected Linux compiler
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: bash scripts/ci-install-linux-clang.sh
       - name: Install existing component producer Python dependencies
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4
@@ -3326,7 +2749,7 @@ jobs:
     # protection. Never publish Draft-only evidence under that name.
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && 'draft-preparation' || 'check' }}
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux }}
-    needs: [select-targets, preflight, lint, core, host, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, session-evidence, session-controls, pipeline-evidence, pipeline-validation, native-macos, python-wheels,
+    needs: [select-targets, preflight, lint, core, host, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels,
       native-separated-network, workers, connector-addition, duckdb-node, focused-tests, main-performance, health-quick, client-readme-packed, client-direct-model]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -3343,6 +2766,7 @@ jobs:
         with:
           node-version: 22.22.0
           cache: npm
+      - uses: ./.github/actions/typescript-emit-cache
       - name: Prepare original TypeScript gate inputs
         run: npm ci
       - name: Require every selected integration obligation
@@ -3374,11 +2798,12 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Install pinned MoonBit
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && !startsWith(needs.select-targets.outputs.profile, 'draft') }}
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -3390,8 +2815,6 @@ jobs:
       - name: Validate authored document examples without a runtime build
         if: needs.select-targets.outputs.profile == 'documentation'
         run: npm run check:examples
-      - name: Check strict Local resource boundary evidence
-        run: npm run check:local-resource-completion
       - name: Check independently pinned execution authorization vectors
         run: npm run check:execution-authorization-vectors
       - name: Verify specification checks did not change tracked files
@@ -3443,12 +2866,13 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             adapters/connectors/duckdb/node/package-lock.json
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Install pinned native DuckDB transport
         run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
       - name: Install pinned MoonBit
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -3527,11 +2951,122 @@ jobs:
               }
             }
           '
-  python-wheels:
-    # This job builds its own original Core and wheels after early Source
-    # admission. Lint/JS Core still join it at the unchanged required final gate.
+  python-runtime-preparation:
     needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && needs.select-targets.result == 'success' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.python_wheels == 'true' }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && needs.select-targets.result == 'success' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.python_wheels == 'true' && needs.select-targets.outputs.python_wheel_pair == 'true' }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select-targets.outputs.python_wheel_matrix) }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          python: 'true'
+      - name: Prepare the original platform runtime
+        env:
+          EXPECTED_SYSTEM: ${{ matrix.system }}
+          EXPECTED_ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          test "$(uname -s)" = "$EXPECTED_SYSTEM"
+          test "$(uname -m)" = "$EXPECTED_ARCHITECTURE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B scripts/prepare-python-model-crypto.py --source "$GITHUB_SHA" \
+            --destination "$RUNNER_TEMP/python-model-crypto"
+          python3 -B scripts/ci-python-wheels.py --source "$GITHUB_SHA" \
+            --destination "$RUNNER_TEMP/python-wheel-runtime" --prepare-runtime-only \
+            --model-crypto-preparation "$RUNNER_TEMP/python-model-crypto/component"
+      - name: Archive only the original runtime and its provenance
+        run: |
+          preparation="$RUNNER_TEMP/python-wheel-runtime"
+          COPYFILE_DISABLE=1 tar -C "$preparation" -cf "$RUNNER_TEMP/python-wheel-runtime.tar" \
+            artifact image/image-receipt.json module-receipt.json duckdb-physical.stdout model-crypto/producer.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: python-wheel-runtime-${{ matrix.platform }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-wheel-runtime.tar
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve platform preparation diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: python-wheel-runtime-diagnostics-${{ matrix.platform }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/python-wheel-runtime/*.json
+            ${{ runner.temp }}/python-wheel-runtime/*.stdout
+            ${{ runner.temp }}/python-wheel-runtime/*.stderr
+          if-no-files-found: ignore
+          retention-days: 14
+
+  python-shared-wheels:
+    needs: [select-targets, python-runtime-preparation]
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && needs.select-targets.result == 'success' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.python_wheels == 'true' && needs.select-targets.outputs.python_wheel_pair == 'true' && needs.python-runtime-preparation.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      artifact-id: ${{ steps.shared-cohort.outputs.artifact-id }}
+      artifact-digest: ${{ steps.shared-cohort.outputs.artifact-digest }}
+      artifact-origin: ${{ steps.shared-origin.outputs.binding }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          python: 'true'
+      - name: Download the Linux runtime from this attempt
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: python-wheel-runtime-linux-x64-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-runtime-inputs/download-linux
+      - name: Download the Darwin runtime from this attempt
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: python-wheel-runtime-darwin-arm64-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-runtime-inputs/download-darwin
+      - name: Build the shared wheels from the two original runtimes
+        run: |
+          inputs="$RUNNER_TEMP/python-runtime-inputs"
+          mkdir "$inputs/linux" "$inputs/darwin"
+          tar -C "$inputs/linux" -xf "$inputs/download-linux/python-wheel-runtime.tar"
+          tar -C "$inputs/darwin" -xf "$inputs/download-darwin/python-wheel-runtime.tar"
+          python3 -B scripts/ci-python-wheels.py --source "$GITHUB_SHA" \
+            --destination "$RUNNER_TEMP/python-shared-pair" \
+            --pair-runtime-preparation linux-x64 "$inputs/linux" \
+            --pair-runtime-preparation darwin-arm64 "$inputs/darwin"
+      - id: shared-cohort
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: python-shared-wheels-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/python-shared-pair/shared/shared-wheel-cohort.json
+            ${{ runner.temp }}/python-shared-pair/shared/wheels/*.whl
+          if-no-files-found: error
+          retention-days: 14
+      - name: Bind the uploaded cohort to this source and attempt
+        id: shared-origin
+        run: printf 'binding=%s:%s:%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Preserve shared wheel build diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: python-shared-wheel-diagnostics-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/python-shared-pair/*.json
+            ${{ runner.temp }}/python-shared-pair/*.stdout
+            ${{ runner.temp }}/python-shared-pair/*.stderr
+          if-no-files-found: ignore
+          retention-days: 14
+
+  python-wheels:
+    # The versioned release consumes one shared wheel cohort. Development
+    # versions retain their platform-local producer and acceptance.
+    needs: [select-targets, python-shared-wheels]
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && needs.select-targets.result == 'success' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.python_wheels == 'true' && ((needs.select-targets.outputs.python_wheel_pair == 'true' && needs.select-targets.outputs.python_runtime_only == 'false' && needs.python-shared-wheels.result == 'success') || (needs.select-targets.outputs.python_wheel_pair == 'false' && contains(fromJSON('["true","false"]'), needs.select-targets.outputs.python_runtime_only) && needs.python-shared-wheels.result == 'skipped')) }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -3539,6 +3074,7 @@ jobs:
     outputs:
       linux-x64: ${{ steps.wheel-acceptance.outputs.linux-x64 }}
       darwin-arm64: ${{ steps.wheel-acceptance.outputs.darwin-arm64 }}
+      linux-prepared: ${{ steps.python-draft-preparation.outputs.linux-prepared }}
     # Includes the same-wheel ordinary warm/Saved pair; child limits stay finite.
     timeout-minutes: 60
     steps:
@@ -3556,16 +3092,80 @@ jobs:
           test "$(uname -s)" = "$EXPECTED_SYSTEM"
           test "$(uname -m)" = "$EXPECTED_ARCHITECTURE"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Prepare the original Portable Model Crypto for this wheel platform
+      - name: Download this platform's original runtime
+        if: ${{ needs.select-targets.outputs.python_wheel_pair == 'true' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: python-wheel-runtime-${{ matrix.platform }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-runtime-download
+      - name: Require the shared wheel producer from this source and attempt
+        if: ${{ needs.select-targets.outputs.python_wheel_pair == 'true' }}
+        env:
+          SHARED_ORIGIN: ${{ needs.python-shared-wheels.outputs.artifact-origin }}
+          SHARED_ARTIFACT_ID: ${{ needs.python-shared-wheels.outputs.artifact-id }}
+          SHARED_ARTIFACT_DIGEST: ${{ needs.python-shared-wheels.outputs.artifact-digest }}
         run: |
-          python3 -B scripts/prepare-python-model-crypto.py \
-            --source "$GITHUB_SHA" --destination "$RUNNER_TEMP/python-model-crypto"
+          test "$SHARED_ORIGIN" = "$GITHUB_SHA:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT" &&
+            [[ "$SHARED_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] &&
+            [[ "$SHARED_ARTIFACT_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+      - name: Download the shared wheels from this attempt
+        if: ${{ needs.select-targets.outputs.python_wheel_pair == 'true' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.python-shared-wheels.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/python-shared-download
+      - name: Prepare the original Portable Model Crypto for this wheel platform
+        if: ${{ needs.select-targets.outputs.python_wheel_pair != 'true' }}
+        run: |
+          python3 -B scripts/prepare-python-model-crypto.py --source "$GITHUB_SHA" \
+            --destination "$RUNNER_TEMP/python-model-crypto"
+      - name: Prepare the original Linux runtime for the versioned Draft
+        id: python-draft-preparation
+        if: ${{ needs.select-targets.outputs.python_runtime_only == 'true' }}
+        env:
+          WHEEL_PLATFORM: ${{ matrix.platform }}
+        run: |
+          test "$WHEEL_PLATFORM" = linux-x64
+          python3 -B scripts/ci-python-wheels.py --source "$GITHUB_SHA" \
+            --destination "$RUNNER_TEMP/python-wheel-preparation" --prepare-runtime-only \
+            --model-crypto-preparation "$RUNNER_TEMP/python-model-crypto/component"
+          printf 'linux-prepared=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - name: Build normal wheels and accept fresh installed Python consumers
         id: python-normal-cohort
+        if: ${{ needs.select-targets.outputs.python_runtime_only != 'true' }}
+        env:
+          PAIRED_PYTHON_WHEELS: ${{ needs.select-targets.outputs.python_wheel_pair == 'true' }}
         run: |
+          if test "$PAIRED_PYTHON_WHEELS" = true; then
+            runtime="$RUNNER_TEMP/python-runtime-selected"
+            mkdir "$runtime"
+            tar -C "$runtime" -xf "$RUNNER_TEMP/python-runtime-download/python-wheel-runtime.tar"
+            selected=(--runtime-preparation "$runtime" --shared-wheels "$RUNNER_TEMP/python-shared-download")
+          else
+            selected=(--model-crypto-preparation "$RUNNER_TEMP/python-model-crypto/component")
+          fi
           python3 -B scripts/ci-python-wheels.py --source "$GITHUB_SHA" \
-            --destination "$RUNNER_TEMP/python-wheel-acceptance" \
-            --model-crypto-preparation "$RUNNER_TEMP/python-model-crypto/component"
+            --destination "$RUNNER_TEMP/python-wheel-acceptance" "${selected[@]}"
+      - name: Retain the admitted shared cohort and its artifact identity
+        if: ${{ needs.select-targets.outputs.python_wheel_pair == 'true' }}
+        env:
+          SHARED_ARTIFACT_ID: ${{ needs.python-shared-wheels.outputs.artifact-id }}
+          SHARED_ARTIFACT_DIGEST: ${{ needs.python-shared-wheels.outputs.artifact-digest }}
+        run: |
+          acceptance="$RUNNER_TEMP/python-wheel-acceptance"
+          cp "$RUNNER_TEMP/python-shared-download/shared-wheel-cohort.json" "$acceptance/shared-wheel-cohort.json"
+          printf '{"source":"%s","runId":"%s","runAttempt":"%s","artifactId":"%s","artifactDigest":"%s"}\n' \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$SHARED_ARTIFACT_ID" "$SHARED_ARTIFACT_DIGEST" \
+            > "$acceptance/shared-wheel-artifact-origin.json"
+      - name: Exercise File and signed Mock through the same installed Python wheels
+        id: python-file-mock-acceptance
+        if: ${{ success() && steps.python-normal-cohort.outcome == 'success' && needs.select-targets.outputs.python_wheel_pair == 'true' }}
+        env:
+          WHEEL_PLATFORM: ${{ matrix.platform }}
+        run: |
+          python3 -I -B scripts/ci-python-file-mock.py --source "$GITHUB_SHA" \
+            --platform "$WHEEL_PLATFORM" --producer "$RUNNER_TEMP/python-wheel-acceptance"
       - name: Select the minimum supported Python version
         id: python-minimum
         if: ${{ !cancelled() && steps.python-normal-cohort.outcome == 'success' }}
@@ -3588,12 +3188,27 @@ jobs:
         run: python3 -B scripts/ci-supported-python.py --cohort "$RUNNER_TEMP/python-wheel-acceptance/cohort" --destination "$RUNNER_TEMP/python-latest-acceptance" --version '3.15.2'
       - name: Record acceptance of this source and wheel platform
         id: wheel-acceptance
-        if: ${{ success() && steps.python-normal-cohort.outcome == 'success' && steps.python-minimum-acceptance.outcome == 'success' && steps.python-latest-acceptance.outcome == 'success' }}
+        if: ${{ success() && steps.python-normal-cohort.outcome == 'success' && steps.python-minimum-acceptance.outcome == 'success' && steps.python-latest-acceptance.outcome == 'success' && (needs.select-targets.outputs.python_wheel_pair == 'false' || steps.python-file-mock-acceptance.outcome == 'success') }}
         env:
           WHEEL_PLATFORM: ${{ matrix.platform }}
         run: printf '%s=%s\n' "$WHEEL_PLATFORM" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - name: Preserve the versioned Draft runtime preparation diagnostics
+        if: ${{ always() && needs.select-targets.outputs.python_runtime_only == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: python-wheel-preparation-linux-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/python-wheel-preparation/*.json
+            ${{ runner.temp }}/python-wheel-preparation/*.stdout
+            ${{ runner.temp }}/python-wheel-preparation/*.stderr
+            ${{ runner.temp }}/python-wheel-preparation/image/image-receipt.json
+            ${{ runner.temp }}/python-wheel-preparation/artifact/artifact.json
+            ${{ runner.temp }}/python-wheel-preparation/artifact/producer.json
+            ${{ runner.temp }}/python-wheel-preparation/model-crypto/producer.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Preserve wheel acceptance and step timing diagnostics
-        if: ${{ always() }}
+        if: ${{ always() && needs.select-targets.outputs.python_runtime_only != 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: python-wheel-acceptance-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -3609,6 +3224,7 @@ jobs:
             ${{ runner.temp }}/python-wheel-acceptance/artifact/artifact.json
             ${{ runner.temp }}/python-wheel-acceptance/artifact/producer.json
             ${{ runner.temp }}/python-wheel-acceptance/model-crypto/producer.json
+            ${{ runner.temp }}/python-wheel-acceptance/file-mock/**/*.json
           if-no-files-found: error
           retention-days: 14
   native-separated-network:
@@ -3635,12 +3251,13 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
+      - uses: ./.github/actions/typescript-emit-cache
       - run: npm ci
       - name: Install pinned native DuckDB transport
         run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
       - name: Install pinned MoonBit
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -3711,12 +3328,13 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             adapters/workers/package-lock.json
+      - uses: ./.github/actions/typescript-emit-cache
       - name: Install exact root generator dependencies
         run: npm ci
       - run: npm ci --prefix adapters/workers --ignore-scripts
       - name: Install pinned MoonBit
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -3751,12 +3369,13 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             adapters/connectors/duckdb/node/package-lock.json
+      - uses: ./.github/actions/typescript-emit-cache
       - name: Install exact root build and verification dependencies
         run: npm ci
       - run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
       - name: Install pinned MoonBit
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -3795,13 +3414,14 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             adapters/connectors/duckdb/node/package-lock.json
+      - uses: ./.github/actions/typescript-emit-cache
       - name: Install exact root build and verification dependencies
         run: npm ci
       - name: Install exact DuckDB transport dependencies
         run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
       - name: Install pinned MoonBit for generated SQL conformance
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"

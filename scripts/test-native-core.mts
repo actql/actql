@@ -2,7 +2,7 @@
 // A caller-supplied root is a parent, never a directory we adopt or remove.
 import {spawn, spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {mkdirSync, realpathSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {tmpdir, userInfo} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -14,7 +14,8 @@ import {nativeRuntimeReaderCustodyFixture} from './native-runtime-reader-custody
 import {nativeCoreCCompiler} from './native-core-c-compiler.mjs';
 import {nativeProjectConfigurationFixture, nativeProjectContentCaseFixture} from './native-project-configuration-fixture.mjs';
 import {selectNativeCoreTestProfiles, nativeCoreScopedAllocationProfile, nativeCoreScopedBackingPages,
-  nativeCoreScopedTestEnvironment,
+  nativeCoreFixtureBaseEnvironment, nativeCoreScopedChildEnvironment, nativeCoreScopedSavedPolicyPhases,
+  nativeCoreScopedNeedsFiniteProductRuntime,
   nativeRelationWorkTestFile, nativeRelationCaptureTestFiles, nativeCoreCheckpointRequired,
   nativeProjectMockContentTestFile, nativeRelationTargetIOTestFile, nativeRelationTargetIOLineageTestFile,
   nativeClientFileResponseTestFile} from './native-core-test-selection.mjs';
@@ -161,19 +162,7 @@ const clientFiles = requiresFixture('src/cmd/native_client')
 const httpLifetime = requiresFixture('src/cmd/native_remote_resident_site')
   ? nativeHttpLifetimeFixture(namespace) : {};
 const fixtureEnvironment = {
-  ...process.env,
-  ACTQL_TEST_NATIVE_CORE_PARTITION: undefined,
-  ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: undefined,
-  ACTQL_TEST_NATIVE_START_CLAIM_PHASE: undefined,
-  ACTQL_TEST_NATIVE_IMPORT_QUOTE: undefined,
-  ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT: undefined,
-  ...Object.fromEntries(['APPROVE', 'REJECT', 'CONFLICT'].flatMap(mode =>
-    ['RESOLUTION', 'VERIFIED'].map(kind => [`ACTQL_TEST_CLIENT_FILE_RECEIPT_${mode}_${kind}_WIRE`, undefined]))),
-  // A full selection provisions this one physical case itself. Ambient roots
-  // must not activate a different case or reuse an initialized relation Store.
-  ...(full ? Object.fromEntries(['ORIGINAL_ROOT', 'RUNTIME_ROOT', 'RUNTIME_SOURCE',
-    'RUNTIME_PLATFORM', 'RUNTIME_DIGEST', 'ORIGINAL_MODE']
-    .map(key => [`ACTQL_TEST_RELATION_${key}`, undefined])) : {}),
+  ...nativeCoreFixtureBaseEnvironment(process.env, full),
   ...httpLifetime,
   ...clientFiles,
   ...bundle,
@@ -205,6 +194,8 @@ const fixtureEnvironment = {
     `node-bindings-${process.platform}-${process.arch}`,
     process.platform === 'darwin' ? 'libduckdb.dylib' : 'libduckdb.so'),
   ACTQL_TEST_NATIVE_SQLITE_ROOT: namespace,
+  ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR: requiresFixture('src/platform_native/client_host')
+    ? userInfo().username : undefined,
   ...(requiresFixture('src/platform_native/bounded_files')
     ? {ACTQL_TEST_NATIVE_BOUNDED_FILES_ROOT: join(namespace, 'bounded-files')} : {}),
 };
@@ -268,17 +259,22 @@ if (full) {
     // provider. Raw system SQLite/OpenSSL remain the ordinary fixture inputs.
     const components = prepareNativeRuntimeBundleLibraries(root,
       join(scopedScratch.path, 'components'), {seconds: 900});
-    // Prepare only when the compiler selected the exact physical Work case.
-    // The existing producer owns current-source components. Common constructs
-    // setup data in a separate JS target; it never executes the Native query.
-    // Both ports come from the same compiler-selected Relation case below.
+    // The existing producer owns current-source components, and Common
+    // constructs the setup data used by these selected physical cases.
+    const needsRelation = selection!.profiles.scoped.tests.some(test => test.source === nativeRelationWorkTestFile);
+    const needsFinite = selection!.profiles.scoped.tests.some(nativeCoreScopedNeedsFiniteProductRuntime);
     let relationRuntime: Awaited<ReturnType<RelationWork['prepareNativeCoreRelationRuntime']>> | undefined,
       relationFixture: RelationWork['nativeRelationOriginalWorkFixture'] | undefined;
-    if (selection!.profiles.scoped.tests.some(test => test.source === nativeRelationWorkTestFile)) {
+    let finiteRuntime: Awaited<ReturnType<RelationWork['nativeCoreFiniteProductRuntime']>> | undefined;
+    if (needsRelation || needsFinite) {
       const helper = await import('./native-core-relation-work-fixture.mjs');
       relationRuntime = await helper.prepareNativeCoreRelationRuntime(root,
-        join(scopedScratch.path, 'relation-inputs'), components, {env: compilerEnvironment});
+        join(scopedScratch.path, 'packaged-runtime-inputs'), components, {env: compilerEnvironment});
       relationFixture = helper.nativeRelationOriginalWorkFixture;
+      if (needsFinite) {
+        finiteRuntime = await helper.nativeCoreFiniteProductRuntime(
+          join(scopedScratch.path, 'finite-product-runtime'), relationRuntime);
+      }
     }
     // These physical cases use the SQLite/Reader fixtures above. Salesforce's
     // request/response oracle belongs to the ordinary selection and remains
@@ -310,6 +306,7 @@ if (full) {
         for (const [ordinal, test] of tests.entries()) {
           const caseNamespace = join(namespace, `scoped-${profile}-case-${ordinal}`);
           mkdirSync(caseNamespace, {mode: 0o700});
+          const finite = nativeCoreScopedNeedsFiniteProductRuntime(test) ? finiteRuntime! : undefined;
           const physical = test.source === nativeRelationWorkTestFile
             ? await relationFixture!(caseNamespace, relationRuntime!)
             : nativeRelationCaptureTestFiles.includes(test.source)
@@ -323,8 +320,8 @@ if (full) {
             : test.source === 'src/platform_native/installed_arena_control/model_read_frame_physical_scoped_wbtest.mbt'
             ? nativeCoreModelFrameFixture(caseNamespace)
             : nativeCoreScopedFixture(caseNamespace, {
-            cryptoLibrary: components.cryptoLibrary,
-            sqliteLibrary: components.sqliteLibrary,
+            cryptoLibrary: finite?.cryptoLibrary ?? components.cryptoLibrary,
+            sqliteLibrary: finite?.sqliteLibrary ?? components.sqliteLibrary,
             backingPages: nativeCoreScopedBackingPages(test.source),
           });
           const content = test.source === nativeProjectMockContentTestFile
@@ -341,27 +338,26 @@ if (full) {
               ACTQL_TEST_NATIVE_LOOKUP_CLOSURE: undefined, ACTQL_TEST_NATIVE_SOURCE_UNIT_EVIDENCE: undefined};
           const scopedArgs = ['--target', 'native', ...args, test.source, '--index', String(test.index),
             '--target-dir', scoped.targetDirectory];
-          const timeout = scopedDeadline - Date.now();
-          if (timeout <= 0) throw new Error('Selected Native Core deadline exhausted');
           attemptedCases++;
-          const result = await new Promise<ChildResult>(resolve => {
-            let error: Error | undefined;
-            const child = spawn(process.execPath, ['--input-type=module', '-e',
-            "import {runFocusedTests} from './scripts/test-execution.mjs'; " +
-            "process.exitCode = runFocusedTests('moon', " + JSON.stringify(scopedArgs) +
-            ", {timeout: " + timeout + ", expectedTests: 1, evidenceScratch: " +
-            JSON.stringify(scopedScratch.path) + "});"],
-          {cwd: root, stdio: 'inherit', env: {...fixtureEnvironment, ...scoped!.environment,
-            ACTQL_TEST_NATIVE_TARGET_IO_ROOT: undefined, ...physical, ...content,
-            ...(test.source === nativeClientFileResponseTestFile ? fileReceiptCheckpoint : {}),
-            ...nativeCoreScopedTestEnvironment(test),
-            ACTQL_TEST_NATIVE_IMPORT_QUOTE:
-              test.source === 'src/cmd/native_client/local_project_mock_request_physical_scoped_wbtest.mbt' &&
-              test.index === 10 ? '1' : undefined}});
-            child.once('error', value => { error = value; });
-            child.once('close', (status, signal) => resolve({status, signal, error}));
-          });
-          if (result.error || result.status !== 0) return result;
+          for (const savedPolicyPhase of nativeCoreScopedSavedPolicyPhases(test)) {
+            const timeout = scopedDeadline - Date.now();
+            if (timeout <= 0) throw new Error('Selected Native Core deadline exhausted');
+            const result = await new Promise<ChildResult>(resolve => {
+              let error: Error | undefined;
+              const child = spawn(process.execPath, ['--input-type=module', '-e',
+              "import {runFocusedTests} from './scripts/test-execution.mjs'; " +
+              "process.exitCode = runFocusedTests('moon', " + JSON.stringify(scopedArgs) +
+              ", {timeout: " + timeout + ", expectedTests: 1, evidenceScratch: " +
+              JSON.stringify(scopedScratch.path) + "});"],
+            {cwd: root, stdio: 'inherit', env: nativeCoreScopedChildEnvironment(test, {
+              fixtureEnvironment, profileEnvironment: scoped!.environment, physical, content,
+              finiteEnvironment: finite?.environment, savedPolicyPhase, fileReceiptCheckpoint,
+            })});
+              child.once('error', value => { error = value; });
+              child.once('close', (status, signal) => resolve({status, signal, error}));
+            });
+            if (result.error || result.status !== 0) return result;
+          }
           passedCases++;
         }
         return {status: 0};

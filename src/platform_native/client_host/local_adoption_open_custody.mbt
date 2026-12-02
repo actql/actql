@@ -7,6 +7,7 @@ struct NativeLocalAdoptionOpenFailure {
   mut parent : @filesystem.Root?
   mut root : @filesystem.Root?
   mut managed : @filesystem.Root?
+  mut live_account_root : @filesystem.Root?
   mut lock : @filesystem.Lock?
   mut root_acquisition : @filesystem.NativeRootOpenFailure?
   mut lock_acquisition : @filesystem.NativeLockOpenFailure?
@@ -52,6 +53,12 @@ pub fn NativeLocalAdoptionOpenFailure::retry_cleanup(
       Ok(_) => self.lock_acquisition = None
     }
   }
+  if self.live_account_root is Some(root) {
+    match root.close() {
+      Err(issue) => return Err(Filesystem(issue))
+      Ok(_) => self.live_account_root = None
+    }
+  }
   if self.root is Some(root) {
     match root.close() {
       Err(issue) => return Err(Filesystem(issue))
@@ -94,6 +101,7 @@ fn new_local_adoption_open_failure() -> NativeLocalAdoptionOpenFailure {
     parent: None,
     root: None,
     managed: None,
+    live_account_root: None,
     lock: None,
     root_acquisition: None,
     lock_acquisition: None,

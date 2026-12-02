@@ -48,9 +48,8 @@ function validAccountAdoption(value: unknown): value is AccountAdoption {
     value.profile.profile_id === 'actql-local-standard' &&
     value.profile.profile_version === '0.1' && cid(value.profile.profile_cid);
 }
-const legacyEntries = new Set([
-  'requests', 'checkpoints', 'publication', 'state',
-]);
+const legacyControlEntries = ['requests', 'checkpoints'];
+const legacyEntries = [...legacyControlEntries, 'publication', 'state'];
 
 function formatError(code: string, root: string) {
   return Object.assign(new Error(code), {code, root});
@@ -91,6 +90,22 @@ async function firstEntry(root: string, openDirectory: OpenDirectory, directoryI
 async function entryExists(root: string, name: string) {
   try { await lstat(join(root, name)); return true; }
   catch (cause) { if ((cause as Failure)?.code === 'ENOENT') return false; throw cause; }
+}
+
+async function containsHostRootEntry(root: string, names: readonly string[]) {
+  for (const name of names) {
+    if (await entryExists(root, name)) return true;
+  }
+  return false;
+}
+
+export async function rejectLegacyHostControlRoot(root: string) {
+  // Canonical startup can share the state and publication names. Only the
+  // old control journals determine its format before ownership is acquired.
+  if (await containsHostRootEntry(root, legacyControlEntries) &&
+      !await entryExists(root, markerName)) {
+    throw formatError('LegacyHostRootFormat', root);
+  }
 }
 
 async function admitMarker(root: string): Promise<HostMarker> {
@@ -186,12 +201,8 @@ export async function admitHostRootFormat(root: string,
     return 'current';
   }
   if (entry !== undefined && entry !== null) {
-    let legacy = false;
-    for (const name of legacyEntries) {
-      if (await entryExists(root, name)) { legacy = true; break; }
-    }
-    throw formatError(legacy ? 'LegacyHostRootFormat' :
-      'UnknownHostRootFormat', root);
+    const legacy = await containsHostRootEntry(root, legacyEntries);
+    throw formatError(legacy ? 'LegacyHostRootFormat' : 'UnknownHostRootFormat', root);
   }
 
   // The root is absent or empty. A second read keeps existing, unmarked

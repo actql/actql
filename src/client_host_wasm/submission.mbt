@@ -34,6 +34,7 @@ priv struct StoredSubmissionProjection {
   slot : @buffers.BufferSlot
   mut saved_result : StoredSavedResultRead?
   mut saved_snapshot : @host.ClientSavedSubmissionSnapshot?
+  mut lookup_capacity : @resources.CapacityReservation?
   mut append_plan : StoredSubmissionAppend
   mut append_reader_serial : Int64
   mut failure_preparation : Int?
@@ -50,12 +51,11 @@ priv struct StoredSubmissionProjection {
 const INCREMENTAL_SAVED_RESULT_KIND : Int = 13
 
 ///|
-const SAVED_RESULT_COORDINATES_BYTES : Int = 245
+const SAVED_RESULT_OUTPUT_BYTES : Int = 1
 
 ///|
-// The saved admission writer admits at most 4096 UTF-8 bytes. Allow six
-// bytes for each escaped input byte plus the fixed ready-envelope fields.
-const SAVED_RUN_ATTACHMENT_WIRE_BYTES : Int = 32768
+// The Common Saved Run admission writer admits at most 4096 UTF-8 bytes.
+const SAVED_RUN_ADMISSION_WIRE_BYTES : Int = 4096
 
 ///|
 fn saved_result_projection_kind(kind : Int) -> Bool {
@@ -166,11 +166,11 @@ pub fn reserve_submission_projection(
       } else if kind == SAVED_EFFECT_CHECKPOINT_REVIEW_KIND {
         SAVED_EFFECT_REVIEW_RESULT_MAX
       } else if kind == INCREMENTAL_SAVED_RESULT_KIND {
-        SAVED_RESULT_COORDINATES_BYTES
+        SAVED_RESULT_OUTPUT_BYTES
       } else if kind == 7 {
         SAVED_SDK_RUN_STATE_MAX_BYTES
       } else if kind == 5 {
-        SAVED_RUN_ATTACHMENT_WIRE_BYTES
+        SAVED_RUN_ADMISSION_WIRE_BYTES
       } else if kind >= 3 && kind <= SAVED_EFFECT_CHECKPOINT_PAGE_KIND {
         1048576
       } else {
@@ -206,6 +206,7 @@ pub fn reserve_submission_projection(
     slot,
     saved_result: None,
     saved_snapshot: None,
+    lookup_capacity: None,
     append_plan: Idle,
     append_reader_serial: 0L,
     failure_preparation: None,
@@ -300,6 +301,9 @@ pub fn produce_submission_projection(nonce : Int64, handle : Int) -> Int {
   }
   if record.kind == 3 {
     return produce_submission_append(value, record, configuration)
+  }
+  if record.kind == 5 {
+    return -2
   }
   if (record.kind >= 4 && record.kind <= 8) ||
     record.kind == 11 ||
@@ -411,12 +415,13 @@ pub fn submission_projection_length(nonce : Int64, handle : Int) -> Int {
   if record.output_closed {
     return -5
   }
+  if record.kind == 5 {
+    return -2
+  }
   if record.kind == 3 ||
     record.kind == NAMED_SUBMISSION_KIND ||
     record.kind == NAMED_SUBMISSION_APPEND_KIND ||
     record.kind == 4 ||
-    record.kind == 5 ||
-    saved_result_projection_kind(record.kind) ||
     record.kind == 7 ||
     record.kind == 8 ||
     record.kind == 10 ||
@@ -438,8 +443,6 @@ pub fn submission_projection_length(nonce : Int64, handle : Int) -> Int {
       return -2
     }
     let current = if record.kind == 4 ||
-      record.kind == 5 ||
-      saved_result_projection_kind(record.kind) ||
       record.kind == 7 ||
       record.kind == 8 ||
       record.kind == 10 ||
@@ -479,9 +482,6 @@ pub fn retire_submission_output(nonce : Int64, handle : Int) -> Int {
     value.submissions.get(handle) is Some(record) else {
     return -2
   }
-  if record.kind == INCREMENTAL_SAVED_RESULT_KIND {
-    return retire_saved_result_transport(value, handle, record)
-  }
   guard record.kind == 3 && record.produced && record.append_plan is Ready(_) else {
     return -2
   }
@@ -513,8 +513,11 @@ pub fn close_submission_projection(nonce : Int64, handle : Int) -> Int {
     value.submissions.get(handle) is Some(record) else {
     return -2
   }
+  let descriptor = record.saved_result.bind(saved => saved.descriptor)
   if value.commit_exports.values().any(child => child.publication == handle) ||
-    value.payload_records.values().any(child => child.request == handle) ||
+    value.payload_records
+    .iter()
+    .any(pair => pair.1.request == handle && Some(pair.0) != descriptor) ||
     value.preparations
     .values()
     .any(preparation => {
@@ -550,6 +553,18 @@ pub fn close_submission_projection(nonce : Int64, handle : Int) -> Int {
       }
     }) {
     return -9
+  }
+  if descriptor is Some(child) && value.payload_records.get(child) is Some(_) {
+    let closed = close_original_payload_record(value, child)
+    if closed != 0 {
+      return closed
+    }
+  }
+  if record.lookup_capacity is Some(capacity) {
+    match @resources.settle_capacity(value.root, capacity) {
+      Ok(_) => record.lookup_capacity = None
+      Err(_) => return -9
+    }
   }
   let decoded = close_submission_decode_prefix(value, record)
   if decoded != 0 {

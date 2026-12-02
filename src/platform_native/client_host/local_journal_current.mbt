@@ -66,7 +66,8 @@ fn NativeLocalHostConnection::check_database_file_original(
 fn NativeLocalHostConnection::observe_database_file_original(
   self : NativeLocalHostConnection,
 ) -> Result[@filesystem.NativeFileGeneration, NativeLocalAdoptionIssue] {
-  guard self.session.root.inspect_generation("client.sqlite3") is Ok(Some(file)) &&
+  guard self.session.root.inspect_generation(self.session.journal_filename())
+    is Ok(Some(file)) &&
     file.device == self.ownership.device &&
     file.inode == self.ownership.inode else {
     return Err(CustodyLost)
@@ -77,11 +78,10 @@ fn NativeLocalHostConnection::observe_database_file_original(
 ///|
 fn NativeLocalHostConnection::check_binding_sqlite_original(
   self : NativeLocalHostConnection,
-  reads? : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  match self.session.settings.check_retained(self.database, reads~) {
+  match self.session.settings.check_retained(self.database) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  local_adoption_row(self.database, self.adoption_body, reads~)
+  local_adoption_row(self.database, self.adoption_body)
 }

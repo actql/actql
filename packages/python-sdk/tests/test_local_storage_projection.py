@@ -15,14 +15,16 @@ import weakref
 from actql_sdk._local_storage import (
     ByteFence, ByteWrite, CapacityReservation, LocalByteStore,
     LocalStorageError, StoredBytes,
-    LocalStorageCommitUnknown, LocalStorageWriteCleanupPending,
+    LocalStorageCommitUnknown, LocalStoragePublicationIndexConflict, LocalStorageWriteCleanupPending,
+    _DurableStoreLimits,
 )
 
 
 class ProjectedAttachmentTests(unittest.TestCase):
-    def store(self, path, *, max_records=8, max_record_bytes=256, max_payload_bytes=1024):
+    def store(self, path, *, max_records=8, max_record_bytes=256, max_payload_bytes=1024,
+              durable_limits=None):
         return LocalByteStore(path, max_records=max_records, max_record_bytes=max_record_bytes,
-                              max_payload_bytes=max_payload_bytes)
+                              max_payload_bytes=max_payload_bytes, durable_limits=durable_limits)
 
     def originals(self, store):
         values = []
@@ -78,6 +80,68 @@ class ProjectedAttachmentTests(unittest.TestCase):
                 write = self.write(i)
                 self.assertEqual(store.read(write.key), StoredBytes(0, write.payload))
             self.unchanged(store, originals)
+
+    def test_only_a_confirmed_scoped_index_collision_returns_the_original_store(self):
+        for conflict in ('contract', 'index', 'malformed-pointer', 'failed-return'):
+            with self.subTest(conflict=conflict), TemporaryDirectory() as directory:
+                with self.store(Path(directory) / 'core.sqlite') as store:
+                    originals = self.originals(store)
+                    owner = ByteFence(store.namespaced_key('journal', 'owner'), 0, b'owner')
+                    self.assertEqual(store.compare_exchange(owner.key, None, owner.payload), 0)
+                    contract = store.namespaced_key('publication_contract', 'sha256:' + 'a' * 64)
+                    index = store.namespaced_key('public_index', 'b' * 64)
+                    candidate = (ByteWrite(contract, None, b'new contract'),
+                                 ByteWrite(index, None, b'sha256:' + b'c' * 64))
+                    occupied = contract if conflict == 'contract' else index
+                    previous = {
+                        'contract': b'old contract',
+                        'index': b'sha256:' + b'd' * 64,
+                        'malformed-pointer': b'e' * 71,
+                        'failed-return': b'sha256:' + b'd' * 64,
+                    }[conflict]
+                    self.assertEqual(store.compare_exchange(occupied, None, previous), 0)
+                    sql = []
+                    store._connection.set_trace_callback(sql.append)
+
+                    def inspect(reader, consume):
+                        self.assertIs(reader.owner, store)
+                        reader.read('journal', 'owner', lambda row:
+                                    self.assertEqual(row, ('owner', StoredBytes(0, owner.payload))))
+                        consume()
+
+                    returned = []
+                    return_failure = RuntimeError('Original scope could not return its projection')
+
+                    def project(ordinal, consume):
+                        consume((candidate[ordinal],))
+                        returned.append(ordinal)
+                        if conflict == 'failed-return' and ordinal == 1:
+                            raise return_failure
+
+                    def store_candidate():
+                        return store.store_publication_projected_inspected(
+                            len(candidate), project,
+                            originals, (owner,), inspect=inspect, current=lambda: None,
+                            before_commit=lambda: self.fail('Conflicting batch reached COMMIT'),
+                            _publication_index_ordinal=1)
+
+                    if conflict == 'index':
+                        with self.assertRaises(LocalStoragePublicationIndexConflict) as failed:
+                            store_candidate()
+                        self.assertIs(failed.exception.original_store, store)
+                        self.assertEqual(failed.exception.key, index)
+                        self.assertEqual(returned, [0, 1])
+                    elif conflict == 'failed-return':
+                        with self.assertRaises(RuntimeError) as failed:
+                            store_candidate()
+                        self.assertIs(failed.exception, return_failure)
+                        self.assertEqual(returned, [0, 1])
+                    else:
+                        self.assertIsNone(store_candidate())
+                    self.assertFalse(store._connection.in_transaction)
+                    self.assertEqual((sql.count('COMMIT'), sql.count('ROLLBACK')), (0, 1))
+                    self.assertEqual(store.read(occupied), StoredBytes(0, previous))
+                    self.assertIsNone(store.read(index if conflict == 'contract' else contract))
 
     def test_original_generation_bytes_capacity_fences_refuse_before_any_projection(self):
         for kind in ('generation', 'bytes', 'capacity'):
@@ -163,9 +227,11 @@ class ProjectedAttachmentTests(unittest.TestCase):
     def test_capacity_and_record_count_refusals_keep_original_reservations(self):
         for limit in ('bytes', 'records'):
             with self.subTest(limit=limit), TemporaryDirectory() as directory:
-                limits = (dict(max_record_bytes=32, max_payload_bytes=40)
-                          if limit == 'bytes' else dict(max_records=3))
-                with self.store(Path(directory) / 'core.sqlite', **limits) as store:
+                # Both original rows already consume the durable Store budget.
+                # The operation itself can still project all three candidates.
+                limits = (_DurableStoreLimits(8, 40, 4) if limit == 'bytes'
+                          else _DurableStoreLimits(3, 1024, 4))
+                with self.store(Path(directory) / 'core.sqlite', durable_limits=limits) as store:
                     originals = self.originals(store)
                     calls = []
 
@@ -277,7 +343,7 @@ class ProjectedAttachmentTests(unittest.TestCase):
             writes = 0
 
             def execute(self, sql, *args, **kwargs):
-                if self.armed and sql.startswith('INSERT INTO main.core_bytes'):
+                if self.armed and sql.startswith('INSERT INTO main.actql_records'):
                     self.writes += 1
                     if self.writes == 2:
                         raise OSError('Independent projected write failure')

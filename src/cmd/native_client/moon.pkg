@@ -36,7 +36,6 @@ import {
   "actql/actql/platform_native/publication_store" @local_store,
   "actql/actql/platform_native/run_publication" @local_publication,
   "actql/actql/platform_native/remote_resident_host" @source_owner,
-  "actql/actql/connectors/duckdb/adapters/native" @duckdb,
   "actql/actql/connectors/duckdb/standard_host" @dispatch,
   "actql/actql/execution_relation" @execution,
   "actql/actql/execution_query" @query,
@@ -67,13 +66,13 @@ import {
   "moonbitlang/core/string",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
-  "moonbitlang/core/debug",
 }
 
 import {
   "actql/actql/publication_payload" @test_payload,
   "actql/actql/infer_typing" @test_infer,
   "actql/actql/numeric_reduction" @numeric,
+  "moonbitlang/core/debug",
 } for "wbtest"
 
 options(

@@ -1,4 +1,7 @@
 ///|
+pub const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int = 262144
+
+///|
 /// Exact serialization DATA of the existing immutable cancellation row. This
 /// supplies neither Journal provenance, current authority nor physical stop.
 pub(all) struct ClientCancellationJournalEncoding {
@@ -15,7 +18,7 @@ pub(all) struct ClientCancellationJournalEncoding {
 ///|
 fn cancellation_journal_cursor(body : Bytes) -> @decode.Cursor? {
   @source.parse_json_bytes_preserving(body, {
-    max_input_bytes: 262144,
+    max_input_bytes: CLIENT_CANCELLATION_JOURNAL_BODY_BYTES,
     max_nodes: 4096,
     max_depth: 64,
   })
@@ -24,8 +27,8 @@ fn cancellation_journal_cursor(body : Bytes) -> @decode.Cursor? {
     @decode.admit(source, {
       max_nodes: 4096,
       max_depth: 64,
-      max_string_bytes: 262144,
-      max_total_string_bytes: 262144,
+      max_string_bytes: CLIENT_CANCELLATION_JOURNAL_BODY_BYTES,
+      max_total_string_bytes: CLIENT_CANCELLATION_JOURNAL_BODY_BYTES,
     }).to_option()
   })
 }
@@ -199,7 +202,7 @@ pub fn decode_client_cancellation_journal_row(
 // physical row and any simultaneously decoded Run in separate backing.
 fn client_cancellation_journal_scan_workspace(bytes : Int) -> Int64? {
   guard bytes > 0 &&
-    bytes <= 262144 &&
+    bytes <= CLIENT_CANCELLATION_JOURNAL_BODY_BYTES &&
     @decode.preserving_json_admission_construction_inventory(bytes, 4096, 64)
     is Some(outer) &&
     client_run_decode_request_construction() is Some(request) &&

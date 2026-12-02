@@ -582,34 +582,37 @@ fn NativeClientRunJournal::accept_original_submitted_run(
       }
       // Only this fresh acceptance has proved the original Run did not exist.
       // Old accepted rows take the retained branch above, without initialization.
-      let run_state_observation = if observation_wire is Some(_) {
-        Some((0L, None))
+      let observation : @host.ClientFirstRunReadyObservation = if observation_wire
+        is Some(_) {
+        InitializeSavedObservation
       } else {
-        None
+        WithoutSavedObservation
       }
-      let body = match
-        submitted_intent_body(
+      let ready = match
+        @host.prepare_client_first_run_ready_mutation(
+          reference.original,
+          original.intent,
+          (
+            run_admission.request,
+            run_admission.run_definition_cid,
+            run_admission.revision,
+          ),
+          original.revision,
+          observation,
           before_construction=submitted_encode_construction(
             self.database,
             operations,
           ),
-          reference,
-          original.intent,
-          run_admission=Some(run_admission),
-          run_state_observation~,
         ) {
         Ok(value) => value
-        Err(issue) => return Err(issue)
+        Err(@host.Encoding) => return Err(Encoding)
+        Err(@host.CapacityExceeded) => return Err(CapacityExceeded)
       }
       if current_fence is Some(current) && !current() {
         return Err(AuthorizationDenied)
       }
-      match self.index_run_id_locked(authority, reference, run, operations~) {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
       match
-        self.index_saved_run_reference_locked(
+        self.apply_saved_run_locators_locked(
           authority,
           reference,
           run,
@@ -619,18 +622,14 @@ fn NativeClientRunJournal::accept_original_submitted_run(
         Err(issue) => return Err(issue)
       }
       self.invalidate_operation_submission()
-      compare_exchange_client_journal_value(
-        self.database,
-        "client_submitted_intents",
-        reference.request_id,
-        original.revision,
-        body,
-        operations,
-      )
+      apply_client_journal_mutation(self.database, ready, operations)
       .map(revision => {
         ..original,
         run_admission: Some(run_admission),
-        run_state_observation,
+        run_state_observation: match observation {
+          InitializeSavedObservation => Some((0L, None))
+          WithoutSavedObservation => None
+        },
         revision,
       })
       .map_err(issue => Physical(issue))

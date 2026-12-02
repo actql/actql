@@ -77,17 +77,26 @@ export const BUILD_INPUTS = Object.freeze(['packages', 'src', 'adapters',
 function explicitTypeScriptInputs(repository: string) {
   const configPath = join(repository, 'tsconfig.tooling.json');
   if (!existsSync(configPath)) return [];
-  const {include} = JSON.parse(readFileSync(configPath, 'utf8')) as {include?: string[]};
-  const explicit = (include ?? []).filter(path => /^(?:proofs|reviews|benchmarks)\//u.test(path));
+  const {include, files} = JSON.parse(readFileSync(configPath, 'utf8')) as {
+    include?: string[]; files?: string[];
+  };
+  const explicit = (include ?? []).filter(path => /^(?:proofs|benchmarks|examples)\//u.test(path));
   // Copy the compiler's concrete authored inputs without their surrounding
-  // proof and review evidence or any prior compiler output.
+  // proof, benchmark and example files or any prior compiler output.
   for (const path of explicit) {
-    if (!/^(?:proofs|reviews|benchmarks)\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.[mc]ts$/u.test(path) ||
+    if (!/^(?:proofs|benchmarks|examples)\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.[mc]ts$/u.test(path) ||
         path.split('/').some(part => part === '.' || part === '..')) {
       throw new TypeError(`Expected a concrete normal pack TypeScript source: ${path}`);
     }
   }
-  return explicit;
+  const reviewData = (files ?? []).filter(path => path.startsWith('docs/reviews/'));
+  for (const path of reviewData) {
+    if (!/^docs\/reviews\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.json$/u.test(path) ||
+        path.split('/').some(part => part === '.' || part === '..')) {
+      throw new TypeError(`Expected a concrete normal pack review data file: ${path}`);
+    }
+  }
+  return [...explicit, ...reviewData];
 }
 
 // Fresh CI producers retain the same source-input policy plus the exact

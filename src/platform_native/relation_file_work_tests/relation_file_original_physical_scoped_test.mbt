@@ -123,6 +123,10 @@ fn relation_initial_open_adoption_issue(
     WritePending(_, reason) =>
       "WritePending: " + relation_initial_open_filesystem_issue(reason)
     Physical(reason) => "Physical: " + relation_original_sqlite_issue(reason)
+    InterruptedInitialization =>
+      "unexpected during initial open: InterruptedInitialization"
+    PublicationBootstrap(_) =>
+      "unexpected during initial open: PublicationBootstrap"
     Epoch(_) => "unexpected during initial open: Epoch"
     Journal(_) => "unexpected during initial open: Journal"
     Fenced => "unexpected during initial open: Fenced"

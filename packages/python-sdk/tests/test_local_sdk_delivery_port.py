@@ -37,35 +37,36 @@ class SDKDeliveryPortTests(unittest.TestCase):
     def test_strict_original_signature_and_copy_bool_unknown_boundaries(self):
         assert_current_local_abi(self, LOCAL_CORE_ABI)
         signatures = _PUBLICATION_COMMIT_EXPORT_SIGNATURES
-        for name in ('measure_sdk_read_delivery_storage', 'validate_sdk_read_delivery_storage'):
-            self.assertEqual(signatures[name], ('i64 i32 i32 i32 i32', 'i32'))
-        self.assertEqual(signatures['emit_sdk_read_delivery_storage'], ('i64 i32 i32 i32', 'i32'))
+        self.assertEqual(signatures['prepare_sdk_read_delivery_storage'], ('i64 i32 i32 i32 i32 i64 i64', 'i32'))
+        self.assertEqual(signatures['validate_sdk_read_delivery_storage'], ('i64 i32 i32 i32 i32', 'i32'))
+        self.assertNotIn('emit_sdk_read_delivery_storage', signatures)
+        self.assertNotIn('measure_sdk_read_delivery_storage', signatures)
         core, request, body, calls, status = original_fixture.SDKReadOriginalTests.bridge(self)
         first = replace(body, ticket=8, handle=39, limit=1)
         core._loans[first.ticket] = first
+        group = object()
+        def capture(holder, name, *args):
+            core._check(name, core._call('publication_commit_export', name, holder.handle, *args))
+            return group
+        core._capture_delivery_mutations = capture
         for candidate, submitted, run, current in (
                 (copy.copy(first), request, 29, 23),
                 (first, copy.copy(request), 29, 23),
                 (first, request, True, 23), (first, request, 29, True)):
             with self.assertRaises(ValueError):
-                core.measure_publication_sdk_read_delivery_storage(candidate, submitted, run, current)
-        with self.assertRaises(ValueError):
-            core.emit_publication_sdk_read_delivery_storage(copy.copy(body), first, 23)
+                core.prepare_publication_sdk_read_delivery_storage(candidate, submitted, run, current)
         self.assertFalse(calls)
-        status[0] = 917
-        self.assertEqual(core.measure_publication_sdk_read_delivery_storage(first, request, 29, 23), 917)
         status[0] = 0
-        core.emit_publication_sdk_read_delivery_storage(body, first, 23)
+        self.assertIs(core.prepare_publication_sdk_read_delivery_storage(first, request, 29, 23), group)
         core.validate_publication_sdk_read_delivery_storage(first, request, 29, 23)
         self.assertEqual(calls, [
-            ('publication_commit_export', 'measure_sdk_read_delivery_storage', (39, 17, 29, 23)),
-            ('publication_commit_export', 'emit_sdk_read_delivery_storage', (19, 39, 23)),
+            ('publication_commit_export', 'prepare_sdk_read_delivery_storage', (39, 17, 29, 23, 0)),
             ('publication_commit_export', 'validate_sdk_read_delivery_storage', (39, 17, 29, 23)),
         ])
         for code in (-41, -33, -35, -37, -32, -4, -9):
             status[0] = code
             with self.assertRaises(LocalCoreError) as error:
-                core.measure_publication_sdk_read_delivery_storage(first, request, 29, 23)
+                core.prepare_publication_sdk_read_delivery_storage(first, request, 29, 23)
             self.assertEqual(error.exception.code, code)
             self.assertIs(core._loans[request.ticket], request)
             self.assertIs(core._loans[first.ticket], first)
@@ -86,7 +87,7 @@ class SDKDeliveryPortTests(unittest.TestCase):
         state['cleanup'] = False
         with self.assertRaises(LocalCoreError):
             projection.project_sdk_read_delivery_storage(request, 37, consume, require_frame=lambda: None)
-        self.assertEqual(len(projection.pending_outputs), 2)
+        self.assertEqual(len(projection.pending_outputs), 1)
         self.assertIs(core._loans[parent.ticket], parent)
         self.assertIs(core._loans[request.ticket], request)
         state['cleanup'] = True
@@ -111,7 +112,7 @@ class SDKDeliveryPortTests(unittest.TestCase):
         primary = RuntimeError('Original transport invocation trapped')
 
         def call(family, name, *args):
-            if name == 'emit_sdk_read_delivery_storage':
+            if name == 'prepare_sdk_read_delivery_storage':
                 core._closing = True
                 raise primary
             if name == 'begin_sdk_delivery_preparation_cleanup':
@@ -120,7 +121,7 @@ class SDKDeliveryPortTests(unittest.TestCase):
                 retirement.append(('begin', first))
                 return 0
             if name == 'close':
-                original = next(output for output in (first, body) if output.handle == args[0])
+                original = first
                 retirement.append(('close', original))
             return previous(family, name, *args)
 
@@ -130,7 +131,7 @@ class SDKDeliveryPortTests(unittest.TestCase):
                 request, 37, lambda _: self.fail('An interrupted body cannot stage'),
                 require_frame=lambda: None)
         self.assertIs(issue.exception, primary)
-        first, body = projection.pending_outputs
+        first, = projection.pending_outputs
         core._host_fuel_phase = 'cleanup'
         core._invoking = True
         with self.assertRaisesRegex(RuntimeError, 'still executing'):
@@ -139,10 +140,10 @@ class SDKDeliveryPortTests(unittest.TestCase):
         core._invoking = False
         state['cleanup'] = False
         self.assertFalse(projection.close())
-        self.assertEqual(retirement, [('begin', first), ('close', body)])
-        self.assertEqual(projection.pending_outputs, (first, body))
+        self.assertEqual(retirement, [('begin', first), ('close', first)])
+        self.assertEqual(projection.pending_outputs, (first,))
         state['cleanup'] = True
         self.assertTrue(projection.close())
-        self.assertEqual(retirement[2:], [('begin', first), ('close', body), ('close', first)])
+        self.assertEqual(retirement[2:], [('begin', first), ('close', first)])
         self.assertIs(core._loans[publication.ticket], publication)
         self.assertIs(core._loans[request.ticket], request)

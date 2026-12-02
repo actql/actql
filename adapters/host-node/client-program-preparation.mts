@@ -18,7 +18,7 @@ type CapacityRefusal = Readonly<{
   availableExecutionBytes: string;
 }>;
 type OriginalRefusal = (CapacityRefusal & {problemCode?: never; refusalCode?: never}) |
-  Readonly<{problemCode: string; refusalCode: string}>;
+  Readonly<{problemCode?: string; refusalCode: string}>;
 type IssueProjection = (result: unknown) => string | undefined;
 type CapacityProjection = (result: unknown) => unknown;
 type PreparationRuntime = Readonly<{
@@ -140,7 +140,7 @@ function originalPreparationRefusal(error: unknown) {
 }
 export function requestProgramCapacityRefusal(error: unknown) {
   const original = originalPreparationRefusal(error);
-  return original?.problemCode === undefined ? original : undefined;
+  return original !== undefined && 'phase' in original ? original : undefined;
 }
 export function requestProgramPreparationProblemCode(error: unknown) {
   const original = originalPreparationRefusal(error);
@@ -248,6 +248,8 @@ export function checkedRequestProgramPreparation(moon: PreparationRuntime, resul
         // Preserve both facts, including operation_failed for unresolved order;
         // mutable error properties cannot change either original fact.
         capacityRefusals.set(error, Object.freeze({problemCode: category, refusalCode: code}));
+      } else if (validSubmitPreparationError({code})) {
+        capacityRefusals.set(error, Object.freeze({refusalCode: code}));
       }
       throw error;
     }

@@ -1,10 +1,11 @@
 """Borrow original Core fields for a synchronous physical Store consumer."""
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from struct import unpack_from
 from typing import Literal
 
 from ._local_core import LocalCore, LocalCoreError, _Input, _Output
-from ._local_storage import ByteWrite, LocalByteStore
+from ._local_storage import ByteWrite, LocalByteStore, _JournalMutationGroup, _PublicationWindowProject
 
 
 class OriginalCommitProjection:
@@ -25,12 +26,14 @@ class OriginalCommitProjection:
     """
 
     def __init__(self, core: LocalCore, publication: _Output,
-                 current_configuration: int, *, cleanup: Callable[[], bool]) -> None:
-        if type(core) is not LocalCore or not callable(cleanup):
+                 current_configuration: int, *, cleanup: Callable[[], bool],
+                 live_compute: bool = False) -> None:
+        if type(core) is not LocalCore or not callable(cleanup) or type(live_compute) is not bool:
             raise ValueError('Invalid original Local commit projection')
         with core._lock:
             core._publication_configuration(publication, current_configuration)
         self._saved = False
+        self._live_compute = live_compute
         self._core = core
         self._publication = publication
         self._configuration = current_configuration
@@ -58,6 +61,7 @@ class OriginalCommitProjection:
             core._owned_output(original, 'submission_lookup')
             value = cls.__new__(cls)
             value._saved = True
+            value._live_compute = False
             value._core, value._publication = core, original
             value._configuration, value._cleanup = current_configuration, cleanup
             value._outputs = []
@@ -117,30 +121,73 @@ class OriginalCommitProjection:
             raise LocalCoreError('original_commit_storage_count', -33)
         return materials, results
 
-    def project_storage_entry(self, ordinal: int, consume: Callable[[ByteWrite], object], *,
-                              expected_generation: int | None = None) -> None:
-        """Consume exactly one original field pair in physical storage order.
-
-        Inventory uses its original Owner ordinal, then each original Result's
-        schema, then the Owner's scoped index key and index CID. No contract list
-        or schema deduplication is built here. The physical Store retains exact
-        byte-reuse/conflict decisions, and every binding/fence/current publisher
-        must still be checked separately by the trusted Host before COMMIT.
-        """
-        if type(ordinal) is not int or not 0 <= ordinal < 2**31:
-            raise ValueError('Invalid original Local storage projection ordinal')
+    def _prepare_storage_entries(self) -> tuple[int, int, _PublicationWindowProject]:
         with self._core._lock:
             self._ready()
             materials, results = self._storage_counts()
-            if ordinal < materials:
-                self.project_contract(ordinal, consume, expected_generation=expected_generation)
-            elif ordinal < materials + results:
-                self.project_schema(ordinal - materials, consume,
-                                    expected_generation=expected_generation)
-            elif ordinal == materials + results:
-                self.project_index_reference(consume, expected_generation=expected_generation)
-            else:
-                raise ValueError('Original Local storage projection ordinal is out of range')
+        return materials + results + 1, results, self.project_storage_window
+
+    def project_storage_window(
+            self, ordinal: int, consume: Callable[[tuple[ByteWrite, ...]], None]) -> None:
+        """Lend one ordered window of bytes until the original Store consumes it."""
+        if type(ordinal) is not int or not 0 <= ordinal < 2**31 or not callable(consume):
+            raise ValueError('Invalid original Local storage window')
+        self._require_live()
+        with self._core._lock:
+            self._ready()
+            self._projecting = True
+            try:
+                required = self._core.measure_publication_commit_storage_window(
+                    self._publication, self._configuration, ordinal)
+                output = self._storage_output(required)
+                self._core.produce_publication_commit_storage_window(
+                    self._publication, output, self._configuration, ordinal)
+                self._consume_storage_window(output, ordinal, consume)
+                self._retire_outputs()
+                if self._outputs:
+                    raise LocalCoreError('original_storage_window_cleanup', -9)
+            finally:
+                self._projecting = False
+
+    def _storage_output(self, maximum: int) -> _Output:
+        output = self._core.reserve_publication_storage_window(
+            self._publication, cleanup=self._cleanup, maximum=maximum)
+        self._outputs.append(output)
+        return output
+
+    def _consume_storage_window(self, output: _Output, ordinal: int,
+                                consume: Callable[[tuple[ByteWrite, ...]], None]) -> None:
+        raw = self._core.read_publication_commit_material(output)
+        if len(raw) < 8:
+            raise LocalCoreError('original_storage_window_extent', -33)
+        start, count = unpack_from('<II', raw)
+        if start != ordinal or not 1 <= count <= 16:
+            raise LocalCoreError('original_storage_window_coordinates', -33)
+        names = ('publication_contract', 'result_schema', 'public_index')
+        packet = memoryview(raw)
+        cursor = 8
+        writes = []
+        for _ in range(count):
+            if len(packet) - cursor < 12:
+                raise LocalCoreError('original_storage_window_extent', -33)
+            kind, key_bytes, body_bytes = unpack_from('<III', packet, cursor)
+            cursor += 12
+            if (kind >= len(names) or (kind != 0 and count != 1)
+                    or key_bytes != (64 if kind == 2 else 71)
+                    or not 1 <= body_bytes <= 1_048_576 or (kind == 2 and body_bytes != 71)
+                    or key_bytes + body_bytes > len(packet) - cursor):
+                raise LocalCoreError('original_storage_window_extent', -33)
+            address = self._address(bytes(packet[cursor:cursor + key_bytes]), index_key=kind == 2)
+            cursor += key_bytes
+            data = bytes(packet[cursor:cursor + body_bytes])
+            cursor += body_bytes
+            if kind == 2:
+                self._address(data, index_key=False)
+            writes.append(ByteWrite(LocalByteStore.namespaced_key(names[kind], address), None, data))
+        if cursor != len(packet):
+            raise LocalCoreError('original_storage_window_extent', -33)
+        if consume(tuple(writes)) is not None:
+            raise ValueError('Invalid synchronous Local commit consumer result')
 
     @contextmanager
     def serialized(self) -> Iterator[None]:
@@ -162,26 +209,15 @@ class OriginalCommitProjection:
                 publisher, self._configuration, stage='commit',
                 publication=self._publication)
 
-    def validate_payload_binding(self, record: _Output, result: int,
-                                 binding_index: int) -> None:
-        """Read original Core binding facts, without Store I/O or an ACK.
-
-        This must not replace the Host's current physical-generation fence or
-        current publisher stage. Failure keeps the same original handles.
-        """
+    def acquire_reader_evidence(self, record: _Output, result: int, binding_index: int,
+                                payload: bytes, *, cleanup: Callable[[], bool],
+                                stopped: Callable[[int], bool]) -> tuple[_Input, bool, int]:
+        """Transfer one typed physical fact on the original binding."""
         with self._core._lock:
             self._current()
-            if self._saved:
-                self._core.validate_saved_payload_binding(
-                    self._publication, record, self._configuration, result, binding_index)
-            else:
-                self._core.validate_publication_commit_payload_binding(
-                    self._publication, record, self._configuration, result, binding_index)
-
-    def project_contract(self, ordinal: int, consume: Callable[[ByteWrite], object], *,
-                         expected_generation: int | None = None) -> None:
-        """Consume original identity/body without recreating or parsing a contract."""
-        self._project(ordinal, False, consume, expected_generation)
+            return self._core.acquire_reader_evidence(
+                self._publication, record, self._configuration, result, binding_index,
+                payload, cleanup=cleanup, stopped=stopped, saved=self._saved)
 
     def validate_reader_facts(self, record: _Output, observation: _Input,
                               result: int, binding_index: int) -> None:
@@ -193,14 +229,16 @@ class OriginalCommitProjection:
                         self._publication, record, observation, self._configuration,
                         result, binding_index):
                     return
-            self.validate_payload_binding(record, result, binding_index)
-            self._core.validate_payload_snapshot(
-                record, observation, self._configuration)
-
-    def project_index_reference(self, consume: Callable[[ByteWrite], object], *,
-                                expected_generation: int | None = None) -> None:
-        """Consume the Owner's scoped key and original index CID, not JSON body."""
-        self._project(7, True, consume, expected_generation)
+            elif self._live_compute:
+                self._current()
+                if self._core._try_live_reader_facts(
+                        self._publication, record, observation, self._configuration,
+                        result, binding_index):
+                    return
+            self._current()
+            self._core.validate_sealed_reader_facts(
+                self._publication, record, observation, self._configuration,
+                result, binding_index, saved=self._saved)
 
     def project_index_lookup_key(self, consume: Callable[[str], object]) -> None:
         """Borrow only the Core-issued scoped key for a read-only inspection.
@@ -212,23 +250,36 @@ class OriginalCommitProjection:
         The synchronous consumer must not retain this projection loan or key.
         Any failure retains the same original output for explicit cleanup.
         """
-        self._lookup_key(consume, None)
+        self._lookup_key(consume)
 
-    def project_stored_contract_lookup_key(
-            self, field: Literal['request', 'attempt'], consume: Callable[[str], object]) -> None:
-        """Borrow a Core-selected actual stored request/attempt lookup key.
+    def project_stored_dependencies(self, consume: Callable[[tuple[str, str], bool], object]) -> None:
+        """Consume the one bounded Read demand of the original admitted index."""
+        if not callable(consume):
+            raise ValueError('Invalid original Local dependency consumer')
+        self._require_live()
+        with self._core._lock:
+            self._ready()
+            self._projecting = True
+            try:
+                output = self._output(maximum=143)
+                self._core.produce_publication_lookup_dependencies(output, self._configuration)
+                raw = self._core.read_publication_commit_material(output)
+                if len(raw) != 143 or raw[0] not in (48, 49):
+                    raise ValueError('Invalid original stored publication dependencies')
+                keys = (LocalByteStore.namespaced_key('publication_contract',
+                            self._address(raw[1:72], index_key=False)),
+                        LocalByteStore.namespaced_key('publication_contract',
+                            self._address(raw[72:], index_key=False)))
+                if consume(keys, raw[0] == 49) is not None:
+                    raise ValueError('Invalid synchronous Local dependency consumer result')
+                del keys, raw
+                self._retire_outputs()
+                if self._outputs:
+                    raise LocalCoreError('original_commit_projection_cleanup', -9)
+            finally:
+                self._projecting = False
 
-        The same original index input/current publisher is retained by Core.
-        Python supplies no scope or candidate identity and does not parse the
-        stored index. Consume this key synchronously under the original File
-        fences and Store snapshot; raw row adoption still belongs to Core.
-        """
-        if type(field) is not str or field not in ('request', 'attempt'):
-            raise ValueError('Invalid original stored publication reference field')
-        self._lookup_key(consume, field)
-
-    def _lookup_key(self, consume: Callable[[str], object],
-                    field: Literal['request', 'attempt'] | None) -> None:
+    def _lookup_key(self, consume: Callable[[str], object]) -> None:
         if not callable(consume):
             raise ValueError('Invalid original Local index lookup consumer')
         self._require_live()
@@ -236,16 +287,10 @@ class OriginalCommitProjection:
             self._ready()
             self._projecting = True
             try:
-                output = self._output(maximum=64 if field is None else 71)
-                if field is None:
-                    self._core.produce_publication_commit_index_key(output, self._configuration)
-                else:
-                    self._core.produce_publication_lookup_reference(
-                        output, self._configuration, field=field)
+                output = self._output(maximum=64)
+                self._core.produce_publication_commit_index_key(output, self._configuration)
                 raw = self._core.read_publication_commit_material(output)
-                key = LocalByteStore.namespaced_key(
-                    'public_index' if field is None else 'publication_contract',
-                    self._address(raw, index_key=field is None))
+                key = LocalByteStore.namespaced_key('public_index', self._address(raw, index_key=True))
                 if consume(key) is not None:
                     raise ValueError('Invalid synchronous Local index lookup consumer result')
                 del key, raw
@@ -254,15 +299,6 @@ class OriginalCommitProjection:
                     raise LocalCoreError('original_commit_projection_cleanup', -9)
             finally:
                 self._projecting = False
-
-    def project_schema(self, result: int, consume: Callable[[ByteWrite], object], *,
-                       expected_generation: int | None = None) -> None:
-        """Consume original receipt identity/wire into the schema namespace.
-
-        This transports the schema. The original physical binding validation
-        and current publisher/commit ACK remain separate Host/Owner obligations.
-        """
-        self._project(result, False, consume, expected_generation, schema=True)
 
     def project_observed_index(self, consume: Callable[[bytes, bytes], object]) -> None:
         """Borrow the actual Core-validated stored identity/body, never the candidate.
@@ -308,77 +344,9 @@ class OriginalCommitProjection:
             finally:
                 self._projecting = False
 
-    def project_sdk_read_original(self, request: _Input, original_run: int,
-                                  ordinal: int,
-                                  consume: Callable[[bytes, bytes], object]) -> None:
-        """Borrow one Core-issued SDK original pair, not a grant or ACK.
-
-        The caller holds the actual same File/Store/current observation and
-        original Run custody. Failed projection/consumer/cleanup keeps these
-        same output loans; the request remains borrowed by Core until cleanup.
-        """
-        if (not callable(consume) or type(original_run) is not int
-                or not 0 < original_run < 2**31
-                or type(ordinal) is not int or not 0 <= ordinal <= 2):
-            raise ValueError('Invalid original SDK read consumer')
-        with self._core._lock:
-            self._core._owned_input(request)
-            self._ready()
-            self._projecting = True
-            try:
-                self._consume_sdk_read_original(request, original_run, ordinal, consume)
-                self._retire_outputs()
-                if self._outputs:
-                    raise LocalCoreError('original_sdk_read_cleanup', -9)
-            finally:
-                self._projecting = False
-
-    def _consume_sdk_read_original(self, request: _Input, original_run: int,
-                                   ordinal: int,
-                                   consume: Callable[[bytes, bytes], object]) -> None:
-        identity = self._output()
-        self._core.produce_publication_sdk_read_original(
-            identity, request, original_run, self._configuration, ordinal, field='identity')
-        raw_identity = self._core.read_publication_commit_material(identity)
-        self._address(raw_identity, index_key=False)
-        body = self._output()
-        self._core.produce_publication_sdk_read_original(
-            body, request, original_run, self._configuration, ordinal, field='wire')
-        raw_body = self._core.read_publication_commit_material(body)
-        if consume(raw_identity, raw_body) is not None:
-            raise ValueError('Invalid synchronous SDK original consumer result')
-
-    def project_sdk_read_evidence_decision(self, request: _Input, original_run: int,
-                                          consume: Callable[[bytes], object]) -> None:
-        """Transport Core's closed same-Store append/retained proposal only."""
-        if (not callable(consume) or type(original_run) is not int
-                or not 0 < original_run < 2**31):
-            raise ValueError('Invalid original SDK evidence decision consumer')
-        with self._core._lock:
-            self._core._owned_input(request)
-            self._ready()
-            self._projecting = True
-            try:
-                self._consume_sdk_read_decision(request, original_run, consume)
-                self._retire_outputs()
-                if self._outputs:
-                    raise LocalCoreError('original_sdk_evidence_decision_cleanup', -9)
-            finally:
-                self._projecting = False
-
-    def _consume_sdk_read_decision(self, request: _Input, original_run: int,
-                                   consume: Callable[[bytes], object]) -> None:
-        # Match local_sdk_read_evidence_decision_wire: a 64 KiB packet,
-        # worst-case JSON quoting and its fixed decision envelope.
-        output = self._output(maximum=6 * 65_536 + 256)
-        self._core.produce_publication_sdk_read_evidence_decision(
-            output, request, original_run, self._configuration)
-        raw = self._core.read_publication_commit_material(output)
-        if consume(raw) is not None:
-            raise ValueError('Invalid synchronous SDK evidence decision consumer result')
-
     def project_sdk_delivery_lookup(self, request: _Input, original_run: int,
-                                    consume: Callable[[bytes], object]) -> None:
+                                    consume: Callable[[bytes], object], *,
+                                    observed_at_ms: int = 0) -> None:
         """Borrow an existing delivery response, never retry or payload authority."""
         if (not callable(consume) or type(original_run) is not int
                 or not 0 < original_run < 2**31):
@@ -388,26 +356,30 @@ class OriginalCommitProjection:
             self._ready()
             self._projecting = True
             try:
-                self._consume_sdk_delivery_lookup(request, original_run, consume)
-                self._retire_outputs()
-                if self._outputs:
-                    raise LocalCoreError('original_sdk_delivery_lookup_cleanup', -9)
+                self._consume_sdk_delivery_lookup(request, original_run, consume, observed_at_ms)
+                # Saved can still be inside a closed Read. Its owner closes
+                # these loans after both physical Readers return.
+                if not self._saved:
+                    self._retire_outputs()
+                    if self._outputs:
+                        raise LocalCoreError('original_sdk_delivery_lookup_cleanup', -9)
             finally:
                 self._projecting = False
 
     def _consume_sdk_delivery_lookup(self, request: _Input, original_run: int,
-                                     consume: Callable[[bytes], object]) -> None:
+                                     consume: Callable[[bytes], object], observed_at_ms: int) -> None:
         # Common's delivery lookup encoder caps its response at 8192 bytes.
         output = self._output(maximum=8192)
         self._core.produce_publication_sdk_delivery_lookup(
-            output, request, original_run, self._configuration)
+            output, request, original_run, self._configuration, observed_at_ms=observed_at_ms)
         raw = self._core.read_publication_commit_material(output)
         if consume(raw) is not None:
             raise ValueError('Invalid synchronous SDK delivery lookup consumer result')
 
     def project_sdk_read_delivery_storage(self, request: _Input, original_run: int,
-                                         consume: Callable[[bytes], object], *,
-                                         require_frame: Callable[[], None]) -> None:
+                                         consume: Callable[[_JournalMutationGroup], object], *,
+                                         require_frame: Callable[[], None],
+                                         observed_at_ms: int = 0) -> None:
         """Borrow the original closed CAS materials under the Store reader."""
         if (not callable(consume) or not callable(require_frame) or type(original_run) is not int
                 or not 0 < original_run < 2**31):
@@ -417,7 +389,8 @@ class OriginalCommitProjection:
             self._ready()
             self._projecting = True
             try:
-                self._consume_sdk_delivery_storage(request, original_run, consume, require_frame)
+                self._consume_sdk_delivery_storage(request, original_run, consume,
+                                                   require_frame, observed_at_ms)
                 self._retire_outputs()
                 if self._outputs:
                     raise LocalCoreError('original_sdk_delivery_storage_cleanup', -9)
@@ -425,76 +398,16 @@ class OriginalCommitProjection:
                 self._projecting = False
 
     def _consume_sdk_delivery_storage(self, request: _Input, original_run: int,
-                                      consume: Callable[[bytes], object],
-                                      require_frame: Callable[[], None]) -> None:
+                                      consume: Callable[[_JournalMutationGroup], object],
+                                      require_frame: Callable[[], None], observed_at_ms: int) -> None:
         first = self._output(maximum=1)
         self._delivery_preparation = first
         require_frame()
-        size = self._core.measure_publication_sdk_read_delivery_storage(
-            first, request, original_run, self._configuration)
-        body = self._output(maximum=size)
+        group = self._core.prepare_publication_sdk_read_delivery_storage(
+            first, request, original_run, self._configuration, observed_at_ms=observed_at_ms)
         require_frame()
-        self._core.emit_publication_sdk_read_delivery_storage(body, first, self._configuration)
-        require_frame()
-        raw = self._core.read_publication_commit_material(body)
-        if len(raw) != size:
-            raise LocalCoreError('original_sdk_delivery_storage_wire_extent', -33)
-        # The already funded Store inspection owns the copied bytes. Release
-        # only their transport before staging, with the same first holder live.
-        if not self._core.close_publication_commit_export(body):
-            raise LocalCoreError('original_sdk_delivery_storage_cleanup', -9)
-        self._outputs.remove(body)
-        require_frame()
-        if consume(raw) is not None:
+        if consume(group) is not None:
             raise ValueError('Invalid synchronous SDK delivery storage consumer result')
-
-    def project_sdk_read_evidence(self, request: _Input, original_run: int,
-                                  consume: Callable[[ByteWrite], object]) -> None:
-        """Project the original evidence packet to its Core-selected key."""
-        self._project_sdk_read_entry(request, original_run, 'evidence', consume)
-
-    def project_sdk_read_grant(self, request: _Input, original_run: int,
-                               consume: Callable[[ByteWrite], object]) -> None:
-        """Project an issued grant after Core's same-Store evidence validation.
-
-        Persisting this grant, usage, delivery and terminal receipts remain
-        separate existing Owner operations, never inferred from these bytes.
-        """
-        self._project_sdk_read_entry(request, original_run, 'grant', consume)
-
-    def _project_sdk_read_entry(self, request: _Input, original_run: int,
-                                kind: Literal['evidence', 'grant'],
-                                consume: Callable[[ByteWrite], object]) -> None:
-        if (not callable(consume) or type(original_run) is not int
-                or not 0 < original_run < 2**31):
-            raise ValueError('Invalid original SDK read entry consumer')
-        with self._core._lock:
-            self._core._owned_input(request)
-            self._ready()
-            self._projecting = True
-            try:
-                self._consume_sdk_read_entry(request, original_run, kind, consume)
-                self._retire_outputs()
-                if self._outputs:
-                    raise LocalCoreError('original_sdk_read_entry_cleanup', -9)
-            finally:
-                self._projecting = False
-
-    def _consume_sdk_read_entry(self, request: _Input, original_run: int,
-                                kind: Literal['evidence', 'grant'],
-                                consume: Callable[[ByteWrite], object]) -> None:
-        producer = (self._core.produce_publication_sdk_read_evidence if kind == 'evidence'
-                    else self._core.produce_publication_sdk_read_grant)
-        identity = self._output(maximum=71)
-        producer(identity, request, original_run, self._configuration, field='identity')
-        address = self._address(self._core.read_publication_commit_material(identity), index_key=False)
-        payload = self._output()
-        producer(payload, request, original_run, self._configuration, field='wire')
-        raw = self._core.read_publication_commit_material(payload)
-        key = LocalByteStore.namespaced_key(
-            'client_local_read_evidence' if kind == 'evidence' else 'publication_contract', address)
-        if consume(ByteWrite(key, None, raw)) is not None:
-            raise ValueError('Invalid synchronous SDK read entry consumer result')
 
     def _consume_run_state(self, observed_at: _Input,
                            consume: Callable[[bytes], object]) -> None:
@@ -543,29 +456,6 @@ class OriginalCommitProjection:
         for output in self._outputs:
             self._core._owned_output(output, 'publication_commit_export')
 
-    def _project(self, ordinal: int, index_reference: bool,
-                 consume: Callable[[ByteWrite], object], generation: int | None, *,
-                 schema: bool = False) -> None:
-        if (type(ordinal) is not int or not 0 <= ordinal < 2**31
-                or not callable(consume)
-                or (generation is not None and (type(generation) is not int
-                                                or not 0 <= generation < 2**63 - 1))):
-            raise ValueError('Invalid original Local commit projection controls')
-        self._require_live()
-        with self._core._lock:
-            self._ready()
-            self._projecting = True
-            try:
-                # _consume returns without retaining field bytes or descriptors.
-                # On failure its traceback can retain them; keep their reservations
-                # until the Host resolves that physical failure and explicitly closes.
-                self._consume(ordinal, index_reference, consume, generation, schema=schema)
-                self._retire_outputs()
-                if self._outputs:
-                    raise LocalCoreError('original_commit_projection_cleanup', -9)
-            finally:
-                self._projecting = False
-
     def _output(self, *, maximum: int = 1_048_576) -> _Output:
         value = (self._core.reserve_saved_result_export(self._publication, cleanup=self._cleanup,
                                                       maximum=maximum)
@@ -595,45 +485,6 @@ class OriginalCommitProjection:
         if bound > 1_048_576:
             raise LocalCoreError('original_commit_projection_extent', -33)
         return raw[:71], bound
-
-    def _consume(self, ordinal: int, index_reference: bool,
-                 consume: Callable[[ByteWrite], object], generation: int | None, *,
-                 schema: bool = False) -> None:
-        core = self._core
-        # Core measures the original contract or schema beside its CID. The
-        # index uses a fixed 64-byte key and a fixed 71-byte CID payload.
-        address_output = self._output(maximum=64 if index_reference else 79)
-        if schema:
-            core.produce_publication_commit_schema(
-                address_output, self._configuration, ordinal, field='storage_extent')
-        elif index_reference:
-            core.produce_publication_commit_index_key(address_output, self._configuration)
-        else:
-            core.produce_publication_commit_material(
-                address_output, self._configuration, ordinal, field='storage_extent')
-        raw_address = core.read_publication_commit_material(address_output)
-        maximum = 71
-        if not index_reference:
-            raw_address, maximum = self._storage_extent(raw_address)
-        address = self._address(raw_address, index_key=index_reference)
-        key = LocalByteStore.namespaced_key(
-            ('result_schema' if schema else
-             'public_index' if index_reference else 'publication_contract'), address)
-        payload_output = self._output(maximum=maximum)
-        if schema:
-            core.produce_publication_commit_schema(
-                payload_output, self._configuration, ordinal, field='wire')
-        else:
-            core.produce_publication_commit_material(
-                payload_output, self._configuration, ordinal,
-                field='identity' if index_reference else 'wire')
-        payload = core.read_publication_commit_material(payload_output)
-        if index_reference:
-            self._address(payload, index_key=False)
-        elif len(payload) != maximum:
-            raise LocalCoreError('original_commit_projection_extent', -33)
-        if consume(ByteWrite(key, generation, payload)) is not None:
-            raise ValueError('Invalid synchronous Local commit consumer result')
 
     def _retire_outputs(self) -> None:
         preparation = self._delivery_preparation

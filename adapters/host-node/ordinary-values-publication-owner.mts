@@ -1,0 +1,142 @@
+import {join} from 'node:path';
+import {throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
+import {checkNodePublicationCapacity} from '../host-common/runtime-result-delivery-control.mjs';
+import {retainOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
+import {originalPublicationCapacity, validateConfiguration} from '../store-local/publication-store-inputs.mjs';
+import {fail} from '../store-local/publication-store-io.mjs';
+import {beginPreparedStoreAdoption, releasePreparedOwnership, retainPreparedStoreAdoptionFailure}
+  from '../store-local/prepared-publication-store-ownership.mjs';
+import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {bindNodeValuesPayloadStorage} from './client-values-payload-storage.mjs';
+import type {openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
+
+type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
+type Physical = ReturnType<State['openDatabase']>;
+
+export async function openOrdinaryValuesPublisher(
+  state: State, owner: object, supplied: unknown, authorityCid: string,
+  support: Parameters<State['openDatabase']>[0], assertHostCurrent: () => undefined,
+  moon: unknown,
+) {
+  const configuration = validateConfiguration(supplied);
+  const directory = join(state.root, 'publication');
+  if (configuration.directory !== directory || configuration.storeAuthorityCid !== authorityCid ||
+      configuration.privateEvidenceKey !== undefined) fail('InvalidPublicationStoreConfiguration');
+  const prepared = beginPreparedStoreAdoption(owner)!;
+  const current = () => {
+    assertHostCurrent();
+    state.assertOriginalStore();
+    if (prepared.root !== directory || prepared.phase !== 'adopting' || prepared.closing ||
+        prepared.ownership === undefined) fail('PublicationStoreOwnershipLost');
+  };
+  let physical: Physical | undefined;
+  function closeDatabase(): undefined {
+    if (physical !== undefined) {
+      physical.close();
+      physical = undefined;
+    }
+    return undefined;
+  }
+  try {
+    current();
+    await prepared.ownership!.assertCurrent();
+    current();
+    const original = state.openDatabase(support);
+    physical = original;
+    await prepared.ownership!.qualifyExecutionOwner();
+    current();
+    if (prepared.ownership!.executionReceipt() === undefined) fail('PublicationStoreOwnershipLost');
+    let closing = false, closed = false, closingFlight: Promise<true> | undefined;
+    const payloadChildren = new Set<() => Promise<boolean>>();
+    const view = Object.freeze({
+      storeAuthorityCid: authorityCid,
+      publicationCapacitySupports(requirement: unknown) {
+        assertOwnerCurrent();
+        const requested = originalPublicationCapacity(requirement);
+        return original.store.read(rows => {
+          const retained = rows.namespaceUsage('publication_payload');
+          return checkNodePublicationCapacity(moon, retained ?? {bytes: 0n, objects: 0n},
+            {bytes: 0n, objects: 0n}, requested, {bytes: BigInt(configuration.capacityBytes),
+              objects: BigInt(configuration.maxObjects), maxObjectBytes: configuration.maxObjectBytes});
+        });
+      },
+      status: () => Object.freeze({closed, pending: !closed}),
+      close(): Promise<true> {
+        if (closed) return Promise.resolve(true);
+        if (closingFlight !== undefined) return closingFlight;
+        closing = true;
+        closingFlight = Promise.resolve().then(async () => {
+          for (const close of payloadChildren) {
+            if (await close() !== true) fail('PublicationStoreCleanupPending');
+            payloadChildren.delete(close);
+          }
+          closeDatabase();
+          if (await releasePreparedOwnership(prepared) !== true) fail('PublicationStoreCleanupPending');
+          closed = true;
+          return true as const;
+        }).finally(() => {closingFlight = undefined;});
+        return closingFlight;
+      },
+    });
+    function assertOwnerCurrent(): undefined {
+      assertHostCurrent();
+      if (closing || physical !== original || prepared.phase !== 'adopted') fail('PublicationStoreOwnershipLost');
+      state.assertOriginalStore();
+      return undefined;
+    }
+    retainOriginalLocalPublisherDatabase(view, prepared, authorityCid, assertOwnerCurrent,
+      () => original.observePhysical().database);
+    prepared.phase = 'adopted';
+    const capacity = Object.freeze({maxBytes: BigInt(configuration.capacityBytes),
+      maxObjects: BigInt(configuration.maxObjects), maxReservations: BigInt(localSqliteFormat.ordinaryReservationLimit)});
+    return Object.freeze({view, database: original, owner,
+      preparePayloadReader(requireCurrent: () => undefined) {
+        assertOwnerCurrent();
+        const child = state.preparePayloadReader(() => {
+          requireCurrent();
+          assertOwnerCurrent();
+          return undefined;
+        });
+        let closed = false;
+        let closingReader: Promise<boolean> | undefined;
+        const close = () => {
+          if (closed) return Promise.resolve(true);
+          return closingReader ??= child.close().then(observed => {
+            if (observed.pending) return false;
+            closed = true;
+            payloadChildren.delete(close);
+            return true;
+          }).finally(() => { closingReader = undefined; });
+        };
+        payloadChildren.add(close);
+        return Object.freeze({start: child.start, observeGeneration: child.observeGeneration, close, status: () => Object.freeze({pending: !closed})});
+      },
+      bindPayloadStorage(moon: unknown, requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean) {
+        assertOwnerCurrent();
+        const publisherCurrent = (): undefined => {
+          requireCurrent();
+          assertOwnerCurrent();
+          return undefined;
+        };
+        return bindNodeValuesPayloadStorage(moon, original, capacity, publisherCurrent, fundBody, name => {
+          publisherCurrent();
+          const physical = original.observePhysical();
+          const child = state.preparePayloadArea(name, physical.managedRoot, () => {
+            publisherCurrent();
+            if (original.observePhysical() !== physical) fail('PublicationStoreOwnershipLost');
+            return undefined;
+          });
+          payloadChildren.add(child.close);
+          return child;
+        });
+      },
+    });
+  } catch (primary) {
+    try {
+      throwSqliteInitializationFailure({close: closeDatabase}, primary, 'publication-store');
+    } catch (failure) {
+      retainPreparedStoreAdoptionFailure(prepared, failure);
+      throw failure;
+    }
+  }
+}

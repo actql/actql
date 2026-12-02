@@ -1,0 +1,279 @@
+///|
+struct ClientNodeValuesResultPayloadWrite {
+  original : ClientNodeValuesResultPayload
+  transition : @payload.PublicationPayloadTransition
+}
+
+///|
+fn node_values_payload_row_current(
+  value : ClientNodeValuesResultPayload,
+  revision : Int,
+  body : Bytes,
+) -> Bool {
+  guard revision == @payload.publication_payload_record_revision(value.record) &&
+    @payload.publication_payload_record_durable_json(value.record)
+    is Ok(expected) else {
+    return false
+  }
+  body == @utf8.encode(expected)
+}
+
+///|
+/// Forward an unchanged Common record before entering any File writer. The
+/// adapter obtains the exact predecessor and reservation in the same Write
+/// as the CAS, under the original publication Store.
+#export_name("clientPrepareNodeValuesPayloadRecordWrite")
+pub fn client_prepare_node_values_payload_record_write(
+  value : ClientNodeValuesResultPayload,
+  operation : String,
+  revision : Int,
+  body : Bytes,
+  reserved_bytes : Int,
+  reserved_objects : Int,
+  allocation_revision : Int,
+  allocation_body : Bytes?,
+  physical_words : Array[Double],
+  sealed_bytes : Int,
+  sealed_digest : String,
+  stage : (Int, Bytes) -> Bool,
+) -> Result[
+  ClientNodeValuesResultPayloadWrite,
+  ClientNodeValuesResultPayloadIssue,
+] {
+  guard node_values_payload_row_current(value, revision, body) else {
+    return Err(ForeignOriginal)
+  }
+  let transition = match operation {
+    "reserve" =>
+      @payload.prepare_observed_publication_payload_reserved(
+        value.record,
+        @payload.publication_payload_request_store_authority(value.request),
+        @payload.PUBLICATION_PAYLOAD_NAMESPACE,
+        @payload.publication_payload_material_identity(value.request),
+        reserved_bytes.to_int64(),
+        reserved_objects.to_int64(),
+      )
+    "write" => @payload.prepare_publication_payload_writing(value.record)
+    "own" => {
+      guard allocation_body is Some(allocation_body) &&
+        value.allocation_owner is Some((retained_revision, retained_body)) &&
+        allocation_revision == retained_revision &&
+        allocation_body == retained_body &&
+        physical_words.length() == 8 &&
+        node_local_journal_identity(physical_words, 0)
+        is Some((area_device, area_inode)) &&
+        node_local_journal_identity(physical_words, 4) is Some((device, inode)) &&
+        @payload.admit_observed_publication_payload_allocation(
+          value.request,
+          @payload.publication_payload_request_store_authority(value.request),
+          @payload.publication_payload_allocation_namespace(),
+          @payload.publication_payload_material_identity(value.request),
+          allocation_revision.to_int64(),
+          allocation_body,
+        )
+        is Ok(_) &&
+        @payload.admit_publication_payload_allocation(
+          value.request,
+          allocation_body,
+        )
+        is Ok(original) &&
+        @payload.publication_payload_allocation_ownership(original)
+        is Some(area) &&
+        area.device == area_device &&
+        area.inode == area_inode else {
+        return Err(ForeignOriginal)
+      }
+      @payload.prepare_publication_payload_owned(value.record, {
+        device,
+        inode,
+      })
+    }
+    "seal" => {
+      guard value.replay is Finished &&
+        physical_words.length() == 4 &&
+        node_local_journal_identity(physical_words, 0) is Some((device, inode)) &&
+        value.output.content_cid() is Ok(digest) &&
+        digest == sealed_digest &&
+        sealed_bytes.to_int64() ==
+        @payload.publication_payload_request_max_bytes(value.request) else {
+        return Err(ForeignOriginal)
+      }
+      @payload.prepare_publication_payload_sealed(
+        value.record,
+        { device, inode, size: sealed_bytes.to_int64(), },
+        sealed_digest,
+      )
+    }
+    _ => return Err(ForeignOriginal)
+  }
+  let transition = match transition {
+    Ok(value) => value
+    Err(issue) => return Err(Record(issue))
+  }
+  let successor = match
+    @payload.publication_payload_transition_durable_json(transition) {
+    Ok(wire) => @utf8.encode(wire)
+    Err(issue) => return Err(Record(issue))
+  }
+  if !stage(revision, successor) {
+    return Err(ForeignOriginal)
+  }
+  Ok({ original: value, transition, })
+}
+
+///|
+/// Observe exactly the staged successor. The Host uses a fresh same-Store
+/// Read after an uncertain COMMIT and does not re-enter the staged Writer.
+#export_name("clientConfirmNodeValuesPayloadRecordWrite")
+pub fn client_confirm_node_values_payload_record_write(
+  plan : ClientNodeValuesResultPayloadWrite,
+  revision : Int,
+  body : Bytes,
+) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
+  let original = plan.original
+  let retained = match @payload.admit_durable_publication_payload_record(body) {
+    Ok(value) => value
+    Err(issue) => return Err(Record(issue))
+  }
+  let authority = @payload.publication_payload_request_store_authority(
+    original.request,
+  )
+  let material = @payload.publication_payload_material_identity(
+    original.request,
+  )
+  let expected = @payload.publication_payload_transition_expected_revision(
+    plan.transition,
+  )
+  let current = @payload.publication_payload_record_revision(original.record)
+  if current == expected {
+    @payload.commit_observed_publication_payload_transition(
+      plan.transition,
+      authority,
+      material,
+      revision.to_int64(),
+      retained,
+    )
+    .map(_ => ())
+    .map_err(issue => Record(issue))
+  } else if current == revision && current == expected + 1 {
+    @payload.confirm_committed_publication_payload_transition(
+      plan.transition,
+      authority,
+      material,
+      revision.to_int64(),
+      retained,
+    )
+    .map(_ => ())
+    .map_err(issue => Record(issue))
+  } else {
+    Err(ForeignOriginal)
+  }
+}
+
+///|
+fn node_values_payload_capacity_word(
+  words : Array[Double],
+  offset : Int,
+) -> Int64? {
+  guard client_journal_read_stamp_word(words[offset]) is Some(low) &&
+    client_journal_read_stamp_word(words[offset + 1]) is Some(high) else {
+    return None
+  }
+  let value = @publication_host.client_journal_physical_join_word64({
+    low,
+    high,
+  })
+  if value <= 9223372036854775807UL {
+    Some(value.reinterpret_as_int64())
+  } else {
+    None
+  }
+}
+
+///|
+/// The existing Common capacity law selects a single new reservation and
+/// exact successor counters from the actual same-Write AQLP observations.
+/// An existing reservation is confirmed separately by the same-row Read.
+#export_name("clientVisitNodeValuesPayloadReservation")
+pub fn client_visit_node_values_payload_reservation(
+  value : ClientNodeValuesResultPayload,
+  revision : Int,
+  body : Bytes,
+  absent : Bool,
+  words : Array[Double],
+  visit : (String, String, Array[Double]) -> Bool,
+) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
+  guard absent &&
+    @payload.publication_payload_record_state(value.record) is Intent &&
+    node_values_payload_row_current(value, revision, body) &&
+    words.length() == 14 &&
+    node_values_payload_capacity_word(words, 0) is Some(namespace_bytes) &&
+    node_values_payload_capacity_word(words, 2) is Some(namespace_objects) &&
+    node_values_payload_capacity_word(words, 4) is Some(namespace_count) &&
+    node_values_payload_capacity_word(words, 6) is Some(store_count) &&
+    node_values_payload_capacity_word(words, 8) is Some(max_bytes) &&
+    node_values_payload_capacity_word(words, 10) is Some(max_objects) &&
+    node_values_payload_capacity_word(words, 12) is Some(max_reservations) &&
+    namespace_count <= store_count &&
+    namespace_count == namespace_objects else {
+    return Err(ForeignOriginal)
+  }
+  let requested = @payload.publication_payload_request_max_bytes(value.request)
+  if !@capacity_arithmetic.journal_reservation_fits(
+      (namespace_bytes, namespace_objects),
+      (requested, 1L),
+      (max_bytes, max_objects),
+    ) ||
+    !@capacity_arithmetic.journal_reservation_fits(
+      (store_count, 0L),
+      (1L, 0L),
+      (max_reservations, 0L),
+    ) {
+    return Err(Record(InvalidTransition))
+  }
+  let successor : Array[Double] = []
+  for
+    value in [
+      requested,
+      namespace_bytes + requested,
+      namespace_objects + 1L,
+      namespace_count + 1L,
+      store_count + 1L,
+    ] {
+    let word = @publication_host.client_journal_physical_split_word64(
+      value.reinterpret_as_uint64(),
+    )
+    successor.push(word.low.to_double())
+    successor.push(word.high.to_double())
+  }
+  if visit(
+      @payload.PUBLICATION_PAYLOAD_NAMESPACE,
+      @payload.publication_payload_material_identity(value.request),
+      successor,
+    ) {
+    Ok(())
+  } else {
+    Err(ForeignOriginal)
+  }
+}
+
+///|
+#export_name("clientVisitNodeValuesOwnedPayloadNames")
+pub fn client_visit_node_values_owned_payload_names(
+  value : ClientNodeValuesResultPayload,
+  revision : Int,
+  body : Bytes,
+  visit : (String, String) -> Bool,
+) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
+  guard value.replay is Pending &&
+    node_values_payload_row_current(value, revision, body) &&
+    @payload.publication_payload_record_state(value.record) is Writing &&
+    @payload.publication_payload_record_ownership(value.record) is Some(_) &&
+    visit(
+      @payload.publication_payload_staging_name(value.request),
+      @payload.publication_payload_object_name(value.request),
+    ) else {
+    return Err(ForeignOriginal)
+  }
+  Ok(())
+}

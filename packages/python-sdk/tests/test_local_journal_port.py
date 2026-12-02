@@ -2,6 +2,7 @@
 import copy
 from contextlib import closing
 from pathlib import Path
+from struct import unpack_from
 from tempfile import TemporaryDirectory
 from threading import RLock
 import sqlite3
@@ -22,6 +23,9 @@ from actql_sdk._values import decode_json
 from local_abi_declaration_fixture import assert_current_local_abi, original_byte_fixture_port
 
 
+_BODY_BATCH_REQUEST = 'requested(ordinal, namespace, record_key, body_limit, key_bytes)'
+
+
 def scalar_reader_check(view, required, current):
     """Required checker for neutral scalar readers, never a production factory.
 
@@ -38,9 +42,10 @@ def query(callbacks, mode, namespace, key):
     status = callbacks.begin(mode, len(left), len(right))
     if status != 0:
         return status
-    for ordinal, byte in enumerate(left + right):
-        if callbacks.byte(ordinal, byte) != 0:
-            return -41
+    if callbacks.query_copy(0, left) != len(left):
+        return -41
+    if right and callbacks.query_copy(len(left), right) != len(right):
+        return -41
     return callbacks.query()
 
 
@@ -74,193 +79,148 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
 
     def raw_row(self):
         callbacks = self.callbacks
-        self.assertEqual(callbacks.length(0), len(self.key.encode()))
-        self.assertEqual(callbacks.length(1), len(self.raw))
-        return (bytes(callbacks.row_byte(0, i) for i in range(callbacks.length(0))),
-                bytes(callbacks.row_byte(1, i) for i in range(callbacks.length(1))),
-                callbacks.revision())
+        key, row = callbacks.row
+        self.assertEqual(len(key), len(self.key.encode()))
+        self.assertEqual(len(row.payload), len(self.raw))
+        return (callbacks.row_copy(0, 0, len(key)),
+                callbacks.row_copy(1, 0, len(row.payload)), row.generation)
 
-    def test_task_material_take_uses_original_row_transfer_and_confirmed_misses(self):
-        run_key = 'sha256:' + 'a' * 64
-        key = self.store.namespaced_key('client_task_run_materials', run_key + ':0')
-        self.assertEqual(self.store.compare_exchange(key, None, b'original material'), 0)
-        callbacks = self.callbacks
+    def test_task_material_bundle_preserves_slots_without_copying_the_sentinel(self):
+        run = 'sha256:' + 'a' * 64
+        keys = [f'{run}:{ordinal}' for ordinal in range(4)]
+        table = 'client_task_run_materials'
+        for ordinal, body in ((0, b'original material'), (1, b'over budget'), (3, b'sentinel')):
+            self.assertEqual(self.store.compare_exchange(
+                self.store.namespaced_key(table, keys[ordinal]), None, body), 0)
+        current = self.callbacks.current
+        statements = []
+        self.store._connection.set_trace_callback(statements.append)
+        requested = tuple((table, key, limit) for key, limit in
+                          zip(keys, (17, 1, 17, 0), strict=True))
+        def inspect(reader):
+            body = reader.read_body_batch(reader, requested, 4096, current)
+            self.assertEqual(self.body_rows(body), [
+                (0, 1, keys[0], 0, b'original material'),
+                (1, 3, '', 0, b''),
+            ])
+
+        self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
+        observed = [sql for sql in statements if _BODY_BATCH_REQUEST in sql]
+        self.assertEqual(len(observed), 1)
+        self.assertFalse(self.store._connection.in_transaction)
+
+    def body_rows(self, wire):
+        rows = []
+        tag, count, extent = unpack_from('<IIq', wire)
+        self.assertEqual((tag, extent), (0, len(wire)))
+        offset = 16
+        for _ in range(count):
+            ordinal, status, generation, key_bytes, body_bytes = unpack_from('<IIqqq', wire, offset)
+            offset += 32
+            key = bytes(wire[offset:offset + key_bytes]).decode('utf-8')
+            offset += key_bytes
+            body = bytes(wire[offset:offset + body_bytes])
+            offset += body_bytes
+            rows.append((ordinal, status, key, generation, body))
+        self.assertEqual(offset, len(wire))
+        return rows
+
+    def test_exact_rows_match_multiple_namespaces_and_report_conflict_in_one_snapshot(self):
+        cid = 'sha256:' + '2' * 64
+        namespace = 'publication_contract'
+        key = self.store.namespaced_key(namespace, cid)
+        other_namespace, other_key = 'physical_fixture', 'clé'
+        second = self.store.namespaced_key(other_namespace, other_key)
+        self.assertEqual(self.store.compare_exchange(key, None, self.raw), 0)
+        self.assertEqual(self.store.compare_exchange(second, None, b''), 0)
+        self.assertEqual(self.store.compare_exchange(second, 0, b''), 1)
+        originals = ((namespace, cid, 0, self.raw), (other_namespace, other_key, 1, b''))
+        statements = []
+        self.store._connection.set_trace_callback(statements.append)
+        held = []
+
+        def current():
+            pass
+
+        def inspect(reader):
+            held.append(reader)
+            self.assertEqual(reader.match_exact_rows(reader, originals, current), 1)
+            self.assertEqual(reader.match_exact_rows(reader,
+                (originals[0], (other_namespace, other_key, 0, b'')), current), 0)
+            row = reader.query_current(reader, 1, namespace, cid, current)
+            self.assertEqual(row, (cid, StoredBytes(0, self.raw)))
+
+        self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
+        batches = [sql for sql in statements if 'WITH expected(ordinal' in sql and cid in sql]
+        self.assertEqual(len(batches), 2)
+        self.assertTrue(all(other_key in sql for sql in batches))
+        self.assertFalse(self.store._connection.in_transaction)
+        with self.assertRaisesRegex(ValueError, 'reader is not active'):
+            held[0].match_exact_rows(held[0], originals, current)
+
+    def test_exact_rows_preserve_quota_and_refuse_foreign_current(self):
+        namespace, key = 'physical_fixture', 'selected'
+        self.assertEqual(self.store.compare_exchange(self.store.namespaced_key(namespace, key), None, self.raw), 0)
+        originals = ((namespace, key, 0, self.raw),)
+        self.store._max_inspection_queries = 1
         statements = []
         self.store._connection.set_trace_callback(statements.append)
 
-        def inspect(reader):
-            callbacks.reader = reader
-            try:
-                with callbacks.task_material_rows(run_key, 17) as take:
-                    self.assertEqual(take(0), 0)
-                    self.assertEqual(callbacks.revision(), 0)
-                    self.assertEqual(callbacks.row_copy(0, 0, 73), (run_key + ':0').encode())
-                    self.assertEqual(callbacks.row_copy(1, 0, 17), b'original material')
-                    self.assertEqual(callbacks.release(), 0)
-                    for ordinal in (1, 2, 3):
-                        self.assertEqual(take(ordinal), 1)
-                        self.assertIsNone(callbacks.row)
-                        self.assertEqual(callbacks.release(), 0)
-                self.assertIsNone(callbacks.task_material_scope)
-                self.assertEqual(take(0), -41)
-                self.assertRegex(str(callbacks.failure), 'loan expired or changed')
-            finally:
-                callbacks.reader = None
-
-        self.store.inspect_namespaces(self.fences, inspect=inspect, current=callbacks.current)
-        self.assertEqual(sum('WITH requested(ordinal, key)' in sql for sql in statements), 1)
-        self.assertFalse(self.store._connection.in_transaction)
-
-    def test_task_material_abort_does_not_take_or_copy_a_later_slot(self):
-        self.check_task_material_budget_after_first_slot(abort=True)
-
-    def test_task_material_take_reports_original_later_capacity_refusal(self):
-        self.check_task_material_budget_after_first_slot(abort=False)
-
-    def check_task_material_budget_after_first_slot(self, *, abort):
-        run_key = 'sha256:' + 'b' * 64
-        keys = [self.store.namespaced_key('client_task_run_materials', f'{run_key}:{i}')
-                for i in (0, 1)]
-        first_payload = b'\xff' if abort else b'a'
-        for key, payload in zip(keys, [first_payload, b'later physical row'], strict=True):
-            self.assertEqual(self.store.compare_exchange(key, None, payload), 0)
-        callbacks = self.callbacks
-        copied = []
-        read_row = _SQLiteByteDatabase.read_row
-
-        def observe(database, key, max_bytes):
-            if key in keys:
-                copied.append(key)
-            return read_row(database, key, max_bytes)
+        def current():
+            pass
 
         def inspect(reader):
-            callbacks.reader = reader
-            try:
-                with callbacks.task_material_rows(run_key, 1) as take:
-                    self.assertEqual(take(0), 0)
-                    self.assertEqual(callbacks.row_copy(1, 0, 1), first_payload)
-                    self.assertEqual(callbacks.release(), 0)
-                    if abort:
-                        raise ValueError('first slot rejected by Common')
-                    self.assertEqual(take(1), -41)
-                    first = callbacks.failure
-                    self.assertIsInstance(first, LocalStorageError)
-                    self.assertEqual(take(2), -41)
-                    self.assertIs(callbacks.failure, first)
-            finally:
-                callbacks.reader = None
+            self.assertEqual(reader.match_exact_rows(reader, originals * 2, current), -41)
+            self.assertEqual(reader.match_exact_rows(reader, originals, current), 1)
 
-        with patch.object(_SQLiteByteDatabase, 'read_row', observe):
-            if abort:
-                with self.assertRaisesRegex(ValueError, 'first slot rejected'):
-                    self.store.inspect_namespaces(self.fences, inspect=inspect, current=callbacks.current)
-                self.assertIsNone(callbacks.failure)
-            else:
-                with self.assertRaisesRegex(LocalStorageError, 'Over-budget') as failure:
-                    self.store.inspect_namespaces(self.fences, inspect=inspect, current=callbacks.current)
-                self.assertIs(failure.exception, callbacks.failure)
-        self.assertEqual(copied, [keys[0]])
-        self.assertIsNone(callbacks.task_material_scope)
+        self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
+        self.assertEqual(sum('WITH expected(ordinal' in sql and key in sql for sql in statements), 1)
         self.assertFalse(self.store._connection.in_transaction)
 
-    def test_task_material_batch_preserves_indivisible_statement_failure(self):
-        run_key = 'sha256:' + 'c' * 64
-        callbacks = self.callbacks
-        denying = False
-        denied = []
+        def foreign(reader):
+            reader.match_exact_rows(reader, originals, lambda: None)
 
-        def authorize(action, table, column, *_):
-            if denying and action == sqlite3.SQLITE_READ and table == 'core_bytes' and column == 'generation':
-                denied.append(column)
-                return sqlite3.SQLITE_DENY
-            return sqlite3.SQLITE_OK
+        with self.assertRaisesRegex(ValueError, 'original Local exact-row comparison'):
+            self.store.inspect_namespaces(self.fences, inspect=foreign, current=current)
+        self.assertFalse(self.store._connection.in_transaction)
+
+    def test_initial_publication_size_report_reuses_the_same_original_reader(self):
+        namespace = 'publication_contract'
+        cids = tuple(f'sha256:{digit * 64}' for digit in ('4', '5'))
+        bodies = (b'first body', b'')
+        for cid, body in zip(cids, bodies, strict=True):
+            self.assertEqual(self.store.compare_exchange(
+                self.store.namespaced_key(namespace, cid), None, body), 0)
+        requests = tuple((namespace, cid, 32) for cid in cids)
+        headers = 16 + 2 * (32 + 71)
+
+        def current():
+            pass
 
         def inspect(reader):
-            nonlocal denying
-            callbacks.reader = reader
-            denying = True
-            try:
-                with callbacks.task_material_rows(run_key, 17):
-                    self.fail('Failed physical statement admitted a task-material borrower')
-            finally:
-                denying = False
-                callbacks.reader = None
+            read = reader.read_body_batch
+            size = headers + len(bodies[0])
+            required = read(reader, requests, headers, current, 1)
+            self.assertEqual(unpack_from('<IIq', required), (1, 0, size))
+            self.assertEqual(len(required), 16)
+            self.assertEqual(self.body_rows(read(reader, requests[:1], size, current, 1)),
+                             [(0, 1, cids[0], 0, bodies[0])])
+            self.assertEqual(self.body_rows(read(reader, requests[1:], headers, current, 1)),
+                             [(0, 1, cids[1], 0, b'')])
 
-        self.store._connection.set_authorizer(authorize)
-        with self.assertRaises(sqlite3.DatabaseError) as refused:
-            self.store.inspect_namespaces(self.fences, inspect=inspect, current=callbacks.current)
-        self.assertEqual(refused.exception.sqlite_errorcode, sqlite3.SQLITE_AUTH)
-        self.assertIs(callbacks.failure, refused.exception)
-        self.assertIsNone(callbacks.row)
-        self.assertIsNone(callbacks.task_material_scope)
-        self.assertEqual(denied, ['generation'])
+        self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
         self.assertFalse(self.store._connection.in_transaction)
 
-    def test_saved_identity_pair_checks_reached_extent_before_physical_body(self):
-        submission, run = ('sha256:' + value * 64 for value in ('a', 'b'))
-        keys = (self.store.namespaced_key('client_submitted_intents', submission),
-                self.store.namespaced_key('client_runs', run))
-        bodies = (b'{"fixture":"original submission"}', b'{"fixture":"original saved run"}')
-        for key, body in zip(keys, bodies, strict=True):
-            self.assertEqual(self.store.compare_exchange(key, None, body), 0)
-        copied = []
-        targets = []
-        physical_row = _SQLiteByteDatabase.read_row
-        physical_headers = _SQLiteByteDatabase.read_target_headers
-
-        def read_row(database, key, maximum):
-            if key in keys:
-                copied.append(key)
-            return physical_row(database, key, maximum)
-
-        def read_headers(database, requested):
-            targets.append(requested)
-            return physical_headers(database, requested)
-
-        for second_size in (len(bodies[1]), len(bodies[1]) + 1, len(bodies[1]) - 1):
-            callbacks = _JournalCallbacks(lambda: None, self.store)
-            sizes = (len(bodies[0]), second_size)
-            exact = second_size == len(bodies[1])
-            copied.clear()
-            targets.clear()
-
-            def inspect(reader):
-                callbacks.reader = reader
-                try:
-                    with callbacks.saved_identity_rows(submission, run, sizes, 512) as take:
-                        self.assertEqual(copied, [])
-                        self.assertEqual(take(0), 0)
-                        self.assertEqual(callbacks.row_copy(1, 0, sizes[0]), bodies[0])
-                        self.assertEqual(callbacks.release(), 0)
-                        self.assertEqual(take(1), 0 if exact else 2)
-                        if exact:
-                            self.assertEqual(callbacks.row_copy(1, 0, sizes[1]), bodies[1])
-                        else:
-                            self.assertIsNone(callbacks.row)
-                            self.assertIsNone(callbacks.failure)
-                        self.assertEqual(callbacks.release(), 0)
-                finally:
-                    callbacks.reader = None
-
-            with (patch.object(_SQLiteByteDatabase, 'read_target_headers', read_headers),
-                  patch.object(_SQLiteByteDatabase, 'read_row', read_row)):
-                self.store.inspect_namespaces(self.fences, inspect=inspect, current=callbacks.current)
-            self.assertEqual(targets, [keys])
-            self.assertEqual(copied, list(keys if exact else keys[:1]))
-            self.assertIsNone(callbacks.task_material_scope)
-            self.assertFalse(self.store._connection.in_transaction)
-
-    def test_target_read_orders_exact_rows_and_refreshes_same_revision_bytes(self):
+    def test_body_bundle_refreshes_exact_same_revision_bytes_in_the_next_read(self):
         revision = 9007199254740993
-        empty = self.store.namespaced_key(self.namespace, 'empty')
-        neighbor = self.store.namespaced_key(self.namespace, 'neighbor')
         with closing(sqlite3.connect(self.path)) as physical, physical:
-            physical.execute('UPDATE core_bytes SET generation=? WHERE key=?',
-                             (revision, self.record_key))
-            physical.executemany('INSERT INTO core_bytes VALUES(?, 0, ?)',
-                                 ((empty, b''), (neighbor, bytes(1024))))
-        wanted = ((self.namespace, 'missing'), (self.namespace, self.key),
-                  (self.namespace, 'empty'), ('é:/~', self.key))
+            physical.execute('UPDATE main.actql_records SET revision=? WHERE namespace=? AND record_key=?',
+                             (revision, self.namespace, self.key))
+            physical.executemany(
+                'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?, ?, 0, ?)',
+                ((self.namespace, 'empty', b''), (self.namespace, 'neighbor', bytes(1024))))
+        wanted = ((self.namespace, 'missing', 64), (self.namespace, self.key, 64),
+                  (self.namespace, 'empty', 64), ('é:/~', self.key, 64))
         statements = []
         observed = []
         readers = []
@@ -268,28 +228,29 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
 
         def inspect(reader):
             readers.append(reader)
-            take = reader.get_many(reader, wanted, len(self.raw), current)
-            observed.append(tuple(take(reader, ordinal) for ordinal in range(len(wanted))))
+            observed.append(self.body_rows(reader.read_body_batch(reader, wanted, 1024, current)))
         current = lambda: None
         self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
-        self.assertEqual(observed, [(None, StoredBytes(revision, self.raw), StoredBytes(0, b''), None)])
-        queries = [statement for statement in statements if 'WITH requested(ordinal, key)' in statement]
+        expected = [(0, 0, '', 0, b''), (1, 1, self.key, revision, self.raw),
+                    (2, 1, 'empty', 0, b''), (3, 0, '', 0, b'')]
+        self.assertEqual(observed, [expected])
+        queries = [statement for statement in statements if _BODY_BATCH_REQUEST in statement]
         self.assertEqual(len(queries), 1)
-        self.assertNotIn(neighbor.encode().hex(), queries[0])
-        self.assertNotIn(neighbor, queries[0])
+        self.assertNotIn("'neighbor'", queries[0])
+        self.assertNotIn(b'neighbor'.hex(), queries[0])
         self.assertFalse(self.store._connection.in_transaction)
         with self.assertRaisesRegex(ValueError, 'inventory reader is not active'):
-            readers[0].get_many(readers[0], wanted, len(self.raw), current)
+            readers[0].read_body_batch(readers[0], wanted, 1024, current)
 
         # A different writer changes complete bytes while retaining the physical
         # generation. The next fresh observation must expose the changed bytes.
         changed = self.raw.replace(b'1.25', b'2.25')
         with closing(sqlite3.connect(self.path)) as physical, physical:
-            physical.execute('UPDATE core_bytes SET payload=? WHERE key=?', (changed, self.record_key))
+            physical.execute('UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                             (changed, self.namespace, self.key))
         self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
         self.assertEqual(observed, [
-            (None, StoredBytes(revision, self.raw), StoredBytes(0, b''), None),
-            (None, StoredBytes(revision, changed), StoredBytes(0, b''), None),
+            expected, [expected[0], (1, 1, self.key, revision, changed), *expected[2:]],
         ])
         self.assertIsNot(readers[0], readers[1])
         connection = self.store._connection
@@ -297,251 +258,371 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
         with self.assertRaises(sqlite3.ProgrammingError):
             connection.execute('SELECT 1')
 
-    def test_target_read_one_short_refuses_only_the_reached_body(self):
-        second = b'\x00other original'
-        other_key = self.store.namespaced_key(self.namespace, 'extra')
-        self.assertEqual(self.store.compare_exchange(other_key, None, second), 0)
-        wanted = ((self.namespace, self.key), (self.namespace, 'extra'))
-        total = len(self.raw) + len(second)
-        read_row = _SQLiteByteDatabase.read_row
-        copied = []
+    def test_body_bundle_reads_only_selected_payloads_and_checks_capacity_before_copy(self):
+        empty = self.store.namespaced_key(self.namespace, 'empty')
+        other = self.store.namespaced_key(self.namespace, 'unrelated')
+        self.assertEqual(self.store.compare_exchange(empty, None, b''), 0)
+        self.assertEqual(self.store.compare_exchange(other, None, b'x' * 400), 0)
+        with closing(sqlite3.connect(self.path)) as external, external:
+            external.execute('UPDATE main.actql_records SET revision=? WHERE namespace=? AND record_key=?',
+                             (2**53 + 1, self.namespace, 'empty'))
+        names = (self.key, 'missing', 'empty')
+        requests = tuple((self.namespace, key, len(self.raw)) for key in names)
+        capacity = 16 + 3 * 32 + len(self.key.encode()) + len(b'empty') + len(self.raw)
+        statements = []
+        original = _SQLiteByteDatabase.read_body_batch
+
+        def query(database, guards, targets, limit, **bounds):
+            rows = original(database, guards, targets, limit, **bounds)
+            statements.append((targets, [row[-1] for row in rows]))
+            return rows
+
         current = lambda: None
 
-        def observe(database, key, max_bytes):
-            row = read_row(database, key, max_bytes)
-            if key != 'epoch':
-                copied.append((key, max_bytes))
-            return row
-
+        observed = []
         def inspect(reader):
-            take = reader.get_many(reader, wanted, total - 1, current)
-            self.assertEqual(copied, [])
-            self.assertEqual(take(reader, 0), StoredBytes(0, self.raw))
-            take(reader, 1)
+            observed.append(reader.read_body_batch(reader, requests, capacity, current))
 
-        with patch.object(_SQLiteByteDatabase, 'read_row', observe):
-            with self.assertRaisesRegex(LocalStorageError, 'Over-budget'):
-                self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
-        self.assertEqual(copied, [(self.record_key, len(self.raw))])
+        with patch.object(_SQLiteByteDatabase, 'read_body_batch', query):
+            self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
+            response, = observed
+            self.assertEqual(len(response), capacity)
+            self.assertEqual(self.body_rows(response), [
+                (0, 1, self.key, 0, self.raw),
+                (1, 0, '', 0, b''),
+                (2, 1, 'empty', 2**53 + 1, b''),
+            ])
+            self.assertEqual(len(statements), 1)
+            self.assertNotIn(other, [target[0] for target in statements[0][0]])
+            def inspect_small(reader):
+                short = reader.read_body_batch(reader, requests, capacity - 1, current)
+                self.assertEqual(unpack_from('<IIq', short), (1, 0, capacity))
+                self.assertEqual(len(short), 16)
+            self.store.inspect_namespaces(self.fences, inspect=inspect_small, current=current)
+            self.assertEqual(statements[1][1], [None, None, None])
         self.assertFalse(self.store._connection.in_transaction)
 
-        def inspect_exact(reader):
-            take = reader.get_many(reader, wanted, total, current)
-            self.assertEqual(take(reader, 0), StoredBytes(0, self.raw))
-            self.assertEqual(take(reader, 1), StoredBytes(0, second))
+    def test_body_bundle_rejects_changed_reader_before_exposing_rows(self):
+        current = lambda: None
+        requests = ((self.namespace, self.key, len(self.raw)),)
+        original = _SQLiteByteDatabase.read_body_batch
 
-        self.store.inspect_namespaces(self.fences, inspect=inspect_exact, current=current)
+        def change(database, guards, targets, limit, **bounds):
+            rows = original(database, guards, targets, limit, **bounds)
+            database._connection.execute(
+                'UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                (self.raw.replace(b'1.25', b'2.25'), self.namespace, self.key))
+            return rows
 
-    def test_target_read_uses_same_cumulative_query_budget_and_refuses_duplicates(self):
+        with patch.object(_SQLiteByteDatabase, 'read_body_batch', change):
+            with self.assertRaisesRegex(LocalStorageError, 'snapshot changed'):
+                self.store.inspect_namespaces(self.fences, current=current, inspect=lambda reader:
+                    reader.read_body_batch(reader, requests, 65536, current))
+        self.assertFalse(self.store._connection.in_transaction)
+        self.assertEqual(self.store.read(self.record_key), StoredBytes(0, self.raw))
+
+    def test_body_bundle_retains_row_refusals_in_original_ordinal_order(self):
+        names = (self.key, 'oversized', 'invalid', 'missing')
+        for name in names[1:3]:
+            key = self.store.namespaced_key(self.namespace, name)
+            self.assertEqual(self.store.compare_exchange(key, None, b'withheld'), 0)
+        with closing(sqlite3.connect(self.path)) as external, external:
+            external.execute('PRAGMA ignore_check_constraints = ON')
+            external.execute('UPDATE main.actql_records SET revision=-1 WHERE namespace=? AND record_key=?',
+                             (self.namespace, 'invalid'))
+        requests = tuple((self.namespace, key, limit) for key, limit in
+                         zip(names, (len(self.raw), 1, 32, 32), strict=True))
+        current = lambda: None
+        packets = []
+        self.store.inspect_namespaces(self.fences, current=current, inspect=lambda reader:
+            packets.append(reader.read_body_batch(reader, requests, 8192, current)))
+        packet, = packets
+        self.assertEqual(self.body_rows(packet), [
+            (0, 1, names[0], 0, self.raw), (1, 3, '', 0, b'')])
+        self.store.inspect_namespaces(self.fences, current=current, inspect=lambda reader:
+            packets.append(reader.read_body_batch(reader, requests[2:], 8192, current)))
+        self.assertEqual(self.body_rows(packets[-1]), [(0, 2, '', 0, b'')])
+        self.assertFalse(self.store._connection.in_transaction)
+
+    def test_settings_inventory_matches_all_originals_in_one_indexed_comparison(self):
+        namespace = 'client_local_settings'
+        expected = (('file:a', b'a'), ('file:b', b'b'), ('manifest', b'original'))
+        for name, body in expected:
+            self.assertEqual(self.store.compare_exchange(self.store.namespaced_key(namespace, name),
+                                                         None, body), 0)
+        current = lambda: None
+        database = self.store._physical
+        original = _SQLiteByteDatabase.exact_ordered_inventory
+        calls = []
+        def observe(current_db, start, end, rows, last_limit):
+            self.assertIs(current_db, database)
+            self.assertTrue(database.in_transaction)
+            calls.append(tuple(row[0] for row in rows))
+            return original(current_db, start, end, rows, last_limit)
+
+        def inspect(reader):
+            reader.check_inventory(reader, namespace, expected, current)
+
+        with patch.object(_SQLiteByteDatabase, 'exact_ordered_inventory', observe), patch.object(
+                _SQLiteByteDatabase, 'scan_range', side_effect=AssertionError('Per-row inventory SQL')):
+            self.store.inspect_namespaces(self.fences, current=current, inspect=inspect)
+            self.assertEqual(calls, [tuple(self.store.namespaced_key(namespace, name)
+                                           for name, _ in expected)])
+            unexpected = self.store.namespaced_key(namespace, 'z')
+            self.assertEqual(self.store.compare_exchange(unexpected, None, b'x'), 0)
+            with self.assertRaisesRegex(LocalStorageError, 'membership is incomplete'):
+                self.store.inspect_namespaces(self.fences, current=current, inspect=inspect)
+            wrong = (('file:a', b'foreign'), *expected[1:])
+            with self.assertRaisesRegex(LocalStorageError, 'membership changed'):
+                self.store.inspect_namespaces(self.fences, current=current, inspect=lambda reader:
+                    reader.check_inventory(reader, namespace, wrong, current))
+        self.assertFalse(self.store._connection.in_transaction)
+
+    def test_installation_inventory_reuses_only_the_original_sqlite_read(self):
+        store = LocalByteStore(Path(self.directory.name) / 'ordinary.sqlite', max_records=12,
+                               max_record_bytes=512, max_payload_bytes=4096, ordinary=True)
+        self.addCleanup(store.close)
+        adoption = store.namespaced_key('client_local_adoption', 'adoption')
+        setting = store.namespaced_key('client_local_settings', 'manifest')
+        unexpected = store.namespaced_key('client_local_settings', 'z')
+        for key, body in ((adoption, b'adoption'), (setting, b'manifest')):
+            self.assertEqual(store.compare_exchange(key, None, body), 0)
+        self.assertEqual(store.compare_exchange('epoch', None, b'original'), 0)
+        settings = (('manifest', b'manifest'),)
+        current = lambda: None
+        database = store._physical
+        original = type(database).exact_installation_inventory
+        comparisons = []
+        readers = []
+
+        def compare(original_db, first, second):
+            self.assertIs(original_db, database)
+            comparisons.append((first[2][0][0], second[2][0][0]))
+            return original(original_db, first, second)
+
+        def inspect(reader):
+            readers.append(reader)
+            verify = reader.check_installation_inventory
+            self.assertTrue(verify(reader, b'adoption', settings, current, False))
+            self.assertTrue(verify(reader, b'adoption', settings, current, True))
+
+        with patch.object(type(database), 'exact_installation_inventory', compare):
+            for _ in range(2):
+                store.inspect_namespaces(self.fences, current=current, inspect=inspect)
+            self.assertEqual(comparisons, [(adoption, setting)] * 2)
+            with self.assertRaisesRegex(ValueError, 'reader is not active'):
+                readers[0].check_installation_inventory(readers[0], b'adoption', settings, current, False)
+
+            def inspect_mutation(reader):
+                verify = reader.check_installation_inventory
+                self.assertTrue(verify(reader, b'adoption', settings, current, False))
+                # This intentionally changes the real connection's statement
+                # epoch while the same Reader is live.
+                store._connection.execute(
+                    'UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                    (b'changed', 'client_local_adoption', 'adoption'))
+                with self.assertRaisesRegex(LocalStorageError, 'membership changed'):
+                    verify(reader, b'adoption', settings, current, True)
+
+            with self.assertRaisesRegex(LocalStorageError, 'membership changed'):
+                store.inspect_namespaces(self.fences, current=current, inspect=inspect_mutation)
+            self.assertEqual(comparisons[-2:], [(adoption, setting), (setting, adoption)])
+            self.assertEqual(store.read(adoption).payload, b'adoption')
+
+            self.assertEqual(store.compare_exchange(unexpected, None, b'x'), 0)
+            for settings_first, expected_error in ((False, 'changed'), (True, 'is incomplete')):
+                with self.subTest(settings_first=settings_first):
+                    with self.assertRaisesRegex(LocalStorageError, 'membership ' + expected_error):
+                        store.inspect_namespaces(self.fences, current=current, inspect=lambda reader:
+                            reader.check_installation_inventory(
+                                reader, b'foreign', settings, current, settings_first))
+        self.assertFalse(store._connection.in_transaction)
+
+    def test_installation_fence_also_observes_exact_inventory_in_its_snapshot(self):
+        store = LocalByteStore(Path(self.directory.name) / 'complete.sqlite', max_records=12,
+                               max_record_bytes=512, max_payload_bytes=4096, ordinary=True)
+        self.addCleanup(store.close)
+        adoption = store.namespaced_key('client_local_adoption', 'adoption')
+        setting = store.namespaced_key('client_local_settings', 'manifest')
+        unexpected = store.namespaced_key('client_local_settings', 'z')
+        epoch = 'submission-epoch-authority'
+        for key, body in ((adoption, b'adopted'), (setting, b'manifest'), (epoch, b'epoch')):
+            self.assertEqual(store.compare_exchange(key, None, body), 0)
+        fences = (ByteFence(adoption, 0, b'adopted'), ByteFence(setting, 0, b'manifest'),
+                  ByteFence(epoch, 0, b'epoch'))
+        current = lambda: None
+        settings = (('manifest', b'manifest'),)
+        physical = store._physical
+
+        def inspect(reader):
+            self.assertTrue(reader.check_installation_inventory(
+                reader, b'adopted', settings, current, False))
+            self.assertTrue(reader.check_installation_inventory(
+                reader, b'adopted', settings, current, True))
+
+        database = type(physical)
+        with patch.object(database, 'observe_installation_fences', autospec=True,
+                          side_effect=database.observe_installation_fences) as combined, patch.object(
+                              database, 'exact_installation_inventory', autospec=True,
+                              side_effect=database.exact_installation_inventory) as separate:
+            store.inspect_namespaces(fences, current=current, inspect=inspect)
+            self.assertEqual(combined.call_count, 1)
+            separate.assert_not_called()
+
+            def add_member(reader):
+                inspect(reader)
+                store._connection.execute(
+                    'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?, ?, 0, ?)',
+                    ('client_local_settings', 'z', b'other'))
+                inspect(reader)
+
+            with self.assertRaisesRegex(LocalStorageError, 'inventory membership is incomplete'):
+                store.inspect_namespaces(fences, current=current, inspect=add_member)
+            separate.assert_called_once()
+            self.assertIsNone(store.read(unexpected))
+
+            store.compare_exchange(epoch, 0, b'other')
+            with self.assertRaisesRegex(LocalStorageError, 'namespace fences changed'):
+                store.inspect_namespaces(fences, current=current, inspect=self.fail)
+            separate.assert_called_once()
+        self.assertFalse(store._connection.in_transaction)
+
+        # The selected manifest may lie beyond the bounded prefix when extra
+        # rows precede it. This fails completeness while exact equality and
+        # failure precedence still come from the original selected positions.
+        for member in ('aaa', 'bbb'):
+            key = store.namespaced_key('client_local_settings', member)
+            self.assertEqual(store.compare_exchange(key, None, b'extra'), 0)
+        adoption_range = ('namespace:21:client_local_adoption:', 'namespace:21:client_local_adoption;')
+        settings_range = ('namespace:21:client_local_settings:', 'namespace:21:client_local_settings;')
+        expected = ((adoption, 0, b'adopted'), (setting, 0, b'manifest'), (epoch, 1, b'other'))
+        physical.begin_read()
+        try:
+            self.assertEqual(physical.observe_installation_fences(
+                expected, 512, adoption_range, settings_range, 1), (None, False))
+            self.assertEqual(physical.observe_installation_fences(
+                ((adoption, 0, b'foreign'), *expected[1:]), 512, adoption_range, settings_range, 1),
+                ('changed', False))
+        finally:
+            physical.finish_read()
+
+    def test_body_bundle_uses_the_original_cumulative_budget_and_refuses_duplicates(self):
         self.store.close()
         self.store = LocalByteStore(self.path, max_records=12, max_record_bytes=512,
                                     max_payload_bytes=4096, max_inspection_queries=1)
         self.addCleanup(self.store.close)
-        wanted = ((self.namespace, self.key), (self.namespace, 'missing'))
+        entry = (self.namespace, self.key, len(self.raw))
+        current = lambda: None
         statements = []
         self.store._connection.set_trace_callback(statements.append)
-        current = lambda: None
 
         def inspect(reader):
-            take = reader.get_many(reader, wanted, len(self.raw), current)
-            self.assertEqual(take(reader, 0), StoredBytes(0, self.raw))
-            take(reader, 1)
+            read = reader.read_body_batch
+            row, = self.body_rows(read(reader, (entry,), 1024, current))
+            self.assertEqual(row, (0, 1, self.key, 0, self.raw))
+            read(reader, (entry,), 1024, current)
 
         with self.assertRaisesRegex(LocalStorageError, 'inspection capacity'):
             self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
-        headers = [sql for sql in statements if 'WITH requested(ordinal, key)' in sql]
-        self.assertEqual(len(headers), 1)
-        self.assertNotIn('missing', headers[0])
+        self.assertEqual(sum(_BODY_BATCH_REQUEST in sql for sql in statements), 1)
 
-        def duplicate(reader):
-            reader.get_many(reader, (wanted[0], wanted[0]), len(self.raw), current)
-        with self.assertRaisesRegex(ValueError, 'target key set'):
-            self.store.inspect_namespaces(self.fences, inspect=duplicate, current=current)
-        self.assertEqual(sum('WITH requested(ordinal, key)' in sql for sql in statements), 1)
+        self.store.close()
+        self.store = LocalByteStore(self.path, max_records=12, max_record_bytes=512,
+                                    max_payload_bytes=4096)
+        self.addCleanup(self.store.close)
+        with patch.object(_SQLiteByteDatabase, 'read_body_batch') as physical:
+            with self.assertRaisesRegex(ValueError, 'Repeated original Local body-bundle key'):
+                self.store.inspect_namespaces(self.fences, current=current, inspect=lambda reader:
+                    reader.read_body_batch(reader, (entry, entry), 1024, current))
+            physical.assert_not_called()
 
-    def test_target_read_refuses_foreign_reader_and_keeps_post_read_current_failure(self):
-        wanted = ((self.namespace, self.key),)
-        current = lambda: None
+    def test_body_bundle_rejects_foreign_reader_and_preserves_post_read_refusal(self):
+        requested = ((self.namespace, self.key, len(self.raw)),)
         returned = []
-
-        def copied(reader):
-            reader.get_many(copy.copy(reader), wanted, len(self.raw), current)
-        with patch.object(_SQLiteByteDatabase, 'read_target_headers') as query:
-            with self.assertRaisesRegex(ValueError, 'inventory reader is not active'):
-                self.store.inspect_namespaces(self.fences, inspect=copied, current=current)
-            query.assert_not_called()
-
+        observed = False
         refusal = OSError('original target current observation lost')
-        observations = []
-
-        def after_body():
-            observations.append('current')
-            if len(observations) == 4:
+        original = _SQLiteByteDatabase.read_body_batch
+        def current():
+            if observed:
                 raise refusal
-
-        def inspect(reader):
-            take = reader.get_many(reader, wanted, len(self.raw), after_body)
-            returned.append(take(reader, 0))
-        with self.assertRaises(OSError) as raised:
-            self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
+        def physical(db, guards, targets, limit, **bounds):
+            nonlocal observed
+            result = original(db, guards, targets, limit, **bounds)
+            observed = True
+            return result
+        with patch.object(_SQLiteByteDatabase, 'read_body_batch') as query:
+            with self.assertRaisesRegex(ValueError, 'inventory reader is not active'):
+                self.store.inspect_namespaces(self.fences, current=current, inspect=lambda reader:
+                    reader.read_body_batch(copy.copy(reader), requested, 1024, current))
+            query.assert_not_called()
+        with patch.object(_SQLiteByteDatabase, 'read_body_batch', physical):
+            with self.assertRaises(OSError) as raised:
+                self.store.inspect_namespaces(self.fences, current=current, inspect=lambda reader:
+                    returned.append(reader.read_body_batch(reader, requested, 1024, current)))
         self.assertIs(raised.exception, refusal)
-        self.assertEqual(len(observations), 4)
         self.assertEqual(returned, [])
         self.assertFalse(self.store._connection.in_transaction)
         self.assertEqual(self.store.read(self.record_key), StoredBytes(0, self.raw))
 
-    def test_target_read_batch_sql_failure_and_swallowed_reentry_stay_failures(self):
-        wanted = ((self.namespace, self.key),)
+    def test_body_bundle_keeps_the_first_sql_failure_and_never_retries(self):
+        requested = ((self.namespace, self.key, len(self.raw)),)
         current = lambda: None
-        rows = []
-        original = _SQLiteByteDatabase.read_row
-
-        def observe(database, key, max_bytes):
-            if key == self.record_key:
-                rows.append(key)
-            return original(database, key, max_bytes)
-
-        denying = False
-        def authorize(action, table, column, *_):
-            return (sqlite3.SQLITE_DENY if denying and action == sqlite3.SQLITE_READ
-                    and table == 'core_bytes' and column == 'generation'
-                    else sqlite3.SQLITE_OK)
-
-        self.store._connection.set_authorizer(authorize)
-        def denied(reader):
-            nonlocal denying
-            denying = True
+        calls, caught = [], []
+        actual = _SQLiteByteDatabase.read_body_batch
+        def read_failure(db, guards, targets, limit, **bounds):
+            calls.append(targets)
+            connection = self.store._connection
+            connection.set_authorizer(lambda action, table, column, *_:
+                sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and table == 'actql_records'
+                and column == 'revision' else sqlite3.SQLITE_OK)
             try:
-                reader.get_many(reader, wanted, len(self.raw), current)
+                return actual(db, guards, targets, limit, **bounds)
             finally:
-                denying = False
-
-        with patch.object(_SQLiteByteDatabase, 'read_row', observe):
-            with self.assertRaises(sqlite3.DatabaseError) as refused:
-                self.store.inspect_namespaces(self.fences, inspect=denied, current=current)
-        self.assertEqual(refused.exception.sqlite_errorcode, sqlite3.SQLITE_AUTH)
-        self.assertEqual(rows, [])
-        self.assertFalse(self.store._connection.in_transaction)
-        self.store._connection.set_authorizer(None)
-
-        errors = []
-        def reenter(reader):
-            def attempt():
-                try:
-                    reader.get_many(reader, wanted, len(self.raw), current)
-                except ValueError as error:
-                    errors.append(error)
-            reader.get_many(reader, wanted, len(self.raw), attempt)
-
-        with patch.object(_SQLiteByteDatabase, 'read_target_headers') as query:
-            with self.assertRaises(ValueError) as raised:
-                self.store.inspect_namespaces(self.fences, inspect=reenter, current=current)
-            query.assert_not_called()
-        self.assertEqual(len(errors), 1)
-        self.assertIs(raised.exception, errors[0])
-        self.assertFalse(self.store._connection.in_transaction)
-
-    def test_target_read_retry_preserves_original_header_or_body_sql_failure(self):
-        wanted = ((self.namespace, self.key),)
-        physical_header = _SQLiteByteDatabase.read_target_headers
-        physical_body = _SQLiteByteDatabase.read_row
-        connection = self.store._connection
-
-        for cut in ('header', 'body'):
-            with self.subTest(cut=cut):
-                denied = False
-                calls = []
-                caught = []
-
-                def authorizer(action, table, column, *_):
-                    return (sqlite3.SQLITE_DENY if denied and action == sqlite3.SQLITE_READ
-                            and table == 'core_bytes' and column == 'generation'
-                            else sqlite3.SQLITE_OK)
-
-                def header(database, keys):
-                    nonlocal denied
-                    calls.append('header')
-                    denied = cut == 'header'
-                    try:
-                        return physical_header(database, keys)
-                    finally:
-                        denied = False
-
-                def body(database, key, max_bytes):
-                    nonlocal denied
-                    if key != self.record_key:
-                        return physical_body(database, key, max_bytes)
-                    calls.append('body')
-                    denied = cut == 'body'
-                    try:
-                        return physical_body(database, key, max_bytes)
-                    finally:
-                        denied = False
-
-                def current():
-                    return None
-
-                def inspect(reader):
-                    def get():
-                        return reader.get_many(reader, wanted, len(self.raw), current)
-
-                    take = None if cut == 'header' else get()
-
-                    def request():
-                        return get() if take is None else take(reader, 0)
-
-                    for retry in (request, request, reader.current):
-                        with self.assertRaises(sqlite3.DatabaseError) as refused:
-                            retry()
-                        caught.append(refused.exception)
-
-                connection.set_authorizer(authorizer)
-                try:
-                    with (patch.object(_SQLiteByteDatabase, 'read_target_headers', header),
-                          patch.object(_SQLiteByteDatabase, 'read_row', body)):
-                        with self.assertRaises(sqlite3.DatabaseError) as failed:
-                            self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
-                finally:
-                    connection.set_authorizer(None)
-
-                self.assertEqual(failed.exception.sqlite_errorcode, sqlite3.SQLITE_AUTH)
-                self.assertEqual(len(caught), 3)
-                self.assertTrue(all(error is failed.exception for error in caught))
-                self.assertEqual(calls, ['header'] if cut == 'header' else ['header', 'body'])
-                self.assertFalse(connection.in_transaction)
-                self.assertEqual(self.store.read(self.record_key), StoredBytes(0, self.raw))
-
-    def test_target_read_refuses_same_revision_mutation_inside_original_snapshot(self):
-        wanted = ((self.namespace, self.key),)
-        changed = self.raw.replace(b'1.25', b'2.25')
-        current = lambda: None
-        body_reads = []
-        read_row = _SQLiteByteDatabase.read_row
-
-        def observe(database, key, max_bytes):
-            if key == self.record_key:
-                body_reads.append(key)
-            return read_row(database, key, max_bytes)
-
+                connection.set_authorizer(None)
         def inspect(reader):
-            take = reader.get_many(reader, wanted, len(self.raw), current)
-            # Same connection, same revision and extent. The sticky original
-            # snapshot observation must refuse before reading any body.
-            self.store._connection.execute('UPDATE core_bytes SET payload=? WHERE key=?',
-                                           (changed, self.record_key))
-            take(reader, 0)
-
-        with patch.object(_SQLiteByteDatabase, 'read_row', observe):
-            with self.assertRaisesRegex(LocalStorageError, 'target snapshot changed'):
+            def request():
+                return reader.read_body_batch(reader, requested, 1024, current)
+            for retry in (request, request, reader.current):
+                with self.assertRaises(sqlite3.DatabaseError) as refused:
+                    retry()
+                caught.append(refused.exception)
+        with patch.object(_SQLiteByteDatabase, 'read_body_batch', read_failure):
+            with self.assertRaises(sqlite3.DatabaseError) as failed:
                 self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
-        self.assertEqual(body_reads, [])
+        self.assertEqual(failed.exception.sqlite_errorcode, sqlite3.SQLITE_AUTH)
+        self.assertEqual(len(caught), 3)
+        self.assertTrue(all(error is failed.exception for error in caught))
+        self.assertEqual(len(calls), 1)
         self.assertFalse(self.store._connection.in_transaction)
         self.assertEqual(self.store.read(self.record_key), StoredBytes(0, self.raw))
 
+    def test_body_bundle_latches_swallowed_reentry_before_exposing_data(self):
+        requested = ((self.namespace, self.key, len(self.raw)),)
+        current = lambda: None
+        errors, returned, readers = [], [], []
+        original = _SQLiteByteDatabase.read_body_batch
+        def reenter(db, guards, targets, limit, **bounds):
+            reader, = readers
+            try:
+                reader.read_body_batch(reader, requested, 1024, current)
+            except ValueError as issue:
+                errors.append(issue)
+            return original(db, guards, targets, limit, **bounds)
+        def inspect(reader):
+            readers.append(reader)
+            returned.append(reader.read_body_batch(reader, requested, 1024, current))
+        with patch.object(_SQLiteByteDatabase, 'read_body_batch', reenter):
+            with self.assertRaises(ValueError) as raised:
+                self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
+        self.assertEqual(len(errors), 1)
+        self.assertIs(raised.exception, errors[0])
+        self.assertEqual(returned, [])
+        self.assertFalse(self.store._connection.in_transaction)
+
     def test_same_store_scan_and_exact_read_preserve_raw_key_body_and_int64(self):
-        with sqlite3.connect(self.path) as physical:
-            physical.execute('UPDATE core_bytes SET generation=? WHERE key=?',
-                             (9007199254740993, self.record_key))
+        with closing(sqlite3.connect(self.path)) as physical, physical:
+            physical.execute('UPDATE main.actql_records SET revision=? WHERE namespace=? AND record_key=?',
+                             (9007199254740993, self.namespace, self.key))
         def consume():
             self.assertEqual(query(self.callbacks, 0, self.namespace, ''), 0)
             self.assertEqual(self.raw_row(), (self.key.encode(), self.raw, 9007199254740993))
@@ -558,17 +639,20 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
                                           (0, self.namespace, self.key),
                                           (1, 'é:/~', self.key)]:
                 self.assertEqual(query(self.callbacks, mode, namespace, key), 1)
-                self.assertEqual(self.callbacks.revision(), -1)
-                self.assertEqual(self.callbacks.length(1), -41)
+                self.assertIsNone(self.callbacks.row)
+                with self.assertRaisesRegex(ValueError, 'Invalid original Local row block'):
+                    self.callbacks.row_copy(1, 0, 1)
                 self.assertEqual(self.callbacks.release(), 0)
         self.assertEqual(self.inside(consume), (0,))
 
     def test_query_failure_retains_original_exception_never_a_notfound_observation(self):
+        original = sqlite3.OperationalError('original query failure')
+
         class QueryFailure(sqlite3.Connection):
             fail = False
             def execute(self, sql, *args, **kwargs):
-                if self.fail and 'ORDER BY key COLLATE BINARY LIMIT 1' in sql:
-                    raise sqlite3.OperationalError('original query failure')
+                if self.fail and 'ORDER BY record_key COLLATE BINARY LIMIT 1' in sql:
+                    raise original
                 return super().execute(sql, *args, **kwargs)
         self.store.close()
         connect = sqlite3.connect
@@ -580,10 +664,11 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
         self.callbacks.store = self.store
         def consume():
             self.assertEqual(query(self.callbacks, 1, self.namespace, self.key), -41)
-            self.assertIsInstance(self.callbacks.failure, sqlite3.OperationalError)
+            self.assertIs(self.callbacks.failure, original)
             self.assertEqual(self.callbacks.release(), -41)
-        with self.assertRaisesRegex(sqlite3.OperationalError, 'original query failure'):
+        with self.assertRaises(sqlite3.OperationalError) as raised:
             self.inside(consume)
+        self.assertIs(raised.exception, original)
         self.assertIsNone(self.store.read('outcome'))
 
     def test_old_reader_and_permission_boolean_are_unavailable_not_current(self):
@@ -609,7 +694,7 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
         callbacks = _JournalCallbacks(refuse, self.store, reader=reader)
         self.assertEqual(query(callbacks, 1, self.namespace, self.key), -41)
         self.assertIs(callbacks.failure, original)
-        self.assertEqual(callbacks.byte(0, 97), -41)
+        self.assertEqual(callbacks.query_copy(0, b'a'), -41)
         self.assertIs(callbacks.failure, original)
         self.assertEqual(callbacks.query(), -41)
         self.assertIs(callbacks.failure, original)
@@ -622,7 +707,7 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
             self.assertEqual(callbacks.begin(mode, left, right), -41)
         callbacks = _JournalCallbacks(lambda: None, self.store, reader=reader)
         self.assertEqual(callbacks.begin(1, 1, 1), 0)
-        self.assertEqual(callbacks.byte(1, 97), -41)
+        self.assertEqual(callbacks.query_copy(1, b'a'), -41)
         self.assertEqual(callbacks.query(), -41)
         incomplete = _JournalCallbacks(lambda: None, self.store, reader=reader)
         self.assertEqual(incomplete.begin(1, 1, 1), 0)
@@ -678,7 +763,8 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
             self.assertEqual(query(self.callbacks, 1, self.namespace, self.key), -41)
             self.assertIsInstance(self.callbacks.failure, PermissionError)
             self.assertEqual(self.callbacks.row[1].payload, self.raw)
-            self.assertEqual(self.callbacks.length(1), -41)
+            with self.assertRaisesRegex(ValueError, 'Invalid original Local row block'):
+                self.callbacks.row_copy(1, 0, 1)
         self.assertEqual(self.inside(consume), (0,))
         self.assertIsNotNone(self.callbacks.row)
         self.callbacks.release()

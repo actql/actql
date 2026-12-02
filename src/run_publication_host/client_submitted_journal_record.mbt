@@ -38,6 +38,7 @@ pub fn client_submitted_journal_retained_inventory(
 pub(all) enum ClientSubmittedJournalConstruction {
   SubmittedJournalParse(Int)
   SubmittedJournalCanonical(Int, Int64, Int, Int)
+  SubmittedJournalRetained(Int, Int64, Int, Int)
 }
 
 ///|
@@ -61,7 +62,13 @@ pub fn decode_client_submitted_journal_row(
     body,
     before_construction is Some(_),
     before_construction~,
-  )
+  ).bind(result => {
+    let (row, retained) = result
+    match (before_construction, retained) {
+      (Some(reserve), Some(stage)) => reserve(stage).map(_ => row)
+      _ => Ok(row)
+    }
+  })
 }
 
 ///|
@@ -76,7 +83,10 @@ fn decode_client_submitted_journal_row_profile(
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-) -> Result[ClientSubmittedJournalEncoding, ClientJournalDecodingIssue] {
+) -> Result[
+  (ClientSubmittedJournalEncoding, ClientSubmittedJournalConstruction?),
+  ClientJournalDecodingIssue,
+] {
   let row_bytes = if observed { body.length() } else { 262144 }
   if row_bytes <= 0 || row_bytes >= 2147483519 {
     return Err(CustodyLost)
@@ -140,13 +150,13 @@ fn decode_client_submitted_journal_row_profile(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  let intent = match before_construction {
+  let (intent, retained) = match before_construction {
     Some(reserve) =>
       match
         restore_observed_client_submitted_intent(
           intent_wire, row_bytes, other_text_units, reserve,
         ) {
-        Ok(value) => value
+        Ok((value, stage)) => (value, Some(stage))
         Err(issue) => return Err(issue)
       }
     None =>
@@ -161,7 +171,7 @@ fn decode_client_submitted_journal_row_profile(
           65536,
           64,
         ) {
-        Ok(value) => value
+        Ok(value) => (value, None)
         Err(_) => return Err(CustodyLost)
       }
   }
@@ -249,14 +259,19 @@ fn decode_client_submitted_journal_row_profile(
       },
     ) {
     Ok(original) if original == body =>
-      Ok({
-        reference,
-        intent,
-        run_admission,
-        run_state_original,
-        run_state_observation,
-        preparation_problem,
-      })
+      Ok(
+        (
+          {
+            reference,
+            intent,
+            run_admission,
+            run_state_original,
+            run_state_observation,
+            preparation_problem,
+          },
+          retained,
+        ),
+      )
     _ => Err(CustodyLost)
   }
 }
@@ -288,6 +303,49 @@ pub fn validate_client_submitted_retained_run(
 }
 
 ///|
+/// The original admission either opens the Saved observation sequence or,
+/// for retained-capable legacy policies, owns no such observation.
+pub(all) enum ClientFirstRunReadyObservation {
+  InitializeSavedObservation
+  WithoutSavedObservation
+}
+
+///|
+/// Project the Ready CAS for an already selected original admission. The
+/// caller has matched the preparing predecessor and entered its original
+/// current-authority Write. The admission revision comes from that Run.
+pub fn prepare_client_first_run_ready_mutation(
+  reference : ClientSubmissionReferenceRecord,
+  intent : ClientSubmittedIntent,
+  admission : (ClientRequestIdentity, String, Int64),
+  preparing_revision : Int64,
+  observation : ClientFirstRunReadyObservation,
+  before_construction? : ((Int, Int, Int) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
+) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue] {
+  let initial : (Int64, String?)? = match observation {
+    InitializeSavedObservation => Some((0L, None))
+    WithoutSavedObservation => None
+  }
+  client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    intent,
+    run_admission=Some(admission),
+    run_state_observation=initial,
+    before_construction~,
+  ).map(body => {
+    target: {
+      namespace_name: "client_submitted_intents",
+      key: client_submission_reference_record_request_id(reference),
+    },
+    expected_revision: Some(preparing_revision),
+    body,
+  })
+}
+
+///|
 // Reuse the preserving parser's own completed measurements. Literal JSON has
 // different number semantics, so it is deliberately not substituted here.
 fn restore_observed_client_submitted_intent(
@@ -298,7 +356,10 @@ fn restore_observed_client_submitted_intent(
     Unit,
     ClientJournalDecodingIssue,
   ],
-) -> Result[ClientSubmittedIntent, ClientJournalDecodingIssue] {
+) -> Result[
+  (ClientSubmittedIntent, ClientSubmittedJournalConstruction),
+  ClientJournalDecodingIssue,
+] {
   let parser = match
     @source.start_json_parse(
       wire,
@@ -317,18 +378,13 @@ fn restore_observed_client_submitted_intent(
   } nobreak {
     return Err(CustodyLost)
   }
+  // The complete parsed intent's canonical wire cannot exceed its original
+  // byte count on an accepted exact-row comparison.
+  let text_units = parsed.usage.input_bytes.to_int64() + 2L * other_text_units
+  let nodes = parsed.usage.nodes
+  let depth = parsed.usage.depth
   match
-    reserve(
-      SubmittedJournalCanonical(
-        row_bytes,
-        // The complete parsed intent's canonical wire cannot exceed its
-        // original byte count on an accepted exact-row comparison. Larger
-        // transient candidates remain execution scratch and still refuse.
-        parsed.usage.input_bytes.to_int64() + 2L * other_text_units,
-        parsed.usage.nodes,
-        parsed.usage.depth,
-      ),
-    ) {
+    reserve(SubmittedJournalCanonical(row_bytes, text_units, nodes, depth)) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -341,7 +397,9 @@ fn restore_observed_client_submitted_intent(
   ) catch {
     _ => return Err(CustodyLost)
   }
-  prepare_client_submitted_intent_value(value, row_bytes, 65536, 64).map_err(_ => {
-    CustodyLost
+  prepare_client_submitted_intent_value(value, row_bytes, 65536, 64)
+  .map(intent => {
+    (intent, SubmittedJournalRetained(row_bytes, text_units, nodes, depth))
   })
+  .map_err(_ => CustodyLost)
 }

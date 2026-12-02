@@ -28,6 +28,11 @@ test "same Request source-free Model module needs its original bound QueryTime" 
     "sha256:" + "b".repeat(64),
     "2027-01-01T00:00:00.000Z",
   ).unwrap()
+  let data_cid = "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563"
+  let compiled = @publication_host.with_client_infer_result_policy(
+    compiled, data_cid, "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}",
+    65536, 8192, 64,
+  ).unwrap()
   let definition = @publication_host.issue_client_compiled_run_definition(
     compiled, "request-model-time", "original", "2026-10-31T00:00:00.000Z", "2027-01-01T00:00:00.000Z",
   ).unwrap()
@@ -103,9 +108,79 @@ test "same Request source-free Model module needs its original bound QueryTime" 
     selected, request, compiled, definition, occurrence, graph, effect_model_plan_limits,
     500L, 700L, 20, 20, 20,
   ).unwrap()
+  let material = issue_request_model_run_materials(
+    parent, input, request, compiled, definition,
+  ).unwrap()
   let scope = prepare_request_model_read_scope(parent, input, plan).unwrap()
   complete_request_model_preparation(parent, input, plan).unwrap()
   let run = begin_request_model_managed_run(parent, request, scope).unwrap()
+  let holder = managed_run_publication_body(run, prepared).unwrap()
+  let before = @resources.preparation_body_borrow_reserved_extents(holder).unwrap()
+  assert_true(
+    prepare_installed_node_infer_journal_materials(
+      run,
+      prepared,
+      copied_request,
+      material,
+      () => true,
+    )
+    is Err(@publication_host.Encoding),
+  )
+  let limits = @resources.ledger_limits(parent.ledger)
+  let usage = @resources.ledger_usage(parent.ledger)
+  let blocker = @resources.reserve_capacity(
+    parent.ledger,
+    limits.retained_bytes - usage.held_bytes - usage.reserved_retention_bytes,
+    0L,
+  ).unwrap()
+  assert_true(
+    prepare_installed_node_infer_journal_materials(
+      run,
+      prepared,
+      request,
+      material,
+      () => true,
+    )
+    is Err(@publication_host.CapacityExceeded),
+  )
+  assert_eq(
+    @resources.preparation_body_borrow_reserved_extents(holder).unwrap(),
+    before,
+  )
+  @resources.settle_capacity(parent.ledger, blocker).unwrap()
+  prepare_installed_node_infer_journal_materials(
+    run,
+    prepared,
+    request,
+    material,
+    () => true,
+  ).unwrap()
+  |> ignore
+  let after = @resources.preparation_body_borrow_reserved_extents(holder).unwrap()
+  assert_true(after.0 > before.0 && after.1 >= before.1)
+  let retention_cid = "sha256:" + "1".repeat(64)
+  let metadata_cid = "sha256:" + "2".repeat(64)
+  let clock_cid = "sha256:" + "3".repeat(64)
+  fn initial(subject) {
+    issue_program_initial_retention(
+      run, prepared, subject, retention_cid, data_cid, "2026-11-01T00:00:00.000Z",
+      "2026-11-02T00:00:00.000Z", "2026-11-02T00:00:00.000Z", metadata_cid, "2026-11-07T00:00:00.000Z",
+      clock_cid, 65536, 8192, 64,
+    )
+  }
+  assert_true(initial(copied_request) is Err(ForeignOriginal))
+  let retention = initial(request).unwrap()
+  assert_eq(
+    @publication.result_retention_capture_bounds(
+      retention, retention_cid, metadata_cid, clock_cid, data_cid,
+    ),
+    Some(
+      (
+        "2026-11-01T00:00:00.000Z", "2026-11-02T00:00:00.000Z", "2026-11-02T00:00:00.000Z",
+        "2026-11-07T00:00:00.000Z",
+      ),
+    ),
+  )
   assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
   assert_true(
     @publication_host.finish_client_model_read_scope(

@@ -77,6 +77,5 @@ test "ordinary input paths refuse invalid and overbound metadata before IO" {
     }
     assert_eq(issue, "InvalidLocalInputPath")
     assert_true(command_preparation_invocation.val is None)
-    assert_true(initial_crypto_invocation.val is None)
   }
 }

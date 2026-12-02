@@ -195,12 +195,120 @@ pub fn client_local_configuration_selection_body(
       }
     }
     @encode.key(writer, "version")
-    @encode.string_value(
-      writer, "actql-native-local-configuration-selection/0.1",
-    )
+    @encode.string_value(writer, CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION)
     @encode.end_object(writer)
     Ok(@utf8.encode(@encode.finish(writer)))
   } catch {
     _ => Err(Encoding)
   }
+}
+
+///|
+/// Exact bytes and generation from one selected source file loan.
+struct ClientLocalJournalSettingsFile {
+  description : ClientLocalOriginalConfigurationFile
+  body : Bytes
+}
+
+///|
+/// Compute the description from the same body that will be offered to the
+/// Journal. Native supplies its existing physical digest and typed failures.
+pub fn[E] select_client_local_journal_settings_file(
+  name : String,
+  body : Bytes,
+  generation : (UInt64, UInt64, Int64),
+  digest : (Bytes) -> Result[String, E],
+  invalid : E,
+) -> Result[ClientLocalJournalSettingsFile, E] {
+  let (device, inode, size) = generation
+  if size != body.length().to_int64() ||
+    size > 65536L ||
+    name.is_empty() ||
+    name == "." ||
+    name == ".." ||
+    name.contains("/") ||
+    name.contains("\\") ||
+    name.contains("\u{0000}") {
+    return Err(invalid)
+  }
+  digest(body).bind(content_cid => {
+    if !valid_client_request_cid(content_cid) {
+      return Err(invalid)
+    }
+    Ok({ description: { name, device, inode, size, content_cid, }, body, })
+  })
+}
+
+///|
+pub fn ClientLocalJournalSettingsFile::description(
+  self : ClientLocalJournalSettingsFile,
+) -> ClientLocalOriginalConfigurationFile {
+  self.description
+}
+
+///|
+/// One immutable manifest and its original selected source file bodies.
+struct ClientLocalJournalSettingsOriginal {
+  manifest : Bytes
+  files : Array[ClientLocalJournalSettingsFile]
+}
+
+///|
+/// The existing role selection supplies the same ordered file loans and any
+/// admitted Model counts. This encoder owns their retained manifest.
+pub fn prepare_client_local_journal_settings_original(
+  files : Array[ClientLocalJournalSettingsFile],
+  managed : ClientLocalOriginalManagedRoot?,
+  model_files? : Int = 0,
+  model_bindings? : Int = 0,
+) -> Result[ClientLocalJournalSettingsOriginal, ClientLocalOriginalCodecIssue] {
+  for index in 1..<files.length() {
+    if files[index - 1].description.name.lexical_compare(
+        files[index].description.name,
+      ) >=
+      0 {
+      return Err(InvalidOriginal)
+    }
+  }
+  client_local_configuration_selection_body(
+    files.map(file => file.description),
+    managed,
+    model_files~,
+    model_bindings~,
+  ).map(manifest => { manifest, files: files.copy(), })
+}
+
+///|
+pub fn ClientLocalJournalSettingsOriginal::manifest(
+  self : ClientLocalJournalSettingsOriginal,
+) -> Bytes {
+  self.manifest
+}
+
+///|
+/// Physical settings rows from the same originals used for the manifest.
+pub fn ClientLocalJournalSettingsOriginal::rows(
+  self : ClientLocalJournalSettingsOriginal,
+) -> Array[ClientJournalPhysicalMutation] {
+  let rows : Array[ClientJournalPhysicalMutation] = [
+    {
+      target: {
+        namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE,
+        key: CLIENT_LOCAL_SETTINGS_MANIFEST_KEY,
+      },
+      expected_revision: None,
+      body: self.manifest,
+    },
+  ]
+  for file in self.files {
+    rows.push({
+      target: {
+        namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE,
+        key: CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX + file.description.name,
+      },
+      expected_revision: None,
+      body: file.body,
+    })
+  }
+  rows
 }

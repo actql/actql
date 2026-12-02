@@ -16,6 +16,7 @@ environment with Wasmtime38.0.0, and the standalone DuckDB1.4.3 library.
 Do not substitute a Node/Python extension's library or an older module receipt.
 The producer imports the existing `LOCAL_CORE_ABI`; it maintains no ABI table.
 
+Run `npm ci` from the clean source checkout to emit the physical-check command.
 Under the coordinated Heavy lane, obtain the existing Core physical receipt:
 
 ```sh

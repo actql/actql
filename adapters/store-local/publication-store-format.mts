@@ -18,6 +18,14 @@ type OpeningFailureFields = {
 };
 type OpeningCause = Readonly<OpeningFailureFields> | null | undefined;
 
+export function publicationStoreContract(storeAuthorityCid: string) {
+  return Object.freeze({
+    version: 'actql-local-publication-store/0.1',
+    isolation: 'execution-namespace',
+    store_authority_cid: storeAuthorityCid,
+  });
+}
+
 export async function admitExistingStoreFormat(root: string, storeContractPath: string,
   storeContract: OpeningStoreFormat, storeContractBytes: Buffer, prepared: PreparedOwnership | undefined,
   readOpeningDirectory: OpeningDirectory, readOpeningMetadata: OpeningMetadata) {

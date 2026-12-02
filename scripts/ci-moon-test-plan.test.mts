@@ -10,7 +10,7 @@ import {parse} from 'yaml';
 import {moonGraphCandidate, nonMoonRequirements, normalizeMoonGraph, planMoonTests,
   validateMoonTestPlan, readMoonTestPlan} from './ci-moon-test-plan.mjs';
 import type {MoonTestPlan} from './ci-moon-test-plan.mjs';
-import {selectTargets, validateSelection, gateJobRequired, deepProofRequired, verifyGate, gateJobs, advisoryGateJobs,
+import {selectTargets, validateSelection, gateJobRequired, deepProofRequired, verifyGate, gateJobs,
   maintenanceFiles, documentationFiles, readChanges} from './ci-targets.mjs';
 import {runCoreWasmTests, runMoonTests, nativeMoonPackages} from './ci-moon-tests.mjs';
 import {nativeCoreTestSelection, nativeCoreTestSelectionOptions, nativeScopedTestFiles, portableMoonTestCount, portableMoonTestFiles} from './native-core-test-selection.mjs';
@@ -107,7 +107,7 @@ test('FFI, generator, JS bridge and proof inputs keep their explicit non-Moon ow
     ['adapters/host-common/runtime-core.mjs', 'JS bridge/distribution'],
     ['packages/run-host-core/package.json', 'generator/build'],
     ['src/client_values_host_abi/entry.mbt', 'JS bridge/distribution'],
-    ['proofs/relation-pipeline/inventory.mts', 'proof snapshot'],
+    ['proofs/relation-pipeline/inventory.mts', 'proof inputs'],
   ]) {
     assert(nonMoonRequirements([path]).some(row => row.name === owner), path);
     assert.equal(moonGraphCandidate(['src/a/code.mbt', path]), false, path);
@@ -120,7 +120,7 @@ test('a source-bound Moon plan narrows execution without omitting whole checks o
   const {plan} = fixture();
   const selected = validateSelection(selectTargets(['src/a/code.mbt'], {moonTests:plan}));
   assert.equal(selected.moonTests, plan); assert.deepEqual(selected.targets, ['js', 'wasm', 'native']);
-  for (const name of ['core', 'host', 'client', 'native', 'python-wheels', 'session-evidence', 'session-controls', 'pipeline-evidence'])
+  for (const name of ['core', 'host', 'client', 'native', 'python-wheels', 'proof-checks', 'pipeline-differential'])
     assert.equal(gateJobRequired(selected, name), true, name);
   assert.equal(gateJobRequired(selected, 'native-macos'), false);
   assert.equal(deepProofRequired(selected), true);
@@ -143,7 +143,7 @@ test('the same final gate rejects every failed/cancelled/missing selected owner 
   outcomes['python-wheels'].outputs = {'linux-x64': hash};
   const envelope = {sourceRevision:hash, selection}, context = {sourceRevision:hash, event:'pull_request'};
   assert.doesNotThrow(() => verifyGate(envelope, outcomes, context));
-  for (const name of gateJobs.filter(name => gateJobRequired(selection, name) && !advisoryGateJobs.has(name))) {
+  for (const name of gateJobs.filter(name => gateJobRequired(selection, name))) {
     for (const result of ['failure', 'cancelled', 'skipped', undefined]) {
       const changed = structuredClone(outcomes); changed[name].result = result;
       assert.throws(() => verifyGate(envelope, changed, context), name);
@@ -305,7 +305,7 @@ test('reviewed real prose and independent JS edits omit product jobs but retain 
     const selected = selectTargets([path], {maintenanceChanges:[{path, before:{mode:'100644', object:hash}, after:{mode:'100644', object:other}}]});
     assert.equal(selected.profile, documentationFiles.includes(path) ? 'documentation' : 'maintenance', path);
     for (const name of ['lint', 'spec']) assert.equal(gateJobRequired(selected, name), true);
-    for (const name of ['core', 'host', 'client', 'native', 'python-wheels', 'session-evidence'])
+    for (const name of ['core', 'host', 'client', 'native', 'python-wheels', 'proof-checks'])
       assert.equal(gateJobRequired(selected, name), false, path + ':' + name);
     assert.equal(selectTargets([path]).profile, 'full', 'Missing original modification identity stays full');
     assert.equal(selectTargets([path, 'toolchain.json']).profile, 'full');
@@ -480,6 +480,7 @@ test('actual compiler and Git endpoints execute only selected backend tests whil
     MOONBIT_NEW_NATIVE:'0'};
   const originalGit = (args: string[]) => execFileSync('git', args, {cwd:root, env:cleanEnv, encoding:'utf8', timeout:15000});
   write('.gitignore', '_build/\n.moon/\n');
+  write('package.json', '{"version":"0.0.1"}\n');
   write('moon.mod', 'name = "actql/actql"\nsource = "src"\npreferred_target = "js"\nsupported_targets = "+js+wasm+native"\n');
   write('src/moon.pkg', '');
   for (const name of ['base', 'consumer', 'caller', 'unrelated']) write(`src/${name}/moon.pkg`, '');

@@ -1,14 +1,22 @@
 """Trusted installed assembly; original Core metadata and physical Host custody."""
 from collections.abc import Callable
 from hashlib import sha256
+import hmac
 import json
 import os
+import pwd as _pwd
 from pathlib import Path
 import secrets
 import stat
+from struct import pack, unpack_from
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from ._local_core import LocalCore, _Input, _Output, _Workspace
+from . import _local_sqlite_format_generated as _sqlite_format
+from ._local_core import (
+    LocalCore, LocalCoreError, _Input, _Output, _Workspace,
+    _JOURNAL_EPOCH_MAX_BODY, _JOURNAL_EPOCH_METADATA_KIND,
+    _JOURNAL_EPOCH_RESPONSE_HEADER, _JOURNAL_FIRST_WRITE_METADATA_KIND,
+)
 from ._local_files import (
     LocalFileRoot, LocalFileAcquisitionError, LocalOriginalAcquisitionError,
     LocalFileInitializationError,
@@ -18,7 +26,8 @@ from ._local_host_binding import OriginalHostBinding, LocalHostBindingCleanupPen
 from ._local_host_files import LocalHostFiles, _HostFile
 from ._local_storage import (
     ByteFence, ByteWrite, LocalByteStore, LocalStorageError, LocalStorageInitializationError, StoredBytes,
-    _ModelRawFence,
+    _ModelRawFence, _decode_journal_mutations,
+    _DELIVERY_MUTATION_HEADER, _DELIVERY_MUTATION_ROW_HEADER,
 )
 
 if TYPE_CHECKING:
@@ -29,7 +38,10 @@ from ._local_native_store import _OriginalNativeStoreSelection
 from ._local_effect_key_original import (
     _KEY as _EFFECT_HOST_KEY, _host_key_original_body, _observe_host_attestation_generation,
 )
-from ._local_submission import LocalSubmissionAuthority
+from ._local_submission import (
+    LocalSubmissionAuthority, LocalSubmissionIdentityError,
+    _EFFECT_KEY_DOMAIN, _EFFECT_KEY_ROW, _EFFECT_KEY_TABLE,
+)
 
 _T = TypeVar('_T')
 _FILES = {
@@ -153,6 +165,14 @@ class OriginalLocalInstallation:
         self._core = core
         self._native_store = native_store
         self._path = parent.absolute()
+        state_name = _sqlite_format.STATE_DIRECTORY
+        state_path = self._path / state_name
+        journal_name = _sqlite_format.JOURNAL_DATABASE_FILE
+        journal_path = state_path / journal_name
+        results_name = _sqlite_format.PUBLICATION_RESULTS_DIRECTORY
+        results_path = self._path / results_name
+        publication_name = _sqlite_format.PUBLICATION_DATABASE_FILE
+        publication_path = results_path / publication_name
         self._roots: list[LocalFileRoot] = []
         self._root_names: list[tuple[LocalFileRoot, Path]] = []
         self._writers: list[tuple[LocalFileRoot, _PayloadFile]] = []
@@ -163,6 +183,7 @@ class OriginalLocalInstallation:
         self._uncertain_ticket: int | None = None
         self._pins: list[LocalHostFiles] = []
         self._store: LocalByteStore | None = None
+        self._publication_store: LocalByteStore | None = None
         self._epoch: LocalSubmissionAuthority | None = None
         self._binding: OriginalHostBinding | None = None
         self._portable_chat_root: LocalFileRoot | None = None
@@ -189,15 +210,15 @@ class OriginalLocalInstallation:
                 existing_state: LocalFileRoot | None = None
                 staged_key = False
                 if sdk_finite and project_bootstrap is not None:
-                    if names == {'source', 'state'}:
-                        existing_state = self._root(self._path / 'state')
+                    if names == {'source', state_name}:
+                        existing_state = self._root(state_path)
                         staged_key = set(os.listdir(existing_state._open())) == {_EFFECT_HOST_KEY}
                     if names == {'source'} or staged_key:
                         provisioned_source = self._root(self._path / 'source')
                         if set(os.listdir(provisioned_source._open())) != approval_names:
                             raise ValueError('Original Local approval provisioning is incomplete')
                 fresh = not names or provisioned_source is not None
-                if not fresh and not {'source', 'state'} <= set(names):
+                if not fresh and not {'source', state_name, results_name} <= names:
                     raise ValueError('Original Local installation custody is incomplete')
                 mock = project_bootstrap() if fresh and project_bootstrap is not None else None
                 local = None if local_project_bootstrap is None else local_project_bootstrap()
@@ -283,11 +304,11 @@ class OriginalLocalInstallation:
                     if provisioned_source is None:
                         os.mkdir('source', 0o700, dir_fd=parent_root._open())
                     if existing_state is None:
-                        os.mkdir('state', 0o700, dir_fd=parent_root._open())
+                        os.mkdir(state_name, 0o700, dir_fd=parent_root._open())
                     os.fsync(parent_root._open())
                     source = (self._root(self._path / 'source') if provisioned_source is None
                               else provisioned_source)
-                    state = existing_state or self._root(self._path / 'state')
+                    state = existing_state or self._root(state_path)
                     for key, name in files.items():
                         body = packet[key].encode('utf-8')
                         if len(body) > file_limit(key):
@@ -295,11 +316,11 @@ class OriginalLocalInstallation:
                         self._write(source, name, body)
                     if approval_originals:
                         files = files | _EFFECT_APPROVAL_FILES
-                    os.mkdir('results', 0o700, dir_fd=source._open())
-                    os.fsync(source._open())
+                    os.mkdir(results_name, 0o700, dir_fd=parent_root._open())
+                    os.fsync(parent_root._open())
                 else:
                     source = self._root(self._path / 'source')
-                    state = existing_state or self._root(self._path / 'state')
+                    state = existing_state or self._root(state_path)
                 if not fresh:
                     selected_approval = approval_names.intersection(os.listdir(source._open()))
                     if selected_approval:
@@ -308,7 +329,7 @@ class OriginalLocalInstallation:
                         files = files | _EFFECT_APPROVAL_FILES
                 self._approval_provisioned = _EFFECT_APPROVAL_FILES.keys() <= files.keys()
                 self._source, self._state = source, state
-                results = self._root(self._path / 'source' / 'results')
+                results = self._root(results_path)
                 self._results = results
                 assert results._identity is not None and parent_root._identity is not None
                 assert source._identity is not None and state._identity is not None
@@ -334,13 +355,14 @@ class OriginalLocalInstallation:
                                            'device': str(info.st_dev), 'inode': str(info.st_ino),
                                            'size': str(info.st_size)})
                 settings_output, settings = self._project(4, {'files': setting_fields,
+                    'first_write': fresh,
                     'managed_root': {'device': str(results._identity.device),
                                      'inode': str(results._identity.inode),
-                                     'path': str(self._path / 'source' / 'results')}})
+                                     'path': str(results_path)}})
                 nonce = secrets.token_hex(32) if fresh else _object(
                     self._read(state, 'initialization.json', 8192), 8192).get('nonce')
                 info = os.stat('account.json', dir_fd=source._open(), follow_symlinks=False)
-                initialization_output, initialization = self._project(1, {
+                initialization_fields: dict[str, object] = {
                     'account': raw_files['account'].decode('utf-8'), 'settings': settings.decode('utf-8'),
                     'nonce': nonce, 'parent_device': str(parent_root._identity.device),
                     'parent_inode': str(parent_root._identity.inode),
@@ -349,68 +371,114 @@ class OriginalLocalInstallation:
                     'source_root_inode': str(source._identity.inode),
                     'source_device': str(info.st_dev), 'source_inode': str(info.st_ino),
                     'source_size': str(info.st_size), 'source_file': 'account.json',
-                    'source_path': str(self._path / 'source'), 'state_name': 'state'})
+                    'source_path': str(self._path / 'source'), 'state_name': state_name}
+                if sdk_finite and not fresh:
+                    observed_principal: str | None
+                    try:
+                        observed_principal = _pwd.getpwuid(os.geteuid()).pw_name
+                        if not 0 < len(observed_principal.encode('utf-8')) <= 256:
+                            observed_principal = None
+                    except (KeyError, UnicodeError):
+                        observed_principal = None
+                    live_account = None
+                    if 'account' in names:
+                        # Retain the current Account descriptor in the existing
+                        # reader group, separate from adoption and staged Account.
+                        live_root = self._root(self._path / 'account')
+                        live_account = self._read(live_root, 'account.json', 65536).decode('utf-8')
+                    initialization_fields['retained_sdk'] = {
+                        'settings': settings_output.handle,
+                        'read': raw_files['sdk_read'].decode('utf-8'),
+                        'observed_principal': observed_principal,
+                        'live_account': live_account,
+                    }
+                initialization_output, initialization = self._project(1, initialization_fields)
                 self._save_or_check(state, 'initialization.json', initialization, fresh)
                 self._save_or_check(state, 'account.json', raw_files['account'], fresh)
                 info = os.stat('account.json', dir_fd=state._open(), follow_symlinks=False)
+                configuration_generation = info.st_dev, info.st_ino, info.st_size
                 configuration_output, configuration = self._project(2, {
                     'initialization': initialization.decode('utf-8'), 'device': str(info.st_dev),
                     'inode': str(info.st_ino), 'size': str(info.st_size)})
                 self._save_or_check(state, 'configuration-custody.json', configuration, fresh)
                 db_file = None
                 if fresh:
-                    db_file = self._writer(state, 'client.sqlite3', 0)
-                info = os.stat('client.sqlite3', dir_fd=state._open(), follow_symlinks=False)
+                    db_file = self._writer(state, journal_name, 0)
+                    assert db_file.descriptor is not None
+                    info = os.fstat(db_file.descriptor)
+                else:
+                    info = os.stat(journal_name, dir_fd=state._open(), follow_symlinks=False)
                 journal_output, journal = self._project(3, {
                     'initialization': initialization.decode('utf-8'),
                     'configuration_custody': configuration.decode('utf-8'),
                     'device': str(info.st_dev), 'inode': str(info.st_ino)})
                 self._save_or_check(state, 'journal-custody.json', journal, fresh)
                 self._save_or_check(state, 'journal-initializing.json', journal, fresh)
+                initial_writes = None
+                check_project()
+                if fresh:
+                    authentication_key = secrets.token_bytes(32)
+                    request = pack('<32sIIQQQQqQQqII', authentication_key,
+                        initialization_output.handle, settings_output.handle,
+                        state._identity.device, state._identity.inode,
+                        *configuration_generation, info.st_dev, info.st_ino, info.st_size,
+                        len(configuration), len(journal)) + configuration + journal
+                    # Bound the transfer from the actual selected bodies and the
+                    # existing UTF-8 coordinate envelope for the first write.
+                    name_units = max((len(name) for name, _ in selected), default=0)
+                    row_envelope = _DELIVERY_MUTATION_ROW_HEADER + 3 * (64 + name_units)
+                    packet_bytes = (_DELIVERY_MUTATION_HEADER + len(settings) + len(journal)
+                        + _JOURNAL_EPOCH_MAX_BODY + 8 + sum(len(body) for _, body in selected)
+                        + (len(selected) + 9) * row_envelope)
+                    initial_writes = _decode_journal_mutations(bytearray(self._journal_metadata(
+                        _JOURNAL_FIRST_WRITE_METADATA_KIND, request, first_journal_bytes=packet_bytes)),
+                        first_journal=True).writes
+                    if staged_key:
+                        if not approval_originals or state is not existing_state:
+                            raise ValueError('Foreign original Local Host attestation initialization')
+                        body = _host_key_original_body(
+                            journal, approval_originals['effect_host_attestation'],
+                            _observe_host_attestation_generation(state))
+                        tag = hmac.digest(authentication_key, _EFFECT_KEY_DOMAIN + body, 'sha256')
+                        initial_writes = (*initial_writes, ByteWrite(
+                            LocalByteStore.namespaced_key(_EFFECT_KEY_TABLE, _EFFECT_KEY_ROW), None, body + tag))
+                    check_project()
+                # The Publication catalog is already established if the
+                # first Journal COMMIT later loses its reply. Each connection
+                # retains its own outcome, under the held state directory.
+                if fresh:
+                    self._open_publication_store(results, publication_path, fresh=True)
                 ordinary = sdk_finite and getattr(core, '_ordinary_host', False) is True
+                if not fresh and sdk_finite and 'account' in names:
+                    self._observe_roots()
                 if native_store is not None:
-                    store = native_store.open(core, self._path / 'state' / 'client.sqlite3',
+                    store = native_store.open(core, journal_path,
                         state, new_file=db_file, max_records=1024,
                         max_record_bytes=1048576, max_payload_bytes=8388608,
                         max_inspection_queries=16384, durable_limits=None)
                 elif fresh:
                     assert db_file is not None
-                    store = LocalByteStore.initialize_owned_file(self._path / 'state' / 'client.sqlite3',
+                    store = LocalByteStore.initialize_owned_file(journal_path,
                         state, db_file, max_records=1024, max_record_bytes=1048576,
-                        max_payload_bytes=8388608, max_inspection_queries=16384, ordinary=ordinary)
+                        max_payload_bytes=8388608, max_inspection_queries=16384,
+                        ordinary=ordinary, initial_writes=initial_writes)
                 else:
                     store = LocalByteStore.reopen_owned_file(
-                        self._path / 'state' / 'client.sqlite3', state,
+                        journal_path, state,
                         max_records=1024, max_record_bytes=1048576,
-                        max_payload_bytes=8388608, max_inspection_queries=16384, ordinary=ordinary)
+                        max_payload_bytes=8388608, max_inspection_queries=16384, ordinary=ordinary,
+                        expected_file=(info.st_dev, info.st_ino))
                 self._store = store
                 self._observe_roots()
-                initial_rows: tuple[ByteWrite, ...] = ()
-                if fresh:
-                    # Existing trusted first-adoption counter seeds. Their
-                    # inventories and every later issuance remain Core-owned.
-                    rows = [('client_local_adoption', 'adoption', journal),
-                            ('client_local_settings', 'manifest', settings)]
-                    rows.extend(('client_local_settings', 'file:' + name, body) for name, body in selected)
-                    rows.extend((namespace, 'issued', b'0') for namespace in (
-                        'client_run_custody', 'client_submitted_intent_custody', 'client_cancel_custody',
-                        'client_submission_name_custody'))
-                    if sdk_finite:
-                        rows.append(('client_submitted_intent_usage', 'retained', b'0:0'))
-                    initial_rows = tuple(ByteWrite(store.namespaced_key(namespace, key),
-                                                  None, body) for namespace, key, body in rows)
-                # Original key/settings/adoption share one physical transaction.
-                # A failed COMMIT stays unknown; reopened assembly only inspects.
-                check_project()
-                initial_host_key = None
-                if fresh and staged_key:
-                    if not approval_originals or state is not existing_state:
-                        raise ValueError('Foreign original Local Host attestation initialization')
-                    initial_host_key = _host_key_original_body(
-                        journal, approval_originals['effect_host_attestation'],
-                        _observe_host_attestation_generation(state))
+                if native_store is not None and initial_writes is not None:
+                    if (not store.claim_creation() or store.compare_exchange_many(initial_writes) !=
+                            (0,) * len(initial_writes)):
+                        raise LocalSubmissionIdentityError('Local Submission authority creation is unknown')
                 self._epoch = LocalSubmissionAuthority(store, project_epoch, now=now,
-                        _initial_rows=initial_rows, _initial_effect_key=initial_host_key)
+                        transition=self._transition_epoch, core_lock=core._lock)
+                if not fresh:
+                    self._open_publication_store(results, publication_path, fresh=False)
+                assert self._publication_store is not None
                 source_pins = self._pin(source, store, len(files))
                 state_pins = self._pin(state, store, 4)
                 account = source_pins.read_original('account.json', max_bytes=65536)
@@ -423,7 +491,8 @@ class OriginalLocalInstallation:
                     self._binding = OriginalHostBinding(core, source_pins, state_pins, account,
                         staged, original[0], original[1], original[2], selected_pins,
                         (initialization_output, configuration_output, journal_output, settings_output),
-                        self._epoch, principal='local-cli', connection=(
+                        self._epoch, publication=self._publication_store, parent_root=parent_root,
+                        results_root=results, principal='local-cli', connection=(
                             'local' if local is None or selected_account is not None else
                             _original_file_control_connection(raw_files['account'])))
                 except LocalHostBindingCleanupPending as failure:
@@ -449,9 +518,25 @@ class OriginalLocalInstallation:
                             raise ValueError('Original protected Account transfer cleanup remains pending')
                         self._inputs.remove(account_input)
         except BaseException as failure:
-            if isinstance(failure, LocalStorageInitializationError):
+            if (isinstance(failure, LocalStorageInitializationError)
+                    and failure.cleanup_store is not self._publication_store):
                 self._store = failure.cleanup_store
             raise LocalInstallationCleanupPending(self) from failure
+
+    def _open_publication_store(self, root: LocalFileRoot, path: Path, *, fresh: bool) -> None:
+        limits = dict(max_records=1024, max_record_bytes=1048576, max_payload_bytes=8388608,
+                      max_inspection_queries=16384, ordinary=True, publication=True)
+        try:
+            if fresh:
+                file = self._writer(root, path.name, 0)
+                self._publication_store = LocalByteStore.initialize_owned_file(path, root, file, **limits)
+            else:
+                info = os.stat(path.name, dir_fd=root._open(), follow_symlinks=False)
+                self._publication_store = LocalByteStore.reopen_owned_file(
+                    path, root, expected_file=(info.st_dev, info.st_ino), **limits)
+        except LocalStorageInitializationError as failure:
+            self._publication_store = failure.cleanup_store
+            raise
 
     def _retire_preparation_readers(self) -> None:
         """Retire consumed initial reads only after the original Host binds.
@@ -504,7 +589,9 @@ class OriginalLocalInstallation:
         return loan
 
     def _fill(self, payload: bytes) -> _Input:
-        loan = self._reserve(lambda: self._core.reserve_input(payload, cleanup=lambda: True, stopped=lambda _: True))
+        # Core already owns an input whose reserve traps before returning a loan.
+        # Its final pool close retires that input after the named children.
+        loan = self._core.reserve_input(payload, cleanup=lambda: True, stopped=lambda _: True)
         self._inputs.append(loan)
         for start in range(0, len(payload), 16384):
             self._core.fill_input(loan, start, min(16384, len(payload) - start))
@@ -520,6 +607,57 @@ class OriginalLocalInstallation:
             raise ValueError('Original Local metadata input cleanup remains pending')
         self._inputs.remove(loan)
         return output, body
+
+    def _journal_metadata(self, kind: int, payload: bytes, *,
+                          first_journal_bytes: int | None = None) -> bytes:
+        loan = self._fill(payload)
+        output = self._reserve(lambda: self._core.reserve_original_metadata(
+            loan, kind, cleanup=lambda: True, first_journal_bytes=first_journal_bytes))
+        self._outputs.append(('original', output))
+        try:
+            self._core.produce_original_metadata(output)
+            wire = self._core.read_original_metadata(output)
+        except BaseException as original:
+            try:
+                self._retire_journal_metadata(output, loan)
+            except BaseException:
+                original.add_note('Original Local Journal transfer cleanup remains pending')
+            raise
+        self._retire_journal_metadata(output, loan)
+        return wire
+
+    def _retire_journal_metadata(self, output: _Output, loan: _Input) -> None:
+        with self._core._host_cleanup():
+            if not self._core.close_original_metadata(output):
+                raise ValueError('Original Local Journal output cleanup remains pending')
+            self._outputs.remove(('original', output))
+            if not self._core.close_input(loan):
+                raise ValueError('Original Local Journal input cleanup remains pending')
+            self._inputs.remove(loan)
+
+    def _transition_epoch(self, body: bytes, prior: tuple[bytes, int] | None,
+                          sample: int | None) -> tuple[bytes, int, bytes | None]:
+        if not 0 < len(body) <= _JOURNAL_EPOCH_MAX_BODY:
+            raise LocalSubmissionIdentityError('Local Submission authentication custody is corrupt')
+        if sample is not None and (type(sample) is not int or not -(2**63) <= sample < 2**63):
+            raise LocalSubmissionIdentityError('Local Submission clock is invalid')
+        key, minimum = (bytes(32), 0) if prior is None else prior
+        flags = int(prior is not None) | (int(sample is not None) << 1)
+        try:
+            raw = self._journal_metadata(_JOURNAL_EPOCH_METADATA_KIND,
+                pack('<Iqq32s', flags, minimum, sample if sample is not None else 0, key) + body)
+        except LocalCoreError as issue:
+            if issue.code == -31:
+                raise LocalSubmissionIdentityError('Local Submission authentication custody is corrupt') from issue
+            if issue.code == -32:
+                raise LocalSubmissionIdentityError('Original Local Submission authentication custody changed') from issue
+            if issue.code == -3:
+                raise LocalSubmissionIdentityError('Local Submission clock is invalid') from issue
+            raise
+        if len(raw) < _JOURNAL_EPOCH_RESPONSE_HEADER:
+            raise LocalSubmissionIdentityError('Original Local Submission custody output is incomplete')
+        observed, key = unpack_from('<q32s', raw)
+        return key, observed, raw[_JOURNAL_EPOCH_RESPONSE_HEADER:] or None
 
     def _root(self, path: Path) -> LocalFileRoot:
         try:
@@ -964,6 +1102,9 @@ class OriginalLocalInstallation:
                 self._inputs.remove(loan)
             if self._uncertain_ticket is not None and not self._core._closed:
                 return False
+            if self._publication_store is not None:
+                self._publication_store.close()
+                self._publication_store = None
             if self._store is not None:
                 self._store.close()
                 self._store = None

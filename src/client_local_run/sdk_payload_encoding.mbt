@@ -9,9 +9,27 @@ struct LocalSDKPayloadEncoding {
   materials : @publication.ObservedResultReadMaterials
   first : LocalSDKReadDeliveryPreparation
   max_bytes : Int
+  mut saved_read : LocalSDKSavedRead?
   mut prefix : String?
+  mut chunk_pending : Bool
   mut issue : LocalSDKPayloadEncodingIssue?
   mut terminal : LocalSDKDeliveryTerminal?
+}
+
+///|
+/// Active readers for the exact Saved Run and its separate Publication Store.
+pub(all) struct LocalSDKSavedRead {
+  journal : (Int64, @host.ClientJournalOriginalDataStamp, Int64)
+  publication : (Int64, @host.ClientJournalOriginalDataStamp, Int64)
+}
+
+///|
+fn LocalSDKSavedRead::is_current(self : LocalSDKSavedRead) -> Bool {
+  let (journal, journal_stamp, journal_returned) = self.journal
+  let (publication, publication_stamp, publication_returned) = self.publication
+  !journal_stamp.same_physical_database(publication_stamp) &&
+  journal_stamp.matches_read_return(journal, journal_returned) &&
+  publication_stamp.matches_read_return(publication, publication_returned)
 }
 
 ///|
@@ -66,7 +84,9 @@ fn prepare_local_sdk_payload_encoding(
     materials,
     first,
     max_bytes,
+    saved_read: None,
     prefix: Some(prefix),
+    chunk_pending: false,
     issue: None,
     terminal: None,
   })
@@ -74,6 +94,7 @@ fn prepare_local_sdk_payload_encoding(
 
 ///|
 pub(all) enum LocalSDKPayloadPreparationIssue[E] {
+  FirstDeliveryUnconfirmed
   Codecs(LocalSDKReadPayloadCodecIssue[E])
   Encoding(LocalSDKPayloadEncodingIssue)
 }
@@ -100,7 +121,11 @@ pub fn[E] prepare_local_sdk_payload_encoding_for_source(
   input_chunk_bytes : Int,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
+  saved_read? : LocalSDKSavedRead? = None,
 ) -> Result[LocalSDKPayloadEncoding, LocalSDKPayloadPreparationIssue[E]] {
+  guard first.first_phase is CommittedFirstDelivery else {
+    return Err(FirstDeliveryUnconfirmed)
+  }
   let codecs = match
     prepare_local_sdk_read_payload_codecs_for_source(
       source, account, finite, selection, host_adoption_cid, owner, view, first,
@@ -115,12 +140,55 @@ pub fn[E] prepare_local_sdk_payload_encoding_for_source(
   )
   prepare_local_sdk_payload_encoding(
     owner, view, first, codecs, result_name, max_results, max_bytes,
-  ).map_err(issue => Encoding(issue))
+  )
+  .map(encoding => {
+    if source.origin is Saved(_) &&
+      saved_read is Some(read) &&
+      read.is_current() {
+      encoding.saved_read = saved_read
+    }
+    encoding
+  })
+  .map_err(issue => Encoding(issue))
 }
 
 ///|
-/// Reuse original evidence/availability/current Owners around actual byte
-/// disclosure. Recomputing the same grant body does not renew or install it.
+fn[E] check_sdk_payload_binding(
+  source : LocalSDKReadSource,
+  account : @authorization.AdmittedAccountConfiguration,
+  finite : @host.ClientLocalRunPolicyOriginal,
+  selection : @publication.LocalSDKResultReadSelection,
+  host_adoption_cid : String,
+  view : @publication.PublicationCommitReadView,
+  first : LocalSDKReadDeliveryPreparation,
+  result_name : String,
+  format : String,
+  attempt_id : String,
+) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
+  match
+    validate_sdk_read_original_binding(
+      source, account, finite, selection, host_adoption_cid, result_name, format,
+      attempt_id,
+    ) {
+    Err(issue) => return Err(Original(Store(Preparation(issue))))
+    Ok(_) => ()
+  }
+  if !physical_equal(first.view, view) ||
+    first.account_cid != account.configuration_cid() ||
+    first.request_scope != @host.client_request_scope_cid(source.request()) ||
+    first.result_name != result_name ||
+    first.format != format ||
+    first.attempt_key != @sha.hex(@utf8.encode(attempt_id)) ||
+    first.usage_key != @publication.publication_contract_identity(first.grant) {
+    return Err(ChangedOriginal)
+  }
+  Ok(())
+}
+
+///|
+/// Advance the retained first delivery against fresh mutable observations.
+/// The original grant, attempt, and Result were admitted when preparing the
+/// first write. Cold history lookup cannot supply this preparation.
 pub fn[E] validate_local_sdk_payload_encoding_source_current(
   source : LocalSDKReadSource,
   account : @authorization.AdmittedAccountConfiguration,
@@ -137,55 +205,193 @@ pub fn[E] validate_local_sdk_payload_encoding_source_current(
   max_results : Int,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
+  saved_read? : (LocalSDKPayloadEncoding, LocalSDKSavedRead)? = None,
 ) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
-  let saved = match
-    observe_local_sdk_read_delivery_for_source(
-      source, account, finite, selection, host_adoption_cid, owner, view, result_name,
-      format, attempt_id, max_results, read, current,
-    ) {
-    Ok(saved) => saved
-    Err(issue) => return Err(Original(issue))
+  match current() {
+    Err(issue) => return Err(Original(Observation(issue)))
+    Ok(_) => ()
   }
-  if !sdk_read_payload_original_matches(first, saved) {
+  match
+    check_sdk_payload_binding(
+      source, account, finite, selection, host_adoption_cid, view, first, result_name,
+      format, attempt_id,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let eligible_read = if saved_read is Some((encoding, read)) &&
+    source.origin is Saved(_) &&
+    physical_equal(encoding.first, first) &&
+    read.is_current() {
+    Some((encoding, read))
+  } else {
+    None
+  }
+  let reuses = eligible_read is Some((encoding, read)) &&
+    encoding.matches_saved_read(read)
+  if !reuses {
+    match observe_sdk_delivery_rows(first, read) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+  }
+  match current() {
+    Err(issue) => return Err(Original(Store(Observation(issue))))
+    Ok(_) => ()
+  }
+  match source.validate_current(account, result_name) {
+    Err(issue) => return Err(Store(Preparation(issue)))
+    Ok(_) => ()
+  }
+  match source.validate_view(owner, view) {
+    Err(issue) => return Err(Store(Preparation(issue)))
+    Ok(_) => ()
+  }
+  let actual = match
+    owner.observed_result_read_materials(view, result_name, max_results) {
+    Err(issue) => return Err(Store(Preparation(StoredChain(issue))))
+    Ok(materials) => materials
+  }
+  if @publication.publication_contract_identity(actual.index) !=
+    @publication.publication_contract_identity(first.materials.index) {
     return Err(ChangedOriginal)
   }
-  let grant = match
-    issue_local_sdk_read_grant_for_source(
-      source, account, finite, selection, host_adoption_cid, owner, view, result_name,
-      format, attempt_id, observed_at, max_results, read, current,
+  let expires_at = @host.client_local_run_policy_original_read_expires_at(
+    finite,
+  )
+  match
+    sdk_read_original_available(
+      first.materials,
+      result_name,
+      expires_at,
+      observed_at,
     ) {
-    Ok(grant) => grant
-    Err(issue) => return Err(Store(issue))
+    Err(issue) => return Err(Store(Preparation(issue)))
+    Ok(_) => ()
   }
-  if @publication.publication_contract_json(grant) !=
-    @publication.publication_contract_json(first.grant) {
-    return Err(ChangedOriginal)
+  if !@publication.result_read_grant_valid_at(first.grant, observed_at) {
+    return Err(Store(Preparation(Expired)))
   }
-  // A current callback can change the saved usage/head after observation.
-  // Revalidate the original streaming attempt without constructing new codecs.
-  let final_saved = match
-    observe_local_sdk_read_delivery_for_source(
-      source, account, finite, selection, host_adoption_cid, owner, view, result_name,
-      format, attempt_id, max_results, read, current,
-    ) {
-    Ok(saved) => saved
-    Err(issue) => return Err(Original(issue))
-  }
-  if !sdk_read_payload_original_matches(first, final_saved) {
-    return Err(ChangedOriginal)
+  if eligible_read is Some((encoding, read)) {
+    // An exact reobservation can establish facts under the new marks.
+    // Successive callers must prove the actual return of both active Reads.
+    if reuses && !encoding.matches_saved_read(read) {
+      return Err(ChangedOriginal)
+    }
+    if read.is_current() {
+      encoding.saved_read = Some(read)
+    }
   }
   Ok(())
 }
 
 ///|
-fn local_sdk_payload_feed(
+/// Require both original Reads. Each changes independently, and must attest
+/// the completed previous Read before handing over its retained facts.
+pub fn LocalSDKPayloadEncoding::matches_saved_read(
+  self : LocalSDKPayloadEncoding,
+  read : LocalSDKSavedRead,
+) -> Bool {
+  self.saved_read is Some(original) &&
+  read.is_current() &&
+  same_saved_store_read(original.journal, read.journal) &&
+  same_saved_store_read(original.publication, read.publication)
+}
+
+///|
+fn same_saved_store_read(
+  original : (Int64, @host.ClientJournalOriginalDataStamp, Int64),
+  current : (Int64, @host.ClientJournalOriginalDataStamp, Int64),
+) -> Bool {
+  let (origin, observed, _) = original
+  let (reader, stamp, returned) = current
+  (origin == reader || (origin == returned && returned < reader)) &&
+  observed.same_original_data(stamp)
+}
+
+///|
+fn[E] observe_sdk_delivery_rows(
+  first : LocalSDKReadDeliveryPreparation,
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
+) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
+  let attempt = @publication.publication_contract_identity(first.attempt)
+  let evidence = first.evidence
+  // Compare the original attempt mapping and current egress evidence, then
+  // observe usage and the streaming head in this physical read phase.
+  for
+    (table, key, revision, body) in [
+      (
+        @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
+        first.attempt_key,
+        0L,
+        @publication.publication_store_contract_pointer(first.attempt),
+      ),
+      (
+        @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
+        evidence.key,
+        evidence.revision,
+        evidence.body,
+      ),
+    ] {
+    match read(table, key) {
+      Err(issue) => return Err(Original(Observation(issue)))
+      Ok(None) if table ==
+        @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE =>
+        return Err(Original(MissingAttempt))
+      Ok(None) => return Err(Store(MissingEvidence))
+      Ok(Some(row)) if row.key == key &&
+        row.revision == revision &&
+        row.body == body => ()
+      Ok(Some(_)) => return Err(ChangedOriginal)
+    }
+  }
+  let usage = match
+    read(@publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE, first.usage_key) {
+    Err(issue) => return Err(Original(Observation(issue)))
+    Ok(Some(row)) if row.key == first.usage_key &&
+      row.revision >= 0L &&
+      row.body.length() <= 65536 => row
+    Ok(None) => return Err(Original(MissingOriginal))
+    Ok(Some(_)) => return Err(ChangedOriginal)
+  }
+  let usage_wire = @utf8.decode(usage.body) catch {
+    _ => return Err(ChangedOriginal)
+  }
+  let claimed = match
+    @publication.prepare_delivery_grant_usage_claim(
+      first.grant,
+      Some(usage_wire),
+      first.attempt,
+      65536,
+      8192,
+      64,
+    ) {
+    Err(issue) => return Err(Original(Usage(issue)))
+    Ok(value) => value
+  }
+  if @publication.delivery_grant_usage_claim_is_new(claimed) {
+    return Err(Original(MissingOriginal))
+  }
+  match read(@publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE, attempt) {
+    Err(issue) => return Err(Original(Observation(issue)))
+    Ok(Some(row)) if row.key == attempt &&
+      row.revision == 0L &&
+      row.body ==
+      @utf8.encode(@publication.publication_contract_json(first.streaming)) =>
+      ()
+    Ok(_) => return Err(ChangedOriginal)
+  }
+  Ok(())
+}
+
+///|
+fn local_sdk_payload_frame(
   value : LocalSDKPayloadEncoding,
   chunk : Bytes,
-  eof : Bool,
-) -> Result[Bytes, LocalSDKPayloadEncodingIssue] {
-  match value.sink.prepare_next() {
+) -> Result[Array[String], LocalSDKPayloadEncodingIssue] {
+  match value.prepare_input() {
     Ok(_) => ()
-    Err(issue) => return Err(Sink(issue))
+    Err(issue) => return Err(issue)
   }
   let rows = match
     @publication.feed_durable_result_row_frames(value.frames, chunk) {
@@ -195,6 +401,15 @@ fn local_sdk_payload_feed(
   @sha.update(value.source_hash, chunk) catch {
     _ => return Err(HashFailure)
   }
+  Ok(rows)
+}
+
+///|
+fn local_sdk_payload_encode(
+  value : LocalSDKPayloadEncoding,
+  rows : Array[String],
+  eof : Bool,
+) -> Result[Bytes, LocalSDKPayloadEncodingIssue] {
   let builder = StringBuilder()
   let mut bytes = 0
   if value.prefix is Some(prefix) {
@@ -249,6 +464,32 @@ fn local_sdk_payload_feed(
 }
 
 ///|
+/// The installed READ Owner must empty its previous output and reserve the
+/// simultaneous row backing before this call can grow the original frame.
+pub fn LocalSDKPayloadEncoding::grow_input(
+  self : LocalSDKPayloadEncoding,
+  chunk_bytes : Int,
+  fund : (Int) -> Bool,
+) -> Result[Unit, LocalSDKPayloadEncodingIssue] {
+  match self.prepare_input() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let desired = match
+    @publication.durable_result_row_frame_growth(self.frames, chunk_bytes) {
+    Ok(value) => value
+    Err(issue) => return Err(Frames(issue))
+  }
+  if !fund(desired) {
+    return Err(CapacityExceeded)
+  }
+  @publication.grow_durable_result_row_frame_buffer(self.frames, desired).map_err(issue => {
+      Frames(issue)
+    },
+  )
+}
+
+///|
 /// Supply bounded physical bytes, never parse or serialize them in Python.
 /// The source digest/row count remain distinct from confirmed egress bytes.
 pub fn LocalSDKPayloadEncoding::feed(
@@ -259,7 +500,63 @@ pub fn LocalSDKPayloadEncoding::feed(
   if self.issue is Some(issue) {
     return Err(issue)
   }
-  let result = local_sdk_payload_feed(self, chunk, eof)
+  let result = local_sdk_payload_frame(self, chunk).bind(rows => {
+    local_sdk_payload_encode(self, rows, eof)
+  })
+  self.mark_local_sdk_payload_failure(result)
+}
+
+///|
+struct LocalSDKPayloadChunk {
+  encoding : LocalSDKPayloadEncoding
+  rows : Array[String]
+  eof : Bool
+  mut used : Bool
+}
+
+///|
+/// Retain the same framed rows while the bounded READ preflights their actual
+/// geometry. Only that original chunk may then reach the serializer.
+pub fn LocalSDKPayloadEncoding::stage_chunk(
+  self : LocalSDKPayloadEncoding,
+  chunk : Bytes,
+  eof : Bool,
+) -> Result[LocalSDKPayloadChunk, LocalSDKPayloadEncodingIssue] {
+  self
+  .mark_local_sdk_payload_failure(local_sdk_payload_frame(self, chunk))
+  .map(rows => {
+    self.chunk_pending = true
+    { encoding: self, rows, eof, used: false, }
+  })
+}
+
+///|
+pub fn LocalSDKPayloadChunk::rows(self : LocalSDKPayloadChunk) -> Array[String] {
+  self.rows
+}
+
+///|
+pub fn LocalSDKPayloadChunk::encode(
+  self : LocalSDKPayloadChunk,
+) -> Result[Bytes, LocalSDKPayloadEncodingIssue] {
+  if self.used || !self.encoding.chunk_pending {
+    return Err(Sink(DeliverySinkChunkOutstanding))
+  }
+  self.used = true
+  self.encoding.chunk_pending = false
+  if self.encoding.issue is Some(issue) {
+    return Err(issue)
+  }
+  self.encoding.mark_local_sdk_payload_failure(
+    local_sdk_payload_encode(self.encoding, self.rows, self.eof),
+  )
+}
+
+///|
+fn[A] LocalSDKPayloadEncoding::mark_local_sdk_payload_failure(
+  self : LocalSDKPayloadEncoding,
+  result : Result[A, LocalSDKPayloadEncodingIssue],
+) -> Result[A, LocalSDKPayloadEncodingIssue] {
   match result {
     // These refusals precede all framing/hash advancement. Keep the existing
     // outstanding chunk confirmable; never turn a protocol refusal into lost
@@ -280,6 +577,9 @@ pub fn LocalSDKPayloadEncoding::prepare_input(
 ) -> Result[Unit, LocalSDKPayloadEncodingIssue] {
   if self.issue is Some(issue) {
     return Err(issue)
+  }
+  if self.chunk_pending {
+    return Err(Sink(DeliverySinkChunkOutstanding))
   }
   self.sink.prepare_next().map_err(issue => Sink(issue))
 }
@@ -312,9 +612,9 @@ pub fn LocalSDKPayloadEncoding::observe_empty_output(
 /// Explicit sink completion issues the existing receipt from actual confirmed
 /// bytes. The receipt is not durable until the original Store accepts it; no
 /// Run state, index, generation or candidate is issued/changed here.
-pub fn LocalSDKPayloadEncoding::confirm_finished(
+fn LocalSDKPayloadEncoding::confirm_sink(
   self : LocalSDKPayloadEncoding,
-) -> Result[@publication.PublicationContract, LocalSDKPayloadEncodingIssue] {
+) -> Result[@publication.DeliverySinkSummary, LocalSDKPayloadEncodingIssue] {
   if self.issue is Some(issue) {
     return Err(issue)
   }
@@ -324,6 +624,17 @@ pub fn LocalSDKPayloadEncoding::confirm_finished(
   }
   if summary.confirmed_bytes > self.max_bytes.to_int64() {
     return Err(CapacityExceeded)
+  }
+  Ok(summary)
+}
+
+///|
+pub fn LocalSDKPayloadEncoding::confirm_finished(
+  self : LocalSDKPayloadEncoding,
+) -> Result[@publication.PublicationContract, LocalSDKPayloadEncodingIssue] {
+  let summary = match self.confirm_sink() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   @publication.issue_result_delivery_receipt(
     self.materials.index,

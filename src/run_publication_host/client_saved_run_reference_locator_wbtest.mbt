@@ -134,3 +134,44 @@ test "saved Run locator requires original namespace scope definition and nested 
     is Err("query"),
   )
 }
+
+///|
+test "saved immutable locator confirms its held row after nested validation" {
+  let (rows, key) = saved_locator_rows()
+  let calls = []
+  let snapshot = saved_locator_read(rows, calls).unwrap()
+  assert_eq(client_saved_submission_revision(snapshot), 6L)
+  assert_eq(
+    calls
+    .filter(value => value == "read:client_run_reference_index:" + key)
+    .length(),
+    1,
+  )
+
+  let slot = rows.length() - 1
+  let row = rows[slot].1
+  rows[slot] = ("client_run_reference_index", { ..row, revision: 1L, })
+  calls.clear()
+  assert_true(saved_locator_read(rows, calls) is Err("custody"))
+  assert_true(calls.contains("validate-selected-run"))
+  assert_eq(
+    calls
+    .filter(value => value == "read:client_run_reference_index:" + key)
+    .length(),
+    1,
+  )
+  let wire = client_submission_reference_record_wire(saved_snapshot_reference())
+  rows[slot] = (
+    "client_run_reference_index",
+    { ..row, body: @utf8.encode(" " + wire), },
+  )
+  calls.clear()
+  assert_true(saved_locator_read(rows, calls) is Err("custody"))
+  assert_true(calls.contains("validate-selected-run"))
+  assert_eq(
+    calls
+    .filter(value => value == "read:client_run_reference_index:" + key)
+    .length(),
+    1,
+  )
+}

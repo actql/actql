@@ -63,6 +63,8 @@ type CleanupEntry<Ref> = DispatchPreparationCustody & DebugCleanup & SampleClean
   pendingSetup?: unknown;
   sampleProfileObservation?: unknown;
   stopObservationPending?: boolean;
+  observeSettledExecution?: (receipt: object) => Promise<unknown>;
+  settledExecutionReceipt?: object;
   failureObservationPending?: boolean;
   finishPending?: boolean;
   releasePending?: boolean;
@@ -117,7 +119,7 @@ type CleanupPorts<Ref, Frame extends BudgetFrame> = Readonly<{
   entries: Map<string, CleanupEntry<Ref>>;
   keyOf: (ref: Ref) => string;
   moon: CleanupMoon;
-  journal: Readonly<{
+  journal?: Readonly<{
     markPreDispatchFailure: (ref: Ref) => void;
     lookupRunDefinition: (ref: Ref, moon: CleanupMoon, control: CleanupJournalControl) => Frame | undefined;
     publishRunState: (frame: Frame, state: PublishedState, moon: CleanupMoon, control: CleanupJournalControl) => void;
@@ -167,6 +169,45 @@ export function retainDispatchPreparationHost(entry: DispatchPreparationCustody,
   }
 }
 
+const settledOriginalExecutions = new WeakMap<object, CleanupExecution>();
+
+// Only the exact execution receiver that passed physical reclamation can
+// match this receipt, and a copied receipt has no corresponding observation.
+export function matchesSettledDispatchExecution(receipt: object, execution: CleanupExecution): boolean {
+  return settledOriginalExecutions.get(receipt) === execution;
+}
+
+// The existing execution receiver owns its physical stop and output return.
+export async function settleOriginalDispatchExecution(
+  entry: Pick<CleanupEntry<unknown>, 'cleanupOwner' | 'closeFailure' | 'stopObservationPending'>,
+  execution: CleanupExecution, settleConsumers?: () => Promise<void>,
+): Promise<object> {
+  if (entry.cleanupOwner !== execution) throw new Error('ClientDispatchCleanupOwnerInvalid');
+  if (typeof execution.close !== 'function' ||
+      typeof execution.cleanup !== 'function' ||
+      typeof execution.cleanupPending !== 'function') {
+    throw new Error('ClientDispatchCleanupOwnerInvalid');
+  }
+  // close may permanently retain its first rejected Promise. Recovery is
+  // owned by cleanup, not by invoking close again or repeating Compute.
+  try { await execution.close(); }
+  catch (failure) { entry.closeFailure ??= failure; }
+  // A failed Store consumer can still pin the completed output. Ask the
+  // retained Store owner to settle before retrying the execution's
+  // reclamation; cancellation alone still grants neither release.
+  await settleConsumers?.();
+  const recovered = await execution.cleanup();
+  if (recovered === false || execution.cleanupPending() !== false) {
+    throw new Error('ClientDispatchCleanupPending');
+  }
+  if (entry.cleanupOwner !== execution) throw new Error('ClientDispatchCleanupOwnerInvalid');
+  entry.cleanupOwner = undefined;
+  entry.stopObservationPending = true;
+  const receipt = Object.freeze({});
+  settledOriginalExecutions.set(receipt, execution);
+  return receipt;
+}
+
 // This supervisor settles the resources retained by the original dispatch.
 // The supplied stop observer and Journal still own terminal observations.
 export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({entries, keyOf, moon,
@@ -188,7 +229,7 @@ export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({ent
   function retainBudgetFailureObservation(entry: CleanupEntry<Ref>) {
     const message = publicBudgetFailureMessage(entry.primaryFailure,
       control?.executionFailureExplanation);
-    if (message === undefined || !entry.stopObserved) return;
+    if (journal === undefined || message === undefined || !entry.stopObserved) return;
     const frame = journal.lookupRunDefinition(entry.ref, moon, control);
     if (frame?.physicalCloseConfirmed !== true || frame.observedTerminalOutcome !== 'failed') return;
     const state = issueInstalledUnpublishedRunState(moon, {
@@ -283,25 +324,8 @@ export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({ent
       }
     }
     if (execution !== undefined) {
-      if (typeof execution.close !== 'function' ||
-          typeof execution.cleanup !== 'function' ||
-          typeof execution.cleanupPending !== 'function') {
-        throw new Error('ClientDispatchCleanupOwnerInvalid');
-      }
-      // close may permanently retain its first rejected Promise. Recovery is
-      // owned by cleanup, not by invoking close again or repeating Compute.
-      try { await execution.close(); }
-      catch (failure) { entry.closeFailure ??= failure; }
-      // A failed Store consumer can still pin the completed output. Ask the
-      // retained Store owner to settle before retrying the execution's
-      // reclamation; cancellation alone still grants neither release.
-      await settleCleanupHandle(entry);
-      const recovered = await execution.cleanup();
-      if (recovered === false || execution.cleanupPending() !== false) {
-        throw new Error('ClientDispatchCleanupPending');
-      }
-      entry.cleanupOwner = undefined;
-      entry.stopObservationPending = true;
+      const receipt = await settleOriginalDispatchExecution(entry, execution, () => settleCleanupHandle(entry));
+      if (entry.observeSettledExecution !== undefined) entry.settledExecutionReceipt = receipt;
     }
     if (entry.sourceCapture !== undefined) {
       await entry.sourceCapture.close();
@@ -321,8 +345,22 @@ export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({ent
       }
       entry.sourcePreparations = undefined;
     }
-    if (entry.stopObservationPending) await observeStop(entry);
+    if (entry.stopObservationPending) {
+      if (entry.observeSettledExecution === undefined) await observeStop(entry);
+      else {
+        const receipt = entry.settledExecutionReceipt;
+        if (receipt === undefined) throw new Error('ClientRunStopCleanupOriginalUnavailable');
+        // A failed durable observation retains the exact acknowledged
+        // execution receipt for the next cleanup, with no second close.
+        await entry.observeSettledExecution(receipt);
+        entry.settledExecutionReceipt = undefined;
+        entry.observeSettledExecution = undefined;
+        entry.stopObservationPending = false;
+        entry.stopObserved = true;
+      }
+    }
     if (entry.failureObservationPending) {
+      if (journal === undefined) throw new Error('ClientDispatchFailureObservationUnavailable');
       journal.markPreDispatchFailure(entry.ref);
       entry.failureObservationPending = false;
     }

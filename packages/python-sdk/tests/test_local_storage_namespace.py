@@ -10,7 +10,7 @@ from actql_sdk._local_storage import (
     ByteFence, ByteWrite, LocalByteStore, LocalStorageError, StoredBytes,
     LocalRunDefinitionConflict, LocalStorageCommitUnknown, _DurableStoreLimits, _RUN_DEFINITION_OWNER, _TASK_MATERIAL_COUNT,
 )
-from actql_sdk._local_storage_physical import _SQLiteByteDatabase
+from actql_sdk._local_storage_physical import _PhysicalBodyWindowUnfunded, _SQLiteByteDatabase
 
 
 class LocalStorageNamespaceTests(unittest.TestCase):
@@ -67,6 +67,7 @@ class LocalStorageNamespaceTests(unittest.TestCase):
                         prepared.append(action)
                     return sqlite3.SQLITE_OK
 
+                physical.begin_read()
                 store._connection.set_authorizer(authorize)
                 try:
                     self.assertEqual(physical.read_header(keys[0]), (0, 1))
@@ -74,22 +75,95 @@ class LocalStorageNamespaceTests(unittest.TestCase):
                     count = len(prepared)
                     self.assertEqual(physical.read_header(keys[1]), (0, 2))
                     self.assertEqual(len(prepared), count)
+
+                    def observe(indices):
+                        targets = tuple(
+                            (keys[index], index + 1, len(keys[index].encode('utf-8')))
+                            for index in indices)
+                        # The entire request is within the selected fixture's
+                        # bounded response, including the largest key.
+                        required = 16 + sum(32 + limit + key_bytes
+                                            for _, limit, key_bytes in targets)
+                        rows = physical.read_body_batch((), targets, required)
+                        self.assertEqual(rows, [
+                            (ordinal, 1, 0, index + 1, required, bytes(index + 1))
+                            for ordinal, index in enumerate(indices)
+                        ])
+
                     for arity in range(1, 9):
-                        request = keys[:arity]
-                        rows = physical.read_target_headers(request)
-                        self.assertEqual(sorted(rows), [
-                            (ordinal, 1, 0, 'blob', ordinal + 1) for ordinal in range(arity)
-                        ])
+                        observe(range(arity))
                         count = len(prepared)
-                        reversed_rows = physical.read_target_headers(request[::-1])
-                        self.assertEqual(sorted(reversed_rows), [
-                            (ordinal, 1, 0, 'blob', arity - ordinal) for ordinal in range(arity)
-                        ])
+                        observe(range(arity - 1, -1, -1))
                         self.assertEqual(len(prepared), count)
                 finally:
                     store._connection.set_authorizer(None)
+                    physical.finish_read()
                 self.assertEqual(store.read(keys[0]), StoredBytes(0, b'\x00'))
                 self.assertEqual(store.read(keys[1]), StoredBytes(0, b'\x00\x00'))
+
+    def test_funded_body_pair_uses_one_point_lookup_per_row(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'publication.sqlite'
+            with LocalByteStore(path, ordinary=True, max_records=4,
+                                max_record_bytes=128, max_payload_bytes=512) as store:
+                first = store.namespaced_key('probe', 'first')
+                second = store.namespaced_key('probe', 'second')
+                self.assertEqual(store.compare_exchange_many((
+                    ByteWrite(first, None, b'abc'), ByteWrite(second, None, b'de'),
+                )), (0, 0))
+                targets = ((first, 9, 5), (second, 8, 6))
+                capacity = 108
+                physical = store._physical
+                connection = store._connection
+
+                def observe(targets, capacity, body_capacity, *, prepaid=False):
+                    statements = []
+                    physical.begin_read()
+                    connection.set_trace_callback(statements.append)
+                    try:
+                        rows = physical.read_body_batch(
+                            (), targets, capacity, body_capacity=body_capacity, prepaid=prepaid)
+                    finally:
+                        connection.set_trace_callback(None)
+                        physical.finish_read()
+                    statement, = statements
+                    plan = [row[-1] for row in connection.execute('EXPLAIN QUERY PLAN ' + statement)]
+                    searches = [part.split()[1] for part in plan if part.startswith('SEARCH ')
+                                and part.split()[1] in ('stored', 'original')]
+                    return rows, searches
+
+                originals = [(0, 1, 0, 3, 96, b'abc'), (1, 1, 0, 2, 96, b'de')]
+                self.assertEqual(observe(targets, capacity, 17, prepaid=True), (originals, ['stored']))
+
+                statements = []
+                physical.begin_read()
+                connection.set_trace_callback(statements.append)
+                try:
+                    for response, copy in ((capacity - 1, 17), (capacity, 16)):
+                        with self.assertRaises(_PhysicalBodyWindowUnfunded):
+                            physical.read_body_batch(
+                                (), targets, response, body_capacity=copy, prepaid=True)
+                finally:
+                    connection.set_trace_callback(None)
+                    physical.finish_read()
+                self.assertEqual(statements, [])
+
+                for response, copy in ((capacity - 1, 17), (capacity, 16)):
+                    self.assertEqual(observe(targets, response, copy), (originals, ['stored', 'original']))
+                self.assertEqual(observe(targets, 95, 17)[0], [
+                    (0, 1, 0, 3, 96, None), (1, 1, 0, 2, 96, None),
+                ])
+                self.assertEqual(observe(((first, 2, 5), targets[1]), capacity, 17, prepaid=True),
+                                 ([(0, 3, None, None, 48, None)], ['stored']))
+                self.assertEqual(observe(((store.namespaced_key('probe', 'absent'), 0, 6), targets[1]),
+                                         capacity, 17, prepaid=True),
+                                 ([(0, 0, None, None, 88, None), (1, 1, 0, 2, 88, b'de')], ['stored']))
+
+                connection.execute('PRAGMA ignore_check_constraints = ON')
+                connection.execute("UPDATE main.actql_records SET revision = -1 WHERE record_key = 'first'")
+                connection.execute('PRAGMA ignore_check_constraints = OFF')
+                self.assertEqual(observe(targets, capacity, 17, prepaid=True),
+                                 ([(0, 2, None, None, 48, None)], ['stored']))
 
     def test_saved_run_header_reads_only_the_exact_current_run_extent(self):
         selected = 'sha256:' + 'a' * 64
@@ -109,8 +183,8 @@ class LocalStorageNamespaceTests(unittest.TestCase):
                     ByteWrite(store.namespaced_key('client_runs_foreign', missing), None, body),
                 )), (0, 0, 0))
                 store._connection.execute(
-                    'INSERT INTO main.core_bytes VALUES (?, 0, ?)',
-                    (store.namespaced_key('client_runs', oversized), b'[' + b' ' * 383 + b']'))
+                    'INSERT INTO main.actql_records VALUES (?, ?, 0, ?)',
+                    ('client_runs', oversized, b'[' + b' ' * 383 + b']'))
 
                 retained = []
                 traces = []
@@ -134,11 +208,10 @@ class LocalStorageNamespaceTests(unittest.TestCase):
                                   side_effect=AssertionError('Saved Run query fetched a body')):
                     self.assertEqual(observe(selected), (selected, StoredBytes(0, len(body).to_bytes(4, 'little'))))
                     self.assertIsNone(observe(missing))
-                header_sql = [sql for sql in traces if sql.startswith('SELECT generation, length(payload)')]
+                header_sql = [sql for sql in traces if sql.startswith('SELECT revision, length(body)')]
                 self.assertEqual(len(header_sql), 2)
                 for sql, logical in zip(header_sql, (selected, missing)):
-                    physical_key = store.namespaced_key('client_runs', logical)
-                    self.assertTrue(sql.endswith(f"WHERE key = '{physical_key}'"), sql)
+                    self.assertTrue(sql.endswith(f"WHERE namespace = 'client_runs' AND record_key = '{logical}'"), sql)
                 with self.assertRaisesRegex(ValueError, 'not active'):
                     retained[0].query_current(retained[0], 1, namespace, selected, current)
                 with self.assertRaisesRegex(ValueError, 'Saved Run header query'):
@@ -253,9 +326,11 @@ class LocalStorageNamespaceTests(unittest.TestCase):
                         observe(store, fence, invalid)
                 self.assertEqual(store.read(key), StoredBytes(0, b'a' * 128))
 
-            # The exact same retained rows remain readable on the unselected port.
-            with LocalByteStore(path, **options) as legacy:
-                self.assertIsNone(observe(legacy, fence, '2'))
+            # Seed the same rows in the unselected physical fixture.
+            with LocalByteStore(path.with_name('unselected.sqlite'), **options) as unselected:
+                for original_key, body in ((key, b'a'), (foreign, b'b'), (extra, b'c')):
+                    self.assertEqual(unselected.compare_exchange(original_key, None, body * 128), 0)
+                self.assertIsNone(observe(unselected, fence, '2'))
 
     def test_fixed_utf8_length_and_non_normalization(self):
         self.assertEqual(LocalByteStore.namespaced_key('é', 'e\u0301/~\r\n'),
@@ -307,7 +382,7 @@ class LocalStorageNamespaceTests(unittest.TestCase):
             lose = False
 
             def execute(self, sql, *args, **kwargs):
-                if sql.startswith('INSERT INTO main.core_bytes'):
+                if sql.startswith('INSERT INTO main.actql_records'):
                     self.writes += 1
                 result = super().execute(sql, *args, **kwargs)
                 if sql == 'COMMIT' and self.lose:
@@ -397,7 +472,8 @@ class LocalStorageNamespaceTests(unittest.TestCase):
                 result = super().execute(sql, *args, **kwargs)
                 if sql == 'BEGIN IMMEDIATE' and self.change:
                     self.change = False
-                    super().execute("UPDATE core_bytes SET payload = x'6368616e676564' WHERE key = 'original'")
+                    super().execute("UPDATE actql_records SET body = x'6368616e676564'"
+                                    " WHERE namespace = '' AND record_key = 'original'")
                 return result
 
         connect = sqlite3.connect

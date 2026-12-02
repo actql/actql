@@ -20,9 +20,6 @@ type Contract = {
 const read = <Value,>(path: string): Value => JSON.parse(readFileSync(path, 'utf8'));
 const contract = read<Contract>('spec/contracts/actql-aoa.json');
 const registry = read<Record<string, unknown>>(contract.pipeline_registry_file);
-const coverage = read<{operations: {family: string; canonical: string[]}[]}>(
-  'docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json',
-);
 const vectors = read<{wiring: {operation: string; operation_base: string; expected: {in: string[]; id: string}[]}[]}>(
   'spec/operation-integration-vectors.json');
 const language = readFileSync('docs/spec/language.md', 'utf8');
@@ -73,14 +70,6 @@ test('the execution profile covers the fixed non-expression mother set', () => {
   assert.equal(profile.version, 'actql-local-family-execution/0.1');
   assert.deepEqual(profile.registry_operations, expectedOperations);
   assert.equal(new Set(profile.registry_operations).size, expectedOperations.length);
-  const fromCoverage = coverage.operations
-    .filter(item => item.family !== 'VecAExpression')
-    .flatMap(item => item.canonical);
-  // The current profile includes the sole definition-keyed Graph constructor.
-  // Preserve its occurrence in the independently retained coverage inventory.
-  assert.equal(fromCoverage.filter(operation =>
-    operation === 'BRIDGE.rows.to_graph').length, 1);
-  assert.deepEqual(fromCoverage, expectedOperations);
   for (const operation of expectedOperations) {
     assert.ok(registry[operation], `missing registry operation ${operation}`);
   }

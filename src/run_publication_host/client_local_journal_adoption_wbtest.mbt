@@ -1,0 +1,466 @@
+///|
+test "canonical Journal adoption distinguishes the same exclusive first file from retained evidence" {
+  let account_original = initialization_fixture_account()
+  let account = local_scope_test_account()
+  let physical = initialization_fixture_physical()
+  let settings_original = b"{\"files\":[],\"managed_root\":null,\"version\":\"actql-native-local-configuration-selection/0.1\"}"
+  let settings = prepare_client_local_journal_settings_original([], None).unwrap()
+  assert_eq(settings.manifest(), settings_original)
+  let configuration_generation = (9UL, 10UL, 270L)
+  let initialization = initialization_fixture_body()
+  let configuration = client_local_configuration_custody_body(
+    initialization, configuration_generation,
+  ).unwrap()
+  let journal = client_local_journal_custody_body(
+    initialization,
+    configuration,
+    (11UL, 12UL),
+  ).unwrap()
+  fn select(
+    observed,
+    row_size,
+    source,
+    journal_original,
+    generation : (UInt64, UInt64),
+  ) {
+    select_client_local_journal_installation(
+      account, account_original, settings_original, source, initialization,
+    ).bind(installed => {
+      select_client_local_journal_adoption(
+        installed,
+        source.root,
+        configuration_generation,
+        (generation.0, generation.1, row_size),
+        configuration,
+        journal_original,
+        observed,
+        first_settings=Some(settings),
+      )
+    })
+  }
+  let installed = select_client_local_journal_installation(
+    account, account_original, settings_original, physical, initialization,
+  ).unwrap()
+  assert_eq(client_local_journal_installation_state(installed), (3UL, 4UL))
+  let explicit = { ..physical, state_name: "selected-state", }
+  let explicit_marker = client_local_initialization_body(
+    account, account_original, settings_original, explicit,
+  ).unwrap()
+  assert_true(
+    select_client_local_journal_installation(
+      account, account_original, settings_original, explicit, explicit_marker,
+    )
+    is Err(ForeignState),
+  )
+  assert_true(
+    select_client_local_journal_installation(
+      account,
+      account_original,
+      settings_original,
+      explicit,
+      explicit_marker,
+      selected_state_name="selected-state",
+    )
+    is Ok(_),
+  )
+
+  assert_true(
+    select_client_local_journal_adoption(
+      installed,
+      (3UL, 5UL),
+      configuration_generation,
+      (11UL, 12UL, 0L),
+      configuration,
+      journal,
+      FirstFile((11UL, 12UL)),
+    )
+    is Err(ForeignState),
+  )
+  let current = (11UL, 12UL)
+  assert_true(
+    select_client_local_journal_adoption(
+      installed,
+      physical.root,
+      configuration_generation,
+      (11UL, 12UL, 0L),
+      configuration,
+      journal,
+      FirstFile(current),
+    )
+    is Err(ChangedOriginal),
+  )
+  let first = select(FirstFile(current), 0L, physical, journal, current).unwrap()
+  guard first is InitializeOriginal(original) else {
+    fail("expected first original")
+  }
+  let row = original.exact_row()
+  assert_eq(row.namespace_name, "client_local_adoption")
+  assert_eq(row.row.key, "adoption")
+  assert_eq(row.row.revision, 0L)
+  assert_eq(row.row.body, journal)
+  assert_true(confirm_client_local_journal_adoption(first, Some(row.row)))
+
+  let (genesis, installation) = prepare_client_local_journal_first_write(
+    original,
+    Bytes::make(32, 0),
+  ).unwrap()
+  assert_eq(genesis.length(), 7)
+  assert_eq(installation.length(), 2)
+  assert_eq(installation[0].target.namespace_name, "client_local_settings")
+  assert_eq(installation[0].target.key, "manifest")
+  assert_eq(installation[0].body, settings_original)
+  assert_eq(installation[1].target.namespace_name, row.namespace_name)
+  assert_eq(installation[1].target.key, row.row.key)
+  assert_eq(installation[1].body, journal)
+  assert_true(installation.iter().all(row => row.expected_revision is None))
+  let foreign_file = select_client_local_journal_settings_file(
+    "store.json",
+    b"other",
+    (15UL, 16UL, 5L),
+    body => Ok("sha256:" + @sha.hex(body)),
+    "invalid",
+  ).unwrap()
+  let foreign_settings = prepare_client_local_journal_settings_original(
+    [foreign_file],
+    None,
+  ).unwrap()
+  assert_true(
+    select_client_local_journal_adoption(
+      installed,
+      physical.root,
+      configuration_generation,
+      (11UL, 12UL, 0L),
+      configuration,
+      journal,
+      FirstFile(current),
+      first_settings=Some(foreign_settings),
+    )
+    is Err(ChangedOriginal),
+  )
+
+  let retained = select(
+    RetainedMarker(journal),
+    8192L,
+    physical,
+    journal,
+    current,
+  ).unwrap()
+  assert_true(retained is ObserveRetainedOriginal(_))
+  assert_true(confirm_client_local_journal_adoption(retained, Some(row.row)))
+  assert_false(confirm_client_local_journal_adoption(retained, None))
+  assert_false(
+    confirm_client_local_journal_adoption(
+      retained,
+      Some({ ..row.row, revision: 1L, }),
+    ),
+  )
+  assert_false(
+    confirm_client_local_journal_adoption(
+      retained,
+      Some({ ..row.row, body: b"wrong", }),
+    ),
+  )
+  assert_true(
+    select(RetainedMarker(journal), 0L, physical, journal, current)
+    is Ok(ObserveRetainedOriginal(_)),
+  )
+  assert_true(
+    select(RetainedMarker(journal), 8192L, physical, journal, (11UL, 13UL))
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    select(RetainedMarker(b"other"), 8192L, physical, journal, current)
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    select(FirstFile((11UL, 13UL)), 0L, physical, journal, current)
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    select(FirstFile(current), 1L, physical, journal, current)
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    select(FirstFile(current), 0L, physical, b"wrong", current)
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    select(CommitUnknown, 0L, physical, journal, current) is Err(CommitUnknown),
+  )
+  assert_true(
+    select(
+      FirstFile(current),
+      0L,
+      { ..physical, state_name: "host", },
+      journal,
+      current,
+    )
+    is Err(ForeignState),
+  )
+  assert_true(
+    select(
+      FirstFile(current),
+      0L,
+      { ..physical, root: (3UL, 5UL), },
+      journal,
+      current,
+    )
+    is Err(ChangedOriginal),
+  )
+}
+
+///|
+test "first Journal includes exact settings file body from the selected generation" {
+  let account = local_scope_test_account()
+  let account_body = initialization_fixture_account()
+  let physical = initialization_fixture_physical()
+  let selected = select_client_local_journal_settings_file(
+    "store.json",
+    b"original",
+    (21UL, 22UL, 8L),
+    body => Ok("sha256:" + @sha.hex(body)),
+    "invalid",
+  ).unwrap()
+  let files = [selected]
+  let settings = prepare_client_local_journal_settings_original(files, None).unwrap()
+  // Mutating the caller's collection cannot alter the adopted file loan.
+  files.clear()
+  let initialization = client_local_initialization_body(
+    account,
+    account_body,
+    settings.manifest(),
+    physical,
+  ).unwrap()
+  let installed = select_client_local_journal_installation(
+    account,
+    account_body,
+    settings.manifest(),
+    physical,
+    initialization,
+  ).unwrap()
+  let config_generation = (9UL, 10UL, account_body.length().to_int64())
+  let config = client_local_configuration_custody_body(
+    initialization, config_generation,
+  ).unwrap()
+  let database = (11UL, 12UL)
+  let journal = client_local_journal_custody_body(
+    initialization, config, database,
+  ).unwrap()
+  guard select_client_local_journal_adoption(
+      installed,
+      physical.root,
+      config_generation,
+      (11UL, 12UL, 0L),
+      config,
+      journal,
+      FirstFile(database),
+      first_settings=Some(settings),
+    )
+    is Ok(InitializeOriginal(first)) else {
+    fail("expected first Journal")
+  }
+  let (_, rows) = prepare_client_local_journal_first_write(
+    first,
+    Bytes::make(32, 0),
+  ).unwrap()
+  assert_eq(rows.length(), 3)
+  assert_eq(rows[1].target.namespace_name, "client_local_settings")
+  assert_eq(rows[1].target.key, "file:store.json")
+  assert_eq(rows[1].body, b"original")
+  assert_eq(rows[1].expected_revision, None)
+  assert_true(
+    prepare_client_local_journal_first_write(first, Bytes::make(31, 0))
+    is Err(Encoding),
+  )
+}
+
+///|
+test "retained product settings are selected by the original manifest and adoption row" {
+  let required = client_local_product_sdk_settings().file_names()
+  let account_bytes = initialization_fixture_account()
+  let account = local_scope_test_account()
+  let physical = initialization_fixture_physical()
+  let config_generation = (9UL, 10UL, account_bytes.length().to_int64())
+  let db_generation = (11UL, 12UL, 8192L)
+
+  let select = (
+    names : Array[String],
+    expected : ClientLocalRetainedProductSettings?,
+    model_files : Int,
+    model_bindings : Int,
+  ) => {
+    let names = names.copy()
+    names.sort_by((left, right) => left.lexical_compare(right))
+    let rows : Array[ClientLocalOriginalConfigurationFile] = names.mapi((
+      index,
+      name,
+    ) => {
+      name,
+      content_cid: "sha256:" + "a".repeat(64),
+      device: 3UL,
+      inode: (20 + index).to_uint64(),
+      size: 14L,
+    })
+    let body = client_local_configuration_selection_body(
+      rows,
+      None,
+      model_files~,
+      model_bindings~,
+    ).unwrap()
+    let init = client_local_initialization_body(
+      account, account_bytes, body, physical,
+    ).unwrap()
+    let original = select_client_local_journal_installation(
+      account, account_bytes, body, physical, init,
+    ).unwrap()
+    let configuration = client_local_configuration_custody_body(
+      init, config_generation,
+    ).unwrap()
+    let journal = client_local_journal_custody_body(
+      init,
+      configuration,
+      (11UL, 12UL),
+    ).unwrap()
+    let markers : ClientLocalRetainedJournalMarkers = {
+      state_identity: physical.root,
+      configuration_generation: config_generation,
+      database_generation: db_generation,
+      configuration,
+      journal,
+    }
+    let adoption : ClientJournalPhysicalRow = {
+      key: client_local_journal_adoption_point().key.key,
+      revision: 0L,
+      body: journal,
+    }
+    let manifest : ClientJournalPhysicalRow = {
+      key: CLIENT_LOCAL_SETTINGS_MANIFEST_KEY,
+      revision: 0L,
+      body,
+    }
+    assert_eq(
+      select_client_local_retained_product_settings(
+        original,
+        markers,
+        Some(adoption),
+        manifest,
+      ).to_option(),
+      expected,
+    )
+    assert_true(
+      select_client_local_retained_product_settings(
+        original,
+        markers,
+        None,
+        manifest,
+      )
+      is Err(InvalidOriginal),
+    )
+    assert_true(
+      select_client_local_retained_product_settings(
+        original,
+        markers,
+        Some(adoption),
+        { ..manifest, revision: 1L, },
+      )
+      is Err(InvalidOriginal),
+    )
+    assert_true(
+      select_client_local_retained_product_settings(
+        original,
+        { ..markers, state_identity: (1UL, 1UL), },
+        Some(adoption),
+        manifest,
+      )
+      is Err(InvalidOriginal),
+    )
+    assert_true(
+      select_client_local_retained_product_settings(
+        original,
+        markers,
+        Some(adoption),
+        { ..manifest, body: body + b"\n", },
+      )
+      is Err(InvalidOriginal),
+    )
+  }
+  select(required, Some(SdkProduct), 0, 0)
+  let approved = required.copy()
+  approved.push("host.json")
+  approved.push("effect-host-attestation.json")
+  approved.push("effect-reviewer.json")
+  approved.sort_by((left, right) => left.lexical_compare(right))
+  select(approved, Some(SdkEffectProduct(approved)), 0, 0)
+  let operator = [
+    "config.json", "environment.json", "runtime.json", "host.json",
+  ]
+  select(operator, Some(OperatorProduct("config.json")), 0, 0)
+  let bindings = client_local_model_configuration_limit()
+  let file_limit = client_local_model_configuration_file_limit(bindings)
+  for i in 0..<file_limit {
+    operator.push("model-original-" + i.to_string())
+  }
+  select(operator, Some(OperatorProduct("config.json")), file_limit, bindings)
+  let ambiguous = required.copy()
+  ambiguous.push("config.json")
+  select(ambiguous, None, 0, 0)
+  select(["environment.json", "runtime.json"], None, 0, 0)
+  select(["config.json", "environment.json"], None, 0, 0)
+}
+
+///|
+test "interrupted installation requires the exact empty owned Journal and both custody markers" {
+  let account_original = initialization_fixture_account()
+  let account = @authorization.admit_account_configuration_json(
+    @utf8.decode(account_original),
+  ).unwrap()
+  let physical = initialization_fixture_physical()
+  let initialization = client_local_initialization_body(
+    account, account_original, b"selected settings", physical,
+  ).unwrap()
+  let configuration_generation = (
+    9UL,
+    10UL,
+    account_original.length().to_int64(),
+  )
+  let configuration = client_local_configuration_custody_body(
+    initialization, configuration_generation,
+  ).unwrap()
+  let journal = client_local_journal_custody_body(
+    initialization,
+    configuration,
+    (11UL, 12UL),
+  ).unwrap()
+  let markers : ClientLocalRetainedJournalMarkers = {
+    state_identity: physical.root,
+    configuration_generation,
+    database_generation: (11UL, 12UL, 0L),
+    configuration,
+    journal,
+  }
+  let interrupted = (markers, marker) => {
+    client_local_retained_journal_initialization_interrupted(
+      account, account_original, physical, initialization, markers, marker,
+    )
+  }
+  assert_true(interrupted(markers, journal))
+  assert_false(
+    interrupted({ ..markers, database_generation: (11UL, 12UL, 1L), }, journal),
+  )
+  assert_false(
+    interrupted({ ..markers, database_generation: (11UL, 13UL, 0L), }, journal),
+  )
+  assert_false(
+    interrupted(
+      {
+        ..markers,
+        configuration_generation: (9UL, 11UL, configuration_generation.2),
+      },
+      journal,
+    ),
+  )
+  assert_false(interrupted({ ..markers, state_identity: (1UL, 1UL), }, journal))
+  assert_false(interrupted(markers, journal + b"\n"))
+  let foreign = journal + b"\n"
+  assert_false(interrupted({ ..markers, journal: foreign, }, foreign))
+}

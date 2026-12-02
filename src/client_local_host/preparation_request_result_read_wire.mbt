@@ -23,6 +23,7 @@ pub fn[I] begin_request_result_read_wire(
   input : I,
   payload_bytes : Int64,
   row_count : Int,
+  preserve_window? : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == ResultRead &&
     owner.result_read is Some(read) &&
@@ -75,6 +76,7 @@ pub fn[I] begin_request_result_read_wire(
     Err(issue) => return Err(Work(issue))
   }
   read.wire_work = Some(work)
+  read.preserve_window = preserve_window
   @resources.return_preparation_phase_work_continuation64(work).map_err(issue => {
     Work(issue)
   })
@@ -121,6 +123,7 @@ pub fn[I] grow_request_result_read_frame(
     read,
     high,
     result_read_row_nodes_cost(high, 0).unwrap(),
+    shrink_window=!read.preserve_window,
   )
 }
 

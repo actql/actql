@@ -3,90 +3,46 @@ import {createHash} from 'node:crypto';
 import {mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {runInNewContext} from 'node:vm';
 import test from 'node:test';
-import {parse, type Identifier} from 'acorn';
 import {nativeProjectConfigurationFixture, nativeProjectContentCaseFixture}
   from './native-project-configuration-fixture.mjs';
-import {nativeClientFileResponseTestFile, nativeCoreScopedTestEnvironment}
-  from './native-core-test-selection.mjs';
-
-type Syntax = {
-  type?: string;
-  name?: string;
-  start: number;
-  end: number;
-  callee?: Syntax;
-  arguments?: Syntax[];
-  properties?: Syntax[];
-  key?: Syntax;
-  value?: Syntax;
-  argument?: Syntax;
-  object?: Syntax;
-  property?: Syntax;
-};
+import {nativeClientFileResponseTestFile, nativeCoreFixtureBaseEnvironment,
+  nativeCoreScopedChildEnvironment} from './native-core-test-selection.mjs';
 
 test('Native staged import quote belongs only to its exact scoped Request case', () => {
-  const wrapper = readFileSync(new URL('./test-native-core.mjs', import.meta.url), 'utf8');
-  const module = parse(wrapper, {ecmaVersion: 'latest', sourceType: 'module'});
-  const predicate = module.body.find(node => node.type === 'VariableDeclaration' &&
-    node.declarations.some(value => (value.id as Identifier).name === 'requiresFixture'));
-  assert(predicate, 'Use the actual selected-fixture predicate, not a successful stub');
-  const fixtureStart = wrapper.indexOf('const fixtureEnvironment = {');
-  const fixtureEnd = wrapper.indexOf('\n};', fixtureStart);
-  assert(fixtureStart >= 0 && fixtureEnd > fixtureStart);
-  const fixtureBody = wrapper.slice(fixtureStart + 'const fixtureEnvironment = '.length, fixtureEnd + 2);
-  const base = runInNewContext(wrapper.slice(predicate.start, predicate.end) + '\n(' + fixtureBody + ')', {
-    process: {env: {ACTQL_TEST_NATIVE_IMPORT_QUOTE: 'ambient',
-      ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT: '/ambient/file',
-      ACTQL_TEST_CLIENT_FILE_RECEIPT_APPROVE_RESOLUTION_WIRE: 'ambient-file-receipt'}, platform: 'darwin', arch: 'arm64'},
-    full: false, linuxCommonImporters: false, args: [], namespace: '/original', root: '/checkout', join,
-    httpLifetime: {}, clientFiles: {}, bundle: {}, clientCheckpoint: {}, fileReceiptCheckpoint: {}, privateHost: {},
-    originalSigning: {}, processRegion: {}, readerCustody: {}, projectConfiguration: {}, walFixture: undefined,
-  });
+  const base = nativeCoreFixtureBaseEnvironment({
+    ACTQL_TEST_NATIVE_IMPORT_QUOTE: 'ambient',
+    ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT: '/ambient/file',
+    ACTQL_TEST_CLIENT_FILE_RECEIPT_APPROVE_RESOLUTION_WIRE: 'ambient-file-receipt',
+  }, false);
   assert.equal(base.ACTQL_TEST_NATIVE_IMPORT_QUOTE, undefined, 'ordinary children must not inherit the marker');
   assert.equal(base.ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT, undefined);
   assert.equal(base.ACTQL_TEST_CLIENT_FILE_RECEIPT_APPROVE_RESOLUTION_WIRE, undefined);
-  const environments: Syntax[] = [];
-  function visit(node: Syntax | null) {
-    if (node === null || typeof node !== 'object') return;
-    if (node.type === 'CallExpression' && node.callee!.name === 'spawn') {
-      const env = node.arguments![2]?.properties?.find(value => value.key?.name === 'env')?.value;
-      if (env?.properties?.some(value => value.type === 'SpreadElement' &&
-        value.argument!.type === 'MemberExpression' && value.argument!.object!.name === 'scoped' &&
-        value.argument!.property!.name === 'environment')) environments.push(env);
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value && typeof value === 'object') visit(value as Syntax);
-    }
-  }
-  visit(module as Syntax);
-  assert.equal(environments.length, 1, 'One actual async scoped child environment required');
-  const environment = wrapper.slice(environments[0].start, environments[0].end);
+
   const source = 'src/cmd/native_client/local_project_mock_request_physical_scoped_wbtest.mbt';
   const authored = readFileSync(new URL('../' + source, import.meta.url), 'utf8');
   const names = [...authored.matchAll(/^test "([^"]+)"/gmu)].map(match => match[1]);
   assert.equal(names[10], 'Native original two-row staged import construction fits its unchanged facility');
+  const inputs = {
+    fixtureEnvironment: {...base, ACTQL_TEST_NATIVE_IMPORT_QUOTE: 'ambient'},
+    profileEnvironment: {ACTQL_TEST_NATIVE_IMPORT_QUOTE: 'profile-ambient'},
+    physical: {ACTQL_TEST_INSTALLED_PROCESS_ROOT: '/original/physical'},
+    content: {ACTQL_TEST_NATIVE_CONTENT_LOOKUPS: '2', ACTQL_TEST_NATIVE_STORE_ROOT: '/original/content'},
+    fileReceiptCheckpoint: {ACTQL_TEST_CLIENT_FILE_RECEIPT_APPROVE_RESOLUTION_WIRE: 'original-file-receipt'},
+  };
   for (const [selectedSource, index, expected] of [[source, 10, '1'], [source, 9], [source, 11],
     [source, '10'], ['src/foreign/local_project_mock_request_physical_scoped_wbtest.mbt', 10],
-    ['src/cmd/native_client/local_project_mock_content_physical_scoped_wbtest.mbt', 10]]) {
-    const selected = runInNewContext('(' + environment + ')', {
-      fixtureEnvironment: {...base, ACTQL_TEST_NATIVE_IMPORT_QUOTE: 'ambient'},
-      scoped: {environment: {ACTQL_TEST_NATIVE_IMPORT_QUOTE: 'profile-ambient'}},
-      physical: {ACTQL_TEST_INSTALLED_PROCESS_ROOT: '/original/physical'},
-      content: {ACTQL_TEST_NATIVE_CONTENT_LOOKUPS: '2', ACTQL_TEST_NATIVE_STORE_ROOT: '/original/content'},
-      nativeClientFileResponseTestFile,
-      nativeCoreScopedTestEnvironment,
-      fileReceiptCheckpoint: {ACTQL_TEST_CLIENT_FILE_RECEIPT_APPROVE_RESOLUTION_WIRE: 'original-file-receipt'},
-      test: {source: selectedSource, index},
-    });
+    ['src/cmd/native_client/local_project_mock_content_physical_scoped_wbtest.mbt', 10]] as const) {
+    const selected = nativeCoreScopedChildEnvironment({source: selectedSource, index: index as number}, inputs);
     assert.equal(selected.ACTQL_TEST_NATIVE_IMPORT_QUOTE, expected);
     assert.equal(selected.ACTQL_TEST_CLIENT_FILE_RECEIPT_APPROVE_RESOLUTION_WIRE, undefined);
     assert.equal(selected.ACTQL_TEST_INSTALLED_PROCESS_ROOT, '/original/physical');
     assert.equal(selected.ACTQL_TEST_NATIVE_CONTENT_LOOKUPS, '2');
     assert.equal(selected.ACTQL_TEST_NATIVE_STORE_ROOT, '/original/content');
   }
+  const receipt = nativeCoreScopedChildEnvironment({source: nativeClientFileResponseTestFile, index: 0}, inputs);
+  assert.equal(receipt.ACTQL_TEST_CLIENT_FILE_RECEIPT_APPROVE_RESOLUTION_WIRE, 'original-file-receipt');
+  assert.equal(receipt.ACTQL_TEST_NATIVE_IMPORT_QUOTE, undefined);
 });
 
 test('Native project Content ports retain original contracts and independent authored byte digests', t => {

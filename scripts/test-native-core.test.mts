@@ -697,39 +697,70 @@ test('Native partition target oracle keeps original mandatory requests once and 
     assert.throws(() => check('1/8', false, changes), /original selected case inventory/u);
 });
 
-test('Native partition marker reaches only its ordinary oracle and never other fixture or compiler children', () => {
-  const source = readFileSync(new URL('test-native-core.mjs', import.meta.url), 'utf8');
-  const start = source.indexOf('  const runProfile = (profile, environment) => {');
-  const end = source.indexOf('  // The Source package', start);
-  assert(start >= 0 && end > start);
+test('Native partition marker reaches only its ordinary oracle and never other fixture or compiler children', t => {
   for (const partition of ['1/2', '2/2']) {
-    const process = {env: {ACTQL_TEST_NATIVE_CORE_PARTITION: partition, original: 'preserved'}, execPath: '/node'};
-    const compilerLine = source.match(/^const compilerEnvironment = [\s\S]+?;\n/mu)?.[0];
-    assert(compilerLine);
-    const compiler = runInNewContext(compilerLine + '\ncompilerEnvironment;', {process, testCompiler: {PATH: '/original-compiler'}});
-    assert.equal(compiler.ACTQL_TEST_NATIVE_CORE_PARTITION, undefined);
-    const beforeFixture = source.indexOf('const fixtureEnvironment = {');
-    const afterFixture = source.indexOf('  // A full selection', beforeFixture);
-    assert(beforeFixture >= 0 && afterFixture > beforeFixture);
-    const fixtureEnvironment = runInNewContext(source.slice(beforeFixture, afterFixture) + '\n};\nfixtureEnvironment;', {process});
-    assert.equal(fixtureEnvironment.ACTQL_TEST_NATIVE_CORE_PARTITION, undefined);
-    assert.equal(fixtureEnvironment.original, 'preserved');
-    const original = {args: ['--release', 'src/selected'], cases: 3};
-    let calls = 0;
-    runInNewContext(source.slice(start, end), {
-      process, root: '/original', fixtureEnvironment, ordinaryProcess: {physical: 'original'},
-      testCompiler: {PATH: '/original-compiler'}, partition,
-      selection: {profiles: {ordinary: original}}, console: {log() {}}, checkChild() {},
-      spawnSync(command: string, args: string[], options: CommandOptions) {
-        calls++;
-        assert.equal(command, '/node'); assert.equal(args[0], 'scripts/test-native-salesforce-effect-preview.mjs');
-        assert.deepEqual(JSON.parse(args[2]), original.args); assert.equal(args[4], '3');
-        assert.equal(options.env.ACTQL_TEST_NATIVE_CORE_PARTITION, partition);
-        assert.equal(options.env.physical, 'original'); assert.equal(options.env.PATH, '/original-compiler');
-        return {status: 0};
-      },
+    const f = fixture(t, {scoped: true});
+    const trace = join(f.root, 'partition-children.jsonl');
+    // Observe the existing routing fixture at each real process boundary.
+    const moon = readFileSync(f.moon, 'utf8');
+    const shebangEnd = moon.indexOf('\n') + 1;
+    writeFileSync(f.moon, moon.slice(0, shebangEnd) + `
+{
+  const args = process.argv.slice(2);
+  const role = args[0] === 'generate-test-driver' || args.includes('--dry-run') ? 'compiler'
+    : process.env.ACTQL_FIXTURE_PROFILE ? 'scoped' : args.includes('--index') ? 'checkpoint' : 'ordinary';
+  require('node:fs').appendFileSync(${JSON.stringify(trace)}, JSON.stringify({
+    role, args, partition:process.env.ACTQL_TEST_NATIVE_CORE_PARTITION
+  }) + '\\n');
+  const selected = args.filter(arg => arg.startsWith('src/'));
+  if (args.includes('--dry-run') && selected.length > 0) {
+    // The fake inventory emits whole drivers, as Moon does for these cases.
+    const emit = console.log;
+    console.log = line => {
+      if (line.split(' ').some(input => selected.some(path => input === path || input.startsWith(path + '/'))))
+        emit(line);
+    };
+  }
+}
+` + moon.slice(shebangEnd));
+    const oracle = join(f.checkout, 'scripts/test-native-salesforce-effect-preview.mjs');
+    writeFileSync(oracle, `
+import {appendFileSync} from 'node:fs';
+appendFileSync(${JSON.stringify(trace)}, JSON.stringify({role:'oracle', args:process.argv.slice(2),
+  partition:process.env.ACTQL_TEST_NATIVE_CORE_PARTITION, root:process.env.ACTQL_TEST_NATIVE_SQLITE_ROOT,
+  compilerPath:process.env.PATH, sentinel:process.env.ACTQL_FIXTURE_PARTITION_SENTINEL}) + '\\n');
+` + readFileSync(oracle, 'utf8'));
+    const result = spawnSync(process.execPath, ['scripts/test-native-core.mjs', '--deny-warn', '--release', '--strip'], {
+      cwd: f.checkout, encoding: 'utf8', timeout: 15000,
+      env: {...f.env, ACTQL_TEST_NATIVE_CORE_PARTITION: partition, ACTQL_FIXTURE_PARTITION_SENTINEL: 'preserved'},
     });
-    assert.equal(calls, 1);
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const records = readFileSync(trace, 'utf8').trim().split('\n').map(
+      JSON.parse as (line: string) => {role: string; args: string[];
+        partition?: string; root?: string; compilerPath?: string; sentinel?: string});
+    const oracles = records.filter(record => record.role === 'oracle');
+    assert.equal(oracles.length, 1);
+    const [invoked] = oracles;
+    assert.equal(invoked.partition, partition);
+    assert.equal(invoked.sentinel, 'preserved');
+    assert(invoked.root?.startsWith(join(f.parent, 'native-')));
+    assert.match(invoked.compilerPath ?? '', /\/test-c-compiler:/u);
+    const inventoryLine = /^Native Core ordinary partition: (.+)$/mu.exec(result.stdout);
+    assert(inventoryLine);
+    const {selectedCases} = JSON.parse(inventoryLine[1]);
+    assert(Number.isSafeInteger(selectedCases) && selectedCases > 0);
+    assert.equal(invoked.args[3], String(selectedCases));
+    const ordinary = records.filter(record => record.role === 'ordinary');
+    assert.equal(ordinary.length, 1);
+    assert.deepEqual(ordinary[0].args, ['test', '--target', 'native', ...JSON.parse(invoked.args[1])]);
+    assert(records.some(record => record.role === 'compiler'));
+    if (partition === '1/2') assert(records.some(record => record.role === 'scoped'));
+    for (const record of records) {
+      if (record.role !== 'oracle' && record.role !== 'ordinary')
+        assert.equal(record.partition, undefined, record.role);
+    }
+    f.verifyExternal();
   }
 });
 
@@ -1140,7 +1171,7 @@ function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = fa
   const checkout = join(root, 'checkout');
   const parent = join(root, 'sqlite');
   const bin = join(root, 'bin');
-  for (const path of [join(checkout, 'scripts'), join(checkout, 'proofs/relation-pipeline'),
+  for (const path of [join(checkout, 'scripts'),
     join(checkout, '.github/workflows'), parent, bin]) mkdirSync(path, {recursive: true});
   for (const name of ['test-native-core.mjs', 'native-completed-restoration-fixture.mjs', 'owned-scratch.mjs',
     'native-client-file-fixture.mjs', 'native-core-c-compiler.mjs', 'native-core-test-selection.mjs', 'ci-core-partitions.mjs', 'native-http-lifetime-fixture.mjs', 'native-core-scoped-fixture.mjs', 'verification-actions.mjs',
@@ -1152,8 +1183,6 @@ function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = fa
     'native-core-measured-tests.mjs']) {
     copyFileSync(new URL(name, import.meta.url), join(checkout, 'scripts', name));
   }
-  copyFileSync(new URL('../proofs/relation-pipeline/proof-parts.mjs', import.meta.url),
-    join(checkout, 'proofs/relation-pipeline/proof-parts.mjs'));
   // Keep the authored Project inputs at their original relative paths in
   // the isolated wrapper checkout.
   for (const path of ['packages/native-cli/lib/project-template.mjs',
@@ -1612,6 +1641,12 @@ if (['src/platform_native/client_host/run_checkpoint_wbtest.mbt',
 }
 const root = process.env.ACTQL_TEST_NATIVE_SQLITE_ROOT;
 console.log('CHILD_ROOT=' + root);
+if (process.argv.includes('src/platform_native/client_host/local_adoption_wbtest.mbt')) {
+  assert.equal(process.env.ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR, require('node:os').userInfo().username);
+}
+if (process.argv.includes('src/platform_native/filesystem/private_root_wbtest.mbt')) {
+  assert.equal(process.env.ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR, undefined);
+}
 const cliParent = process.env.ACTQL_TEST_NATIVE_CLI_PARENT_ROOT;
 assert.equal(cliParent, join(root, 'cli-parent'));
 assert.equal(statSync(cliParent).mode & 0o777, 0o700);
@@ -1881,12 +1916,14 @@ test('selected Native bounded files and loader cleanup receive only their owned 
 
 test('selected Native filesystem and client Host provision owned private-root counterexamples', t => {
   for (const source of ['src/platform_native/filesystem/private_root_wbtest.mbt',
-    'src/platform_native/client_host/local_adoption_open_custody_wbtest.mbt']) {
+    'src/platform_native/client_host/local_adoption_open_custody_wbtest.mbt',
+    'src/platform_native/client_host/local_adoption_wbtest.mbt']) {
     const f = fixture(t);
     const result = spawnSync(process.execPath, ['scripts/test-native-core.mjs',
       '--deny-warn', source],
     {cwd: f.checkout, encoding: 'utf8', env: {...f.env,
-      ACTQL_TEST_NATIVE_PRIVATE_ROOT: f.parent}});
+      ACTQL_TEST_NATIVE_PRIVATE_ROOT: f.parent,
+      ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR: 'unrelated-actor'}});
     const path = /Native core SQLite namespace: (.*)/u.exec(result.stdout)?.[1];
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /PRIVATE_HOST_FIXTURE_PROVISIONED/u);
@@ -2151,7 +2188,7 @@ assert.equal(code,0,\`Native target observation failed: \${signal??code}\`);`;
 test('Native target child keeps a finite cold Core budget without widening ordinary fixture timeouts', () => {
   const source = readFileSync(new URL('test-native-salesforce-effect-preview.mjs', import.meta.url), 'utf8');
   const start = source.indexOf("child = spawn(process.execPath, ['--input-type=module', '-e',");
-  const end = source.indexOf('\n  if (compilerDriver)', start);
+  const end = source.indexOf('if (compilerDriver) {', start);
   assert(start >= 0 && end > start);
   const moonArgs = ['--target', 'native', '--deny-warn', '--release', '--strip', '-j', '1', '--verbose'];
   for (const [coreArgs, originalLocalReview, timeout, coreExpectedTests] of [
@@ -2363,7 +2400,7 @@ test('full Native Core routes the complete Source package to its existing peer o
 function checkpointControlReplayFixture(t: TestContext) {
   const sourceUrl = new URL('test-native-http-client.mjs', import.meta.url).href;
   const source = readFileSync(new URL(sourceUrl), 'utf8');
-  const start = source.indexOf('  const runCheckpointControlReplay = async environment => {');
+  const start = source.indexOf('const runCheckpointControlReplay = async');
   const end = source.indexOf("  if (focus === 'core-http')", start);
   assert(start >= 0 && end > start);
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-checkpoint-control-handoff-')));
@@ -2455,7 +2492,7 @@ test('Core Source peer entrance retains complete package, Native target and nonz
 
 test('focused retained proposal modes preserve independently authored reads and no writes',()=>{
   const source=readFileSync(new URL('test-native-salesforce-effect-preview.mjs',import.meta.url),'utf8');
-  const observation=/^    assert.deepEqual\(bearer.effectTargets\(\),.*$/mu.exec(source)?.[0];assert(observation);
+  const observation=/^[ \t]*assert.deepEqual\(bearer.effectTargets\(\),.*$/mu.exec(source)?.[0];assert(observation);
   for(const [complete,runtime,reads] of [[true,false,2],[false,false,1],[false,true,0]])
     runInNewContext(observation,{assert:{deepEqual:(actual: unknown, expected: unknown)=>
       assert.deepEqual(actual,JSON.parse(JSON.stringify(expected)))},bearer:{effectTargets:()=>({reads,writes:0})},

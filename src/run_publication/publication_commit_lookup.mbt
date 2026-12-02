@@ -1,21 +1,17 @@
 ///|
-/// Project one lookup reference from an admitted, physically stored index.
+/// Project the two dependent references from an admitted, physically stored index.
 /// The original completed view supplies scope and request identity. This is
 /// not full-chain validation, current publisher authority or Store completion.
 /// The caller retains the original Store snapshot and index/response loan.
-pub fn PublicationCommitPreparation::view_inspected_index_reference(
+pub fn PublicationCommitPreparation::view_inspected_index_dependencies(
   preparation : PublicationCommitPreparation,
   view : PublicationCommitReadView,
   reference_identity : String,
   stored_index : PublicationContract,
-  field : Int,
-) -> Result[String, PublicationCommitIssue] {
+) -> Result[(String, String), PublicationCommitIssue] {
   let original = match preparation.read_view_inputs(view) {
     Ok(inputs) => inputs
     Err(issue) => return Err(issue)
-  }
-  if field < 0 || field > 1 {
-    return Err(CommitEncoding)
   }
   if stored_index.name != "public_index_entry" ||
     stored_index.identity != reference_identity {
@@ -42,23 +38,15 @@ pub fn PublicationCommitPreparation::view_inspected_index_reference(
     Ok(key) => key
     Err(_) => return Err(CommitEncoding)
   }
-  if stored_key != original_key ||
-    contract_string(stored_index, "publication_request_cid") !=
-    Some(original.request.identity) {
+  guard stored_key == original_key &&
+    contract_string(stored_index, "publication_request_cid") is Some(request) &&
+    request == original.request.identity else {
     return Err(CommitReferenceMismatch("stored_index.scope"))
   }
   // Borrow fixed references only. Do not copy or scan the binding inventory,
   // compare committed content, or substitute the candidate's attempt/time.
-  match
-    contract_string(
-      stored_index,
-      if field == 0 {
-        "publication_request_cid"
-      } else {
-        "publication_attempt_cid"
-      },
-    ) {
-    Some(identity) => Ok(identity)
+  match contract_string(stored_index, "publication_attempt_cid") {
+    Some(attempt) => Ok((request, attempt))
     None => Err(CommitReferenceMismatch("stored_index.references"))
   }
 }

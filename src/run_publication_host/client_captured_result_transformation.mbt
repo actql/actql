@@ -318,6 +318,24 @@ pub fn CapturedClientResultTransformation::advance(
 }
 
 ///|
+/// Advance one bounded Wait slice and finish the original export in that
+/// same slice when the transformation is ready.
+pub fn CapturedClientResultTransformation::advance_and_finish(
+  self : CapturedClientResultTransformation,
+  quantum : Int,
+) -> Result[PublicationOutputExport?, CapturedClientResultTransformationIssue] {
+  self
+  .advance(quantum)
+  .bind(progress => {
+    if progress.0 {
+      self.finish().map(stream => Some(stream))
+    } else {
+      Ok(None)
+    }
+  })
+}
+
+///|
 /// Preserve work consumed by a failed poll. The original transport meters
 /// this delta before interpreting the semantic refusal or cancelling custody.
 pub fn CapturedClientResultTransformation::advance_progress(

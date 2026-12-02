@@ -13,6 +13,26 @@ import {
 }
 
 // Values
+pub const PUBLICATION_STORE_CONTRACT_NAMESPACE : String = "publication_contract"
+
+pub const PUBLICATION_STORE_CONTRACT_POINTER_BYTES : Int = 71
+
+pub const PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE : String = "delivery_attempt"
+
+pub const PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE : String = "delivery_record_head"
+
+pub const PUBLICATION_STORE_GRANT_USAGE_NAMESPACE : String = "result_read_grant_usage"
+
+pub const PUBLICATION_STORE_INDEX_NAMESPACE : String = "public_index"
+
+pub const PUBLICATION_STORE_MAX_WINDOW_BYTES : Int = 1048704
+
+pub const PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE : String = "client_local_read_evidence"
+
+pub const PUBLICATION_STORE_SCHEMA_NAMESPACE : String = "result_schema"
+
+pub const PUBLICATION_STORE_WINDOW_TARGET_BYTES : Int = 65536
+
 pub fn admit_captured_effect_dependency_body(String, String?, String, Int, Int, Int) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
 pub fn admit_captured_effect_dependency_inventory(String, Array[CapturedEffectDependencyBody], CapturedEffectDependencyLimits, Int, Int) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue]
@@ -87,7 +107,7 @@ pub fn admit_interactive_run_evidence_value(String, @canonical_json.CanonicalVal
 
 pub fn admit_local_effect_dependency_body(String, String, Int, Int, Int) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
-pub fn admit_local_sdk_result_read_selection(String, String, String, connection? : String, permits_accepted_run_policy? : Bool) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue]
+pub fn admit_local_sdk_result_read_selection(String, String, String, principal? : String, connection? : String, permits_accepted_run_policy? : Bool, requested_named? : Bool) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue]
 
 pub fn admit_model_source_observation(RunEvidenceValue, RunEvidenceValue, String, String, String, String, String, String) -> Result[ModelSourceObservation, RunEvidenceValueIssue]
 
@@ -98,6 +118,8 @@ pub fn admit_prepared_effect_preview_dispatch(PreparedEffectPreviewDispatch) -> 
 pub fn admit_publication_contract(String, String, Int, Int, Int) -> Result[PublicationContract, PublicationContractIssue]
 
 pub fn admit_publication_effect_dependency_body(String, String, Int, Int, Int) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
+
+pub fn admit_publication_store_contract_pointer(Bytes) -> String?
 
 pub fn admit_result_definition(String, Int, Int, Int) -> Result[ResultDefinition, ResultDefinitionIssue]
 
@@ -130,6 +152,8 @@ pub fn authored_effect_preview_identity(AuthoredEffectPreview) -> EffectPreviewI
 pub fn authored_effect_preview_retained_inventory(AuthoredEffectPreview) -> EffectPreviewIdentityConstructionInventory?
 
 pub fn authored_effect_preview_usage(AuthoredEffectPreview) -> (Int, Int, Int)
+
+pub fn authorize_local_publication_namespace(PublicationPublisherAuthorization) -> Bool
 
 pub fn begin_result_access_progress() -> ResultAccessProgress
 
@@ -389,11 +413,15 @@ pub fn content_serialization_profile_work(ContentSerializationProfile) -> Int
 
 pub fn decode_private_evidence_envelope(Bytes) -> Bytes?
 
+pub fn delivery_attempt_lookup_matches_evidence(PublicationContract, PublicationContract, PublicationContract, DeliveryAttemptLookupScope, String, String, String) -> Result[Bool, DeliveryIssuanceIssue]
+
 pub fn delivery_attempt_lookup_matches_scope(PublicationContract, PublicationContract, DeliveryAttemptLookupScope) -> Result[Bool, DeliveryIssuanceIssue]
 
 pub fn delivery_attempt_read_grant_cid(PublicationContract) -> Result[String, DeliveryIssuanceIssue]
 
 pub fn delivery_attempt_requested_at(PublicationContract) -> Result[String, DeliveryIssuanceIssue]
+
+pub fn delivery_attempt_storage_key(String) -> String
 
 pub fn delivery_failure_terminal_action_code(DeliveryFailureTerminalAction) -> Int
 
@@ -414,6 +442,8 @@ pub fn derive_effect_preview_identities(String, Int, Int, Int) -> Result[(String
 pub fn derive_effect_preview_row_identities(String, Int, Int, Int) -> Result[Array[Array[String]], EffectPreviewIdentityIssue]
 
 pub fn describe_committed_result(PublicationContract, PublicationContract, String, Array[PublicationContract], PublicationContract, String, String, Int, Int, Int) -> Result[String, DeliveryIssuanceIssue]
+
+pub fn[T, E] drive_publication_publisher_request(PublicationContract, String, () -> Bool, (PublicationPublisherAuthorization) -> Bool, (PublicationPublisherIssue) -> E, () -> Result[(PublicationContract, PublicationContract, T)?, E], () -> Result[PublicationContract, E], (PublicationPublisherPort, PublicationContract) -> Result[T, E]) -> Result[T, E]
 
 pub fn durable_payload_failure_action_code(DurablePayloadFailureAction) -> Int
 
@@ -757,7 +787,7 @@ pub fn issue_local_effect_write_confirmation_receipt(PublicationContract, RunEvi
 
 pub fn issue_local_result_occurrence_evidence(String, String, String, String, Array[String], String, String, String, String, Int, Int, Int) -> Result[ResultOrderingEvidence, ResultEvidenceIssuanceIssue]
 
-pub fn issue_local_sdk_result_read_selection(String, String, scope? : LocalSDKResultReadScope, connection? : String, accepted_run_policy? : Bool) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue]
+pub fn issue_local_sdk_result_read_selection(String, String, scope? : LocalSDKResultReadScope, principal? : String, connection? : String, accepted_run_policy? : Bool) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue]
 
 pub fn issue_lookup_request_key_set(String, String, Array[(String, @value_contract.Contract)], Array[Array[@value_admission.CheckedValue]], Int, Int, Int) -> Result[PublicationContract, AcquisitionRelationIssue]
 
@@ -819,6 +849,8 @@ pub fn local_model_observation_matches_outcome(CapturedEffectDependencyBody, Str
 
 pub fn local_result_metadata_construction_geometry(String, String, String, String, String, Array[String], String, String, String, String, String, Int, Int, Int, Int) -> Result[Array[@encode_core.EncodingConstructionGeometry], ResultEvidenceIssuanceIssue]
 
+pub fn local_sdk_requested_named_result_read_candidate_connection(Bytes) -> String?
+
 pub fn local_sdk_result_read_selection_accepts_name(LocalSDKResultReadSelection, String) -> Bool
 
 pub fn local_sdk_result_read_selection_cid(LocalSDKResultReadSelection) -> String
@@ -830,6 +862,8 @@ pub fn local_sdk_result_read_selection_parameters(LocalSDKResultReadSelection) -
 pub fn local_sdk_result_read_selection_uses_accepted_run_policy(LocalSDKResultReadSelection) -> Bool
 
 pub fn local_sdk_result_read_selection_uses_installed_result_authority(LocalSDKResultReadSelection) -> Bool
+
+pub fn local_sdk_result_read_selection_uses_requested_named_authority(LocalSDKResultReadSelection) -> Bool
 
 pub fn local_sdk_result_read_selection_wire(LocalSDKResultReadSelection) -> String
 
@@ -1045,6 +1079,8 @@ pub fn prepare_result_definition(String, String) -> Result[ResultDefinition, Res
 
 pub fn prepare_result_delivery_serializer(String, String, Array[String], Int, Int, Int) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
 
+pub fn prepare_result_delivery_success(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int, String, String, Int, Int, Int) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue]
+
 pub fn prepare_result_material_holds_step(ResultMaterialHolds, String, String) -> Result[ResultMaterialHolds, ResultMaterialHoldIssue]
 
 pub fn prepare_result_material_schema(String, Array[String], Int, Int, Int, Int) -> Result[ResultMaterialSchema, ResultMaterialIssue]
@@ -1167,6 +1203,20 @@ pub fn publication_snapshot_state(PublicationSnapshot) -> PublicationSnapshotSta
 
 pub fn publication_snapshot_state_text(PublicationSnapshot) -> String
 
+pub fn publication_store_contract_pointer(PublicationContract) -> Bytes
+
+pub fn publication_store_first_delivery_mutations((String, Bytes), PublicationContract, PublicationContract, PublicationContract, Int64?, DeliveryGrantUsageClaim) -> Array[(String, String, Int64?, Bytes)]
+
+pub fn publication_store_first_delivery_revision(Int, Int64, Int64?) -> Int64
+
+pub fn publication_store_index_row(PublicationContract, Int, Int, Int) -> Result[(String, Bytes), PublicationCommitIssuanceIssue]
+
+pub fn publication_store_terminal_proposal(PublicationContract, PublicationContract, PublicationContract, PublicationContract?) -> PublicationStoreTerminalProposal
+
+pub fn publication_store_window_row(PublicationStoreWindowKind, String, String) -> PublicationStoreWindowRow?
+
+pub fn publication_store_window_row_extent(PublicationStoreWindowRow) -> Int
+
 pub fn publication_unknown_retry_action_code(PublicationUnknownRetryAction) -> Int
 
 pub fn publication_validation_plan_inventory(PublicationValidationPlan) -> (Int, Int, Int, Int, Int, Int, Int)?
@@ -1193,9 +1243,9 @@ pub fn read_model_raw_response_store_plaintext(BoundModelRawResponse, Bytes, Int
 
 pub fn read_profile_uses_installed_rows(PublicationContract) -> Bool
 
-pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
+pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int) -> Result[Bytes?, E])?, fund_capture? : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)?, fund_inventory? : (Int, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
-pub fn[E] read_stored_effect_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, String) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
+pub fn[E] read_stored_effect_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, String, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
 pub fn readmit_captured_generated_content_observation(PublicationContract, PublicationContract, RunEvidenceValue, String, String, String, Int, StoredGeneratedContentReference, @value_admission.CheckedValue) -> Result[BoundContentGeneration, RunEvidenceValueIssue]
 
@@ -1289,6 +1339,8 @@ pub fn result_read_extended_availability(PublicationContract, String, Publicatio
 
 pub fn result_read_grant_allows_bytes(PublicationContract, Int) -> Bool
 
+pub fn result_read_grant_matches_evidence(PublicationContract, String, String, String) -> Bool
+
 pub fn result_read_grant_valid_at(PublicationContract, String) -> Bool
 
 pub fn result_read_retention_policy_cid(PublicationContract, String) -> Result[String, DeliveryIssuanceIssue]
@@ -1358,6 +1410,8 @@ pub fn run_publication_start_current(RunPublicationAdmission, PublicationContrac
 pub fn run_publication_template_cid(RunPublicationAdmission) -> String
 
 pub fn run_state_observation_construction_inventory(Int, Int, Int) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
+
+pub fn run_state_wire_with_control(String, Int, Bool, Bool, Bool, Bool, Int, Int, Int) -> Result[String, RunStateObservationIssue]
 
 pub fn run_wait_ready(String, Int64?, Int, Int, Int) -> Result[Bool, RunWaitIssue]
 
@@ -1802,6 +1856,12 @@ pub(all) enum DeliverySerializationIssue {
   DeliverySerializationClosed
 } derive(Eq, @debug.Debug)
 
+pub(all) enum DeliverySinkFailureObservation {
+  NoOffer
+  OfferNotInvoked
+  InvokedOfferFailed(Int, Int?)
+}
+
 type DeliverySinkProgress
 pub fn DeliverySinkProgress::confirm_chunk(Self) -> Result[Int64, DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::confirm_finished(Self) -> Result[DeliverySinkSummary, DeliverySinkProgressIssue]
@@ -1809,6 +1869,7 @@ pub fn DeliverySinkProgress::confirmed_bytes(Self) -> Int64
 pub fn DeliverySinkProgress::fail(Self) -> Result[Int64, DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::fail_chunk(Self, Int) -> Result[Int64, DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::observe_empty_output(Self) -> Result[Int64, DeliverySinkProgressIssue]
+pub fn DeliverySinkProgress::observe_failure(Self, DeliverySinkFailureObservation) -> Result[(Int64, Int?), DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::offer(Self, Bytes, Bool) -> Result[Unit, DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::prepare_next(Self) -> Result[Unit, DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::stop_unaccepted_offer(Self) -> Result[(Int64, Int?), DeliverySinkProgressIssue]
@@ -2215,6 +2276,7 @@ pub(all) enum LocalSDKReadSelectionIssue {
 
 pub(all) enum LocalSDKResultReadScope {
   RequestedOriginal
+  RequestedNamedOriginal
   WorkerAnswer
 } derive(Eq, @debug.Debug)
 
@@ -2382,22 +2444,29 @@ pub(all) enum PublicationCommitIssue {
 type PublicationCommitPreparation
 pub fn PublicationCommitPreparation::advance(Self, Int) -> Result[(Bool, Int), PublicationCommitIssue]
 pub fn PublicationCommitPreparation::advance_observed_commit(Self, PublicationCommitReadView, Int) -> Result[(Bool, Int), PublicationCommitIssue]
+pub fn PublicationCommitPreparation::advance_stored_read(Self, PublicationCommitReadView?, Int, Int) -> PublicationStoredReadProgress
 pub fn PublicationCommitPreparation::begin_observed_commit(Self, PublicationCommitReadView, PublicationContract, PublicationContract, PublicationContract) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::cancel(Self) -> Unit
 pub fn PublicationCommitPreparation::finish(Self) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::finish_observed_commit(Self, PublicationCommitReadView) -> Result[PublicationContract, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::finish_view(Self) -> Result[PublicationCommitReadView, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::is_stored_effectful_read(Self, PublicationCommitReadView) -> Bool
+pub fn PublicationCommitPreparation::observed_result_limit(Self, PublicationCommitReadView, Int) -> Int
 pub fn PublicationCommitPreparation::observed_result_read_materials(Self, PublicationCommitReadView, String, Int) -> Result[ObservedResultReadMaterials, ObservedResultReadIssue]
 pub fn PublicationCommitPreparation::observed_run_state_wire(Self, PublicationCommitReadView, String, Int, Int, Int) -> Result[String, ObservedPublicationRunStateIssue]
+pub fn PublicationCommitPreparation::prepare_store_commit_rows(Self, PublicationCommitReadView, Array[String], Int, Int, Int) -> Result[PublicationCommitStoreRows, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::release_observed_commit(Self, PublicationCommitReadView) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::release_view(Self, PublicationCommitReadView) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_binding(Self, PublicationCommitReadView, Int) -> Result[PublicationContract, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_contract(Self, PublicationCommitReadView, Int) -> Result[PublicationContract, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_count(Self, PublicationCommitReadView) -> Result[Int, PublicationCommitIssue]
-pub fn PublicationCommitPreparation::view_inspected_index_reference(Self, PublicationCommitReadView, String, PublicationContract, Int) -> Result[String, PublicationCommitIssue]
+pub fn PublicationCommitPreparation::view_inspected_index_dependencies(Self, PublicationCommitReadView, String, PublicationContract) -> Result[(String, String), PublicationCommitIssue]
+pub fn PublicationCommitPreparation::view_store_contract_window(Self, PublicationCommitReadView, Int, Int) -> Result[(Array[PublicationStoreWindowRow], Int), PublicationCommitIssue]
 
 type PublicationCommitReadView
+
+type PublicationCommitStoreRows
+pub fn PublicationCommitStoreRows::visit(Self, (String, String, Bytes, Bool) -> Bool) -> Result[Unit, PublicationCommitIssue]
 
 type PublicationContract
 
@@ -2465,8 +2534,18 @@ pub(all) enum PublicationPublisherIssue {
   AccessDenied
 } derive(Eq, @debug.Debug)
 
+pub(all) enum PublicationPublisherPhysicalCommit[T, E] {
+  Committed(T)
+  DefiniteIndexConflict(E)
+  Refused(E)
+  Unknown(E)
+}
+
 type PublicationPublisherPort
+pub fn[T, E] PublicationPublisherPort::admit_physical_commit_result(Self, PublicationContract, PublicationContract, String, PublicationPublisherPhysicalCommit[T, E]) -> Result[PublicationPublisherPhysicalCommit[T, E], PublicationPublisherIssue]
 pub fn PublicationPublisherPort::check(Self, PublicationContract, PublicationContract, String, PublicationPublisherStage, PublicationContract?) -> Result[Unit, PublicationPublisherIssue]
+pub fn PublicationPublisherPort::check_observed_commit(Self, PublicationContract, PublicationContract, String, PublicationContract, PublicationContract) -> Result[Unit, PublicationPublisherIssue]
+pub fn[T, E] PublicationPublisherPort::drive_commit(Self, PublicationContract, PublicationContract, String, PublicationContract, (PublicationPublisherIssue) -> E, () -> PublicationPublisherPhysicalCommit[T, E], () -> Result[(PublicationContract, PublicationContract, T)?, E]) -> Result[T, E]
 
 pub(all) enum PublicationPublisherStage {
   Request
@@ -2526,6 +2605,37 @@ pub(all) enum PublicationSnapshotState {
   Failed
   Cancelled
 } derive(Eq, @debug.Debug)
+
+pub struct PublicationStoreTerminalProposal {
+  head_key : String
+  record : PublicationContract
+  receipt : PublicationContract?
+  // private fields
+}
+pub fn PublicationStoreTerminalProposal::contract_keys(Self) -> Array[String]
+pub fn PublicationStoreTerminalProposal::matches(Self, PublicationContract, PublicationContract?) -> Bool
+pub fn PublicationStoreTerminalProposal::mutations(Self) -> Array[(String, String, Int64?, Bytes)]
+pub fn PublicationStoreTerminalProposal::streaming_head(Self) -> (String, Int64, Bytes)
+pub fn PublicationStoreTerminalProposal::streaming_head_bytes(Self) -> Int
+
+pub(all) enum PublicationStoreWindowKind {
+  ContractWire
+  ResultSchemaWire
+  ScopeIndexPointer
+}
+
+pub(all) struct PublicationStoreWindowRow {
+  kind : PublicationStoreWindowKind
+  key : String
+  wire : String
+  wire_bytes : Int
+}
+
+pub(all) enum PublicationStoredReadProgress {
+  StoredReadPending(PublicationCommitReadView?, Int)
+  StoredReadAwaitingCurrent(PublicationCommitReadView)
+  StoredReadRefused(PublicationCommitReadView?, Bool, Bool)
+}
 
 pub(all) enum PublicationTransitionIssue {
   WrongContract
@@ -2844,6 +2954,7 @@ pub(all) enum RunStateIssue {
 } derive(Eq, @debug.Debug)
 
 type RunStateObservation
+pub fn RunStateObservation::control_revision_and_stop(Self) -> (Int64, Bool)?
 pub fn RunStateObservation::key(Self) -> String
 pub fn RunStateObservation::next_revision(Self, String?, Int64) -> Result[Int64, RunStateObservationIssue]
 pub fn RunStateObservation::wire(Self, Int64) -> Result[String, RunStateObservationIssue]

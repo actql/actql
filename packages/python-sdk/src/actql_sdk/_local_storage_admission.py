@@ -70,7 +70,7 @@ def _sidecar(path: Path) -> _Stamp | None:
         return None
     if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
             or info.st_mode & 0o077):
-        raise ValueError('Original Local rollback sidecar is unavailable')
+        raise ValueError('Original Local SQLite file is unavailable')
     return _stamp(info)
 
 
@@ -110,19 +110,23 @@ def _canonical_nonnegative_counter(value: bytes) -> bool:
 
 
 def _check_snapshot_catalog(path: Path, inspection: _CatalogInspection, *,
-                            writable: bool, retained: bool, ordinary: bool) -> None:
+                            writable: bool, retained: bool, ordinary: bool,
+                            immutable: bool = False, publication: bool = False) -> None:
     mode = 'rw' if writable else 'ro'
-    connection = sqlite3.connect(path.as_uri() + '?mode=' + mode, uri=True,
+    uri = path.as_uri() + '?mode=' + mode
+    if immutable:
+        uri += '&immutable=1'
+    connection = sqlite3.connect(uri, uri=True,
                                  isolation_level=None, timeout=0.0,
                                  factory=_TrackedSQLiteConnection, cached_statements=_SQLITE_STATEMENT_CACHE)
     with inspection.hold(connection.close):
-        database = _SQLiteByteDatabase(connection)
+        database = _SQLiteByteDatabase(connection, publication=publication)
         database.begin_read()
-        if connection.execute('PRAGMA main.user_version').fetchone() != (0,):
+        if not ordinary and connection.execute('PRAGMA main.user_version').fetchone() != (0,):
             raise ValueError('Unsupported Local rollback Store generation')
         database._journal_schema()
         database.require_usage_mode(retained)
-        if ordinary:
+        if ordinary and not publication:
             issued_generation, issued = _initial_sdk_counter(
                 database, 'namespace:31:client_submitted_intent_custody:issued', 19)
             usage_generation, usage = _initial_sdk_counter(
@@ -137,7 +141,8 @@ def _check_snapshot_catalog(path: Path, inspection: _CatalogInspection, *,
 
 def inspect_retained_catalog(path: Path, parent: tuple[int, int],
                              generation: tuple[int, int], limit: int,
-                             inspection: _CatalogInspection, *, retained: bool, ordinary: bool) -> Callable[[], None]:
+                             inspection: _CatalogInspection, *, retained: bool, ordinary: bool,
+                             publication: bool = False) -> Callable[[], None]:
     journal = path.with_name(path.name + '-journal')
     wal = path.with_name(path.name + '-wal')
     shared_memory = path.with_name(path.name + '-shm')
@@ -152,13 +157,42 @@ def inspect_retained_catalog(path: Path, parent: tuple[int, int],
         return (directory, database, _sidecar(journal), _sidecar(wal), _sidecar(shared_memory))
 
     acquired = observe()
-    if acquired[3] is not None or acquired[4] is not None:
-        raise ValueError('Unsupported WAL sidecars for original Local rollback Store')
 
     def same_original() -> None:
         if observe() != acquired:
             raise ValueError('Original Local Store changed during retained inspection')
 
+    if ordinary:
+        if acquired[2] is not None:
+            raise ValueError('Unknown Local physical storage format')
+        retained_wal = acquired[3]
+        if retained_wal is None or retained_wal[4] == 0:
+            _check_snapshot_catalog(path, inspection, writable=False, retained=retained,
+                                    ordinary=True, immutable=True, publication=publication)
+        else:
+            if acquired[1][4] + retained_wal[4] > limit:
+                raise ValueError('Original Local SQLite inspection extent exceeded')
+            # Even a read-only SQLite connection can modify the original SHM.
+            # Replay committed WAL frames in isolation and rebuild only the
+            # copy's index. The product root owns the original files.
+            temporary = TemporaryDirectory(prefix='actql-local-catalog-')
+            with inspection.hold(temporary.cleanup):
+                copy = Path(temporary.name) / 'original.sqlite3'
+                copy_wal = copy.with_name(copy.name + '-wal')
+                for original, stamp, target in ((path, acquired[1], copy),
+                                                 (wal, retained_wal, copy_wal)):
+                    descriptor = os.open(original,
+                        os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+                    with inspection.hold(lambda: os.close(descriptor)):
+                        _copy_exact(descriptor, stamp, target, inspection)
+                same_original()
+                _check_snapshot_catalog(copy, inspection, writable=True, retained=retained,
+                                        ordinary=True, publication=publication)
+        same_original()
+        return same_original
+
+    if acquired[3] is not None or acquired[4] is not None:
+        raise ValueError('Unsupported WAL sidecars for original Local rollback Store')
     try:
         _check_snapshot_catalog(path, inspection, writable=False, retained=retained, ordinary=ordinary)
     except sqlite3.OperationalError as error:

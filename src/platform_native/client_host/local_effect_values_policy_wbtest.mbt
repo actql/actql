@@ -123,6 +123,49 @@ fn effect_values_policy_test_prepared(
     prepare_native_client_submission_reference(epoch, nonce),
     "reference",
   )
+  let configuration = effect_values_policy_test_ok(
+    host.configuration(),
+    "configuration",
+  )
+  let (intent, preparation, request, allowed, definition, issued) = effect_values_policy_original_test_input(
+    reference,
+    scope,
+    configuration.configuration_cid(),
+    nonce,
+    created_at,
+    valid_until,
+  )
+  effect_values_policy_test_ok(
+    host.journal.record_submitted_intent(
+      host.epoch,
+      reference,
+      intent,
+      scope,
+      true,
+      1001.0,
+    ),
+    "intent.save",
+  )
+  |> ignore
+  (reference, preparation, request, allowed, definition, issued)
+}
+
+///|
+fn effect_values_policy_original_test_input(
+  reference : NativeClientSubmissionReference,
+  scope : String,
+  configuration_cid : String,
+  nonce : String,
+  created_at : String,
+  valid_until : String,
+) -> (
+  @host.ClientSubmittedIntent,
+  NativeClientSubmittedPreparation,
+  @host.ClientRequestIdentity,
+  @host.ClientEffectAllowedRun,
+  @publication.PublicationContract,
+  @host.ClientEffectIssuedNormalizationMaterials,
+) raise {
   let intent = effect_values_policy_test_ok(
     @host.prepare_client_submitted_intent(
       "{\"kind\":\"program\",\"input\":" +
@@ -156,16 +199,9 @@ fn effect_values_policy_test_prepared(
     ),
     "compilation",
   )
-  let configuration = effect_values_policy_test_ok(
-    host.configuration(),
-    "configuration",
-  )
   let allowed = effect_values_policy_test_ok(
     @host.issue_client_effect_allowed_run(
-      compilation,
-      scope,
-      configuration.configuration_cid(),
-      valid_until,
+      compilation, scope, configuration_cid, valid_until,
     ),
     "allowed",
   )
@@ -193,19 +229,7 @@ fn effect_values_policy_test_prepared(
     ),
     "materials",
   )
-  effect_values_policy_test_ok(
-    host.journal.record_submitted_intent(
-      host.epoch,
-      reference,
-      intent,
-      scope,
-      true,
-      1001.0,
-    ),
-    "intent.save",
-  )
-  |> ignore
-  (reference, preparation, request, allowed, definition, issued)
+  (intent, preparation, request, allowed, definition, issued)
 }
 
 ///|

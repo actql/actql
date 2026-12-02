@@ -10,6 +10,7 @@ pub struct ClientSavedRunStateUpdate {
   revision : Int64
   body : Bytes
   state_wire : String
+  original_read : (ClientJournalOriginalDataStamp, Int64)?
 }
 
 ///|
@@ -32,6 +33,7 @@ pub fn prepare_client_saved_run_state_update(
   definition : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
   state_wire : String,
+  original_read? : (ClientJournalOriginalDataStamp, Int64)? = None,
 ) -> Result[ClientSavedRunStateUpdate, ClientSavedRunStateUpdateIssue] {
   prepare_client_run_state_update_body(
     snapshot,
@@ -39,6 +41,7 @@ pub fn prepare_client_saved_run_state_update(
     definition,
     Some(manifest),
     state_wire,
+    original_read~,
   )
 }
 
@@ -67,7 +70,13 @@ fn prepare_client_run_state_update_body(
   definition : @publication.PublicationContract,
   manifest : @publication.PublicationContract?,
   state_wire : String,
+  original_read? : (ClientJournalOriginalDataStamp, Int64)? = None,
+  row_construction_funded? : Bool = false,
 ) -> Result[ClientSavedRunStateUpdate, ClientSavedRunStateUpdateIssue] {
+  let original_read = match original_read {
+    Some((stamp, reader)) if reader > 0L && stamp.is_current() => original_read
+    _ => None
+  }
   guard snapshot.inspection is Some(original) &&
     snapshot.run is Some(_) &&
     snapshot.record.run_admission is Some(_) else {
@@ -139,6 +148,7 @@ fn prepare_client_run_state_update_body(
       revision: snapshot.submission.revision,
       body: snapshot.submission.body,
       state_wire: state.state_wire(),
+      original_read,
     })
   }
   if snapshot.submission.revision == 9223372036854775807L {
@@ -174,6 +184,12 @@ fn prepare_client_run_state_update_body(
       run_admission=record.run_admission,
       run_state_original=Some(state.wire()),
       run_state_observation=Some((next, Some(observation.key()))),
+      before_construction=if row_construction_funded {
+        // The storage owner already reserved the full bounded writer and output.
+        Some((_, _, _) => Ok(()))
+      } else {
+        None
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))
@@ -187,6 +203,7 @@ fn prepare_client_run_state_update_body(
     revision: snapshot.submission.revision + 1L,
     body,
     state_wire: state.state_wire(),
+    original_read,
   })
 }
 
@@ -203,6 +220,19 @@ pub fn client_saved_run_state_update_candidate_wire(
   update : ClientSavedRunStateUpdate,
 ) -> String {
   update.state_wire
+}
+
+///|
+/// Only the source Read which constructed this update can vouch for its
+/// predecessor before that Read returns. This is neither a Write nor an ACK.
+pub fn ClientSavedRunStateUpdate::matches_original_read(
+  self : ClientSavedRunStateUpdate,
+  stamp : ClientJournalOriginalDataStamp,
+  reader : Int64,
+) -> Bool {
+  self.original_read is Some((observed, original_reader)) &&
+  original_reader == reader &&
+  observed.same_original_data(stamp)
 }
 
 ///|

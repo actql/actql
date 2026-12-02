@@ -1,3 +1,4 @@
+import {bindNodeResultAccess, bindNodeResultDelivery} from './result-access.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import './deferred-ingress-original-snapshot.test.mjs';
@@ -143,7 +144,7 @@ async function localDelivery(t, {signal, maxRowBytes = 1024,
         });
       },
     });
-  const response = authorizedLocalResultFrames(fixture.service, {
+  const response = authorizedLocalResultFrames(bindNodeResultDelivery(fixture.service), {
     indexKey: {namespaceId: 'namespace', authorityScopeCid: cid('a'),
       runDefinitionCid: cid('9')},
     principalId: 'principal', purpose: 'download', resultName: 'answer',
@@ -195,7 +196,7 @@ test('public SDK abort releases a paused Local physical reader without another n
     createNodeInProcessClientHost({authenticate: () => 'principal',
       authorizeConnection: () => true, negotiate: () => profile,
       attach: () => ({ref: boundRef, durability: 'volatile', revision: 1}),
-      resultService: f.service, maxRowBytes: 1024}));
+      ...bindNodeResultAccess(f.service), maxRowBytes: 1024}));
   t.after(() => client.close());
   const controller = new AbortController();
   const reader = (await client.attach(boundRef)).result('answer')
@@ -236,7 +237,7 @@ for (const kind of ['rows', 'batches']) {
     const port = createNodeInProcessClientHost({authenticate: () => 'principal',
       authorizeConnection: () => true, negotiate: () => profile,
       attach: () => ({ref: boundRef, durability: 'volatile', revision: 1}),
-      resultService: f.service, maxRowBytes: 1024});
+      ...bindNodeResultAccess(f.service), maxRowBytes: 1024});
     const first = await connectInProcess({mode: 'local', owner: 'local'}, port);
     const second = await connectInProcess({mode: 'local', owner: 'local'}, port);
     t.after(async () => {await first.close(); await second.close();});
@@ -269,7 +270,7 @@ test('public Client close retries retained delivery records without reopening th
     createNodeInProcessClientHost({authenticate: () => 'principal',
       authorizeConnection: () => true, negotiate: () => profile,
       attach: () => ({ref: boundRef, durability: 'volatile', revision: 1}),
-      resultService: f.service, maxRowBytes: 1024}));
+      ...bindNodeResultAccess(f.service), maxRowBytes: 1024}));
   t.after(async () => {blocked = false; await client.close();});
   const reader = (await client.attach(boundRef)).result('answer').rows();
   const iterator = reader[Symbol.asyncIterator]();

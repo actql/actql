@@ -13,8 +13,8 @@ import test_local_saved_admission_caller as saved_fixture
 
 
 def completed(counts, kind, original):
-    def observe(*args):
-        result = original(*args)
+    def observe(*args, **kwargs):
+        result = original(*args, **kwargs)
         counts[kind] += 1
         return result
     return observe
@@ -23,13 +23,13 @@ def completed(counts, kind, original):
 class SameReaderCurrentTests(unittest.TestCase):
     fixture = host_fixture.OriginalHostBindingTests.fixture
 
-    def test_actual_host_reader_keeps_both_sql_fences_and_observes_each_file_once(self):
+    def test_actual_host_reader_keeps_both_snapshot_checks_and_observes_each_file_once(self):
         observations = {}
         for mode in ('separate-reference', 'same-observer'):
             fixture = self.fixture()
             _, store, core, _, source, state, _, _, _, _, binding = fixture
             callbacks = core._journal_callbacks(binding._current.ticket)
-            counts = {'file': 0, 'sqlRows': 0, 'completeFences': 0}
+            counts = {'file': 0, 'snapshots': 0, 'completeFences': 0}
 
             def consume(_current):
                 reader = callbacks.reader
@@ -44,12 +44,12 @@ class SameReaderCurrentTests(unittest.TestCase):
                     self.assertEqual(callbacks.check_current(), 0)
                 observations[mode] = {key: counts[key] - before[key] for key in before}
 
-            with patch.object(source._root, 'observe_original',
-                              side_effect=completed(counts, 'file', source._root.observe_original)), \
-                    patch.object(state._root, 'observe_original',
-                                 side_effect=completed(counts, 'file', state._root.observe_original)), \
-                    patch.object(type(store._physical), 'read_row', autospec=True,
-                                 side_effect=completed(counts, 'sqlRows', type(store._physical).read_row)), \
+            with patch.object(source._root, '_validate_original_member',
+                              side_effect=completed(counts, 'file', source._root._validate_original_member)), \
+                    patch.object(state._root, '_validate_original_member',
+                                 side_effect=completed(counts, 'file', state._root._validate_original_member)), \
+                    patch.object(type(store._physical), '_snapshot_identity', autospec=True,
+                                 side_effect=completed(counts, 'snapshots', type(store._physical)._snapshot_identity)), \
                     patch.object(store, '_fences_match_locked',
                                  side_effect=completed(counts, 'completeFences', store._fences_match_locked)):
                 changes = store._connection.total_changes
@@ -58,8 +58,8 @@ class SameReaderCurrentTests(unittest.TestCase):
             self.assertIsNone(callbacks.reader)
             self.assertTrue(binding.close())
         self.assertEqual(observations, {
-            'separate-reference': {'file': 12, 'sqlRows': 8, 'completeFences': 2},
-            'same-observer': {'file': 6, 'sqlRows': 8, 'completeFences': 2},
+            'separate-reference': {'file': 12, 'snapshots': 2, 'completeFences': 0},
+            'same-observer': {'file': 6, 'snapshots': 2, 'completeFences': 0},
         })
         print(json.dumps({'completed_public_host_checks': observations, 'writes': 0}))
 
@@ -70,7 +70,7 @@ class SameReaderCurrentTests(unittest.TestCase):
             host, core, run, _, admission = helper.host(Path(directory))
             binding, store = host._installation.binding, host._installation._store
             source, state = binding._source, binding._state
-            counts = {'file': 0, 'sqlRows': 0, 'completeFences': 0}
+            counts = {'file': 0, 'snapshots': 0, 'completeFences': 0}
             checks = []
             actual_call = core._call
 
@@ -85,19 +85,19 @@ class SameReaderCurrentTests(unittest.TestCase):
                 return actual_call(family, name, *args)
 
             core._call = call
-            with patch.object(source._root, 'observe_original',
-                              side_effect=completed(counts, 'file', source._root.observe_original)), \
-                    patch.object(state._root, 'observe_original',
-                                 side_effect=completed(counts, 'file', state._root.observe_original)), \
-                    patch.object(type(store._physical), 'read_row', autospec=True,
-                                 side_effect=completed(counts, 'sqlRows', type(store._physical).read_row)), \
+            with patch.object(source._root, '_validate_original_member',
+                              side_effect=completed(counts, 'file', source._root._validate_original_member)), \
+                    patch.object(state._root, '_validate_original_member',
+                                 side_effect=completed(counts, 'file', state._root._validate_original_member)), \
+                    patch.object(type(store._physical), '_snapshot_identity', autospec=True,
+                                 side_effect=completed(counts, 'snapshots', type(store._physical)._snapshot_identity)), \
                     patch.object(store, '_fences_match_locked',
                                  side_effect=completed(counts, 'completeFences', store._fences_match_locked)):
                 changes = store._connection.total_changes
                 self.assertEqual(host._read_original_saved_admission(run), admission)
                 self.assertEqual(store._connection.total_changes, changes)
             # Inspect plus first/copy/final lengths each enter the actual callback.
-            self.assertEqual(checks, [{'file': 25, 'sqlRows': 18, 'completeFences': 2}] * 4)
+            self.assertEqual(checks, [{'file': 11, 'snapshots': 2, 'completeFences': 0}] * 4)
             self.assertFalse(host._admission_observations)
             self.assertFalse(host._journal_outputs)
             self.assertIs(host._run_rows[0][0], run)
@@ -193,8 +193,10 @@ class SameReaderCurrentTests(unittest.TestCase):
         def current():
             binding._current_observer()
             if changing[0]:
-                store._connection.execute('UPDATE core_bytes SET payload=? WHERE key=?',
-                                          (b'changed-original', key))
+                changed = store._connection.execute(
+                    'UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                    (b'changed-original', 'client_local_settings', 'manifest'))
+                self.assertEqual(changed.rowcount, 1)
 
         def inspect(reader):
             changing[0] = True

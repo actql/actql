@@ -8,9 +8,15 @@ import {
 // Values
 pub const PUBLICATION_PAYLOAD_ALLOCATION_FILE : String = "payload"
 
+pub const PUBLICATION_PAYLOAD_NAMESPACE : String = "publication_payload"
+
+pub fn acknowledge_publication_payload_transition(PublicationPayloadTransition, String, String, Int64, PublicationPayloadTransitionAcknowledgement) -> Result[PublicationPayloadRecord, PublicationPayloadIssue]
+
 pub fn admit_durable_publication_payload_record(Bytes) -> Result[DurablePublicationPayloadRecord, PublicationPayloadIssue]
 
 pub fn admit_observed_publication_payload_allocation(PublicationPayloadRequest, String, String, String, Int64, Bytes) -> Result[PublicationPayloadAllocationObservation, PublicationPayloadIssue]
+
+pub fn admit_observed_publication_payload_record(String, Int64, Bytes) -> Result[DurablePublicationPayloadRecord, PublicationPayloadIssue]
 
 pub fn admit_publication_payload_allocation(PublicationPayloadRequest, Bytes) -> Result[PublicationPayloadAllocation, PublicationPayloadIssue]
 
@@ -146,6 +152,8 @@ pub fn publication_payload_transition_expected_revision(PublicationPayloadTransi
 
 pub fn publication_payload_transition_material_identity(PublicationPayloadTransition) -> String
 
+pub fn publication_payload_transition_store_authority(PublicationPayloadTransition) -> String
+
 pub fn restore_durable_publication_payload_record(DurablePublicationPayloadRecord) -> Result[PublicationPayloadRecord, PublicationPayloadIssue]
 
 pub fn validate_publication_payload_allocation_write(PublicationPayloadAllocationWrite) -> Result[Unit, PublicationPayloadIssue]
@@ -196,6 +204,13 @@ pub(all) enum PublicationPayloadState {
 } derive(Eq, @debug.Debug)
 
 type PublicationPayloadTransition
+
+pub(all) enum PublicationPayloadTransitionAcknowledgement {
+  WriteReturned
+  ExactWriteSuccessorObserved
+  ReconciliationObserved(DurablePublicationPayloadRecord)
+  ConfirmedSuccessorObserved(DurablePublicationPayloadRecord)
+}
 
 // Type aliases
 

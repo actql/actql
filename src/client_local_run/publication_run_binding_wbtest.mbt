@@ -43,15 +43,12 @@ fn publication_binding_fixture(
     store,
     () => Ok(current.val),
   ).unwrap()
-  let scope = "sha256:" +
-    @sha.hex(
-      @host.client_local_adopted_authority_scope_body(
-        material,
-        store,
-        tuple().principal,
-        tuple().connection,
-      ).unwrap(),
-    )
+  let scope = @host.client_local_adopted_authority_scope_cid(
+    material,
+    store,
+    tuple().principal,
+    tuple().connection,
+  ).unwrap()
   let reference = @host.admit_client_submission_reference_record(
     submitted_rows_reference_wire.replace(
       old="sha256:" + "b".repeat(64),

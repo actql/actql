@@ -23,12 +23,12 @@ class StoredContractLookupTests(unittest.TestCase):
         outputs = {}
         state['reference'] = 0
         def call(family, name, *args):
-            if family == 'publication_commit_export' and name == 'produce_lookup_reference':
+            if family == 'publication_commit_export' and name == 'produce_lookup_dependencies':
                 calls.append((family, name, args))
                 self.assertEqual(args[1], 31)
                 if state['reference']:
                     return state['reference']
-                outputs[args[0]] = state.get('override', self.references[args[2]])
+                outputs[args[0]] = state.get('override', b'0' + b''.join(self.references))
                 return 0
             if family == 'publication_commit_export' and name == 'length' and args[0] in outputs:
                 return len(outputs[args[0]])
@@ -58,15 +58,18 @@ class StoredContractLookupTests(unittest.TestCase):
             received, sql = [], []
             store._connection.set_trace_callback(sql.append)
             def inspect(read):
-                for field in ('request', 'attempt'):
-                    projection.project_stored_contract_lookup_key(
-                        field, lambda key: read(key, lambda row: received.append(row)))
-                    self.assertEqual(projection.pending_outputs, ())
+                def consume(keys, exact):
+                    self.assertFalse(exact)
+                    read.dependencies(keys, received.extend)
+                projection.project_stored_dependencies(consume)
+                self.assertEqual(projection.pending_outputs, ())
             with projection.serialized():
                 store.inspect_publication_projected_attached(inspect, original, current=lambda: None)
             self.assertEqual(received, [StoredBytes(0, raw) for raw in self.bodies])
-            self.assertEqual([args[2] for _, name, args in calls if name == 'produce_lookup_reference'], [0, 1])
+            self.assertEqual([args[1:] for _, name, args in calls if name == 'produce_lookup_dependencies'], [(31,)])
             self.assertFalse(any(name in ('produce_material', 'produce_schema', 'produce_index_key') for _, name, _ in calls))
+            self.assertEqual(sum('MATERIALIZED' in query and self.references[0].decode() in query
+                                 and self.references[1].decode() in query for query in sql), 1)
             self.assertEqual(sql.count('BEGIN'), 1)
             self.assertEqual(sql.count('ROLLBACK'), 1)
             self.assertFalse(any(q.startswith(('INSERT', 'UPDATE', 'DELETE', 'COMMIT')) for q in sql))
@@ -79,15 +82,15 @@ class StoredContractLookupTests(unittest.TestCase):
                 with self.store(Path(directory) / 'core.sqlite') as store:
                     original = facts_fixture.ReaderFactsTests().original(store)
                     received = []
-                    def consume(row):
+                    def consume(rows):
                         if outcome == 'query_failed':
                             raise sqlite3.OperationalError('Original dependent query failed')
-                        received.append(row)
+                        received.extend(rows)
                     def inspect(read):
-                        projection.project_stored_contract_lookup_key('attempt', lambda key: read(key, consume))
+                        projection.project_stored_dependencies(lambda keys, _exact: read.dependencies(keys, consume))
                     if outcome == 'absent':
                         store.inspect_publication_projected_attached(inspect, original, current=lambda: None)
-                        self.assertEqual(received, [None])
+                        self.assertEqual(received, [None, None])
                         self.assertEqual(projection.pending_outputs, ())
                     else:
                         with self.assertRaises(sqlite3.OperationalError):
@@ -95,29 +98,27 @@ class StoredContractLookupTests(unittest.TestCase):
                         self.assertEqual(len(projection.pending_outputs), 1)
                         self.assertEqual(received, [])
                         with self.assertRaises(RuntimeError):
-                            projection.project_stored_contract_lookup_key('request', lambda _: None)
+                            projection.project_stored_dependencies(lambda *_: None)
                         self.assertTrue(projection.close())
                     self.assertFalse(store._connection.in_transaction)
                     self.assertIs(core._loans[7], parent)
-                    self.assertFalse(any(name in ('finish_commit', 'finish_observation', 'prepare_commit') for _, name, _ in calls))
+                    self.assertFalse(any(name in ('finish_commit', 'advance_wait_observation', 'prepare_commit') for _, name, _ in calls))
 
-    def test_invalid_field_parent_and_reference_bytes_cannot_select_physical_keys(self):
+    def test_invalid_packet_or_foreign_parent_cannot_select_physical_keys(self):
         core, parent, _, projection, calls, state = self.bridge()
-        for field in (True, 'index', 'identity', '', None):
-            with self.assertRaises(ValueError):
-                projection.project_stored_contract_lookup_key(field, lambda _: self.fail('Invalid field reached Store'))
-        self.assertEqual(calls, [])
         projection._publication = copy.copy(parent)
         with self.assertRaises(ValueError):
-            projection.project_stored_contract_lookup_key('request', lambda _: self.fail('Copied parent reached Store'))
+            projection.project_stored_dependencies(lambda *_: self.fail('Copied parent reached Store'))
         self.assertEqual(calls, [])
-        for raw in (b'e' * 64, b'sha256:' + b'g' * 64, b'sha256:' + b'E' * 64,
-                    b'sha256:' + b'f' * 64 + b'\n', b'namespace:12:public_index:' + b'e' * 64):
+        prefix = b'0' + self.references[0]
+        for raw in (b'2' + b''.join(self.references), prefix + b'e' * 64,
+                    prefix + b'sha256:' + b'g' * 64, prefix + b'sha256:' + b'E' * 64,
+                    prefix + b'sha256:' + b'f' * 64 + b'\n'):
             with self.subTest(raw=raw):
                 core, parent, _, projection, _, state = self.bridge()
                 state['override'] = raw
-                with self.assertRaises(LocalCoreError):
-                    projection.project_stored_contract_lookup_key('request', lambda _: self.fail('Bad Core address reached Store'))
+                with self.assertRaises((LocalCoreError, ValueError)):
+                    projection.project_stored_dependencies(lambda *_: self.fail('Bad Core address reached Store'))
                 self.assertEqual(len(projection.pending_outputs), 1)
                 self.assertTrue(projection.close())
 
@@ -129,17 +130,17 @@ class StoredContractLookupTests(unittest.TestCase):
                 if outcome == 'cleanup':
                     state['cleanup'] = False
                 with self.assertRaises(ValueError if outcome == 'consumer' else LocalCoreError):
-                    projection.project_stored_contract_lookup_key('attempt', lambda _: True if outcome == 'consumer' else None)
+                    projection.project_stored_dependencies(lambda *_: True if outcome == 'consumer' else None)
                 retained = projection.pending_outputs[0]
                 self.assertIs(core._loans[retained.ticket], retained)
                 with self.assertRaises(RuntimeError):
-                    projection.project_stored_contract_lookup_key('request', lambda _: None)
+                    projection.project_stored_dependencies(lambda *_: None)
                 state['cleanup'] = False
                 self.assertFalse(projection.close())
                 self.assertIs(projection.pending_outputs[0], retained)
                 state['cleanup'] = True
                 self.assertTrue(projection.close())
-                self.assertEqual([args[2] for _, name, args in calls if name == 'reserve_bounded'], [71])
+                self.assertEqual([args[2] for _, name, args in calls if name == 'reserve_bounded'], [143])
                 self.assertIs(core._loans[7], parent)
 
     def test_actual_file_current_rechecks_run_while_reference_loan_is_live(self):
@@ -171,13 +172,13 @@ class StoredContractLookupTests(unittest.TestCase):
                     def transaction():
                         with facts.serialized():
                             def inspect(read):
-                                projection.project_stored_contract_lookup_key(
-                                    'attempt', lambda key: read(key, lambda row: received.append(row)))
+                                projection.project_stored_dependencies(
+                                    lambda keys, _exact: read.dependencies(keys, received.extend))
                             store.inspect_publication_projected_attached(
                                 inspect, original, current=lambda: facts.before_lookup(publisher))
                     if outcome == 'success':
                         transaction()
-                        self.assertEqual(received, [StoredBytes(0, self.bodies[1])])
+                        self.assertEqual(received, [StoredBytes(0, raw) for raw in self.bodies])
                         self.assertEqual(projection.pending_outputs, ())
                     else:
                         with self.assertRaises(LocalFileError if outcome == 'mutate' else LocalCoreError):

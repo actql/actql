@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {summarizeCurrentness, type CurrentnessEvent} from './ordinary-currentness-observation.mjs';
-import {admittedReportedRows, compareOrdinaryReportedRows, ordinaryParityComparisonCases, readOrdinaryParityCorpus}
+import {verifyRetainedOrdinaryCurrentness} from './ordinary-currentness-readback.mjs';
+import {admittedLargeResult, admittedReportedRows, compareLargeResultFile, compareOrdinaryReportedRows,
+  ordinaryParityComparisonCases, readOrdinaryParityCorpus}
   from './ordinary-parity-cases.mjs';
 import {describeNativeClientCommand, readNativeWorkloadCounters, requireNativeSelectOneProcesses, selectNativeWorkloadSavedNames}
   from './ordinary-parity-workload-native.mjs';
@@ -163,10 +165,12 @@ test('the process supervisor binds fresh and Saved currentness to their original
       if (node) result.named = [{rowsFile}];
       else result.results = [{output: rowsFile}];
     }
-    if (control === 'reported-values' || control === 'missing-reported-delivery') {
+    if (control === 'reported-values' || control === 'missing-reported-delivery' || control === 'large-result') {
       const rowsFile = mode + '.json.0.rows.jsonl';
-      const original = '{"id":2,"score":23}\\n{"id":1,"score":12}\\n';
-      const delivered = mode === 'fresh' ? original : original.replace('23', '24');
+      const original = control === 'large-result'
+        ? '{"n":100}\\n' : '{"id":2,"score":23}\\n{"id":1,"score":12}\\n';
+      const delivered = mode === 'fresh' ? original
+        : control === 'large-result' ? original.replace('100', '101') : original.replace('23', '24');
       const digest = createHash('sha256').update(delivered).digest('hex');
       if (control !== 'missing-reported-delivery' || mode === 'fresh')
         writeFileSync(join(state, '..', rowsFile), delivered);
@@ -183,16 +187,18 @@ test('the process supervisor binds fresh and Saved currentness to their original
   `;
   const corpus = ordinaryParityComparisonCases(await readOrdinaryParityCorpus());
   const request = ordinaryWorkloadRequests(corpus, source, manifestDigests, 'compat-01')[0]!;
-  const requestBytes = Buffer.from(JSON.stringify(request));
+  const requestBytes = Buffer.from(JSON.stringify(request, null, 2) + '\n');
   const requestSha256 = hash(requestBytes);
-  async function observe(control: string, selected = request, reportedRows?: Workload['reportedRows']) {
+  async function observe(control: string, selected = request, reportedRows?: Workload['reportedRows'],
+    largeResult?: Workload['largeResult']) {
     const directory = join(root, control);
     await mkdir(directory);
     const requestPath = join(directory, 'request.json');
-    const bytes = Buffer.from(JSON.stringify(selected));
+    const bytes = Buffer.from(JSON.stringify(selected, null, 2) + '\n');
     await writeFile(requestPath, bytes);
     return observeProcessOrdinaryWorkload({root: directory, request: selected, requestPath, requestSha256: hash(bytes),
-      ...(reportedRows === undefined ? {} : {reportedRows})},
+      ...(reportedRows === undefined ? {} : {reportedRows}),
+      ...(largeResult === undefined ? {} : {largeResult})},
       {executable: process.execPath, arguments: ['--input-type=module', '--eval', child, '--', control],
         env: ['contract-currentness', 'foreign-contract-phase', 'partial-contract'].includes(control)
           ? {...process.env, ACTQL_S0_NODE_OBSERVE: '1'} : process.env});
@@ -244,6 +250,12 @@ test('the process supervisor binds fresh and Saved currentness to their original
   assert.notEqual(childReceipts[0]?.pid, childReceipts[1]?.pid);
   assert.equal(childReceipts[0]?.result.ref, childReceipts[1]?.result.ref);
   assert.equal(childReceipts[1]?.result.submissionCalls, 0);
+  const largeRequest = ordinaryWorkloadRequests(corpus, source, manifestDigests, 'compat-75')[0]!;
+  const large = await observe('large-result', largeRequest, undefined, admittedLargeResult(corpus.cases[74]!.oracle));
+  assert.equal(large.kind, 'observed');
+  const largeEvidence = large.evidence as {fresh: {largeResult: {status: string}}; saved: {largeResult: {status: string}}};
+  assert.equal(largeEvidence.fresh.largeResult.status, 'matches');
+  assert.equal(largeEvidence.saved.largeResult.status, 'differs');
   const {originalId: _originalId, corpusSha256: _corpusSha256, ...original} = request;
   const text = 'SELECT 1 AS n';
   const select = {...original, id: currentnessSelectOne, text, format: 'sql' as const,
@@ -263,6 +275,59 @@ test('the process supervisor binds fresh and Saved currentness to their original
     assert.equal(summarizeCurrentness(process.operations, process.completeCapture, process.tape)[read]?.repeatCount, 1);
   }
   assert.equal(contracted.currentness?.processes.length, 2);
+  const archive = join(root, 'readback');
+  const unavailable = async () => ({kind:'capability-unavailable', evidence:{}} as const);
+  const workloads = await observeOrdinaryWorkloads(join(archive, 'workloads'), source, manifestDigests, {
+    async node(point) {
+      for (const file of ['fresh.json', 'fresh-child.json', 'saved.json', 'saved-child.json'])
+        await copyFile(join(root, 'contract-currentness', file), join(point.root, file));
+      return contracted;
+    },
+    async native() {
+      return {...contracted, currentness: {...contracted.currentness!, requestSha256:'9'.repeat(64)}};
+    },
+    'python-sync': unavailable, 'python-async': unavailable,
+  }, currentnessSelectOne);
+  const receipt = {selection:currentnessSelectOne, sourceSha:source, manifests:manifestDigests, workloads};
+  const writeJson = async (path: string, value: unknown) => {
+    const bytes = Buffer.from(JSON.stringify(value));
+    await writeFile(path, bytes);
+    return hash(bytes);
+  };
+  const replay = async () => verifyRetainedOrdinaryCurrentness(archive, await writeJson(join(archive, 'receipt.json'), receipt));
+  const nodeEntry = workloads.records[0]!;
+  const retainedReportPath = join(archive, 'workloads', nodeEntry.path);
+  const tapePath = join(archive, 'workloads', currentnessSelectOne, 'default/node/currentness.json');
+  const retainedObservation = JSON.parse(await readFile(retainedReportPath, 'utf8'));
+  const originalTape = JSON.parse(await readFile(tapePath, 'utf8'));
+  const qualifyTape = async (tape: typeof originalTape) => {
+    retainedObservation.currentness.sha256 = await writeJson(tapePath, tape);
+    retainedObservation.currentness.processes = tape.processes.length;
+    nodeEntry.sha256 = await writeJson(retainedReportPath, retainedObservation);
+    return replay();
+  };
+  const readback = await replay();
+  assert.deepEqual(readback.records.map(item => item.currentness), ['complete', 'unavailable', 'unavailable', 'unavailable']);
+  assert.equal(readback.records[1]?.observation, 'harness-failure');
+  const rejectedPath = join(archive, 'workloads', currentnessSelectOne, 'default/native/rejected-currentness.json');
+  const rejectedBytes = await readFile(rejectedPath);
+  assert.equal(readback.records[1]?.rejectedSha256, hash(rejectedBytes));
+  await writeFile(rejectedPath, 'changed');
+  await assert.rejects(replay(), /Changed retained ordinary member: .*rejected-currentness/u);
+  await writeFile(rejectedPath, rejectedBytes);
+  const originalCount = readback.records[0]?.evidence?.processes[0]?.counts;
+  assert.equal(Object.values(originalCount ?? {}).filter(count => count.repeatCount === 1).length, 1);
+  const wrongCounts = structuredClone(originalTape);
+  for (const count of Object.values(wrongCounts.processes[0].counts) as {repeatCount: number}[])
+    count.repeatCount = 0;
+  await assert.rejects(qualifyTape(wrongCounts), /counts do not match the original tape/u);
+  const wrongTape = structuredClone(originalTape);
+  wrongTape.processes[0].tape[0].sequence = 2;
+  await assert.rejects(qualifyTape(wrongTape), /differs from the retained original child/u);
+  const missingSaved = structuredClone(originalTape);
+  missingSaved.processes.pop();
+  assert.equal((await qualifyTape(missingSaved)).records[0]?.currentness, 'partial');
+  await assert.rejects(verifyRetainedOrdinaryCurrentness(archive, '0'.repeat(64)), /Changed retained ordinary member/u);
   await assert.rejects(observe('foreign-contract-phase', select), /does not match the original Client operation phases/u);
   const incomplete = await observe('partial-contract', select);
   assert(incomplete.kind === 'observed' && incomplete.currentness);
@@ -415,6 +480,28 @@ test('W0 compares admitted row bytes with source row order, columns and multipli
     {status: 'unavailable', reason: 'unverified-delivery'});
   assert.deepEqual(await compare('{"id":2', original), {status: 'unavailable', reason: 'invalid-jsonl'});
   assert.deepEqual(await compareOrdinaryReportedRows(original), {status: 'unavailable', reason: 'no-delivered-result'});
+
+  const nullable = {rowOrder: 'sequence', columnOrder: ['v'], rows: [{v: null}]} as const;
+  assert.deepEqual(await compare('{"v":1e400}\n', nullable), {status: 'unavailable', reason: 'invalid-jsonl'});
+  const nested = {rowOrder: 'sequence', columnOrder: ['v'], rows: [{v: [{n: 1}]}]} as const;
+  assert.equal((await compare('{"v":[{"n":1}]}\n', nested)).status, 'matches');
+  assert.deepEqual(await compare(String.raw`{"v":[{"n":9,"\u006e":1}]}` + '\n', nested),
+    {status: 'unavailable', reason: 'invalid-jsonl'});
+  const ordered = admittedReportedRows(selected.cases[12].oracle)!;
+  assert.deepEqual(await compare(String.raw`{"n":999,"\u006e":1}` + '\n{"n":3}\n', ordered),
+    {status: 'unavailable', reason: 'invalid-jsonl'});
+  const rounded = await compare('{"n":1.00000000000000001}\n{"n":3}\n', ordered);
+  assert(rounded.status === 'differs' && rounded.matchesRows === false && rounded.matchesColumnOrder === true);
+  assert.equal((await compare('{"n":100.0e-2}\n{"n":3.0}\n', ordered)).status, 'matches');
+  const zero = {rowOrder: 'sequence', columnOrder: ['v'], rows: [{v: [0]}]} as const;
+  assert.equal((await compare('{"v":[1e-325]}\n', zero)).status, 'differs');
+  assert.equal((await compare('{"v":[0e-99999999999999999]}\n', zero)).status, 'matches');
+  const large = {rowOrder: 'sequence', columnOrder: ['v'], rows: [{v: 9007199254740992}]} as const;
+  assert.equal((await compare('{"v":9007199254740993}\n', large)).status, 'differs');
+  assert.equal((await compare('{"v":9007199254740992}\n', large)).status, 'matches');
+  const integerNames = {rowOrder: 'sequence', columnOrder: ['2', '1'], rows: [{'2': 2, '1': 1}]} as const;
+  assert.equal((await compare('{"2":2,"1":1}\n', integerNames)).status, 'matches');
+  assert.equal((await compare('{"1":1,"2":2}\n', integerNames)).status, 'differs');
 });
 
 test('W0 retains every original input and oracle in ordinary and two-profile large selections', async () => {
@@ -430,6 +517,41 @@ test('W0 retains every original input and oracle in ordinary and two-profile lar
   assert.equal(selection.cases[26]?.oracle.kind, 'no_publication');
   assert.equal(selection.cases[71]?.oracle.kind, 'jsonl_bytes');
   assert.deepEqual(selection.sameHostSequence.originalPrefix, selection.cases.slice(0, 13).map(item => item.id));
+});
+
+test('W0 compares original large Result bytes with the independent count, progression and bucket rules', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-w0-large-result-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const corpus = ordinaryParityComparisonCases(await readOrdinaryParityCorpus());
+  const select = (originalId: number) => admittedLargeResult(corpus.cases[originalId - 1]!.oracle);
+  assert.equal(select(74), undefined);
+  assert.equal(select(79), undefined);
+  assert.equal(select(84), undefined);
+  assert.equal(select(76)!.rowCount, 10_000);
+  assert.equal(select(81)!.rowCount, 100_000);
+  assert.equal(select(86)!.rowCount, 1_000_000);
+  assert.equal(select(86)!.bytes, 12_888_896);
+  const limitedRows = Array.from({length: 100}, (_, n) => ({n: n + 1}));
+  const buckets = Array.from({length: 10}, (_, bucket) => ({bucket, n: 100_000}));
+  const path = join(root, 'result.jsonl');
+  const hash = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+  const encode = (rows: readonly unknown[]) => rows.map(row => JSON.stringify(row) + '\n').join('');
+  const ordered = encode(Array.from({length: 10_000}, (_, n) => ({n: n + 1})));
+  for (const [oracle, body] of [[select(75)!, '{"n":100}\n'], [select(76)!, ordered],
+    [select(88)!, encode(limitedRows)], [select(87)!, encode(buckets)]] as const) {
+    await writeFile(path, body);
+    const proof = {path, sha256: hash(body)};
+    assert.equal((await compareLargeResultFile(oracle, proof)).status, 'matches');
+    assert.deepEqual(await compareLargeResultFile(oracle, {...proof, sha256: '0'.repeat(64)}),
+      {status: 'unavailable', reason: 'unverified-delivery'});
+  }
+  for (const body of [encode([...buckets].reverse()), encode(buckets.map(({bucket, n}) => ({n, bucket}))),
+    encode([{bucket: 0, n: '100000'}, ...buckets.slice(1)]), encode(buckets).trimEnd()]) {
+    await writeFile(path, body);
+    assert.equal((await compareLargeResultFile(select(87)!, {path, sha256: hash(body)})).status, 'differs');
+  }
+  assert.deepEqual(await compareLargeResultFile(select(75)!),
+    {status: 'unavailable', reason: 'no-delivered-result'});
 });
 
 test('W0 refuses omitted or relabelled cases, changed SQL, and incomplete large or same-Host selections', async () => {
@@ -472,6 +594,7 @@ test('the W0 scheduler retains observed, refused, and failed cells without dropp
   const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
   const observe = async (point: Workload) => {
     assert.equal(hash(await readFile(point.requestPath)), point.requestSha256);
+    assert.equal(point.largeResult, undefined, 'The typed SUM control cannot become a success oracle');
     if (point.request.facade === 'native' && point.request.profile === 'default') throw new Error('original guard failure');
     return {kind: point.request.profile === 'default' ? 'observed' : 'capability-unavailable', evidence: {pid: 42}} as const;
   };
@@ -512,6 +635,37 @@ test('an unresolved SQLite Write reconciles only its own original disposition', 
   for (const ownCommit of ['0', '1']) assert.equal(read(ownCommit)?.repeatCount, 1);
   assert.equal(read('0', false)?.repeatCount, null);
   assert.throws(() => read('2'), /Reconciliation does not bind a known original commit/u);
+});
+
+test('same-mark acquisitions remain visible after exact rollback reconciliation', () => {
+  const database = {device: '1', inode: '2'}, connection = 'original';
+  const phases = ['wait', 'recover', 'read'];
+  const makeTape = (ownCommit: string, dataVersion: number, reconciled = true) => {
+    const read = (operation: string, snapshot: string, commit: string, version: number) => [
+      {kind: 'begin-read', operation, connection, snapshot},
+      {kind: 'marker', operation, connection, snapshot, mark: {database, ownCommit: commit, dataVersion: version}},
+      {kind: 'row', operation, connection, snapshot, namespace: 'delivery', key: 'result', acquisition: snapshot},
+      {kind: 'end-read', operation, connection, snapshot},
+    ] as const;
+    const tape = [
+      {kind: 'open', operation: 'wait', connection, database, ownCommit: '0'},
+      ...read('wait', 'before', '0', 1),
+      {kind: 'operation-ended', operation: 'wait'},
+      {kind: 'invalidated', operation: 'recover', connection, reason: 'unknown-commit'},
+      ...(reconciled ? [{kind: 'reconciled', operation: 'recover', connection, ownCommit} as const] : []),
+      {kind: 'operation-ended', operation: 'recover'},
+      ...read('read', 'after', ownCommit, dataVersion),
+      {kind: 'close', operation: 'read', connection},
+      {kind: 'operation-ended', operation: 'read'},
+    ] as const;
+    return tape.map((event, index): CurrentnessEvent => ({...event, sequence: index + 1}));
+  };
+  const counted = summarizeCurrentness(phases, true, makeTape('0', 1)).read;
+  assert.deepEqual([counted?.markerSql, counted?.returnedRows, counted?.repeatCount, counted?.fromEarlierOperation],
+    [1, 1, 1, 1]);
+  assert.equal(summarizeCurrentness(phases, true, makeTape('1', 1)).read?.repeatCount, 0);
+  assert.equal(summarizeCurrentness(phases, true, makeTape('0', 2)).read?.repeatCount, 0);
+  assert.equal(summarizeCurrentness(phases, true, makeTape('0', 1, false)).read?.repeatCount, null);
 });
 
 test('the currentness reducer binds observed phases to the declared public order', () => {
@@ -628,6 +782,23 @@ test('the ordinary scheduler binds a currentness tape to one request and distinc
   const [node, native, original, duplicate] = receipts;
   assert.equal(native.error.message, 'Currentness capture belongs to a different workload');
   assert.equal(duplicate.error.message, 'Missing or reused currentness process identity');
+  for (const [index, rejected, sent] of [
+    [1, native, {requestSha256: 'f'.repeat(64), processes: [checked]}],
+    [3, duplicate, {requestSha256: result.records[3]!.requestSha256, processes: [checked, checked]}],
+  ] as const) {
+    assert.deepEqual(rejected.retainedPublicEvidence, observed.evidence);
+    assert(!Object.hasOwn(rejected, 'currentness'), 'Rejected tape cannot supply accepted currentness counts');
+    const record = result.records[index]!;
+    const scope = join(root, record.id, record.profile, record.facade);
+    const raw = await readFile(join(scope, rejected.rejectedCurrentness.path));
+    assert.equal(createHash('sha256').update(raw).digest('hex'), rejected.rejectedCurrentness.sha256);
+    assert.deepEqual(JSON.parse(raw.toString()), {
+      kind: 'ordinary-workload-currentness-refused',
+      requestSha256: record.requestSha256,
+      capture: sent,
+    });
+    await assert.rejects(readFile(join(scope, 'currentness.json')), {code: 'ENOENT'});
+  }
   assert.deepEqual(original, {requestSha256: result.records[2]!.requestSha256, ...observed});
   const path = join(root, 'compat-23', 'default', 'node', node.currentness.path);
   const raw = await readFile(path);

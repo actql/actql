@@ -97,3 +97,27 @@ test "Native bootstrap parent permits broad read bits without weakening private 
   assert_eq(root.bootstrap_parent_ownership().unwrap(), original)
   assert_true(root.remove_directory("bootstrap-child", child).unwrap())
 }
+
+///|
+test "Native original directory flock shares only the same physical Root and retires on close" {
+  let path = @env.get_env_var("ACTQL_TEST_NATIVE_PRIVATE_ROOT").unwrap()
+  let parent = open_private_root(path).unwrap()
+  let ownership = parent.create_directory("canonical-dir-lock").unwrap()
+  let other = parent.create_directory("foreign-dir-lock").unwrap()
+  let held = parent.open_child("canonical-dir-lock").unwrap()
+  let refused = parent.open_child("canonical-dir-lock").unwrap()
+  let independent = parent.open_child("foreign-dir-lock").unwrap()
+  assert_true(held.lock_original_directory(other) is Err(Lock(_)))
+  held.lock_original_directory(ownership).unwrap()
+  assert_true(refused.lock_original_directory(ownership) is Err(Lock(_)))
+  independent.lock_original_directory(other).unwrap()
+  assert_true(held.lock_original_directory(ownership) is Err(Lock(_)))
+  held.close().unwrap()
+  assert_true(refused.lock_original_directory(ownership) is Err(Lock(_)))
+  refused.close().unwrap()
+  let succeeding = parent.open_child("canonical-dir-lock").unwrap()
+  succeeding.lock_original_directory(ownership).unwrap()
+  succeeding.close().unwrap()
+  independent.close().unwrap()
+  parent.close().unwrap()
+}

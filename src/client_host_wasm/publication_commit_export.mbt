@@ -1,31 +1,16 @@
 ///|
 priv enum PublicationCommitExportProjection {
   Candidate
-  Material(Int, Int)
+  StorageWindow(Int)
   IndexKey
-  Schema(Int, Int)
   ObservedIndex(Int)
   ObservedRunState(Int)
   SDKMeasuredRunState(Int, Int, Int, Bool)
-  SDKReadOriginal(Int, Int, Int, Int)
-  SDKReadEvidence(Int, Int, Int)
-  SDKReadGrant(Int, Int, Int)
-  SDKReadEvidenceDecision(Int, Int)
   SDKReadDeliveryStorage(Int, Int)
-  SDKReadDeliveryBody(Int)
   SDKReadDeliveryLookup(Int, Int)
-  SDKLiveReturnControl(Int)
   SDKPayloadChunk(Int, Int, Int)
-  SDKPayloadReceipt(Int)
-  SDKTerminalStorage(Int, Bool, SDKTerminalPhase)
-  InspectedReference(Int)
-} derive(Eq)
-
-///|
-priv enum SDKTerminalPhase {
-  Staged
-  Validated
-  Committed
+  SDKTerminalStorage(Int, Bool)
+  InspectedDependencies
 } derive(Eq)
 
 ///|
@@ -41,16 +26,19 @@ priv struct StoredPublicationCommitExport {
   mut closing : Bool
   mut output_closed : Bool
   mut state_borrow : @buffers.BufferBorrow?
-  mut sdk_delivery_prepared : (
-    Int,
-    @local_run.LocalSDKReadDeliveryPreparation,
-    Bool,
-  )?
+  mut sdk_read_request : (@buffers.BufferSlot, SDKReadRequest)?
+  mut sdk_read_request_capacity : @resources.CapacityReservation?
+  mut sdk_first_delivery_workspace : @resources.SharedCapacity?
+  mut sdk_saved_driver : @local_run.LocalSavedReadPlan?
   mut sdk_delivery_first : @local_run.LocalSDKReadDeliveryPreparation?
+  mut sdk_delivery_write : (Int64, (Int, Int64)?)
   mut sdk_payload_outcome : Result[@local_run.LocalSDKPayloadEncoding, Int]?
-  mut sdk_payload_tick_borrow : @buffers.BufferBorrow?
-  mut sdk_payload_clock_input : Int?
   mut sdk_payload_invoked : Bool
+  mut sdk_live_return : (
+    @host.ClientLocalSDKLiveReturn,
+    Int,
+    @resources.CapacityReservation,
+  )?
   mut sdk_payload_parent : Int?
   mut sdk_payload_confirmed : Int64?
   mut sdk_payload_record : (Int, Int, Int)?
@@ -83,7 +71,8 @@ pub fn reserve_bounded_publication_commit_export(
   max_wire_bytes : Int,
   physical_copy_bytes : Int64,
 ) -> Int {
-  if max_wire_bytes < 1 || max_wire_bytes > 1048576 {
+  if max_wire_bytes < 1 ||
+    max_wire_bytes > @publication.PUBLICATION_STORE_MAX_WINDOW_BYTES {
     return -3
   }
   guard selected(nonce) is Some(value) else { return -2 }
@@ -122,6 +111,7 @@ pub fn reserve_bounded_publication_commit_export(
       max_wire_bytes,
       physical_copy_bytes,
       () => physical_input_cleanup(physical_ticket) == 0,
+      framing_bytes=Int::max(0, max_wire_bytes - 1048576),
     ) {
     Ok(slot) => slot
     Err(issue) => return issue_code(issue)
@@ -137,12 +127,15 @@ pub fn reserve_bounded_publication_commit_export(
     closing: false,
     output_closed: false,
     state_borrow: None,
-    sdk_delivery_prepared: None,
+    sdk_read_request: None,
+    sdk_read_request_capacity: None,
+    sdk_first_delivery_workspace: None,
+    sdk_saved_driver: None,
     sdk_delivery_first: None,
+    sdk_delivery_write: (0L, None),
     sdk_payload_outcome: None,
-    sdk_payload_tick_borrow: None,
-    sdk_payload_clock_input: None,
     sdk_payload_invoked: false,
+    sdk_live_return: None,
     sdk_payload_parent: None,
     sdk_payload_confirmed: None,
     sdk_payload_record: None,
@@ -284,78 +277,6 @@ fn publication_storage_extent(
 }
 
 ///|
-/// Copy one original field into the existing accounted output.
-/// Fields 0–3 return the exact UTF-8 wire, name, identity field and identity.
-/// Field 4 returns the original 71-byte CID, a colon and its wire capacity as decimal
-/// ASCII, measured from the same immutable canonical wire under its existing
-/// limit. No contract is copied or re-encoded to obtain the byte count.
-pub fn produce_publication_commit_material(
-  nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-  ordinal : Int,
-  field : Int,
-) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.commit_exports.get(handle) is Some(record) &&
-    value.publications.get(record.publication) is Some(parent) &&
-    value.run_configurations.get(current_configuration) is Some(current) else {
-    return -2
-  }
-  if record.closing {
-    return -5
-  }
-  let (commit, view) = match
-    publication_commit_export_view(value, parent, current.account) {
-    Ok(original) => original
-    Err(code) => return code
-  }
-  if ordinal < 0 || field < 0 || field > 4 {
-    return -3
-  }
-  let projection = PublicationCommitExportProjection::Material(ordinal, field)
-  if record.projection is Some(original) && original != projection {
-    return -33
-  }
-  if record.produced {
-    return 0
-  }
-  if record.invoked || record.pending {
-    return -33
-  }
-  let contract = match commit.view_contract(view, ordinal) {
-    Ok(contract) => contract
-    Err(_) => return -32
-  }
-  let text = match field {
-    0 => @publication.publication_contract_json(contract)
-    1 => @publication.publication_contract_name(contract)
-    2 => @publication.publication_contract_identity_field(contract)
-    3 => @publication.publication_contract_identity(contract)
-    _ =>
-      match
-        publication_storage_extent(
-          @publication.publication_contract_identity(contract),
-          @publication.publication_contract_json(contract),
-        ) {
-        Ok(text) => text
-        Err(code) => return code
-      }
-  }
-  record.projection = Some(projection)
-  record.invoked = true
-  record.pending = true
-  let result = status(
-    @buffers.supply_buffer_output(value.pool, record.slot, @utf8.encode(text)),
-  )
-  record.pending = false
-  if result == 0 {
-    record.produced = true
-  }
-  result
-}
-
-///|
 /// Copy the actually inspected stored index, never the original candidate.
 /// Current publisher is checked again; this projection is not Store ACK.
 /// Field 4 describes the same admitted original used by the wire field.
@@ -436,13 +357,12 @@ pub fn produce_publication_observed_index(
 }
 
 ///|
-/// Borrow one original stored request/attempt reference. This does not perform
-/// full-chain validation or grant authority to read a different Store/scope.
-pub fn produce_publication_lookup_reference(
+/// Project one physical Read demand from this actual admitted index. The
+/// two original dependency addresses and exact-copy mode share one output.
+pub fn produce_publication_lookup_dependencies(
   nonce : Int64,
   handle : Int,
   current_configuration : Int,
-  field : Int,
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) &&
@@ -452,9 +372,6 @@ pub fn produce_publication_lookup_reference(
   }
   if record.closing || parent.lookup_closing {
     return -5
-  }
-  if field < 0 || field > 1 {
-    return -3
   }
   let (commit, view) = match
     publication_commit_export_view(value, parent, current.account) {
@@ -466,7 +383,8 @@ pub fn produce_publication_lookup_reference(
     parent.lookup_borrow is Some(_) &&
     parent.lookup_index is Some(index) &&
     parent.lookup_identity is Some(identity) &&
-    parent.lookup_publisher is Some(publisher) else {
+    parent.lookup_publisher is Some(publisher) &&
+    parent.observation_input is None else {
     return -32
   }
   let auth = publication_observation_publisher(
@@ -479,7 +397,7 @@ pub fn produce_publication_lookup_reference(
   if auth != 0 {
     return auth
   }
-  let projection = PublicationCommitExportProjection::InspectedReference(field)
+  let projection = PublicationCommitExportProjection::InspectedDependencies
   if record.projection is Some(original) && original != projection {
     return -33
   }
@@ -489,16 +407,27 @@ pub fn produce_publication_lookup_reference(
   if record.invoked || record.pending {
     return -33
   }
-  let text = match
-    commit.view_inspected_index_reference(view, identity, index, field) {
-    Ok(text) => text
-    Err(_) => return -32
+  guard commit.view_inspected_index_dependencies(view, identity, index)
+    is Ok((request, attempt)) else {
+    return -32
+  }
+  let exact = if original_publication_observation_contracts(
+      parent, commit, view,
+    )
+    is Some(_) {
+    "1"
+  } else {
+    "0"
+  }
+  let wire = @utf8.encode(exact + request + attempt)
+  if wire.length() != 143 {
+    return -32
   }
   record.projection = Some(projection)
   record.invoked = true
   record.pending = true
   let result = status(
-    @buffers.supply_buffer_output(value.pool, record.slot, @utf8.encode(text)),
+    @buffers.supply_buffer_output(value.pool, record.slot, wire),
   )
   record.pending = false
   if result == 0 {
@@ -561,111 +490,231 @@ pub fn produce_publication_commit_index_key(
 }
 
 ///|
-/// Copy one schema field from the same original completed Result receipt.
-/// Schema index follows the original preflight inventory, not contract ordinal.
-/// Field 2 measures the original schema wire and returns its CID and size.
-/// The existing buffer owns allocation/cleanup; no schema is reconstructed.
-pub fn produce_publication_commit_schema(
+fn publication_storage_schema_field(
+  value : Instance,
+  parent : StoredPublication,
+  current : StoredRunConfiguration,
+  result : Int,
+  selected : @local_run.LocalResultSchemaField,
+) -> Result[String, Int] {
+  guard result >= 0 &&
+    result < publication_result_count(parent) &&
+    value.publication_preflights.get(parent.preflight)
+    is Some({ closing: false, .. } as preflight) else {
+    return Err(-32)
+  }
+  match preflight.origin {
+    ComputePublicationPreflight({ prepared: Some(original), .. }) =>
+      @local_run.local_preflight_result_schema_field(
+        original,
+        result,
+        parent.publications[result],
+        current.account,
+        selected,
+      ).map_err(_ => -32)
+    FilePublicationPreflight(file) =>
+      with_sdk_file_payload_result(
+        value,
+        parent,
+        file,
+        result,
+        current.account,
+        (original, row, recheck) => {
+          @local_run.local_captured_task_result_schema_field(
+            original, result, row, selected, recheck,
+          )
+        },
+      )
+    SavedEffectPublicationPreflight({ prepared: Some(original), .. }) =>
+      match original.result_schema(result, selected is Wire) {
+        Some(wire) => Ok(wire)
+        None => Err(-32)
+      }
+    _ => Err(-32)
+  }
+}
+
+///|
+fn pack_publication_storage_window(
+  ordinal : Int,
+  rows : Array[@publication.PublicationStoreWindowRow],
+  extent : Int,
+) -> Result[Bytes, Int] {
+  let payload : FixedArray[Byte] = FixedArray::make(extent, 0)
+  bundle_put_u32(payload, 0, ordinal)
+  bundle_put_u32(payload, 4, rows.length())
+  let mut offset = 8
+  for row in rows {
+    let tag = match row.kind {
+      @publication.ContractWire => 0
+      @publication.ResultSchemaWire => 1
+      @publication.ScopeIndexPointer => 2
+    }
+    let key = @utf8.encode(row.key)
+    let body = @utf8.encode(row.wire)
+    guard body.length() == row.wire_bytes &&
+      12 + key.length() + body.length() <= extent - offset else {
+      return Err(-41)
+    }
+    bundle_put_u32(payload, offset, tag)
+    bundle_put_u32(payload, offset + 4, key.length())
+    bundle_put_u32(payload, offset + 8, body.length())
+    offset += 12
+    for bytes in [key, body] {
+      for octet in bytes {
+        payload[offset] = octet
+        offset += 1
+      }
+    }
+  }
+  guard offset == extent else { return Err(-41) }
+  Ok(payload.unsafe_reinterpret_as_bytes())
+}
+
+///|
+fn select_publication_storage_window(
+  value : Instance,
+  parent : StoredPublication,
+  current : StoredRunConfiguration,
+  ordinal : Int,
+) -> Result[(Array[@publication.PublicationStoreWindowRow], Int), Int] {
+  publication_commit_export_view(value, parent, current.account).bind(original => {
+    let (commit, view) = original
+    let count = match commit.view_count(view) {
+      Ok(count) => count
+      Err(_) => return Err(-32)
+    }
+    let results = publication_result_count(parent)
+    guard ordinal >= 0 &&
+      results >= 0 &&
+      count <= 2147483646 - results &&
+      ordinal <= count + results else {
+      return Err(-3)
+    }
+    let (rows, extent) = if ordinal < count {
+      let max_rows = match parent.file {
+        Some(_) => 1
+        None => 16
+      }
+      match commit.view_store_contract_window(view, ordinal, max_rows) {
+        Ok(window) => window
+        Err(_) => return Err(-4)
+      }
+    } else {
+      let row = if ordinal < count + results {
+        let result = ordinal - count
+        let key = match
+          publication_storage_schema_field(
+            value,
+            parent,
+            current,
+            result,
+            Identity,
+          ) {
+          Ok(key) => key
+          Err(code) => return Err(code)
+        }
+        let wire = match
+          publication_storage_schema_field(value, parent, current, result, Wire) {
+          Ok(wire) => wire
+          Err(code) => return Err(code)
+        }
+        @publication.publication_store_window_row(ResultSchemaWire, key, wire)
+      } else {
+        guard commit.view_contract(view, 7) is Ok(index) &&
+          @publication.publication_index_storage_key(index, 32768, 256, 16)
+          is Ok(key) else {
+          return Err(-32)
+        }
+        @publication.publication_store_window_row(
+          ScopeIndexPointer,
+          key,
+          @publication.publication_contract_identity(index),
+        )
+      }
+      guard row is Some(row) else { return Err(-4) }
+      ([row], 8 + @publication.publication_store_window_row_extent(row))
+    }
+    guard !rows.is_empty() &&
+      extent <= @publication.PUBLICATION_STORE_MAX_WINDOW_BYTES else {
+      return Err(-4)
+    }
+    Ok((rows, extent))
+  })
+}
+
+///|
+/// Measure or copy one bounded, ordered window from the original committed view.
+/// The producer reserves the exact extent before copying a single byte.
+pub fn produce_publication_commit_storage_window(
   nonce : Int64,
+  publication : Int,
   handle : Int,
   current_configuration : Int,
-  result : Int,
-  field : Int,
+  ordinal : Int,
 ) -> Int {
   guard selected(nonce) is Some(value) &&
-    value.commit_exports.get(handle) is Some(record) &&
-    value.publications.get(record.publication) is Some(parent) &&
+    value.publications.get(publication) is Some(parent) &&
     value.run_configurations.get(current_configuration) is Some(current) else {
     return -2
   }
-  if record.closing {
+  if handle == 0 {
+    return match
+      select_publication_storage_window(value, parent, current, ordinal) {
+      Ok((_, extent)) => extent
+      Err(code) => code
+    }
+  }
+  guard value.commit_exports.get(handle) is Some(record) &&
+    record.publication == publication else {
+    return -2
+  }
+  if record.closing || record.output_closed {
     return -5
   }
-  match publication_commit_export_view(value, parent, current.account) {
-    Err(code) => return code
-    Ok(_) => ()
-  }
-  if result < 0 ||
-    result >= publication_result_count(parent) ||
-    field < 0 ||
-    field > 2 {
-    return -3
-  }
-  guard value.publication_preflights.get(parent.preflight)
-    is Some({ closing: false, .. } as preflight) else {
-    return -32
-  }
-  let projection = PublicationCommitExportProjection::Schema(result, field)
-  if record.projection is Some(original) && original != projection {
+  if record.pending {
     return -33
   }
-  // Recheck the original receipt even when this output was produced earlier.
-  fn schema(
-    selected : @local_run.LocalResultSchemaField,
-  ) -> Result[String, Int] {
-    match preflight.origin {
-      ComputePublicationPreflight({ prepared: Some(original), .. }) =>
-        @local_run.local_preflight_result_schema_field(
-          original,
-          result,
-          parent.publications[result],
-          current.account,
-          selected,
-        ).map_err(_ => -32)
-      FilePublicationPreflight(file) =>
-        with_sdk_file_payload_result(
-          value,
-          parent,
-          file,
-          result,
-          current.account,
-          (original, row, recheck) => {
-            @local_run.local_captured_task_result_schema_field(
-              original, result, row, selected, recheck,
-            )
-          },
-        )
-      SavedEffectPublicationPreflight({ prepared: Some(original), .. }) =>
-        match original.result_schema(result, selected is Wire) {
-          Some(wire) => Ok(wire)
-          None => Err(-32)
-        }
-      _ => Err(-32)
-    }
-  }
-  let text = match schema(if field == 1 { Wire } else { Identity }) {
-    Ok(text) => text
-    Err(code) => return code
-  }
-  if record.produced {
-    return 0
-  }
-  if record.invoked || record.pending {
-    return -33
-  }
-  let text = if field == 2 {
-    let wire = match schema(Wire) {
-      Ok(wire) => wire
-      Err(code) => return code
-    }
-    match publication_storage_extent(text, wire) {
-      Ok(descriptor) => descriptor
-      Err(code) => return code
-    }
-  } else {
-    text
-  }
-  record.projection = Some(projection)
-  record.invoked = true
+  let projection = StorageWindow(ordinal)
   record.pending = true
-  let result = status(
-    @buffers.supply_buffer_output(value.pool, record.slot, @utf8.encode(text)),
-  )
+  let result = select_publication_storage_window(
+    value, parent, current, ordinal,
+  ).bind(window => {
+    if record.projection is Some(original) && original != projection {
+      return Err(-33)
+    }
+    if record.produced {
+      return Ok(0)
+    }
+    if record.invoked {
+      return Err(-33)
+    }
+    let (rows, extent) = window
+    guard @buffers.buffer_output_limit(value.pool, record.slot)
+      is Some(extent_limit) &&
+      extent == extent_limit else {
+      return Err(-4)
+    }
+    record.projection = Some(projection)
+    record.invoked = true
+    // The output slot owns two full wire allowances. At most one encoded
+    // member coexists with the packed bytes. Charge descriptors separately.
+    with_sdk_export_transport_capacity(value, record, 4096L, () => {
+      pack_publication_storage_window(ordinal, rows, extent).bind(packet => {
+        @buffers.supply_buffer_output(value.pool, record.slot, packet).map_err(
+          issue_code,
+        )
+      })
+    }).map(_ => {
+      record.produced = true
+      0
+    })
+  })
   record.pending = false
-  if result == 0 {
-    record.produced = true
+  match result {
+    Ok(status) => status
+    Err(code) => code
   }
-  result
 }
 
 ///|
@@ -792,7 +841,7 @@ pub fn retire_publication_sdk_delivery_output(
   if record.pending ||
     record.closing ||
     !record.produced ||
-    record.sdk_delivery_first is None ||
+    sdk_first_delivery(record) is None ||
     !(record.projection is Some(SDKReadDeliveryStorage(_, _))) {
     return -33
   }
@@ -848,14 +897,6 @@ fn retire_interrupted_sdk_delivery_preparation(
   value.closing = true
   first.closing = true
   first.pending = false
-  for child in value.commit_exports.values() {
-    if child.publication == publication &&
-      child.sdk_payload_parent == Some(first_handle) &&
-      child.projection == Some(SDKReadDeliveryBody(first_handle)) {
-      child.closing = true
-      child.pending = false
-    }
-  }
   0
 }
 
@@ -881,17 +922,20 @@ pub fn close_publication_commit_export(nonce : Int64, handle : Int) -> Int {
     }
     record.output_closed = true
   }
-  if record.sdk_payload_tick_borrow is Some(borrow) {
-    let result = status(@buffers.return_buffer_borrow(value.pool, borrow))
-    if result != 0 {
-      return result
-    }
-    record.sdk_payload_tick_borrow = None
-  }
   if record.sdk_payload_outcome is Some(Ok(encoding)) {
     encoding.cancel_frames()
   }
   record.sdk_payload_outcome = None
+  if record.sdk_saved_driver is Some(driver) {
+    driver.release_delivery()
+    record.sdk_saved_driver = None
+  }
+  if record.sdk_live_return is Some((_, _, capacity)) {
+    match @resources.settle_capacity(value.root, capacity) {
+      Err(_) => return -4
+      Ok(_) => record.sdk_live_return = None
+    }
+  }
   if record.state_borrow is Some(borrow) {
     let result = status(@buffers.return_buffer_borrow(value.pool, borrow))
     if result != 0 {
@@ -910,6 +954,21 @@ pub fn close_publication_commit_export(nonce : Int64, handle : Int) -> Int {
     match @resources.settle_capacity(value.root, capacity) {
       Err(_) => return -4
       Ok(_) => record.sdk_run_state_update_capacity = None
+    }
+  }
+  if record.sdk_read_request_capacity is Some(capacity) {
+    match @resources.settle_capacity(value.root, capacity) {
+      Err(_) => return -4
+      Ok(_) => record.sdk_read_request_capacity = None
+    }
+  }
+  record.sdk_delivery_first = None
+  record.sdk_payload_terminal = None
+  record.sdk_read_request = None
+  if record.sdk_first_delivery_workspace is Some(workspace) {
+    match @local_run.settle_local_sdk_first_delivery_workspace(workspace) {
+      Err(issue) => return issue_code(@buffers.Resource(issue))
+      Ok(_) => record.sdk_first_delivery_workspace = None
     }
   }
   if value.publications.get(record.publication)

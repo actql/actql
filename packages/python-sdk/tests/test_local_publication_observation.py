@@ -59,9 +59,12 @@ with LocalByteStore(Path(sys.argv[1]),max_records=8,max_record_bytes=256,max_pay
                     writes = self.writes()
                     self.assertEqual(store.compare_exchange_many_attached(writes, originals), (0, 0, 0))
                     if kind == 'missing':
-                        store._connection.execute('DELETE FROM core_bytes WHERE key=?', ('index',))
+                        store._connection.execute(
+                            'DELETE FROM main.actql_records WHERE namespace=? AND record_key=?', ('', 'index'))
                     elif kind == 'changed':
-                        store._connection.execute('UPDATE core_bytes SET payload=? WHERE key=?', (b'other', 'index'))
+                        store._connection.execute(
+                            'UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                            (b'other', '', 'index'))
                     else:
                         self.assertEqual(store.compare_exchange('index', 0, writes[-1].payload), 1)
                     queries = []
@@ -81,9 +84,13 @@ with LocalByteStore(Path(sys.argv[1]),max_records=8,max_record_bytes=256,max_pay
                         if field == 'capacity':
                             store._connection.execute('UPDATE actql_capacity SET reserved_bytes=63 WHERE reservation_key=?', (fence.key,))
                         elif field == 'bytes':
-                            store._connection.execute('UPDATE core_bytes SET payload=? WHERE key=?', (b'changed', fence.key))
+                            store._connection.execute(
+                                'UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                                (b'changed', '', fence.key))
                         else:
-                            store._connection.execute('UPDATE core_bytes SET generation=1 WHERE key=?', (fence.key,))
+                            store._connection.execute(
+                                'UPDATE main.actql_records SET revision=1 WHERE namespace=? AND record_key=?',
+                                ('', fence.key))
                         self.assertIsNone(store.read_exchange_many_attached(self.writes(), originals))
 
     def test_atomic_writer_cannot_split_the_read_snapshot_between_metadata_records(self):
@@ -92,7 +99,7 @@ with LocalByteStore(Path(sys.argv[1]),max_records=8,max_record_bytes=256,max_pay
             armed = False
             def execute(self, sql, *args, **kwargs):
                 result = super().execute(sql, *args, **kwargs)
-                if self.armed and 'typeof(payload)' in sql and args[0][-1] == 'binding/1':
+                if self.armed and 'typeof(body)' in sql and args[0][-2:] == ('', 'binding/1'):
                     self.armed = False
                     started.set()
                     assert updated.wait(timeout=3), 'Writer did not reach original pending COMMIT'
@@ -101,7 +108,7 @@ with LocalByteStore(Path(sys.argv[1]),max_records=8,max_record_bytes=256,max_pay
             armed = False
             def execute(self, sql, *args, **kwargs):
                 result = super().execute(sql, *args, **kwargs)
-                if self.armed and sql.startswith('UPDATE core_bytes') and args[0][-1] == 'index':
+                if self.armed and sql.startswith('UPDATE main.actql_records') and args[0][-2:] == ('', 'index'):
                     updated.set()
                 return result
         physical = sqlite3.connect
@@ -143,7 +150,7 @@ with LocalByteStore(Path(sys.argv[1]),max_records=8,max_record_bytes=256,max_pay
             armed = False
             writes = 0
             def execute(self, sql, *args, **kwargs):
-                if self.armed and sql.startswith('INSERT INTO core_bytes'):
+                if sql.startswith('INSERT INTO main.actql_records'):
                     self.writes += 1
                 result = super().execute(sql, *args, **kwargs)
                 if sql == 'COMMIT' and self.armed:
@@ -155,14 +162,24 @@ with LocalByteStore(Path(sys.argv[1]),max_records=8,max_record_bytes=256,max_pay
                 side_effect=lambda *a, **k: physical(*a, **(k | {'factory': LostAck}))):
             with self.store(Path(directory) / 'core.sqlite') as store:
                 originals = self.originals(store)
-                store._connection.armed = True
+                connection = store._connection
+                before = connection.writes
+                connection.armed = True
                 with self.assertRaises(LocalStorageCommitUnknown) as failed:
                     store.compare_exchange_many_attached(self.writes(), originals)
                 self.assertIs(failed.exception.__cause__, lost_ack)
                 self.assertIs(failed.exception.cleanup_store, store)
-                self.assertEqual(store.read_exchange_many_attached(self.writes(), originals), self.expected())
-                self.assertEqual(store.read_exchange_many_attached(self.writes(), originals), self.expected())
-                self.assertEqual(store._connection.writes, 3)
+                self.assertEqual(connection.writes - before, 3)
+                queries = []
+                connection.set_trace_callback(queries.append)
+                try:
+                    self.assertEqual(store.read_exchange_many_attached(self.writes(), originals), self.expected())
+                    self.assertEqual(store.read_exchange_many_attached(self.writes(), originals), self.expected())
+                finally:
+                    connection.set_trace_callback(None)
+                self.assertEqual(connection.writes - before, 3)
+                self.assertFalse(any(sql.lstrip().startswith(('INSERT', 'UPDATE', 'DELETE', 'REPLACE'))
+                                     for sql in queries))
 
     def test_transaction_end_failure_exposes_no_observation_and_retains_pending_handle(self):
         class FailEnd(sqlite3.Connection):
@@ -195,7 +212,9 @@ with LocalByteStore(Path(sys.argv[1]),max_records=8,max_record_bytes=256,max_pay
             with self.store(Path(directory) / 'core.sqlite') as store:
                 originals = self.originals(store)
                 store.compare_exchange_many_attached(self.writes(), originals)
-                store._connection.execute('UPDATE core_bytes SET payload=? WHERE key=?', (b'x' * 257, 'index'))
+                store._connection.execute(
+                    'UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                    (b'x' * 257, '', 'index'))
                 with self.assertRaisesRegex(LocalStorageError, 'Invalid retained'):
                     store.read_exchange_many_attached(self.writes(), originals)
                 self.assertFalse(store._connection.in_transaction)
@@ -222,7 +241,7 @@ with LocalByteStore(Path(sys.argv[1]),max_records=8,max_record_bytes=256,max_pay
         class FailRead(sqlite3.Connection):
             armed = False
             def execute(self, sql, *args, **kwargs):
-                if self.armed and 'typeof(payload)' in sql and args[0][-1] == 'index':
+                if self.armed and 'typeof(body)' in sql and args[0][-2:] == ('', 'index'):
                     self.armed = False
                     raise OSError('Original metadata observation failed')
                 return super().execute(sql, *args, **kwargs)

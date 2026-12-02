@@ -1,19 +1,20 @@
 ///|
 // Physical Read stage only. The marker and original body select whether the
 // following SQLite stage must inspect retained state; this Bool issues nothing.
-fn NativeLocalAdoptionSession::prepare_journal_marker(
+fn NativeLocalAdoptionSession::observe_journal_marker(
   self : NativeLocalAdoptionSession,
   ownership : @filesystem.NativeFileOwnership,
   adoption_body : Bytes,
-) -> Result[Bool, NativeLocalAdoptionIssue] {
+) -> Result[Bytes?, NativeLocalAdoptionIssue] {
   let marker = match self.root.inspect_generation("journal-initializing.json") {
     Ok(value) => value
     Err(issue) => return Err(Filesystem(issue))
   }
-  let first = match marker {
+  match marker {
     None if self.existing_only => return Err(CustodyLost)
     None => {
-      guard self.root.inspect_generation("client.sqlite3") is Ok(Some(file)) &&
+      guard self.root.inspect_generation(self.journal_filename())
+        is Ok(Some(file)) &&
         file.device == ownership.device &&
         file.inode == ownership.inode &&
         file.size == 0L else {
@@ -25,8 +26,8 @@ fn NativeLocalAdoptionSession::prepare_journal_marker(
           "journal-initializing.json",
           adoption_body,
         ) {
-        Ok(_) => true
-        Err(issue) => return Err(issue)
+        Ok(_) => Ok(None)
+        Err(issue) => Err(issue)
       }
     }
     Some(_) => {
@@ -38,10 +39,98 @@ fn NativeLocalAdoptionSession::prepare_journal_marker(
       if body != adoption_body {
         return Err(CustodyLost)
       }
-      false
+      Ok(Some(body))
     }
   }
-  Ok(first)
+}
+
+///|
+// The same state directory lease already covers this child. Accept only
+// its first, empty publication filename; an orphan sidecar is ambiguous.
+fn NativeLocalAdoptionSession::prepare_canonical_publication_file(
+  self : NativeLocalAdoptionSession,
+) -> Result[(String, @filesystem.NativeFileOwnership), NativeLocalAdoptionIssue] {
+  guard self.canonical_journal is Some(_) &&
+    self.settings.managed is Some(managed) &&
+    managed.root.private_ownership() is Ok(current) &&
+    current == managed.ownership &&
+    self.parent.inspect_directory(
+      @host.client_local_publication_results_directory(),
+    )
+    is Ok(Some(current_child)) &&
+    current_child == managed.ownership else {
+    return Err(CustodyLost)
+  }
+  let name = @host.client_local_publication_database_filename()
+  for
+    candidate in [
+      name,
+      name + "-wal",
+      name + "-shm",
+      name + "-journal",
+      "publication-format.json",
+    ] {
+    match managed.root.inspect_generation(candidate) {
+      Ok(None) => ()
+      Ok(Some(_)) => return Err(AmbiguousInitialization)
+      Err(issue) => return Err(Filesystem(issue))
+    }
+  }
+  local_adoption_write(managed.root, name, b"")
+  .map_err(issue => self.retain_read_issue(issue))
+  .map(file => {
+    (managed.path + "/" + name, { device: file.device, inode: file.inode, })
+  })
+}
+
+///|
+// Retain a failed physical DB in the same open capture. An unknown COMMIT,
+// unacknowledged close, or failed HostSqlite return cannot start the Journal.
+fn NativeLocalJournalCapture::initialize_canonical_publication(
+  self : NativeLocalJournalCapture,
+  original : NativeLocalJournalOriginalResources,
+  library : @sqlite.Library,
+  path : String,
+  ownership : @filesystem.NativeFileOwnership,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let shared_wal_bytes = match
+    original.host.select_local_host_publication_shared_wal(original.pair) {
+    Ok(value) => value
+    Err(issue) => return Err(OriginalResources(issue))
+  }
+  let initialized = original.stage(@arena.HostSqlite, fn() {
+    let database = match
+      library.open_owned_publication_bootstrap_with_custody(
+        path, ownership, 131072L, shared_wal_bytes,
+      ) {
+      Ok(value) => value
+      Err(failure) => {
+        self.opening_physical_failure = Some(failure)
+        return Err(Physical(failure.issue()))
+      }
+    }
+    self.opening_database = Some(database)
+    let initialized = @publication_store.initialize_canonical_publication_catalog(
+      database,
+    ).map_err(issue => PublicationBootstrap(issue))
+    match database.close_checked() {
+      Ok(_) => {
+        self.opening_database = None
+        initialized
+      }
+      Err(issue) =>
+        match initialized {
+          Err(primary) => Err(primary)
+          Ok(_) => Err(Physical(issue))
+        }
+    }
+  })
+  initialized.map(_ => {
+    self.initial_publication = Some({
+      ownership,
+      retained_wal_bytes: Some(shared_wal_bytes),
+    })
+  })
 }
 
 ///|
@@ -51,20 +140,25 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
   self : NativeLocalAdoptionSession,
   database : @sqlite.Database,
   crypto : @crypto.Library,
-  adoption_body : Bytes,
-  first : Bool,
+  selection : @host.ClientLocalJournalAdoptionSelection,
   initial : NativeLocalInitialSigningCapture?,
   ttl_ms : Double,
   max_records : Int,
   reads? : NativeClientJournalReadAccess? = None,
   bootstrap? : NativeClientJournalBootstrapAccess? = None,
   opening_ownership? : @filesystem.NativeFileOwnership? = None,
+  canonical_queries? : NativeLocalJournalReadQueries? = None,
   max_retained_intent_bytes? : Int64 = 67108864L,
 ) -> Result[
   (NativeClientEpochAuthority, NativeClientRunJournal),
   NativeLocalAdoptionIssue,
 ] {
-  if first {
+  if canonical_queries is Some(queries) {
+    guard physical_equal(queries.database, database) && reads is Some(_) else {
+      return Err(CustodyLost)
+    }
+  }
+  if selection is @host.InitializeOriginal(first) {
     // A scoped initializer must use the exact same private SQL routing view
     // for its first writes and the following retained-original audit.
     if reads is Some(original_reads) {
@@ -79,17 +173,26 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
       initialize_native_local_client_custody(
         database,
         crypto,
-        adoption_body,
-        settings=Some(self.settings),
+        first,
+        initialization=self.initialization,
         initial_signing=initial,
         bootstrap~,
+        canonical_queries~,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
   }
-  let adoption = match
-    local_adoption_original_row(database, adoption_body, reads~) {
+  let observed = match canonical_queries {
+    Some(queries) => queries.read_canonical_adoption(reads.unwrap(), selection)
+    None =>
+      local_adoption_original_row(
+        database,
+        native_journal_adoption_row(selection).row.body,
+        reads~,
+      )
+  }
+  let adoption = match observed {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -142,4 +245,46 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
     )
   }
   Ok((epoch, journal))
+}
+
+///|
+fn NativeLocalAdoptionSession::select_journal_adoption(
+  self : NativeLocalAdoptionSession,
+  file : NativeLocalJournalFileOriginal,
+  marker : Bytes?,
+) -> Result[@host.ClientLocalJournalAdoptionSelection, NativeLocalAdoptionIssue] {
+  guard self.root.inspect_generation("account.json") is Ok(Some(configuration)) else {
+    return Err(CustodyLost)
+  }
+  let state = (self.root_ownership.device, self.root_ownership.inode)
+  let database = file.database_generation
+  let observation : @host.ClientLocalJournalBootstrapObservation = match
+    marker {
+    None => FirstFile((database.device, database.inode))
+    Some(body) => RetainedMarker(body)
+  }
+  @host.select_client_local_journal_adoption(
+    self.journal_installation,
+    state,
+    (configuration.device, configuration.inode, configuration.size),
+    (database.device, database.inode, database.size),
+    file.configuration_custody,
+    file.journal_custody,
+    observation,
+    first_settings=if marker is None {
+      Some(self.settings.original)
+    } else {
+      None
+    },
+  ).map_err(_ => CustodyLost)
+}
+
+///|
+fn native_journal_adoption_row(
+  selection : @host.ClientLocalJournalAdoptionSelection,
+) -> @host.ClientJournalPhysicalExactRow {
+  match selection {
+    @host.InitializeOriginal(first) => first.exact_row()
+    @host.ObserveRetainedOriginal(row) => row
+  }
 }

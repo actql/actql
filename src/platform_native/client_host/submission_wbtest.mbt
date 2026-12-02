@@ -23,7 +23,7 @@ fn submitted_test_setup(
   let crypto = epoch_test_crypto()
   initialize_native_client_epoch_authority(database, crypto).unwrap()
   initialize_native_client_run_journal(database).unwrap()
-  initialize_native_client_submitted_intents(database).unwrap()
+  seed_test_journal_counters(database, SubmittedIntent).unwrap()
   let journal = open_native_client_run_journal(
     database,
     max_records,

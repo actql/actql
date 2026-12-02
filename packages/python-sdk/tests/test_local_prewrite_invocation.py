@@ -104,7 +104,7 @@ class PrewriteInvocationTests(unittest.TestCase):
                 spans = []
                 def before(reader):
                     self.assertIsNotNone(reader._invocation_candidate)
-                    store._connection.execute("INSERT INTO core_bytes VALUES ('unrelated', 0, X'01')")
+                    store._connection.execute("INSERT INTO main.actql_records VALUES ('probe', 'unrelated', 0, X'01')")
                 def action():
                     for _ in range(3):
                         self.assertEqual(current(), 0)
@@ -143,7 +143,7 @@ class PrewriteInvocationTests(unittest.TestCase):
                         self.assertEqual(current(), 0)
                         self.assertTrue(core._invocation_observation.admitted)
                         if mutation == 'row':
-                            store._connection.execute("INSERT INTO core_bytes VALUES ('unrelated', 0, X'01')")
+                            store._connection.execute("INSERT INTO main.actql_records VALUES ('probe', 'unrelated', 0, X'01')")
                         elif mutation == 'schema':
                             store._connection.execute('CREATE TEMP TABLE unexpected (value INTEGER)')
                         elif mutation == 'transaction':
@@ -188,7 +188,7 @@ class PrewriteInvocationTests(unittest.TestCase):
                 def action():
                     # Before first current, so this is candidate rather than
                     # admitted-span failure. A stale row count cannot hide it.
-                    connection.execute("INSERT INTO core_bytes VALUES ('unrelated', 0, X'01')")
+                    connection.execute("INSERT INTO main.actql_records VALUES ('probe', 'unrelated', 0, X'01')")
                     if mutation == 'schema':
                         connection.execute('CREATE TEMP TABLE unexpected (value INTEGER)')
                     elif mutation == 'transaction':
@@ -268,7 +268,7 @@ class PrewriteInvocationTests(unittest.TestCase):
                             span.interrupt(effect)
                         else:
                             name = ('future_unknown_import' if mode == 'unknown_import'
-                                    else 'publisher_finish')
+                                    else 'publisher_current')
                             core._observation_import(name, effect)()
                     except ValueError as error:
                         failures.append(error)
@@ -351,7 +351,8 @@ class PrewriteInvocationTests(unittest.TestCase):
                     result = original(database, key, generation, payload)
                     if corrupt and key == output:
                         database._connection.execute(
-                            'UPDATE core_bytes SET payload = ? WHERE key = ?', (b'wrong', count))
+                            'UPDATE main.actql_records SET body = ? WHERE namespace = ? AND record_key = ?',
+                            (b'wrong', 'probe', 'count'))
                     return result
                 def action():
                     self.assertEqual(current(), 0)

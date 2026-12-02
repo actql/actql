@@ -65,12 +65,12 @@ public raw Ledger/pointer export and no Boolean stop or durable-ACK API.
 
 ## Build and acceptance boundary
 
-`host-bootstrap-source.json` lists the exact package/C inputs, including the
-canonical included C/header. `scripts/python_host_bootstrap_source.py` compares
-the committed source blobs, working inputs and their digests before a Native
-recipe consumes them. A selected build must additionally bind the exact
-MoonBit/clang/SDK/runtime inputs and generated artifact digest. The source
-manifest is not an installed runtime manifest or a fallback build recipe.
+`scripts/python_host_bootstrap_source.py` lists the package/C inputs, including
+the canonical included C/header, and compares the working inputs with the
+committed source blobs of the selected checkout before a Native recipe
+consumes them. A selected build must additionally bind the exact
+MoonBit/clang/SDK/runtime inputs and generated artifact digest. The input
+list is not an installed runtime manifest or a fallback build recipe.
 
 The six original Native tests passed 6/6 at exact source
 `341e7a3e8f985db9cafeedc47abb132bb2e583ec`, with Native body

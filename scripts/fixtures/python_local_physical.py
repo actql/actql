@@ -43,23 +43,27 @@ class PhysicalFixture:
                 ('native_stopped', [i32], self.native_stopped),
                 ('native_cleaned', [i32], self.native_cleaned),
                 ('publisher_current', [i32], self.publisher_current),
-                ('publisher_begin', [i32, i32], self.publisher_begin),
-                ('publisher_byte', [i32, i32, i32], self.publisher_byte),
-                ('publisher_finish', [i32], self.publisher_finish),
                 ('journal_current', [i32], self.journal_refuse),
-                ('journal_current_operation', [i32], self.journal_refuse),
-                ('journal_saved_reader', [i32], self.journal_refuse),
                 ('journal_schema', [i32], self.journal_refuse)):
 
                 self.linker.define_func('actql_host', name,
                     wasmtime.FuncType(params, [wasmtime.ValType.i64() if _IMPORT_SIGNATURES.get(name, ('', 'i32'))[1] == 'i64' else i32]), callback)
-            for name in ('input_copy', 'publisher_copy', 'journal_query_header',
-                         'journal_copy_row', 'journal_saved_identity_header',
-                         'journal_task_material_header'):
+            for name in ('input_copy', 'journal_query_header',
+                         'journal_copy_row', 'journal_match_exact_rows',
+                         'journal_read_body_batch'):
                 params, result = _IMPORT_SIGNATURES[name]
                 self.linker.define_func('actql_host', name, wasmtime.FuncType(
                     [i32 for _ in params.split()], [i32]),
                     getattr(self, name), access_caller=True)
+            for name in ('journal_offer_mutations', 'journal_staged_mutations', 'journal_read_scope',
+                         'journal_observe_evidence_usage', 'journal_live_return_clock',
+                         'journal_live_return_header'):
+                params, result = _IMPORT_SIGNATURES[name]
+                self.linker.define_func('actql_host', name,
+                    wasmtime.FuncType([wasmtime.ValType.i64() if arg == 'i64' else i32
+                                       for arg in params.split()],
+                                      [wasmtime.ValType.i64() if result == 'i64' else i32]),
+                    self.journal_refuse, access_caller=True)
             for name, (params, result) in _IMPORT_SIGNATURES.items():
                 if not name.startswith('execution_child_'):
                     continue
@@ -114,21 +118,9 @@ class PhysicalFixture:
     def publisher_current(self, ticket):
         return -2
 
-    def publisher_begin(self, ticket, length):
-        return -2
-
-    def publisher_byte(self, ticket, index, byte):
-        return -2
-
-    def publisher_finish(self, ticket):
-        return -2
-
     def input_copy(self, *args):
         # The separately selected scalar fixture does not acquire a bulk port.
         return -5
-
-    def publisher_copy(self, *args):
-        return -2
 
     def journal_query_header(self, *args):
         return -41
@@ -136,12 +128,11 @@ class PhysicalFixture:
     def journal_copy_row(self, *args):
         return -41
 
-    def journal_saved_identity_header(self, *args):
-        # This scalar fixture owns no targeted Saved reader.
+    def journal_read_body_batch(self, *args):
         return self.journal_refuse(*args)
 
-    def journal_task_material_header(self, *args):
-        # A synthetic container cannot establish an original Task reader.
+    def journal_match_exact_rows(self, *args):
+        # This fixture owns no original SQLite exact-row transaction.
         return self.journal_refuse(*args)
 
     def journal_refuse(self, *args):

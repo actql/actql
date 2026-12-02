@@ -10,6 +10,21 @@ test "explicit policy upgrade and lookup retain user operation identity" {
     assert_eq(required(child, "operation-id"), "original-upgrade")
     assert_true(optional(parsed, "config-file") is None)
     assert_true(child.flags.get("json").unwrap())
+    assert_eq(
+      local_command_preparation_operation_selected(parsed, operation, false),
+      operation == "lookup-policy-upgrade",
+    )
+    assert_true(
+      local_command_preparation_selected(parsed, retained_stream_selected=true),
+    )
+    assert_true(
+      local_command_preparation_operation_selected(
+        parsed,
+        operation,
+        false,
+        retained_stream_selected=true,
+      ),
+    )
   }
 }
 

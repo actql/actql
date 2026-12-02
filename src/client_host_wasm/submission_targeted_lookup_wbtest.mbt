@@ -126,7 +126,17 @@ test "saved continuation refuses an unsupported catalog before reading originals
   rows.push(("publication_contract", publication))
   let retained : StoredSavedResultRead = {
     snapshot,
-    result_name: "answer",
+    publication_binding: "fixture-publication-binding",
+    journal_capacity: None,
+    source_run_point: None,
+    source_index_point: None,
+    source_deletion_point: None,
+    request: {
+      operation: ReadResult,
+      result_name: "answer",
+      format: "jsonl",
+      attempt_id: "original",
+    },
     fences: [
       (
         "publication_contract",
@@ -135,17 +145,17 @@ test "saved continuation refuses an unsupported catalog before reading originals
         publication.body,
       ),
     ],
-    source: None,
-    policy_capacity: None,
+    policy_capacity: Ref(None),
     selection_capacity: None,
-    coordinates_capacity: None,
+    metadata_transfer_capacity: None,
+    result_ordinal: -1,
+    binding_ordinal: -1,
+    expires_at: -1L,
     selection: None,
     finite: None,
-    owner: None,
-    view: None,
-    // Indexed admission, then the actual observed phase of the same read.
-    commit_observation: true,
-    advances_remaining: 1,
+    planning: None,
+    descriptor: None,
+    reader_payload: None,
   }
   let queries : Array[(String, String)] = []
   let read = (table, key) => {
@@ -172,7 +182,38 @@ test "saved continuation refuses an unsupported catalog before reading originals
     is Err(-71),
   )
   assert_true(physical_equal(retained.snapshot, snapshot))
-  assert_eq(retained.advances_remaining, 1)
+  assert_true(retained.planning is None)
+  let index_key = "sha256:" + "a".repeat(64)
+  let contract_cid = "sha256:" + "b".repeat(64)
+  retained.fences.clear()
+  retained.fences.push(
+    ("public_index", index_key, 0L, @utf8.encode(contract_cid)),
+  )
+  retained.fences.push(
+    ("publication_contract", contract_cid, 0L, publication.body),
+  )
+  queries.clear()
+  let grouped = []
+  let result = rebind_saved_result_originals(
+    retained,
+    1,
+    scan,
+    read,
+    compare_publication=Some((_, borrow) => {
+      grouped.push((queries.length(), borrow().map(row => row.namespace_name)))
+      Ok(true)
+    }),
+  )
+  assert_eq(result, Ok(()))
+  assert_true(queries.length() > 0)
+  assert_true(
+    queries
+    .iter()
+    .all(item => item.0 != "public_index" && item.0 != "publication_contract"),
+  )
+  assert_eq(grouped, [
+    (queries.length(), ["public_index", "publication_contract"]),
+  ])
 }
 
 ///|
@@ -204,18 +245,29 @@ test "saved rebind keeps census and fences after ordered task reads" {
   let snapshot = targeted_original(rows)
   let retained : StoredSavedResultRead = {
     snapshot,
-    result_name: "answer",
+    publication_binding: "fixture-publication-binding",
+    journal_capacity: None,
+    source_run_point: None,
+    source_index_point: None,
+    source_deletion_point: None,
+    request: {
+      operation: ReadResult,
+      result_name: "answer",
+      format: "jsonl",
+      attempt_id: "original",
+    },
     fences: [("publication_attempt", "original", 0L, b"fence")],
-    source: None,
-    policy_capacity: None,
+    policy_capacity: Ref(None),
     selection_capacity: None,
-    coordinates_capacity: None,
+    metadata_transfer_capacity: None,
+    result_ordinal: -1,
+    binding_ordinal: -1,
+    expires_at: -1L,
     selection: None,
     finite: None,
-    owner: None,
-    view: None,
-    commit_observation: true,
-    advances_remaining: 1,
+    planning: None,
+    descriptor: None,
+    reader_payload: None,
   }
   rows.push(
     ("publication_attempt", { key: "original", revision: 0L, body: b"fence", }),
@@ -668,7 +720,7 @@ fn indexed_targeted_rows() -> Array[(String, @host.ClientJournalPhysicalRow)] {
 ///|
 test "indexed saved cold lookup refuses missing ambiguous corrupt and foreign original selectors" {
   let complete = indexed_targeted_rows()
-  for mode in 0..<5 {
+  for mode in 0..<7 {
     let rows = complete
       .filter(pair => mode != 0 || pair.0 != "client_run_reference_index")
       .map(pair => {
@@ -677,6 +729,10 @@ test "indexed saved cold lookup refuses missing ambiguous corrupt and foreign or
           table,
           if table == "client_run_reference_index" && mode == 1 {
             { ..row, body: b"ambiguous", }
+          } else if table == "client_run_reference_index" && mode == 5 {
+            { ..row, revision: 1L, }
+          } else if table == "client_run_reference_index" && mode == 6 {
+            { ..row, body: b" " + row.body, }
           } else if table == "client_submitted_intents" && mode == 2 {
             { ..row, body: b"{}", }
           } else if table == "client_runs" && mode == 3 {
@@ -686,6 +742,7 @@ test "indexed saved cold lookup refuses missing ambiguous corrupt and foreign or
           },
         )
       })
+    let mut audits = 0
     let actual = submission_run_reference_snapshot(
       if mode == 4 {
         "foreign"
@@ -697,9 +754,13 @@ test "indexed saved cold lookup refuses missing ambiguous corrupt and foreign or
       None,
       (table, key) => targeted_row_read(rows, table, key),
       submission_append_run_inspection,
-      () => Ok(()),
+      () => {
+        audits += 1
+        Ok(())
+      },
     )
     assert_true(actual is Err(-31))
+    assert_eq(audits, 0)
   }
 }
 

@@ -6,10 +6,7 @@ import {parse} from 'yaml';
 import {focusedPattern, focusedFixtureObjects, stableFocusedFiles, focusedPlan,
   eligibleFocusedChanges, checkFocusedSource, readFocusedTests, validateFocusedTests,
   runFocusedPlan} from './ci-focused-tests.mjs';
-import {readChanges, selectTargets, validateSelection, verifyGate, gateJobs, advisoryGateJobs, gateJobRequired, pythonWheelMatrix} from './ci-targets.mjs';
-
-// Evidence custody jobs report their result but do not decide the gate.
-const decidingGateJobs = gateJobs.filter(name => !advisoryGateJobs.has(name));
+import {readChanges, selectTargets, validateSelection, verifyGate, gateJobs, gateJobRequired, pythonWheelMatrix} from './ci-targets.mjs';
 import {testExecutionResult} from './test-execution.mjs';
 import {fullCheckpointJobs, policyPaths, resolveMainBaseline} from './ci-main-base.mjs';
 import {nativeCoreCiPartitions} from './ci-core-partitions.mjs';
@@ -262,17 +259,17 @@ test('zero/missing/skipped-only file results fail despite other passing family t
 test('aggregate requires focused success and legitimate explicit skips, bound to checkout/event', () => {
   const value = selection(), envelope = {sourceRevision: head, selection: value}, context = {sourceRevision: head, event: 'pull_request'};
   assert.equal(verifyGate(envelope, results(value), context).length, gateJobs.length);
-  for (const name of decidingGateJobs) for (const bad of ['failure', 'cancelled', undefined]) {
+  for (const name of gateJobs) for (const bad of ['failure', 'cancelled', undefined]) {
     const needs = results(value); needs[name] = {result: bad};
     assert.throws(() => verifyGate(envelope, needs, context));
   }
-  for (const name of decidingGateJobs.filter(name => gateJobRequired(value, name))) {
+  for (const name of gateJobs.filter(name => gateJobRequired(value, name))) {
     const needs = results(value); needs[name].result = 'skipped'; assert.throws(() => verifyGate(envelope, needs, context));
   }
   const unrelated = selectTargets(['README.md']);
   const unselected = {sourceRevision: head, selection: unrelated};
   assert.equal(verifyGate(unselected, results(unrelated), context).length, gateJobs.length);
-  const skipped = decidingGateJobs.filter(name => !gateJobRequired(unrelated, name));
+  const skipped = gateJobs.filter(name => !gateJobRequired(unrelated, name));
   assert(skipped.length > 0, 'The reviewed unrelated input must have legitimate omitted work');
   for (const name of skipped) {
     assert.equal(results(unrelated)[name].result, 'skipped');
@@ -303,17 +300,14 @@ test('focused runner prepares typed tooling and MoonBit while preserving upstrea
   assert(prepare >= 0 && prepare < consumer);
   assert.equal(focused[prepare].if, undefined);
   assert.equal(focused[prepare]['continue-on-error'], undefined);
-  assert(focused.some(step => step.run?.includes('node scripts/setup-moonbit.mjs')));
-  const artifact = 'node --test proofs/relation-pipeline/ci-artifacts.test.mjs';
-  assert.equal(jobs.preflight.steps.filter(step => step.run === artifact).length, 1);
-  assert(jobs['pipeline-validation'].steps.some(step => step.run?.includes('if [[ "$test" != proofs/relation-pipeline/ci-artifacts.test.mjs ]]')));
+  assert(focused.some(step => step.run?.includes('node --experimental-strip-types scripts/setup-moonbit.mts')));
 });
 
 test('full success checkpoint accepts focused-only job skipped but requires every full family', async () => {
   const fullJobs = fullCheckpointJobs(gateJobs.filter(name => name !== 'focused-tests'));
   assert(!fullJobs.includes('focused-tests'));
   for (const name of ['core (js)', 'core (wasm)', ...nativeCoreCiPartitions.map(partition => `core (native ${partition})`), 'host', 'client', 'native',
-    'session-evidence', 'session-controls', 'pipeline-evidence', 'native-macos', 'workers', 'duckdb-node']) assert(fullJobs.includes(name));
+    'proof-checks', 'pipeline-differential', 'native-macos', 'workers', 'duckdb-node']) assert(fullJobs.includes(name));
   const run = {id: 101, run_attempt: 1, workflow_id: 7, path: '.github/workflows/ci.yml',
     event: 'push', head_branch: 'main', repository: {id: 12, full_name: 'actql/actql'},
     head_repository: {id: 12}, head_sha: old, status: 'completed', conclusion: 'success'};

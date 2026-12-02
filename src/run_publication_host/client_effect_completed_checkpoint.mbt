@@ -126,7 +126,8 @@ fn[E] observe_client_effect_completion_index(
   definition_cid : String,
   run_key : String,
   checkpoint : ClientCheckpointJournalRecord,
-  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  read_journal : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  read_publication : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   fund : (Int, Int, Int) -> Result[Unit, E],
   invalid : E,
 ) -> Result[Unit, E] {
@@ -136,7 +137,7 @@ fn[E] observe_client_effect_completion_index(
     is Ok(key) else {
     return Err(invalid)
   }
-  let reference = match read("public_index", key) {
+  let reference = match read_publication("public_index", key) {
     Err(issue) => return Err(issue)
     Ok(Some(index)) if index.key == key &&
       index.revision == 0L &&
@@ -147,7 +148,7 @@ fn[E] observe_client_effect_completion_index(
     _ => return Err(invalid)
   }
   fn contract(name, identity) {
-    let cell = match read("publication_contract", identity) {
+    let cell = match read_publication("publication_contract", identity) {
       Err(issue) => return Err(issue)
       Ok(Some(cell)) if cell.key == identity &&
         cell.revision == 0L &&
@@ -185,7 +186,7 @@ fn[E] observe_client_effect_completion_index(
       ) {
       return Err(invalid)
     }
-    match read("client_effect_publication", run_key) {
+    match read_journal("client_effect_publication", run_key) {
       Err(issue) => Err(issue)
       Ok(Some(anchor)) if anchor.revision == 0L &&
         anchor.key == run_key &&

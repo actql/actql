@@ -4,7 +4,7 @@ import './host-journal-facility-fields.cjs';
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, realpathSync} from 'node:fs';
 import {join} from 'node:path';
-import {throwSqliteInitializationFailure} from
+import {createSqliteTransaction, throwSqliteInitializationFailure} from
   '../host-common/sqlite-transaction.mjs';
 import {captureOriginalLocalExecutionOwner, originalLocalExecutionOwnerStopped} from '../store-local/prepared-publication-store-ownership.mjs';
 import {isHostObservationProjection, type installHostObservation} from '../host-common/observation.mjs';
@@ -32,7 +32,7 @@ import {explanationOriginalTable, explanationContextOriginalTable, explanationPl
   insertJournalExplanationOriginal, verifyJournalExplanationContext, verifyJournalExplanationPlan,
   validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody,
   assertJournalIntentCustody, assertJournalCancellationCustody} from './client-request-journal-format.mjs';
-import {captureOriginalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
+import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
 import {createJournalAttempts, createJournalCancellation} from './client-request-journal-attempts.mjs';
 import {createJournalSubmissionOriginals, createJournalSubmissionRows} from './client-request-journal-submission-originals.mjs';
 export {validateSourceInventory};
@@ -268,7 +268,7 @@ function readDebugEntryResume(entry: DebugEntryOriginal, ref: WireRunRef, contro
 const originalJournalCustodyGet = WeakMap.prototype.get;
 const originalJournalCustodySet = WeakMap.prototype.set;
 const {facilityNativeRealpath, facilityRealpath, nativePathOptions,
-  assertOriginalClientRequestJournalFacilityCurrent} = captureOriginalClientRequestJournalFacility();
+  assertOriginalClientRequestJournalFacilityCurrent} = originalClientRequestJournalFacility;
 export {assertOriginalClientRequestJournalFacilityCurrent};
 
 // Private physical-facility observation, not request/Run authority or a
@@ -326,8 +326,9 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
   let closed = false;
   let databaseClosed = false;
   try {
-    const transaction = initializationCleanup.open(primarySqlLimits, primaryExecutionLimits, walFrames);
-    const {database, selectedSql} = initializationCleanup;
+    const database = initializationCleanup.open(primarySqlLimits, primaryExecutionLimits, walFrames);
+    const {selectedSql} = initializationCleanup;
+    const transaction = createSqliteTransaction(database, 'ClientRequestJournal');
     initializeJournalPrimaryStorage(database, transaction, root, directory, existed,
       configuration, selectedSql, ownedOriginal);
   // Statement preparation is part of initialization: no journal owner has

@@ -13,11 +13,13 @@ import {localResourceResultReadLimits, snapshotRequestMemory} from './installed-
 
 const source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');
 const ast=parse(source,{ecmaVersion:'latest',sourceType:'module'}),nodes=[];
-function collect(node){
+const parents=new WeakMap();
+function collect(node,parent){
   if(node===null||typeof node!=='object')return;nodes.push(node);
+  if(parent!==undefined)parents.set(node,parent);
   for(const value of Object.values(node)){
-    if(Array.isArray(value))value.forEach(collect);
-    else if(value!==null&&typeof value==='object')collect(value);
+    if(Array.isArray(value))value.forEach(child=>collect(child,node));
+    else if(value!==null&&typeof value==='object')collect(value,node);
   }
 }
 const installedHost=ast.body.find(node=>node.type==='FunctionDeclaration'&&
@@ -28,10 +30,6 @@ const installedEntryGuard=installedHost.body.body[0];
 assert.equal(installedEntryGuard.type,'IfStatement');
 assert.match(source.slice(installedEntryGuard.start,installedEntryGuard.end),
   /InstalledRequestPreparationUnavailable/u);
-const declaration=name=>{
-  const found=nodes.filter(node=>node.type==='VariableDeclarator'&&node.id.name===name);
-  assert.equal(found.length,1,name);return source.slice(found[0].start,found[0].end);
-};
 const named=(node,name)=>node?.type==='Identifier'&&node.name===name;
 const bootstrapReturn=nodes.filter(node=>{
   const call=node.type==='ReturnStatement'&&node.argument;
@@ -42,7 +40,26 @@ const bootstrapReturn=nodes.filter(node=>{
       !property.computed&&named(property.key,'port')&&named(property.value,'bootstrapPort'));
 });
 assert.equal(bootstrapReturn.length,1);
-const activationChoice=nodes.filter(node=>{
+const startupScope=parents.get(bootstrapReturn[0]);
+assert.equal(startupScope.type,'BlockStatement');
+// The bootstrap return owns the delayed activation and its visible bindings.
+const declarationNode=name=>{
+  for(let scope=startupScope;scope!==undefined;scope=parents.get(scope)){
+    if(scope.type!=='BlockStatement')continue;
+    const found=scope.body.flatMap(statement=>
+      statement.type==='VariableDeclaration'?statement.declarations:[])
+      .filter(node=>named(node.id,name));
+    if(found.length===0)continue;
+    assert.equal(found.length,1,name);
+    return found[0];
+  }
+  assert.fail(`Missing startup declaration ${name}`);
+};
+const declaration=name=>{
+  const node=declarationNode(name);
+  return source.slice(node.start,node.end);
+};
+const activationChoice=startupScope.body.filter(node=>{
   const consequent=node.type==='IfStatement'&&node.consequent;
   const statement=consequent?.type==='BlockStatement'&&consequent.body.length===1
     ? consequent.body[0] : consequent;
@@ -137,8 +154,7 @@ nodeTest('installed Host fixture requires its actual preparation owner before ac
 });
 
 nodeTest('selected ordinary Host cannot borrow Journal coverage for Publication activation',async()=>{
-  const initializer=nodes.find(node=>node.type==='VariableDeclarator'&&
-    node.id.name==='initializePublicationServices');
+  const initializer=declarationNode('initializePublicationServices');
   const guard=initializer.init.body.body[0].block.body[0];
   assert.equal(guard.type,'IfStatement');
   const check=compileFunction(`return async preparation=>{${source.slice(guard.start,guard.end)}};`)();

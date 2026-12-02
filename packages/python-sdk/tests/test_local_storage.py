@@ -117,7 +117,7 @@ os.kill(os.getpid(), signal.SIGKILL)
             lose = False
 
             def execute(self, sql: str, *args: object, **kwargs: object) -> sqlite3.Cursor:
-                if sql.startswith('INSERT INTO main.core_bytes '):
+                if sql.startswith('INSERT INTO main.actql_records '):
                     self.inserts += 1
                 result = super().execute(sql, *args, **kwargs)
                 if sql == 'COMMIT':
@@ -195,8 +195,8 @@ os.kill(os.getpid(), signal.SIGKILL)
             path = Path(directory) / 'core.sqlite'
             with self.store(path, row=4, total=6) as store:
                 with sqlite3.connect(path) as physical:
-                    physical.execute('INSERT INTO core_bytes VALUES (?, ?, ?)',
-                                     ('corrupt', 0, b'0123456789'))
+                    physical.execute('INSERT INTO actql_records VALUES (?, ?, ?, ?)',
+                                     ('', 'corrupt', 0, b'0123456789'))
                 with self.assertRaises(LocalStorageError):
                     store.read('corrupt')
 

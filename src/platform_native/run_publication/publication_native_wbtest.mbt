@@ -436,8 +436,8 @@ test "standard native publication reconciles one durable Run commit" {
     bindings: [restored.binding],
     binding_schema_wires: [restored.binding_schema_wire],
   }
-  let first = publish_effect_free_run_native(
-    service, evidence, intent, occurrence,
+  let first = commit_prepared_effect_free_run_publication_native(
+    service, evidence, intent, occurrence, preparation,
   ).unwrap()
   assert_true(first.committed)
   assert_false(first.idempotent)
@@ -448,8 +448,10 @@ test "standard native publication reconciles one durable Run commit" {
     started_at: "2026-09-20T00:00:03.000Z",
     committed_at: "2026-09-20T00:00:04.000Z",
   }
+  // Reconciliation must never issue this intentionally invalid candidate.
+  let invalid_attempt = { ..retry_occurrence, fence_cid: "invalid", }
   let retry_result = publish_effect_free_run_native(
-    service, evidence, intent, retry_occurrence,
+    service, evidence, intent, invalid_attempt,
   )
   guard retry_result is Ok(retry) else { fail("retry should reconcile") }
   assert_false(retry.committed)
@@ -459,6 +461,32 @@ test "standard native publication reconciles one durable Run commit" {
   assert_eq(authorization_stages, [
     "request", "request", "commit", "request", "return_committed",
   ])
+  let prepared_retry = commit_prepared_effect_free_run_publication_native(
+    service, evidence, intent, invalid_attempt, preparation,
+  ).unwrap()
+  assert_true(prepared_retry.idempotent)
+  assert_eq(
+    prepared_retry.publication_attempt_cid,
+    first.publication_attempt_cid,
+  )
+  let return_stages : Array[String] = []
+  let blocked_return = install_native_run_publication_service(
+    store,
+    install_native_run_publication_authority(fact => {
+      return_stages.push(fact.stage)
+      fact.stage != "return_committed"
+    }),
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  assert_true(
+    publish_effect_free_run_native(
+      blocked_return, evidence, intent, invalid_attempt,
+    )
+    is Err(AccessDenied),
+  )
+  assert_eq(return_stages, ["request", "return_committed"])
   let conflicting_intent : NativeRunPublicationIntent = {
     ..intent,
     publication_policy_cid: publication_test_cid(token + "-other-policy"),
@@ -486,9 +514,190 @@ test "standard native publication reconciles one durable Run commit" {
     reopened, publication_authority, 65536, 4096, 32,
   ).unwrap()
   let after_restart = publish_effect_free_run_native(
-    reopened_service, evidence, intent, retry_occurrence,
+    reopened_service, evidence, intent, invalid_attempt,
   ).unwrap()
   assert_true(after_restart.idempotent)
   assert_eq(after_restart.public_index_entry_cid, first.public_index_entry_cid)
+  assert_eq(
+    after_restart.publication_attempt_cid,
+    first.publication_attempt_cid,
+  )
+  let close_ack = Ref(false)
+  let closing_service = install_native_run_publication_service(
+    reopened,
+    install_native_run_publication_authority(fact => {
+      if fact.stage == "return_committed" {
+        close_ack.val = reopened.close() is Ok(true)
+      }
+      true
+    }),
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  assert_true(
+    publish_effect_free_run_native(
+      closing_service, evidence, intent, invalid_attempt,
+    )
+    is Err(Store(@store.Closed)),
+  )
+  assert_true(close_ack.val)
+}
+
+///|
+test "Native Store confirms one winning index and an unreturned Journal commit stays unacknowledged" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY")
+    is Some(library_path) else {
+    return
+  }
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(parent) else {
+    return
+  }
+  let root = @filesystem.open_root(parent).unwrap()
+  root.create_directory("publication-outcomes").unwrap() |> ignore
+  root.close().unwrap()
+  let path = parent + "/publication-outcomes"
+  let token = "physical-outcomes-" + @env.now().to_string()
+  let authority = publication_test_cid(token + "-store")
+  let library = @sqlite.load_library(library_path).unwrap()
+  let store = @store.open_store(library, path, authority, 1024L, 8L, 65536L).unwrap()
+  let publisher = install_native_run_publication_authority(_ => true)
+  let ordinary = install_native_run_publication_service(
+    store, publisher, 65536, 4096, 32,
+  ).unwrap()
+  let (evidence, intent, winning_occurrence) = publication_test_fixture(
+    store,
+    authority,
+    token + "-winner",
+  )
+  let competing_occurrence = {
+    ..winning_occurrence,
+    attempt_id: token + "-competitor",
+    fence_cid: publication_test_cid(token + "-competitor-fence"),
+  }
+  let winner : Ref[NativeRunPublicationResult?] = Ref(None)
+  let conflict_stages : Array[String] = []
+  // A genuine same-Store publication wins after the competing Request's empty
+  // probe and before the competing commit. Both use the original public entry.
+  let competing = install_native_run_publication_service(
+    store,
+    install_native_run_publication_authority(fact => {
+      conflict_stages.push(fact.stage)
+      true
+    }),
+    65536,
+    4096,
+    32,
+    commit_guard=work => {
+      match
+        publish_effect_free_run_native(
+          ordinary, evidence, intent, winning_occurrence,
+        ) {
+        Ok(result) => {
+          winner.val = Some(result)
+          work()
+        }
+        Err(issue) => Err(issue)
+      }
+    },
+  ).unwrap()
+  let recovered = publish_effect_free_run_native(
+    competing, evidence, intent, competing_occurrence,
+  ).unwrap()
+  let winning = winner.val.unwrap()
+  assert_true(winning.committed)
+  assert_true(recovered.idempotent && !recovered.committed)
+  assert_eq(recovered.public_index_entry_cid, winning.public_index_entry_cid)
+  assert_eq(recovered.publication_attempt_cid, winning.publication_attempt_cid)
+  assert_eq(conflict_stages, ["request", "commit", "return_committed"])
+
+  let (other_evidence, other_intent, other_occurrence) = publication_test_fixture(
+    store,
+    authority,
+    token + "-unreturned",
+  )
+  let retained : Ref[NativeRunPublicationResult?] = Ref(None)
+  let stages : Array[String] = []
+  let unavailable_return = install_native_run_publication_service(
+    store,
+    install_native_run_publication_authority(fact => {
+      stages.push(fact.stage)
+      true
+    }),
+    65536,
+    4096,
+    32,
+    // Inject loss only at the Journal return, after recording real Store success.
+    commit_guard=work => {
+      match work() {
+        Ok(result) => {
+          retained.val = Some(result)
+          Err(CommitFenceUnavailable)
+        }
+        Err(issue) => Err(issue)
+      }
+    },
+  ).unwrap()
+  assert_true(
+    publish_effect_free_run_native(
+      unavailable_return, other_evidence, other_intent, other_occurrence,
+    )
+    is Err(CommitFenceUnavailable),
+  )
+  let physically_written = retained.val.unwrap()
+  assert_true(physically_written.committed)
+  assert_eq(stages, ["request", "commit"])
+  assert_true(store.close().unwrap())
+
+  let reopened = @store.open_store(library, path, authority, 1024L, 8L, 65536L).unwrap()
+  let readback = install_native_run_publication_service(
+    reopened, publisher, 65536, 4096, 32,
+  ).unwrap()
+  let saved = publish_effect_free_run_native(
+    readback,
+    other_evidence,
+    other_intent,
+    { ..other_occurrence, fence_cid: "invalid", },
+  ).unwrap()
+  assert_true(saved.idempotent && !saved.committed)
+  assert_eq(
+    saved.public_index_entry_cid,
+    physically_written.public_index_entry_cid,
+  )
+  assert_eq(
+    saved.publication_attempt_cid,
+    physically_written.publication_attempt_cid,
+  )
   assert_true(reopened.close().unwrap())
+}
+
+///|
+test "Native publisher preserves a conflict inside unconfirmed Store return" {
+  let (run, request, intent) = context_authority_fixture()
+  let attempt = @publication.issue_publication_attempt(
+    request,
+    run,
+    "attempt",
+    intent.authority_scope_cid,
+    None,
+    "2026-10-12T00:00:01.000Z",
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let physical = @store.OperationRouting(
+    Some(@store.PublicationCommitConflict),
+    @sqlite.OperationRoutingAfter(None, 19),
+  )
+  assert_true(
+    native_publication_physical_commit(Err(physical), request, attempt)
+    is @publication.Unknown(
+      Store(
+        @store.OperationRouting(
+          Some(@store.PublicationCommitConflict),
+          @sqlite.OperationRoutingAfter(None, 19)
+        )
+      )
+    ),
+  )
 }

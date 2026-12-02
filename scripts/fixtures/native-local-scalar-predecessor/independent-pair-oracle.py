@@ -40,5 +40,5 @@ for a in manifest['assets']: a.update(bytes=len(current_raw[a['role']]),sha256=s
 current_manifest=json.dumps(manifest,ensure_ascii=False,separators=(',',':')).encode()
 body={'current_manifest_sha256':sha(current_manifest),'current_source_sha':'b'*40,'evidence_cid':cid(evidence),'original_manifest_sha256':sha(original_runtime),'original_source_sha':index['source'],'platform':'darwin-arm64','profile':'primitive-scalar-values','version':'actql-native-local-scalar-runtime-pair/0.1'}
 vector={'body':text(body),'cid':cid(body),'bytes':len(text(body).encode()),'evidence_cid':cid(evidence),'evidence_bytes':len(text(evidence).encode()),'exact_difference_cid':cid(changes),'current_manifest_sha256':sha(current_manifest),'note':'Independent Python source/fixture oracle. Synthetic current manifest; physical/adoption/installed success is not asserted.'}
-out=root/'reviews/2026-10-12-d-native-local-expiry-1701/scalar-runtime-pair-vector.json';out.write_text(json.dumps(vector,indent=2)+'\n')
+out=root/'scripts/fixtures/local-run-policy/scalar-runtime-pair-vector.json';out.write_text(json.dumps(vector,indent=2)+'\n')
 print(json.dumps(vector))

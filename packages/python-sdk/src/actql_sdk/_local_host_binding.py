@@ -1,6 +1,6 @@
 """Original physical Host supplier for the existing Common current/scope Owner."""
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager as _ContextManager, contextmanager
 import hashlib
 import json
 from threading import get_ident
@@ -8,26 +8,26 @@ from types import MethodType
 from typing import Any, TypeVar
 
 from ._local_core import (LocalCore, _Input, _Output, _Workspace, _PhysicalInput,
-                          _PublisherCallbacks, _PublisherFact)
+                          _PublisherCallbacks, _HOST_CURRENT_HEADER)
+from ._local_files import LocalFileRoot
 from ._local_host_files import LocalHostFiles, _HostFile
 from ._local_storage import (ByteFence, LocalByteStore, LocalStorageError, StoredBytes,
-                             _ClosedReadBaseline, _NamespaceReader, _SAVED_READER_FACTS_EXPORT,
+                             LocalStorageCommitUnknown as _LocalStorageCommitUnknown,
+                             _ClosedReadBaseline, _FIRST_STORAGE_VALIDATION_EXPORT, _NamespaceReader,
+                             _SQLiteReadObservation,
+                             _SAVED_READER_FACTS_EXPORT,
                              _TERMINAL_STORAGE_EXPORT)
-from ._local_submission import LocalSubmissionAuthority
+from ._local_submission import LocalSubmissionAuthority, _KEY as _SUBMISSION_EPOCH_KEY
 from ._local_storage_physical import _TrackedSQLiteConnection
 
 _T = TypeVar('_T')
+_PublicationInspection = Callable[[_NamespaceReader, Callable[[], object]], None]
 
 
 class _OriginalPublisherPort:
-    """The installed physical fence, never an Account decision or grant.
-
-    Only these two original callbacks are closed: every call still observes
-    the binding and authorize still compares the supplied namespace. Common
-    separately checks all six facts, Account, Policy and the original target.
-    """
+    """The installed physical current fence for the Common publisher."""
     __slots__ = ('original', 'core', 'binding', 'installation', 'observer',
-                 'current_callback', 'authorize_callback', 'output', 'physical',
+                 'current_callback', 'output', 'physical',
                  'callbacks', 'failure')
 
     def __init__(self, binding: 'OriginalHostBinding') -> None:
@@ -35,7 +35,7 @@ class _OriginalPublisherPort:
         self.core, self.binding = binding._core, binding
         self.installation = binding._source._installation
         self.observer = binding._current_observer
-        self.current_callback, self.authorize_callback = self.current, self.authorize
+        self.current_callback = self.current
         self.output: _Output | None = None
         self.physical: _PhysicalInput | None = None
         self.callbacks: _PublisherCallbacks | None = None
@@ -63,17 +63,13 @@ class _OriginalPublisherPort:
                 or binding.current.__func__ is not OriginalHostBinding.current
                 or type(self.current_callback) is not MethodType
                 or self.current_callback.__self__ is not self
-                or self.current_callback.__func__ is not _OriginalPublisherPort.current
-                or type(self.authorize_callback) is not MethodType
-                or self.authorize_callback.__self__ is not self
-                or self.authorize_callback.__func__ is not _OriginalPublisherPort.authorize):
+                or self.current_callback.__func__ is not _OriginalPublisherPort.current):
             raise ValueError('Original Local physical publisher changed or retired')
 
-    def _require_reservation(self, core: LocalCore, current: Callable[[], bool],
-                             authorize: Callable[[_PublisherFact], bool]) -> None:
+    def _require_reservation(self, core: LocalCore, current: Callable[[], bool]) -> None:
         self._require_original()
         if (core is not self.core or current is not self.current_callback
-                or authorize is not self.authorize_callback or self.output is not None
+                or self.output is not None
                 or self.physical is not None or self.callbacks is not None):
             raise ValueError('Original Local physical publisher is already bound or foreign')
 
@@ -92,10 +88,7 @@ class _OriginalPublisherPort:
                 or core._closing or core._closed or getattr(core, '_retired', False)
                 or core._inputs.get(output.ticket) is not physical
                 or physical.publisher is not callbacks or callbacks.original is not self
-                or callbacks.current is not self.current_callback
-                or callbacks.authorize is not self.authorize_callback
-                or (callbacks.buffer is not None and type(callbacks.buffer) is not bytearray)
-                or type(callbacks.received) is not int):
+                or callbacks.current is not self.current_callback):
             raise ValueError('Original Local physical publisher loan changed or retired')
         core._owned_output(output, 'publisher')
 
@@ -115,17 +108,6 @@ class _OriginalPublisherPort:
         except BaseException as error:
             raise self._fail(error)
 
-    def authorize(self, fact: _PublisherFact) -> bool:
-        try:
-            self._require_live()
-            self.observer()
-            if type(fact) is not _PublisherFact or type(fact.namespace_id) is not str:
-                raise ValueError('Original Local physical publisher facts changed')
-            return fact.namespace_id == 'local'
-        except BaseException as error:
-            raise self._fail(error)
-
-
 class _InvocationObservation:
     """One closed Wasm call, not a cached permission or a reader loan.
 
@@ -137,8 +119,8 @@ class _InvocationObservation:
     __slots__ = ('binding', 'core', 'reader', 'connection', 'current', 'input',
                  'epoch', 'thread', 'operation', 'failure', 'suspended', 'active',
                  'admitted', 'disabled', 'checking_physical', 'platform', 'publisher',
-                 'publisher_buffer', 'publisher_received', 'wasm_export', 'closed_import',
-                 'statement_epoch', 'effect_seen')
+                 'wasm_export', 'closed_import',
+                 'statement_epoch', 'effect_seen', 'saved_read_phase', 'installed_read_phase')
 
     def __init__(self, binding: 'OriginalHostBinding', reader: _NamespaceReader,
                  connection: _TrackedSQLiteConnection) -> None:
@@ -150,12 +132,12 @@ class _InvocationObservation:
         self.operation = self.core._host_operation_id
         self.platform = getattr(self.core, '_platform_vm_original', None)
         self.publisher: _OriginalPublisherPort | None = None
-        self.publisher_buffer: bytearray | None = None
-        self.publisher_received = 0
         self.wasm_export: str | None = None
         self.closed_import = False
         self.statement_epoch = connection._closed_statement_epoch
         self.effect_seen = False
+        self.saved_read_phase = False
+        self.installed_read_phase = False
         self.failure: BaseException | None = None
         self.suspended = False
         self.active = True
@@ -195,8 +177,14 @@ class _InvocationObservation:
         self._guard_sql()
         return True
 
-    def terminal_read_baseline(self) -> _ClosedReadBaseline | None:
-        baseline = self.reader._terminal_read_baseline
+    def delivery_reader(self) -> _NamespaceReader:
+        _, publication = self.binding._core._mutation_receiver(self.binding, publication=True)
+        if publication is not None and publication.reader is not None:
+            return publication.reader
+        return self.reader
+
+    def delivery_read_baseline(self) -> _ClosedReadBaseline | None:
+        baseline = self.reader._delivery_read_baseline
         if baseline is not None and self.wasm_export is not None:
             return baseline(self.wasm_export)
         return None
@@ -206,16 +194,25 @@ class _InvocationObservation:
                 or self.suspended or self.effect_seen):
             return False
         name = self.wasm_export
-        if name in ('actql_publication_commit_export_produce_sdk_read_evidence_decision',
-                    'actql_publication_commit_export_measure_sdk_read_delivery_storage',
-                    'actql_publication_commit_export_emit_sdk_read_delivery_storage',
+        if name in (_FIRST_STORAGE_VALIDATION_EXPORT,
+                    'actql_publication_commit_export_prepare_sdk_read_delivery_storage',
                     _TERMINAL_STORAGE_EXPORT):
-            prewrite = self.reader._projected_prewrite
-            return (prewrite is not None and prewrite()
-                    or self.terminal_read_baseline() is not None)
+            reader = self.delivery_reader()
+            baseline = reader._delivery_read_baseline
+            if baseline is not None and baseline(name) is not None:
+                return True
+            prewrite = reader._projected_prewrite
+            return name != _FIRST_STORAGE_VALIDATION_EXPORT and prewrite is not None and prewrite()
+        if name in ('actql_publication_commit_export_validate_sealed_reader_facts',
+                    'actql_publication_commit_export_acquire_reader_evidence',
+                    'actql_submission_advance_saved_read', 'actql_payload_record_validate',
+                    'actql_payload_names_produce', 'actql_payload_names_validate'):
+            # These exports also serve writer preparation. Only the original
+            # write-free Store reader can cover the entire Saved read phase.
+            return self.reader.accepts_readonly_body_batch
         return name in (
-            'actql_publication_commit_export_prepare_sdk_payload_codecs',
-            'actql_publication_commit_export_sdk_payload_ordinal',
+            'actql_publication_commit_export_prepare_sdk_payload_selection',
+            'actql_publication_commit_export_prepare_sdk_saved_payload',
             'actql_publication_commit_export_bind_sdk_payload_record',
             _SAVED_READER_FACTS_EXPORT,
             'actql_publication_commit_export_prepare_sdk_payload_input',
@@ -252,11 +249,8 @@ class _InvocationObservation:
         if publisher is None:
             return
         publisher._require_live()
-        callbacks = publisher.callbacks
-        if (publisher.binding is not self.binding
-                or callbacks is None or callbacks.buffer is not self.publisher_buffer
-                or callbacks.received != self.publisher_received):
-            raise ValueError('Original closed Local publisher or collector changed')
+        if publisher.binding is not self.binding:
+            raise ValueError('Foreign original closed Local publisher')
 
     def _select_publisher(self, publisher: _OriginalPublisherPort) -> bool:
         if self.disabled:
@@ -266,36 +260,13 @@ class _InvocationObservation:
         if (publisher.binding is not self.binding
                 or (self.publisher is not None and self.publisher is not publisher)):
             return False
-        if self.publisher is None:
-            self.publisher = publisher
-            assert publisher.callbacks is not None
-            self.publisher_buffer = publisher.callbacks.buffer
-            self.publisher_received = publisher.callbacks.received
+        self.publisher = publisher
         return True
 
-    def _publisher_result(self, name: str, result: Any) -> None:
-        # Unknown transport results cannot be swallowed by a scalar export and
-        # turned back into a successful invocation. False remains denial.
-        if type(result) is not int or result < 0 and not (
-                name in ('publisher_current', 'publisher_finish') and result == -1):
+    def _publisher_result(self, result: Any) -> None:
+        # Unknown transport cannot be swallowed and turned into authorization.
+        if type(result) is not int or result not in (0, -1):
             raise ValueError('Original closed Local publisher transport failed')
-        assert self.publisher is not None and self.publisher.callbacks is not None
-        callbacks = self.publisher.callbacks
-        if name == 'publisher_begin':
-            if (type(callbacks.buffer) is not bytearray or callbacks.received != 0
-                    or self.publisher_buffer is not None):
-                raise ValueError('Original closed Local publisher collector changed')
-        elif name == 'publisher_copy':
-            if (callbacks.buffer is not self.publisher_buffer
-                    or callbacks.received != self.publisher_received + result):
-                raise ValueError('Original closed Local publisher copy changed')
-        elif name == 'publisher_finish':
-            if callbacks.buffer is not None or callbacks.received != 0:
-                raise ValueError('Original closed Local publisher collector survived finish')
-        elif (callbacks.buffer is not self.publisher_buffer
-                or callbacks.received != self.publisher_received):
-            raise ValueError('Original closed Local publisher current changed collector')
-        self.publisher_buffer, self.publisher_received = callbacks.buffer, callbacks.received
         self._guard_publisher()
 
     def check(self, *, physical: bool = False) -> None:
@@ -338,6 +309,10 @@ class _InvocationObservation:
         try:
             if self.failure is not None:
                 raise self.failure
+            if self.saved_read_phase:
+                raise ValueError('Original closed Saved read encountered a physical effect')
+            if self.installed_read_phase:
+                raise ValueError('Original installed Read encountered a physical effect')
             self.effect_seen = True
             if self.admitted:
                 self.check(physical=True)
@@ -355,11 +330,11 @@ class _InvocationObservation:
     def leave(self) -> None:
         self.suspended = True
         self.active = False
+        self.saved_read_phase = False
+        self.installed_read_phase = False
         self.closed_import = False
         self.wasm_export = None
         self.publisher = None
-        self.publisher_buffer = None
-        self.publisher_received = 0
         if self.connection._closed_invocation is self:
             self.connection._closed_invocation = None
 
@@ -415,11 +390,15 @@ class OriginalHostBinding:
                  initialization: _HostFile, configuration: _HostFile,
                  journal: _HostFile, selected: tuple[_HostFile, ...],
                  expected: tuple[_Output, _Output, _Output, _Output],
-                 epoch: LocalSubmissionAuthority, *, principal: str,
+                 epoch: LocalSubmissionAuthority, *, publication: LocalByteStore,
+                 parent_root: LocalFileRoot, results_root: LocalFileRoot, principal: str,
                  connection: str) -> None:
         if (type(core) is not LocalCore or type(source) is not LocalHostFiles
                 or type(state) is not LocalHostFiles or source._store is not state._store
                 or type(epoch) is not LocalSubmissionAuthority or epoch._store is not state._store
+                or type(publication) is not LocalByteStore or publication is state._store
+                or type(parent_root) is not LocalFileRoot or parent_root._identity is None
+                or type(results_root) is not LocalFileRoot or results_root._identity is None
                 or type(selected) is not tuple or len(selected) > 11
                 or len(selected) > 8 and (len(selected) != 11 or not
                     {'host.json', 'effect-host-attestation.json', 'effect-reviewer.json'} <= {item.name for item in selected})
@@ -433,6 +412,8 @@ class OriginalHostBinding:
         self._source = source
         self._state = state
         self._store = state._store
+        self._publication = publication
+        self._read_connections = (self._store._connection, publication._connection)
         self._epoch = epoch
         self._expected = expected
         self._account = account
@@ -449,6 +430,8 @@ class OriginalHostBinding:
         self._frame_epoch: ByteFence | None = None
         self._bound_operation: tuple[int, _Output, _Input] | None = None
         self._observed_reader: _NamespaceReader | None = None
+        self._returned_stamped_reader = 0
+        self._returned_publication_reader = 0
         self._closing = False
         self._fences: tuple[ByteFence, ...] = ()
         try:
@@ -480,23 +463,25 @@ class OriginalHostBinding:
                         *((('client_local_settings', 'file:' + value.name,
                             source.original_bytes(value)) for value in selected)),
                     ))
-                device, inode = self._store.observe_generation()
-                wire = json.dumps({'account': source.original_bytes(account).decode('utf-8'),
-                                   'adoption': state.original_bytes(journal).decode('utf-8'),
-                                   'device': str(device), 'inode': str(inode),
-                                   'principal': principal, 'connection': connection},
-                                  ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+                root, results = parent_root._identity, results_root._identity
+                assert root is not None and results is not None
+                fields = (source.original_bytes(account), state.original_bytes(journal),
+                          principal.encode('utf-8'), connection.encode('utf-8'))
+                # Existing initialization/settings handles and the actual
+                # installation and DB identities precede exact original bytes.
+                wire = _HOST_CURRENT_HEADER.pack(expected[0].handle, expected[3].handle, *map(len, fields),
+                            *self._store.observe_generation(), root.device, root.inode,
+                            results.device, results.inode, *publication.observe_generation()) + b''.join(fields)
                 self._input = self._reserve(lambda: core.reserve_input(
                     wire, cleanup=lambda: True, stopped=lambda _: True))
                 assert self._input is not None
                 original_input = self._input
                 for start in range(0, len(wire), 16384):
                     core.fill_input(original_input, start, min(16384, len(wire) - start))
-                core.seal_input(original_input)
                 self._current_observer = self.current
                 self._current = self._reserve(lambda: core.reserve_host_current(
-                    original_input, store=self._store, current=self._current_observer,
-                    cleanup=lambda: not self._active))
+                    original_input, store=self._store, publication=self._publication,
+                    current=self._current_observer, cleanup=lambda: not self._active))
                 self._physical_current()
         except BaseException as failure:
             # Keep the exact returned loans and original Core reachable even
@@ -519,7 +504,7 @@ class OriginalHostBinding:
         if self._original is not self:
             raise ValueError('Copied original Local Host supplier')
 
-    def _physical_current(self) -> None:
+    def _physical_files_current(self) -> None:
         self._nominal()
         if self._closing:
             raise ValueError('Original Local Host supplier is closing')
@@ -543,6 +528,9 @@ class OriginalHostBinding:
             self._state.require_current_originals(state_values)
         for projection in self._expected:
             self._core._owned_output(projection, 'original')
+
+    def _physical_current(self) -> None:
+        self._physical_files_current()
         if self._active:
             if self._frame_epoch is None:
                 raise ValueError('Original Local epoch snapshot is unavailable')
@@ -656,13 +644,35 @@ class OriginalHostBinding:
         original, = seen
         return original
 
-    def _settings_inventory(self, reader: _NamespaceReader) -> None:
+    def _settings_inventory_members(self) -> dict[str, bytes]:
         # This is the same bounded raw membership fence as Native's retained
         # settings port, not a scope or authorization decision. Core-issued
         # originals supply every expected name/body; nothing is discovered.
         # Use the literal original logical names, including colons in file keys.
-        expected = {'manifest': self._fences[1].payload} | {
+        return {'manifest': self._fences[1].payload} | {
             'file:' + value.name: value.body for value in self._selected}
+
+    def _installation_inventory(self, reader: _NamespaceReader, *, settings_first: bool) -> None:
+        from ._local_installation import OriginalLocalInstallation
+
+        installation = self._source._installation
+        inventory = reader.check_installation_inventory
+        if (inventory is not None and type(installation) is OriginalLocalInstallation
+                and installation is self._state._installation
+                and self._source._observe_roots is None and self._state._observe_roots is None):
+            expected = self._settings_inventory_members()
+            if len(expected) <= 9 and inventory(reader, self._fences[0].payload,
+                    tuple(sorted(expected.items())), self._current_observer, settings_first):
+                return
+        if settings_first:
+            self._settings_inventory(reader)
+            self._adoption_inventory(reader)
+        else:
+            self._adoption_inventory(reader)
+            self._settings_inventory(reader)
+
+    def _settings_inventory(self, reader: _NamespaceReader) -> None:
+        expected = self._settings_inventory_members()
         inventory = reader.check_inventory
         # The ordinary closed batch accepts nine rows. An explicit approval
         # installation borrows the same current scan for its selected inventory.
@@ -685,20 +695,161 @@ class OriginalHostBinding:
                  self._current_observer) is not None:
             raise LocalStorageError('Original Local settings inventory is incomplete')
 
-    def inspect(self, consume: Callable[[_Output], object]) -> None:
+    def _reuse_installation_read(self, sample: _SQLiteReadObservation, *,
+                                 closed_read: bool, epoch_pinned: bool) -> _ContextManager[int]:
+        if self._current is None or self._input is None:
+            raise ValueError('Original Local installation input is unavailable')
+        return self._core.reuse_host_installation_read(
+            self, self._current, self._input, self._fences[0].payload, sample, self._returned_stamped_reader,
+            closed_read=closed_read, epoch_pinned=epoch_pinned)
+
+    def inspect(self, consume: Callable[[_Output], object], *,
+                _sample_stamp: bool = False, _closed_read: bool = False,
+                _lend_journal_facts: bool = False,
+                _retain_task_points: bool = False,
+                _effect_points: tuple[ByteFence, ...] = ()) -> None:
         """Run protected Core work only within the same original read snapshot.
 
         The consumer must not begin a write transaction on this connection.
         Original pending-write confirmation uses its existing separate caller.
         No current reader, grant or successful result is returned as a token.
         """
-        with self.fenced() as fences:
-            self._store.inspect_namespaces(fences,
-                inspect=lambda reader: self.inspect_reader(reader, consume),
-                current=self._current_observer)
+        store = self._store
+        connection = store._connection
+        epoch_in_read = (store._ordinary and type(connection) is _TrackedSQLiteConnection
+                         and connection._closed_eligible())
+        with self.fenced(_epoch_in_read=epoch_in_read) as fences:
+            completed = 0
+
+            def borrow_epoch(row: StoredBytes | None) -> ByteFence:
+                self._frame_epoch = self._epoch._custody_fence_from_read(row)
+                return self._frame_epoch
+
+            def lend_epoch() -> ByteFence | None:
+                self._frame_epoch = self._epoch._lend_custody_fence(store)
+                return self._frame_epoch
+
+            def receive_serial(serial: int) -> None:
+                nonlocal completed
+                completed = serial
+
+            reuse_installation = None
+            if _sample_stamp and (_closed_read or _lend_journal_facts) and self._returned_stamped_reader > 0:
+                reuse_installation = lambda sample: self._reuse_installation_read(
+                    sample, closed_read=_closed_read, epoch_pinned=epoch_in_read)
+
+            try:
+                self._store.inspect_namespaces(
+                    (*fences, *_effect_points), inspect=lambda reader: self.inspect_reader(
+                        reader, consume, _stamped_return=receive_serial if _sample_stamp else None,
+                        _closed_read=_closed_read, _lend_journal_facts=_lend_journal_facts),
+                    current=self._current_observer, _sample_stamp=_sample_stamp,
+                    _read_fence=(_SUBMISSION_EPOCH_KEY, borrow_epoch, lend_epoch) if epoch_in_read else None,
+                    _installation_read=reuse_installation, _retain_task_points=_retain_task_points,
+                    _effect_points=_effect_points)
+            except BaseException:
+                self._returned_stamped_reader = 0
+                raise
+            if _sample_stamp:
+                # The Store has confirmed physical Read termination after the
+                # current frame and its reader were returned.
+                self._returned_stamped_reader = completed
+
+    def with_publication_store(
+            self, operation: Callable[[_Output, _PublicationInspection], _T],
+            *, effect_points: tuple[ByteFence, ...] = (),
+            _sample_stamp: bool = False, _closed_read: bool = False,
+            _lend_journal_facts: bool = False, _retain_task_points: bool = False) -> _T:
+        """Run one synchronous original Store operation inside the Journal Read."""
+        result: list[_T] = []
+
+        def entered(current: _Output) -> None:
+            def inspect(reader: _NamespaceReader, consume: Callable[[], object]) -> None:
+                with self._core.host_publication_frame(current, reader):
+                    consume()
+
+            result.append(operation(current, inspect))
+
+        self.inspect(entered, _effect_points=effect_points,
+                     _sample_stamp=_sample_stamp, _closed_read=_closed_read,
+                     _lend_journal_facts=_lend_journal_facts, _retain_task_points=_retain_task_points)
+        return result[0]
+
+    def with_publication_write(
+            self, operation: Callable[[_Output, _PublicationInspection], tuple[int, ...] | None],
+            *, effect_points: tuple[ByteFence, ...] = (),
+            _lend_journal_facts: bool = False) -> tuple[int, ...] | None:
+        """Retain a confirmed Publication CAS if the enclosing Journal Read fails to return."""
+        committed: tuple[int, ...] | None = None
+
+        def write(current: _Output, inspect: _PublicationInspection) -> tuple[int, ...] | None:
+            nonlocal committed
+            committed = operation(current, inspect)
+            return committed
+
+        lend_facts = _lend_journal_facts and self._store._ordinary
+        try:
+            return self.with_publication_store(
+                write, effect_points=effect_points, _sample_stamp=lend_facts, _lend_journal_facts=lend_facts)
+        except BaseException as cause:
+            if committed is None:
+                raise
+            # Publication returned its generations before the independent
+            # Journal postcheck or Read return failed. No result escapes.
+            raise _LocalStorageCommitUnknown(
+                self._publication, commit_confirmed=True, cleanup_error=cause) from cause
+
+    def inspect_publication_in_current(
+            self, current: _Output, consume: Callable[[_Output, _NamespaceReader], object],
+            *, publication_fences: tuple[ByteFence, ...] = (),
+            returned: int | None = None) -> int:
+        """Borrow a Publication Read while the caller's Journal scope is live."""
+        completed = 0
+        def inspect(reader: _NamespaceReader) -> None:
+            nonlocal completed
+            with self._core.host_publication_frame(current, reader, returned=returned) as serial:
+                consume(current, reader)
+                if serial is not None:
+                    completed = serial
+
+        self._publication.inspect_namespaces(
+            publication_fences, inspect=inspect, current=self._current_observer,
+            _sample_stamp=returned is not None)
+        return completed
+
+    def inspect_publication(self, consume: Callable[[_Output, _NamespaceReader], object], *,
+                            _sample_stamp: bool = False, _closed_read: bool = False) -> None:
+        """Lend separately owned synchronous Journal and Publication Reads."""
+        previous = self._returned_publication_reader
+        self._returned_publication_reader = 0
+        completed = 0
+
+        def inspect(current: _Output) -> None:
+            nonlocal completed
+            entered = getattr(self._core, '_installed_read_frame', None)
+            returned = previous if _closed_read and entered is not None else None
+            completed = self.inspect_publication_in_current(current, consume, returned=returned)
+
+        # The return callback may retire resources. Only lend Journal
+        # data facts in that case, preserving the Publication fences.
+        self.inspect(inspect, _sample_stamp=_sample_stamp, _closed_read=_closed_read,
+                     _lend_journal_facts=_sample_stamp and not _closed_read)
+        self._returned_publication_reader = completed
+
+    def inspect_publication_observation(self, consume: Callable[[_Output], object], *,
+                                       journal_reader: _NamespaceReader | None = None) -> None:
+        """Observe the original Publication under a fresh mark and the current Journal."""
+        def observe(current: _Output) -> None:
+            self.inspect_publication_in_current(
+                current, lambda current, _: consume(current), returned=0)
+
+        if journal_reader is None:
+            self.inspect(observe)
+        else:
+            self.inspect_reader(journal_reader, observe)
 
     @contextmanager
-    def fenced(self) -> Iterator[tuple[ByteFence, ...]]:
+    def fenced(self, *, _epoch_in_read: bool = False) -> Iterator[tuple[ByteFence, ...]]:
         """Borrow original physical fences for the existing Store operation.
 
         The trusted assembly passes every returned fence to the same Store's
@@ -711,11 +862,11 @@ class OriginalHostBinding:
             self._nominal()
             if self._active or self._current is None or self._closing:
                 raise ValueError('Original Local Host snapshot is unavailable')
-            self._physical_current()
-            self._frame_epoch = self._epoch.custody_fence()
+            self._physical_files_current()
+            self._frame_epoch = None if _epoch_in_read else self._epoch.custody_fence()
             self._active = True
             try:
-                yield (*self._fences, self._frame_epoch)
+                yield self._fences if self._frame_epoch is None else (*self._fences, self._frame_epoch)
             finally:
                 self._active = False
                 self._frame_epoch = None
@@ -766,15 +917,17 @@ class OriginalHostBinding:
                 or self._source._observe_roots is not None or self._state._observe_roots is not None
                 or reader is None or reader._invocation_check is None
                 or (reader._projected_prewrite is not None and not reader._projected_prewrite()
-                    and (reader._terminal_read_baseline is None
-                         or reader._terminal_read_baseline(export_name) is None))
+                    and (reader._delivery_read_baseline is None
+                         or reader._delivery_read_baseline(export_name) is None))
                 or reader._invocation_candidate is None
                 or type(connection) is not _TrackedSQLiteConnection
                 or not connection._closed_eligible()):
             return None
         return _InvocationObservation(self, reader, connection)
 
-    def inspect_reader(self, reader: _NamespaceReader, consume: Callable[[_Output], object]) -> None:
+    def inspect_reader(self, reader: _NamespaceReader, consume: Callable[[_Output], object], *,
+                       _stamped_return: Callable[[int], None] | None = None,
+                       _closed_read: bool = False, _lend_journal_facts: bool = False) -> None:
         """Use the same actual read/write transaction's borrowed namespace reader.
 
         This method cannot issue a write or acknowledge its success. The existing
@@ -796,8 +949,7 @@ class OriginalHostBinding:
         self._physical_current()
         required = (*self._fences, self._frame_epoch)
         reader.check_fences(reader, required)
-        self._adoption_inventory(reader)
-        self._settings_inventory(reader)
+        self._installation_inventory(reader, settings_first=False)
         operation = getattr(self._core, '_host_operation_id', 0)
         normal = (getattr(self._core, '_ordinary_host', False)
                   and self._core._host_fuel_phase == 'operation'
@@ -808,25 +960,33 @@ class OriginalHostBinding:
                 and prior[1] is self._current and prior[2] is self._input)
         self._observed_reader = reader
         try:
-            with self._core.host_current_frame(self._current, reader):
-                # Only the same completed original binding within this existing
-                # operation is reusable. Every actual reader/current/files/settings
-                # fence still runs, and Core owns each protected Account decision.
-                if not same:
-                    self._core.bind_host_current(self._current)
-                consume(self._current)
-                self._physical_current()
-                if not same:
-                    self._core.validate_host_current(self._current)
-                if normal and self._core._host_operation_id != operation:
-                    raise ValueError('Original Host operation changed during current binding')
-            self._settings_inventory(reader)
-            self._adoption_inventory(reader)
+            with self._core.host_current_frame(self._current, reader) as serial:
+                # The exact checked installation stays with this one physical reader.
+                # A closed Read can additionally lend its first-sampled mark.
+                with self._core.host_installed_read(
+                    self._current, reader, serial, self._returned_stamped_reader,
+                    installation=(self._input, self._fences[0].payload),
+                    closed_read=_closed_read, lend_facts=_lend_journal_facts,
+                ) as read_is_closed:
+                    if not same:
+                        self._core.bind_host_current(self._current)
+                    consume(self._current)
+                    self._physical_current()
+                    if not same:
+                        self._core.validate_host_current(self._current)
+                    if normal and self._core._host_operation_id != operation:
+                        raise ValueError('Original Host operation changed during current binding')
+            # The unchanged physical transaction returned the exact inventory
+            # admitted at entry. Other suppliers still make the final observation.
+            if not read_is_closed:
+                self._installation_inventory(reader, settings_first=True)
             reader.check_fences(reader, required)
         finally:
             self._observed_reader = None
         if normal:
             self._bound_operation = (operation, self._current, self._input)
+        if _stamped_return is not None and reader.read_stamp is not None:
+            _stamped_return(serial)
 
     def close(self) -> bool:
         """Release these loans only; preserve saved files, Store and original Run."""
@@ -834,6 +994,8 @@ class OriginalHostBinding:
             self._nominal()
             self._closing = True
             self._bound_operation = None
+            self._returned_stamped_reader = 0
+            self._returned_publication_reader = 0
             if self._active:
                 return False
             if self._core._closed:

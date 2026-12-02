@@ -21,6 +21,67 @@ test "installed platform matches only the actual compiled target" {
 }
 
 ///|
+test "ordinary Local adopt sql and saved result select the joint storage profile" {
+  let cases = [
+    (
+      [
+        "actql", "--mode", "local", "--state-dir", "/original", "result", "run-1",
+      ],
+      true,
+    ),
+    (["actql", "--mode", "local", "result", "run-1"], true),
+    (["actql", "--mode", "local", "adopt"], true),
+    (["actql", "--mode", "local", "adopt", "--initialize-signing"], true),
+    (
+      [
+        "actql", "--mode", "local", "--state-dir", "/original", "sql", "SELECT 1 AS n",
+        "--format", "jsonl",
+      ],
+      true,
+    ),
+    (
+      [
+        "actql", "--mode", "local", "--config-file", "config.json", "sql", "SELECT 1 AS n",
+        "--format", "jsonl",
+      ],
+      true,
+    ),
+    (
+      [
+        "actql", "--mode", "local", "--state-dir", "/original", "result", "run-1",
+        "--output", "./out.jsonl",
+      ],
+      true,
+    ),
+    (
+      [
+        "actql", "--mode", "local", "--state-dir", "/original", "--config-file",
+        "config.json", "result", "run-1",
+      ],
+      true,
+    ),
+    (
+      [
+        "actql", "--mode", "remote", "--state-dir", "/original", "result", "run-1",
+      ],
+      false,
+    ),
+  ]
+  for (arguments, selected) in cases {
+    let control = parse_native_initial_arguments(arguments, false)
+    assert_eq(
+      local_command_default_publication_snapshot(control.matches.unwrap()),
+      if selected {
+        Some(8L * 1048576L)
+      } else {
+        None
+      },
+    )
+    command_initial_control_keep_alive(control)
+  }
+}
+
+///|
 // These tests distinguish the actual compiled provider from ordinary Core's
 // unselected profile. A failed arbitrary layout is never accepted as fallback;
 // selected Native artifact acceptance remains independently mandatory.
@@ -137,7 +198,6 @@ test "static profile uses its selected layout or refuses before backing" {
     local_command_test_unselected_profile_refusal()
   }
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|
@@ -204,7 +264,6 @@ test "business profile requires selected layout for enclosing original control" 
   assert_true(local_command_backing_layout(0L) is None)
   assert_true(local_command_backing_layout(9223372036854775807L) is None)
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|
@@ -235,4 +294,104 @@ test "business demand refusal is capacity not original unavailable" {
     "BusinessCapacityExceeded",
   )
   assert_true(local_command_business_capacity(limits, limits) is Ok(_))
+}
+
+///|
+test "shared Journal selects its own occupied bytes in ordinary and business profiles" {
+  if local_command_test_selected_layout() {
+    let source = "a".repeat(40)
+    let manifest = "b".repeat(64)
+    let original = local_command_installed_profile(source, manifest)
+    let shared = local_command_installed_profile(
+      source,
+      manifest,
+      shared_journal_wal=true,
+    )
+    let quote = quote_local_command_native_storage(shared).unwrap()
+    let bytes = quote.journal_shared_wal_bytes
+    let CommandSqliteDomainFiniteFacility(legacy) = original.native_storage.sqlite_domain_selection
+    let CommandSqliteDomainFiniteFacility(backed) = shared.native_storage.sqlite_domain_selection
+    assert_eq(bytes, 131072L)
+    assert_eq(backed + bytes, legacy)
+    assert_eq(shared.sqlite_heap_bytes, original.sqlite_heap_bytes)
+    assert_eq(shared.host_limits.execution_bytes, shared.arena_bytes + bytes)
+    assert_true(
+      shared.host_limits.execution_bytes <= original.host_limits.execution_bytes,
+    )
+    let (business, _) = local_command_source_free_business_profile(shared)
+    assert_eq(
+      business.host_limits.execution_bytes,
+      business.arena_bytes + bytes,
+    )
+    assert_eq(
+      quote_local_command_native_storage(business).unwrap().journal_shared_wal_bytes,
+      bytes,
+    )
+    let both = local_command_installed_profile(
+      source,
+      manifest,
+      shared_journal_wal=true,
+      publication_snapshot_bytes=Some(8L * 1048576L),
+    )
+    let quote_both = quote_local_command_native_storage(both).unwrap()
+    let publication = quote_both.publication_shared_wal_bytes
+    let CommandSqliteDomainFiniteFacility(dual) = both.native_storage.sqlite_domain_selection
+    assert_eq(quote_both.journal_shared_wal_bytes, bytes)
+    assert_eq(quote_both.publication_snapshot_bytes, Some(8L * 1048576L))
+    assert_eq(publication, 131072L)
+    assert_eq(dual + publication + bytes, legacy)
+    assert_eq(both.sqlite_heap_bytes, original.sqlite_heap_bytes)
+    assert_eq(
+      both.host_limits.execution_bytes,
+      both.arena_bytes + bytes + publication,
+    )
+    assert_true(
+      both.host_limits.execution_bytes <= original.host_limits.execution_bytes,
+    )
+    let smaller = local_command_installed_profile(
+      source,
+      manifest,
+      shared_journal_wal=true,
+      publication_snapshot_bytes=Some(1048576L),
+    )
+    let quote_smaller = quote_local_command_native_storage(smaller).unwrap()
+    assert_eq(quote_smaller.journal_shared_wal_bytes, bytes)
+    assert_eq(quote_smaller.publication_shared_wal_bytes, 32768L)
+    for profile in [original, shared, both, business] {
+      if require_native_command_platform_original() is Ok(_) {
+        assert_true(
+          prepare_local_command_preparation_original(profile) is Ok(_),
+        )
+      }
+      assert_true(
+        prepare_local_command_preparation_original({
+          ..profile,
+          host_limits: {
+            ..profile.host_limits,
+            execution_bytes: profile.host_limits.execution_bytes - 1L,
+          },
+        })
+        is Err(CommandNativeStorage(NativeStorageInsufficient)),
+      )
+      assert_true(
+        prepare_local_command_preparation_original({
+          ..profile,
+          host_limits: {
+            ..profile.host_limits,
+            execution_bytes: profile.host_limits.execution_bytes + 1L,
+          },
+        })
+        is Err(CommandNativeStorage(NativeStorageInvalidInput)),
+      )
+      assert_true(
+        prepare_local_command_preparation_original({
+          ..profile,
+          native_storage: { ..profile.native_storage, source: "c".repeat(40), },
+        })
+        is Err(CommandNativeStorage(NativeStorageInvalidInput)),
+      )
+    }
+  } else {
+    local_command_test_unselected_profile_refusal()
+  }
 }

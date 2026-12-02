@@ -23,6 +23,7 @@ class ProductStoreObservationTests(unittest.TestCase):
         fixture = candidate_fixture.ProductCommitCandidateTests()
         self.addCleanup(fixture.doCleanups)
         host, core, held, preflight, calls, _, _, _ = fixture.host(path)
+        core._ordinary_host = False
         host._prepare_original_commit_candidate(held.publication, preflight)
         self.assertIsNone(host._advance_original_commit_candidate(held.publication))
         projection = host._advance_original_commit_candidate(held.publication)
@@ -33,18 +34,19 @@ class ProductStoreObservationTests(unittest.TestCase):
                     for cid, body in [(INDEX_CID, STORED_INDEX), (REQUEST_CID, STORED_REQUEST), (ATTEMPT_CID, STORED_ATTEMPT)]]]:
                 self.assertIsNotNone(store.compare_exchange(key, None, body))
         previous = core._call
-        outputs, packets, faults = {}, [], {}
+        outputs, packets, faults, evidence_inputs = {}, [], {}, {}
         def input_bytes(handle):
             source = next(value for value in core._loans.values() if value.handle == handle)
             return core._inputs[source.ticket].payload
         def call(family, name, *args):
+            if family == 'buffer' and name == 'close' and args[0] in evidence_inputs:
+                ticket = evidence_inputs[args[0]]
+                if core._cleanup(ticket) != 0:
+                    return -9
+                del evidence_inputs[args[0]]
+                return 0
             if family == 'buffer' and name == 'byte' and args[0] in outputs:
                 return outputs[args[0]][1][args[1]]
-            if family == 'payload_record' and name == 'validate_snapshot':
-                actual = json.loads(input_bytes(args[1]))
-                self.assertEqual(actual['material_generation_cid'], held.generation)
-                self.assertEqual(actual['physical_digest'], held.finalization.result.physical_digest)
-                return 0
             if family == 'publication_commit_export':
                 calls.append((family, name, args))
                 if name == 'result_count': return 1
@@ -56,15 +58,15 @@ class ProductStoreObservationTests(unittest.TestCase):
                 if name == 'produce_index_key':
                     outputs[args[0]] = (outputs[args[0]][0], b'd' * 64)
                     return 0
-                if name == 'produce_lookup_reference':
-                    outputs[args[0]] = (outputs[args[0]][0], REQUEST_CID if args[2] == 0 else ATTEMPT_CID)
+                if name == 'produce_lookup_dependencies':
+                    outputs[args[0]] = (outputs[args[0]][0], b'0' + REQUEST_CID + ATTEMPT_CID)
                     return 0
                 if name == 'produce_observed_index':
                     # Explicit original Core export port, not an action-code
                     # substitute for the complete stored-index validation.
                     if 'produce_observed_index' in faults:
                         return faults['produce_observed_index']
-                    if not stored or faults.get('finish_observation', 4) != 4:
+                    if not stored or faults.get('advance_wait_observation', 4) != 4:
                         return -32
                     wire = (INDEX_CID + b':' + str(len(STORED_INDEX)).encode('ascii')
                             if args[2] == 4 else STORED_INDEX)
@@ -72,18 +74,27 @@ class ProductStoreObservationTests(unittest.TestCase):
                     return 0
                 if name == 'length': return len(outputs[args[0]][1])
                 if name == 'close': return core._cleanup(outputs.pop(args[0])[0])
-                if name == 'validate_payload_binding':
+                if name in ('acquire_reader_evidence', 'validate_sealed_reader_facts'):
                     self.assertEqual(args[1], held.record.handle)
-                    self.assertEqual(args[3:], (0, 0))
+                    self.assertEqual(args[3:5], (0, 0))
+                    if name == 'acquire_reader_evidence':
+                        wire = core._inputs[args[5]].payload
+                    else:
+                        wire = input_bytes(args[5])
+                    self.assertEqual(wire[95:166], held.generation.encode('ascii'))
+                    self.assertEqual(wire[166:], held.finalization.result.physical_digest.encode('ascii'))
+                    if name == 'acquire_reader_evidence':
+                        handle = 100 + args[5]
+                        evidence_inputs[handle] = args[5]
+                        return (handle << 32) | (1 << 31)
                     return 0
-            if family == 'publication' and name in ('prepare_lookup', 'prepare_observation', 'observation_exact_index',
-                    'advance_observation', 'observation_progress', 'finish_observation', 'retire_observation', 'retire_lookup'):
+            if family == 'publication' and name in ('prepare_lookup', 'prepare_observation',
+                    'advance_wait_observation', 'retire_observation', 'retire_lookup'):
                 calls.append((family, name, args))
                 if name in faults: return faults[name]
                 if name in ('prepare_lookup', 'prepare_observation'):
                     packets.append((name, json.loads(input_bytes(args[1]))))
-                if name == 'observation_progress': return 1
-                if name == 'finish_observation': return 4 if stored else 3
+                if name == 'advance_wait_observation': return 4 if stored else 3
                 return 0
             return previous(family, name, *args)
         core._call = original_byte_fixture_port(call)
@@ -128,23 +139,21 @@ class ProductStoreObservationTests(unittest.TestCase):
             host._prepare_original_store_observation(projection, host._publishers[0])
             original = host._store_observations[held.publication.ticket]
             previous = core._call
-            remaining = 513
+            remaining = 2049
             used = 0
             def advance(family, name, *args):
                 nonlocal remaining, used
-                if (family, name) == ('publication', 'advance_observation'):
-                    self.assertEqual(args, (held.publication.handle, host._configuration.handle, 256))
+                if (family, name) == ('publication', 'advance_wait_observation'):
+                    self.assertEqual(args, (held.publication.handle, host._configuration.handle, 1024))
                     used = min(remaining, args[-1])
                     remaining -= used
-                    return 0
-                if (family, name) == ('publication', 'observation_progress'):
-                    return int(remaining == 0) if args[-1] == 0 else used
+                    return 8 * used + (4 if remaining == 0 else 0)
                 return previous(family, name, *args)
             core._call = advance
             for _ in range(2):
                 self.assertIsNone(host._advance_original_store_observation(projection))
                 self.assertIs(host._store_observations[held.publication.ticket], original)
-                self.assertFalse(any(name == 'finish_observation' for _, name, _ in calls))
+                self.assertGreater(remaining, 0)
             self.assertEqual(host._advance_original_store_observation(projection), 'adopt_committed_index')
             self.assertEqual(remaining, 0)
             self.assertIs(host._store_observations[held.publication.ticket], original)

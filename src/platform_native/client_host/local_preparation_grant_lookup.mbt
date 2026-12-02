@@ -88,13 +88,14 @@ fn NativeLocalHostConnection::preparation_grant_lookup_current(
   principal : String,
   connection : String,
   reference : NativeLocalPreparationGrantReference,
+  capture? : NativeLocalJournalCapture? = None,
 ) -> Result[Unit, NativeLocalSalesforcePreparationIssue] {
   guard reference.original.grant is PreparationGrant(grant) else {
     return Err(ForeignInstallation)
   }
   let scope = @credential.local_preparation_credential_grant_scope(grant)
   let current_scope = match
-    self.authority_scope_cid(principal, connection, crypto) {
+    self.authority_scope_cid(principal, connection, crypto, capture~) {
     Ok(value) => value
     Err(issue) => return Err(Adoption(issue))
   }
@@ -108,17 +109,69 @@ fn NativeLocalHostConnection::preparation_grant_lookup_current(
     scope.account_id != self.session.configuration.account_id() {
     return Err(ForeignInstallation)
   }
-  if !(self.authorize({
-      principal,
-      connection,
-      resource: "run",
-      operation: "read",
-    })
-    is Ok(@authorization.Allow(_))) {
+  let tuple : @authorization.AccessTuple = {
+    principal,
+    connection,
+    resource: "run",
+    operation: "read",
+  }
+  let decision = match capture {
+    Some(original) =>
+      original.authorize_preparation_grant_observation_in_original_read(
+        principal, connection, current_scope,
+      )
+    None =>
+      self.authorize(tuple).map(outcome => outcome is @authorization.Allow(_))
+  }
+  if !(decision is Ok(true)) {
     return Err(AuthorizationDenied)
   }
   // Recheck original installation after the independent Account observation.
-  self.check_binding().map_err(issue => Adoption(issue))
+  (match capture {
+    Some(original) => original.check_current_in_original_read()
+    None => self.check_binding()
+  }).map_err(issue => Adoption(issue))
+}
+
+///|
+/// This operation's original preflight and return gates each evaluate Run
+/// read against current adopted Account material. An earlier gate's answer
+/// supplies no permission to the next one.
+pub fn NativeLocalJournalCapture::authorize_preparation_grant_observation_in_original_read(
+  self : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  expected_scope : String,
+) -> Result[Bool, NativeLocalAdoptionIssue] {
+  self.authorize_preparation_observation_in_original_read(
+    principal, connection, expected_scope, "run",
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::authorize_preparation_observation_in_original_read(
+  self : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  expected_scope : String,
+  resource : String,
+) -> Result[Bool, NativeLocalAdoptionIssue] {
+  self.with_current_adoption_material_in_original_read((host, material, _) => {
+    match self.operation_scope(host, material, principal, connection) {
+      Ok(scope) if scope == expected_scope => ()
+      Ok(_) => return Ok(false)
+      Err(issue) => return Err(issue)
+    }
+    native_timing_count(35)
+    @host.client_local_adopted_account_outcome(material, host.database, {
+      principal,
+      connection,
+      resource,
+      operation: "read",
+    })
+    .map(outcome => outcome is @authorization.Allow(_))
+    .map_err(local_current_material_issue)
+  })
 }
 
 ///|
@@ -136,42 +189,108 @@ pub fn NativeLocalHostConnection::lookup_preparation_grant_operation(
   NativeLocalPreparationGrantLookup,
   NativeLocalSalesforcePreparationIssue,
 ] {
+  self.lookup_preparation_grant_operation_with_read(
+    crypto, issuer_file_name, principal, connection, reference,
+  )
+}
+
+///|
+/// Use the same entered Local command Read for both Account decisions and
+/// the original immutable grant lookup. The issuer and Run retain their
+/// existing independent permissions.
+pub fn NativeLocalJournalCapture::lookup_preparation_grant_operation_in_original_read(
+  self : NativeLocalJournalCapture,
+  issuer_file_name : String,
+  principal : String,
+  connection : String,
+  reference : NativeLocalPreparationGrantReference,
+) -> Result[
+  NativeLocalPreparationGrantLookup,
+  NativeLocalSalesforcePreparationIssue,
+] {
+  self
+  .with_current_adoption_material_in_original_read((host, _, operations) => {
+    Ok(
+      host.lookup_preparation_grant_operation_with_read(
+        self.crypto,
+        issuer_file_name,
+        principal,
+        connection,
+        reference,
+        capture=Some(self),
+        operations=Some(operations),
+      ),
+    )
+  })
+  .map_err(issue => NativeLocalSalesforcePreparationIssue::Adoption(issue))
+  .bind(value => value)
+}
+
+///|
+fn NativeLocalHostConnection::lookup_preparation_grant_operation_with_read(
+  self : NativeLocalHostConnection,
+  crypto : @crypto.Library,
+  issuer_file_name : String,
+  principal : String,
+  connection : String,
+  reference : NativeLocalPreparationGrantReference,
+  capture? : NativeLocalJournalCapture? = None,
+  operations? : NativeClientJournalOperationAccess? = None,
+) -> Result[
+  NativeLocalPreparationGrantLookup,
+  NativeLocalSalesforcePreparationIssue,
+] {
   match
     self.preparation_grant_lookup_current(
-      crypto, principal, connection, reference,
+      crypto,
+      principal,
+      connection,
+      reference,
+      capture~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   let issuer = match
-    self.acquire_credential_issuer(
+    self.acquire_credential_issuer_with_read(
       crypto,
       issuer_file_name,
       principal,
       connection,
       reference.original.operation_cid,
+      capture~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Issuer(issue))
   }
   match
     self.preparation_grant_lookup_current(
-      crypto, principal, connection, reference,
+      crypto,
+      principal,
+      connection,
+      reference,
+      capture~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let saved = match issuer.lookup_grant_original(reference.original) {
+  let saved = match
+    issuer.lookup_grant_original(reference.original, capture~, operations~) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  match issuer.require_current(self, reference.original.operation_cid) {
+  match
+    issuer.require_current(self, reference.original.operation_cid, capture~) {
     Ok(_) => ()
     Err(issue) => return Err(Issuer(issue))
   }
   match
     self.preparation_grant_lookup_current(
-      crypto, principal, connection, reference,
+      crypto,
+      principal,
+      connection,
+      reference,
+      capture~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)

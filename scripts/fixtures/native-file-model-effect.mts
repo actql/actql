@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {projectTemplateFiles} from '../../packages/native-cli/lib/project-template.mjs';
 import {requireNativeMockWork} from '../native-cli-mock-scenario.mjs';
 
@@ -44,7 +45,9 @@ export function nativeFileModelEffect(task: string) {
   const project = JSON.parse(original['actql.config.json']) as {
     state_dir: string; mock: {answers: Record<string, string>};
   };
-  project.state_dir = './host';
+  const format: {storeLocation: {stateDirectory: string}} = JSON.parse(
+    readFileSync(new URL('../local-sqlite-format.json', import.meta.url), 'utf8'));
+  project.state_dir = './' + format.storeLocation.stateDirectory;
   project.mock.answers = {};
   const input = {
     notes: 'Acme Corp - Renewal',

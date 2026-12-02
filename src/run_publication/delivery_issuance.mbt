@@ -1249,6 +1249,22 @@ pub fn validate_delivery_payload_binding(
 }
 
 ///|
+/// Compare the retained Grant with the original read evidence identities.
+/// The bodies and applicable current authorization stay with their owner.
+pub fn result_read_grant_matches_evidence(
+  grant : PublicationContract,
+  authorization_context_cid : String,
+  data_ceiling_cid : String,
+  egress_admission_cid : String,
+) -> Bool {
+  grant.name == "result_read_grant" &&
+  contract_string(grant, "authorization_context_cid") ==
+  Some(authorization_context_cid) &&
+  contract_string(grant, "data_ceiling_cid") == Some(data_ceiling_cid) &&
+  contract_string(grant, "egress_admission_cid") == Some(egress_admission_cid)
+}
+
+///|
 pub fn result_read_grant_allows_bytes(
   grant : PublicationContract,
   byte_count : Int,
@@ -1409,6 +1425,52 @@ fn validate_delivery_receipt_binding(
     return Err(DeliveryIssuanceReferenceMismatch("delivery_receipt"))
   }
   Ok(())
+}
+
+///|
+/// Prepare the exact successful successor from one sink-confirmed outcome.
+/// Store adapters retain their physical CAS, write confirmation and cleanup.
+pub fn prepare_result_delivery_success(
+  index : PublicationContract,
+  manifest : PublicationContract,
+  grant : PublicationContract,
+  attempt : PublicationContract,
+  streaming : PublicationContract,
+  confirmed_bytes : Int,
+  delivered_sha256 : String,
+  observed_at : String,
+  max_wire_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue] {
+  let receipt = match
+    issue_result_delivery_receipt(
+      index, manifest, grant, attempt, confirmed_bytes, delivered_sha256, max_wire_bytes,
+      max_nodes, max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match
+    issue_delivery_record(
+      attempt,
+      Some(streaming),
+      "succeeded",
+      confirmed_bytes,
+      "exact",
+      None,
+      Some(delivered_sha256),
+      Some(receipt),
+      None,
+      observed_at,
+      [],
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    ) {
+    Ok(record) => Ok((receipt, record))
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|

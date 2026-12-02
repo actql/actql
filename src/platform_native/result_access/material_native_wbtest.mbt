@@ -1,5 +1,8 @@
 ///|
-test "Native material retains typed rows only from the original admitted session" {
+fn check_native_material_session(
+  format : String,
+  purpose : String,
+) -> Unit raise {
   let root_path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let parent = @filesystem.open_root(root_path).unwrap()
   let name = "material-typed-" + @env.now().to_string()
@@ -30,9 +33,9 @@ test "Native material retains typed rows only from the original admitted session
       fixture.run_definition,
     ),
     principal_id: "principal",
-    purpose: "cli-table",
+    purpose,
     result_name: "answer",
-    format: "json",
+    format,
     attempt_id: name + "-one-attempt",
   }
   let receiver = prepare_native_result_material_receiver(
@@ -88,7 +91,7 @@ test "Native material retains typed rows only from the original admitted session
       { ..request, principal_id: "foreign", },
       { ..request, purpose: "foreign", },
       { ..request, result_name: "foreign", },
-      { ..request, format: "jsonl", },
+      { ..request, format: if format == "json" { "jsonl" } else { "json" }, },
       { ..request, attempt_id: "foreign", },
     ] {
     assert_false(session.matches_original(store, foreign))
@@ -116,4 +119,14 @@ test "Native material retains typed rows only from the original admitted session
   receiver.close().unwrap()
   assert_true(store.close().unwrap())
   parent.close().unwrap()
+}
+
+///|
+test "Native material retains typed rows only from the original admitted session" {
+  check_native_material_session("json", "cli-table")
+}
+
+///|
+test "Native bounded SDK row receiver separates delivery from stdout authorization" {
+  check_native_material_session("jsonl", "python-local-read")
 }

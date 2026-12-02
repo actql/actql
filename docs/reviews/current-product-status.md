@@ -107,11 +107,9 @@ execution, recovery, packaged availability, or live-service acceptance.
 
 ## Local execution and ownership proof limits
 
-The [Local coverage inventory](2026-09-18-local-compute-coverage.json),
-[family coverage](2026-09-19-sga-veca-tea-local-coverage.json),
-[resource audit](2026-09-23-local-resource-accounting-audit.json) and
-[production routes](2026-09-23-local-resource-production-routes.json) identify
-operation/route-specific evidence. Their counts do not prove every frontend
+The Local coverage, family coverage, resource audit and production route
+inventories were removed; their content remains in Git history. Such counts
+did not prove every frontend
 shape, retained Carrier obligation, performance floor, or public installation.
 Use the [chronological Local review](2026-09-19-sga-veca-tea-local-gaps.md#status-interpretation-2026-09-28)
 with its later closure sections, not its initial strict-gate failure alone.

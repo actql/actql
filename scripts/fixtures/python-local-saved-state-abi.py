@@ -2,10 +2,10 @@
 
 The parent supplies only synthetic fixture reference/expected correspondence.
 No prepare, lowering, dispatch, execution or replacement Run is allowed here.
-This exercises source SDK/raw Wasm/SQLite, not installed normal packages.
+This exercises the source SDK, selected platform image and SQLite.
 """
+import argparse
 import asyncio
-import hashlib
 import json
 from pathlib import Path
 import sys
@@ -14,27 +14,26 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'packages/python-sdk/src'))
 from actql_sdk import AsyncClient
-from actql_sdk._local_core import LocalCore, _NORMAL_HOST_OPERATION_FUEL
-from actql_sdk._local_product import InstalledLocalHost, _ordinary_core_limits
+from python_local_platform_image import new_core, open_original, selected_image
 
 
 async def main():
-    if len(sys.argv) != 3:
-        raise ValueError('Expected original module and bounded fixture correspondence')
-    document = Path(sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('module', type=Path)
+    parser.add_argument('document', type=Path)
+    parser.add_argument('--platform-artifact', type=Path, required=True)
+    args = parser.parse_args()
+    document = args.document
     with document.open('rb') as source:
         wire = source.read(65537)
     if len(wire) > 65536:
         raise ValueError('Saved fixture correspondence exceeds its bound')
     saved = json.loads(wire)
-    raw = Path(sys.argv[1]).read_bytes()
-    digest = hashlib.sha256(raw).hexdigest()
-    core = LocalCore(raw, digest=digest, transfer_capacity=12 * 1024 * 1024,
-        slots=128, resources=_ordinary_core_limits(), fuel=_NORMAL_HOST_OPERATION_FUEL)
+    image = selected_image(args.module, args.platform_artifact)
+    core = new_core(image)
     host = client = None
     try:
-        host = InstalledLocalHost(core, Path(saved['state']),
-            now=lambda: 1_800_000_000_000, observed_at='2026-11-18T00:00:00.000Z', sdk_finite=True)
+        host = open_original(core, Path(saved['state']))
         client = await AsyncClient._connect_local(host)
         original_call = core._call
 
@@ -54,7 +53,7 @@ async def main():
         elif not core.close():
             raise AssertionError('Fresh Saved Core close remains pending')
     assert core._closed
-    print(json.dumps({'success': True, 'actualCases': 1, 'module_sha256': digest,
+    print(json.dumps({'success': True, 'actualCases': 1, 'module_sha256': image.recipe.module_sha256, 'image_sha256': image.sha256,
         'case': 'public_separate_process_saved_status_without_prepare_or_dispatch'}))
 
 

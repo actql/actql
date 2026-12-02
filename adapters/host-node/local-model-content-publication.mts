@@ -101,6 +101,7 @@ type InferPublication<Retention, Issued extends IssuedPublication & {binding: un
     };
     issuance: unknown;
     modelEvidence: readonly unknown[];
+    acceptedRetention?: Readonly<{dataPolicyCid: string; retention: Retention}>;
   };
 
 // The model graph belongs to the original prepared Program. Compilation
@@ -247,7 +248,7 @@ export function serializationTaskPublicationPlan<Retention>({moon, control, prep
 // caller owns the returned binding until all Store users have settled.
 export function inferTaskPublicationPlan<Retention, Issued extends IssuedPublication & {binding: unknown}>({moon, control, preparedProgram,
   admitted, operation, issuance, modelEvidence, sourceEvidence = [], authorityScopeCid, namespaceId,
-  storeAuthorityCid, now, managedPublication, assertCurrent}: InferPublication<Retention, Issued>) {
+  storeAuthorityCid, now, managedPublication, assertCurrent, acceptedRetention}: InferPublication<Retention, Issued>) {
   if (managedPublication !== undefined) {
     managedProgramPublicationCurrent(moon, preparedProgram, admitted, managedPublication,
       managedPublication.value, managedPublication.request);
@@ -262,9 +263,17 @@ export function inferTaskPublicationPlan<Retention, Issued extends IssuedPublica
     issued: issuance});
   try {
     const observation = JSON.parse(issued.observation.wire) as {data_policy_cid: string; captured_input_artifact_cids: string[]};
-    const originalRetention = managedPublication === undefined ? undefined :
+    if (acceptedRetention !== undefined) {
+      if (managedPublication === undefined || observation.data_policy_cid !== acceptedRetention.dataPolicyCid) {
+        throw new TypeError('ClientNodeModelFirstWritePolicyMismatch');
+      }
+      assertCurrent!();
+      managedProgramPublicationCurrent(moon, preparedProgram, admitted, managedPublication,
+        managedPublication.value, managedPublication.request);
+    }
+    const originalRetention = acceptedRetention?.retention ?? (managedPublication === undefined ? undefined :
       managedProgramInitialRetention(moon, control, preparedProgram, admitted, managedPublication,
-        observation.data_policy_cid, now, assertCurrent);
+        observation.data_policy_cid, now, assertCurrent));
     const plan = localPublicationPlan({control, originalRetention,
       admission: admitted.admission, runDefinition: admitted.runDefinition,
       invocation: issued.invocation, observation: issued.observation,

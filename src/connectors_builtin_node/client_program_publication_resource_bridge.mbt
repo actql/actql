@@ -6,11 +6,8 @@ pub fn client_program_issue_program_initial_retention(
   request : @publication_host.ClientRequestIdentity,
   retention_contract_cid : String,
   effective_data_policy_cid : String,
-  available_until : String,
-  delete_by : String,
-  extension_ceiling_at : String,
+  clock : @publication_host.ClientLocalNodePublicationClock,
   metadata_retention_policy_cid : String,
-  metadata_delete_by : String,
   clock_contract_cid : String,
   max_bytes : Int,
   max_nodes : Int,
@@ -19,6 +16,7 @@ pub fn client_program_issue_program_initial_retention(
   @publication.PublicationContract,
   @client_local_host.ClientClosedValuesPreparationIssue,
 ] {
+  let (available_until, delete_by, extension_ceiling_at, metadata_delete_by) = clock.bounds()
   @client_local_host.issue_program_initial_retention(
     owner, prepared, request, retention_contract_cid, effective_data_policy_cid,
     available_until, delete_by, extension_ceiling_at, metadata_retention_policy_cid,
@@ -297,4 +295,33 @@ pub fn client_program_keyed_lookup_observation_originals(
   value : @publication_host.ClientKeyedLookupObservation,
 ) -> (@publication.RunEvidenceValue, @publication.RunEvidenceValue, String)? {
   @publication_host.client_keyed_lookup_observation_originals(value)
+}
+
+///|
+#export_name("clientProgramIssueNodeValuesInstalledRetention")
+pub fn client_program_issue_node_values_installed_retention(
+  owner : @client_local_host.ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  original : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  created_at : String,
+  max_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+) -> Result[
+  @publication.PublicationContract,
+  @client_local_host.ClientClosedValuesPreparationIssue,
+] {
+  guard @publication_host.client_local_node_values_retention_parameters(
+      original, created_at,
+    )
+    is Some(
+      (retention, policy, metadata, clock, available, deletion, metadata_delete)
+    ) else {
+    return Err(Policy)
+  }
+  @client_local_host.issue_program_initial_retention(
+    owner, prepared, request, retention, policy, available, deletion, deletion, metadata,
+    metadata_delete, clock, max_bytes, max_nodes, max_depth,
+  )
 }

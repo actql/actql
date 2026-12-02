@@ -204,8 +204,7 @@ fn NativeLocalSavedEffectReview::saved_approval_original_live(
 ) -> Bool {
   !self.retired &&
   !self.capture.closing &&
-  self.capture.read_callback_active &&
-  self.capture.read_facts_valid &&
+  self.capture.read_operation.may_reuse() &&
   self.capture.read_operation_issue is None &&
   self.capture.opening is JournalAcquired(host) &&
   !host.closed &&

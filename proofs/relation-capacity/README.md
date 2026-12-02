@@ -1,5 +1,10 @@
 # Conditional serial Relation allocation-capacity evidence
 
+> The evidence-custody layer (source bindings, claim graphs, recorded reports
+> and artifact authentication) was removed. The Lean checks, MoonBit tests and
+> mutation runners remain as ordinary tests. Passages below that describe
+> recorded evidence reports are historical design notes.
+
 This extends the existing chain proof without changing production allocation,
 reservation, lifetime or public interfaces. The guarantee concerns allocations
 covered by the existing Host reservation, not process heap/RSS. It is a
@@ -154,17 +159,17 @@ assumptions.
 
 ## Reproduction
 
-```
-node --test proofs/relation-capacity/model.test.mjs proofs/relation-capacity/evidence.test.mjs proofs/relation-capacity/proof-check.test.mjs
+```sh
+npm run build:typescript
+node --test proofs/relation-capacity/*.test.mjs
 node proofs/relation-capacity/check.mjs
 node proofs/relation-capacity/repro-delayed-stop.mjs
 node proofs/relation-capacity/mutations.mjs
-node proofs/relation-capacity/run.mjs all
 ```
 
 Use the pinned MoonBit toolchain and Lean `leanprover/lean4:v4.30.0-rc1`. Run one
-gate at a time without editing the tree. Regenerate all final reports after every
-mutation/reproduction batch: restored source alone does not ensure incremental
-binary freshness. CI retains `.artifacts/relation-capacity/` beside both existing
-evidence sets. Model, finite correspondence, JS mutation detections and the
-corrected delayed-stop runtime regression are separate report categories.
+gate at a time without editing the tree. The capacity and identity fixtures
+(`src/query_integration/relation_chain_capacity_wbtest.mbt`,
+`src/execution_relation/relation_capacity_identity_wbtest.mbt`) and
+`src/physical_resources/ledger_wbtest.mbt` run as ordinary `moon test`
+selections in the Core jobs.

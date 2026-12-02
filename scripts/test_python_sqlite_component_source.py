@@ -20,11 +20,12 @@ def identity(raw):
 
 
 class SQLiteSourceTests(unittest.TestCase):
-    def test_current_provider_source_identities_are_exact(self):
-        recipe = json.loads((SOURCE / 'source.json').read_bytes())
-        for path, expected in recipe['provider_inputs'].items():
+    def test_stage_records_the_actual_repository_inputs(self):
+        record = self.stage()
+        self.assertEqual(list(record['provider_inputs']), self.recipe['provider_inputs'])
+        for path, recorded in record['provider_inputs'].items():
             with self.subTest(path=path):
-                self.assertEqual(identity((ROOT / path).read_bytes()), expected)
+                self.assertEqual(identity((ROOT / path).read_bytes()), recorded)
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -86,12 +87,12 @@ class SQLiteSourceTests(unittest.TestCase):
                 self.assertFalse(self.destination.exists())
                 self.recipe['upstream']['members']['sqlite3.c'][key] = old
 
-    def test_wrapper_tamper_is_rejected(self):
+    def test_current_wrapper_is_staged_with_its_actual_identity(self):
         path = self.source / 'component.c'
-        path.write_bytes(path.read_bytes().replace(b'SQLITE_API static', b'SQLITE_API       '))
-        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
-            self.stage()
-        self.assertFalse(self.destination.exists())
+        path.write_bytes(path.read_bytes() + b'/* edited */\n')
+        record = self.stage()
+        self.assertEqual((self.destination / 'component.c').read_bytes(), path.read_bytes())
+        self.assertEqual(record['outputs']['component.c'], identity(path.read_bytes()))
 
     def test_missing_notice_is_rejected(self):
         (self.source / 'NOTICE').unlink()
@@ -99,11 +100,17 @@ class SQLiteSourceTests(unittest.TestCase):
             self.stage()
         self.assertFalse(self.destination.exists())
 
-    def test_selected_provider_change_is_not_accepted_as_same_recipe(self):
-        name = next(iter(self.recipe['provider_inputs']))
-        self.recipe['provider_inputs'][name]['sha256'] = '0' * 64
-        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+    def test_missing_escaping_or_repeated_provider_input_is_rejected(self):
+        original = list(self.recipe['provider_inputs'])
+        self.recipe['provider_inputs'] = [*original, 'src/missing/provider_input.h']
+        with self.assertRaises(FileNotFoundError):
             self.stage()
+        for selection in ([*original, '../outside.h'], [*original, original[0]], [], {}):
+            with self.subTest(selection=selection):
+                self.recipe['provider_inputs'] = selection
+                with self.assertRaisesRegex(ValueError, 'repository input selection'):
+                    self.stage()
+        self.assertFalse(self.destination.exists())
 
     def test_symlink_archive_is_rejected(self):
         link = self.root / 'link.zip'
@@ -195,9 +202,8 @@ class LinuxProcessSQLiteSourceTests(unittest.TestCase):
                     self.stage('linux-x64-gnu')
                 self.assertFalse(self.destination.exists())
         self.recipe['target'], self.recipe['deployment_target'] = 'aarch64-apple-darwin', '11.0'
-        name = next(iter(self.recipe['provider_inputs']))
-        self.recipe['provider_inputs'][name]['sha256'] = '0' * 64
-        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+        self.recipe['provider_inputs'].append('src/missing/provider_input.h')
+        with self.assertRaises(FileNotFoundError):
             self.stage('linux-x64-gnu')
         self.assertFalse(self.destination.exists())
 

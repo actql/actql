@@ -104,6 +104,54 @@ pub fn Database::client_read_evidence_usage(
 }
 
 ///|
+#borrow(database, scope)
+extern "C" fn publication_read_evidence_scope_usage_ffi(
+  database : Database,
+  scope : Bytes,
+  scope_length : Int,
+  max_entries : Int64,
+  max_body_bytes : Int64,
+) -> Int = "actql_native_publication_read_evidence_scope_usage"
+
+///|
+/// Count only extent metadata for the original logical Request scope inside
+/// the current bound Publication Write. The caller chooses capacity and ACK.
+pub fn Database::publication_read_evidence_scope_usage(
+  self : Database,
+  scope_cid : String,
+  max_entries : Int64,
+  max_body_bytes : Int64,
+) -> Result[(Int64, Int64), NativeSqliteIssue] {
+  let scope = @utf8.encode(scope_cid)
+  if scope.length() != 71 ||
+    max_entries < 0L ||
+    max_entries > 64L ||
+    max_body_bytes < 0L ||
+    max_body_bytes > 65536L {
+    return Err(InvalidLimit)
+  }
+  self.with_original_store_sql(false, fn() {
+    let code = publication_read_evidence_scope_usage_ffi(
+      self,
+      scope,
+      scope.length(),
+      max_entries,
+      max_body_bytes,
+    )
+    if code == 0 {
+      Ok(
+        (
+          database_result_record_count_ffi(self),
+          database_result_record_body_bytes_ffi(self),
+        ),
+      )
+    } else {
+      Err(operation_issue(self, code))
+    }
+  })
+}
+
+///|
 #borrow(database)
 extern "C" fn client_run_definition_schema_ffi(database : Database) -> Int = "actql_native_client_run_definition_schema"
 
@@ -335,6 +383,66 @@ extern "C" fn initialize_owned_journal_database_ffi(
   inode : UInt64,
   max_body_bytes : Int64,
 ) -> Database = "actql_native_sqlite_initialize_owned_journal_database"
+
+///|
+#borrow(library, path)
+extern "C" fn open_owned_shared_journal_ffi(
+  library : Library,
+  path : Bytes,
+  length : Int,
+  device : UInt64,
+  inode : UInt64,
+  max_body_bytes : Int64,
+  shared_wal_bytes : Int64,
+  existing : Int,
+) -> Database = "actql_native_sqlite_open_owned_shared_journal"
+
+///|
+#borrow(library, path)
+extern "C" fn open_owned_publication_bootstrap_ffi(
+  library : Library,
+  path : Bytes,
+  length : Int,
+  device : UInt64,
+  inode : UInt64,
+  max_body_bytes : Int64,
+  shared_wal_bytes : Int64,
+) -> Database = "actql_native_sqlite_open_owned_publication_bootstrap"
+
+///|
+#borrow(database)
+extern "C" fn initialize_local_journal_catalog_ffi(database : Database) -> Int = "actql_native_sqlite_initialize_local_journal_catalog"
+
+///|
+#borrow(database)
+extern "C" fn read_local_journal_catalog_ffi(database : Database) -> Int = "actql_native_sqlite_read_local_journal_catalog"
+
+///|
+#borrow(database)
+extern "C" fn initialize_local_publication_catalog_ffi(
+  database : Database,
+) -> Int = "actql_native_sqlite_initialize_local_publication_catalog"
+
+///|
+#borrow(database)
+extern "C" fn read_local_publication_catalog_ffi(database : Database) -> Int = "actql_native_sqlite_read_local_publication_catalog"
+
+///|
+#borrow(database)
+extern "C" fn inspect_local_publication_catalog_ffi(database : Database) -> Int = "actql_native_sqlite_inspect_local_publication_catalog"
+
+///|
+#borrow(database, namespace_name, key, body)
+extern "C" fn match_local_journal_singleton_ffi(
+  database : Database,
+  namespace_name : Bytes,
+  namespace_bytes : Int,
+  key : Bytes,
+  key_bytes : Int,
+  revision : Int64,
+  body : Bytes,
+  body_bytes : Int,
+) -> Int = "actql_native_sqlite_match_local_journal_singleton"
 
 ///|
 #borrow(library, path)
@@ -1064,6 +1172,169 @@ pub fn Library::initialize_owned_journal_database_with_custody(
 }
 
 ///|
+/// Prepare the exact canonical Journal file and preserve the original failed
+/// open custody. The caller supplies the selected file proof, original lease,
+/// admitted SHM reservation, and first or retained selection.
+pub fn Library::open_owned_shared_journal_with_custody(
+  self : Library,
+  path : String,
+  ownership : @filesystem.NativeFileOwnership,
+  max_body_bytes : Int64,
+  shared_wal_bytes : Int64,
+  existing~ : Bool,
+) -> Result[Database, NativeSqliteOpenFailure] {
+  if max_body_bytes < 0L ||
+    shared_wal_bytes <= 0L ||
+    shared_wal_bytes > 2147483647L {
+    return Err({ original_issue: InvalidLimit, database: None, })
+  }
+  let encoded = @utf8.encode(path)
+  sqlite_open_result_with_custody(
+    open_owned_shared_journal_ffi(
+      self,
+      encoded,
+      encoded.length(),
+      ownership.device,
+      ownership.inode,
+      max_body_bytes,
+      shared_wal_bytes,
+      if existing {
+        1
+      } else {
+        0
+      },
+    ),
+  )
+}
+
+///|
+/// Open the exclusively created empty Publication file inside the adoption's
+/// owned SQLite phase. Normal Publication access requires an actual Store.
+pub fn Library::open_owned_publication_bootstrap_with_custody(
+  self : Library,
+  path : String,
+  ownership : @filesystem.NativeFileOwnership,
+  max_body_bytes : Int64,
+  shared_wal_bytes : Int64,
+) -> Result[Database, NativeSqliteOpenFailure] {
+  if max_body_bytes < 0L ||
+    shared_wal_bytes <= 0L ||
+    shared_wal_bytes > 2147483647L {
+    return Err({ original_issue: InvalidLimit, database: None, })
+  }
+  let encoded = @utf8.encode(path)
+  sqlite_open_result_with_custody(
+    open_owned_publication_bootstrap_ffi(
+      self,
+      encoded,
+      encoded.length(),
+      ownership.device,
+      ownership.inode,
+      max_body_bytes,
+      shared_wal_bytes,
+    ),
+  )
+}
+
+///|
+/// Install the generated catalog and zero ordinary usage row in the original
+/// initial Write. The caller still owns installation seed rows and COMMIT.
+pub fn Database::initialize_local_journal_catalog(
+  self : Database,
+) -> Result[Unit, NativeSqliteIssue] {
+  self.with_original_store_sql(false, fn() {
+    match initialize_local_journal_catalog_ffi(self) {
+      0 => Ok(())
+      code => Err(operation_issue(self, code))
+    }
+  })
+}
+
+///|
+/// Observe the generated catalog and the actual ordinary reservation count in
+/// the caller's original Read after its first SQLite data-version observation.
+pub fn Database::read_local_journal_catalog(
+  self : Database,
+) -> Result[Int64, NativeSqliteIssue] {
+  self.with_original_store_sql(true, fn() {
+    match read_local_journal_catalog_ffi(self) {
+      0 => Ok(database_result_reservation_count_ffi(self))
+      code => Err(operation_issue(self, code))
+    }
+  })
+}
+
+///|
+/// Install the generated Publication catalog and zero usage in the original
+/// first Store Write. The owner alone decides COMMIT and handles its reply.
+pub fn Database::initialize_local_publication_catalog(
+  self : Database,
+) -> Result[Unit, NativeSqliteIssue] {
+  self.with_original_store_sql(false, fn() {
+    match initialize_local_publication_catalog_ffi(self) {
+      0 => Ok(())
+      code => Err(operation_issue(self, code))
+    }
+  })
+}
+
+///|
+/// Match the selected Publication catalog and read its own usage after the
+/// first data-version observation within the original Store Read.
+pub fn Database::read_local_publication_catalog(
+  self : Database,
+) -> Result[Int64, NativeSqliteIssue] {
+  self.with_original_store_sql(false, fn() {
+    match read_local_publication_catalog_ffi(self) {
+      0 => Ok(database_result_reservation_count_ffi(self))
+      code => Err(operation_issue(self, code))
+    }
+  })
+}
+
+///|
+/// Check the AQLP catalog only on an original read-only private copy.
+pub fn Database::inspect_local_publication_catalog(
+  self : Database,
+) -> Result[Unit, NativeSqliteIssue] {
+  match inspect_local_publication_catalog_ffi(self) {
+    0 => Ok(())
+    code => Err(operation_issue(self, code))
+  }
+}
+
+///|
+/// Compare the complete singleton within the canonical catalog Read. The
+/// known body stays borrowed and no retained body escapes from SQLite.
+pub fn Database::match_local_journal_singleton(
+  self : Database,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Result[Bool, NativeSqliteIssue] {
+  let namespace_name = @utf8.encode(namespace_name)
+  let key = @utf8.encode(key)
+  self.with_original_store_sql(true, fn() {
+    match
+      match_local_journal_singleton_ffi(
+        self,
+        namespace_name,
+        namespace_name.length(),
+        key,
+        key.length(),
+        revision,
+        body,
+        body.length(),
+      ) {
+      0 => Ok(true)
+      1 => Ok(false)
+      code => Err(operation_issue(self, code))
+    }
+  })
+}
+
+///|
 /// Initialize only the exact exclusively created empty file. This never opens
 /// with CREATE and never repairs a previously initialized database. Ownership
 /// alone is not authorization; a trusted Host must bind its original durable
@@ -1719,6 +1990,46 @@ fn Database::apply_key_capacity_growth(
     if next.0 < 0L || next.1 < 0L {
       return Err(CapacityExceeded)
     }
+    let store_limit = journal_reservation_limit_ffi(self)
+    if store_limit > 0L {
+      let expected = (previous.reserved_bytes, previous.reserved_objects)
+      let exact = match
+        self.capacity_mutation_original(scope_bytes, key_bytes) {
+        Ok(value) => value
+        Err(code) => return Err(operation_issue(self, code))
+      }
+      if exact != Some(expected) && !(exact is None && expected == (0L, 0L)) {
+        return Err(Collision)
+      }
+      return self
+        .change_canonical_journal_reservation(
+          scope_bytes,
+          exact,
+          Some(next),
+          None,
+          store_limit,
+          () => {
+            let code = capacity_write_key_growth_ffi(
+              self,
+              scope_bytes,
+              scope_bytes.length(),
+              key_bytes,
+              key_bytes.length(),
+              expected.0,
+              expected.1,
+              next.0,
+              next.1,
+              exact is None,
+            )
+            if code == 1 {
+              2
+            } else {
+              code
+            }
+          },
+        )
+        .map_err(code => operation_issue(self, code))
+    }
     @arithmetic.finish_journal_key_capacity_growth(
       (previous.reserved_bytes, previous.reserved_objects),
       write => {
@@ -1778,14 +2089,39 @@ fn Database::reserve_capacity_transaction(
       return Err(CapacityExceeded)
     }
     self.with_capacity_mutation(caller_transaction, 0, () => {
+      let store_limit = journal_reservation_limit_ffi(self)
       let original = self.capacity_mutation_original(scope_bytes, key_bytes)
       match original {
         Err(code) => Err(code)
         Ok(previous) =>
           match @arithmetic.journal_reservation_insert(previous, requested) {
+            AlreadySatisfied if store_limit > 0L =>
+              self.confirm_canonical_journal_reservation(scope_bytes, requested)
             AlreadySatisfied => Ok(false)
             DifferentOriginal => Err(2)
             Apply => {
+              if store_limit > 0L {
+                return self
+                  .change_canonical_journal_reservation(
+                    scope_bytes,
+                    None,
+                    Some(requested),
+                    Some(maximum),
+                    store_limit,
+                    () => {
+                      capacity_insert_ffi(
+                        self,
+                        scope_bytes,
+                        scope_bytes.length(),
+                        key_bytes,
+                        key_bytes.length(),
+                        reserved_bytes,
+                        reserved_objects,
+                      )
+                    },
+                  )
+                  .map(_ => true)
+              }
               let read = database_capacity_usage_ffi(
                 self,
                 scope_bytes,
@@ -1886,6 +2222,29 @@ fn Database::release_capacity_transaction(
             AlreadySatisfied => Ok(false)
             DifferentOriginal => Err(2)
             Apply => {
+              let store_limit = journal_reservation_limit_ffi(self)
+              if store_limit > 0L {
+                return self
+                  .change_canonical_journal_reservation(
+                    scope_bytes,
+                    Some((reserved_bytes, reserved_objects)),
+                    None,
+                    None,
+                    store_limit,
+                    () => {
+                      capacity_delete_exact_ffi(
+                        self,
+                        scope_bytes,
+                        scope_bytes.length(),
+                        key_bytes,
+                        key_bytes.length(),
+                        reserved_bytes,
+                        reserved_objects,
+                      )
+                    },
+                  )
+                  .map(_ => true)
+              }
               let removed = capacity_delete_exact_ffi(
                 self,
                 scope_bytes,
@@ -2227,11 +2586,11 @@ pub fn Database::capacity_usage(
     if !valid_name(scope_bytes) {
       return Err(InvalidName)
     }
-    let code = database_capacity_usage_ffi(
-      self,
-      scope_bytes,
-      scope_bytes.length(),
-    )
+    let code = if journal_reservation_limit_ffi(self) > 0L {
+      read_journal_namespace_usage_ffi(self, scope_bytes, scope_bytes.length())
+    } else {
+      database_capacity_usage_ffi(self, scope_bytes, scope_bytes.length())
+    }
     if code == 0 {
       Ok({
         reserved_bytes: database_result_capacity_bytes_ffi(self),

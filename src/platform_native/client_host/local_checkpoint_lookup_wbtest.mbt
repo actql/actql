@@ -434,14 +434,14 @@ test "Native saved State reads original Checkpoint lifecycle without a completed
   let submitted = host.journal.retained_submission(reference).unwrap().unwrap()
   let run = host.journal.retained(request).unwrap().unwrap()
   assert_true(
-    restore_native_saved_run_state(
+    test_restore_native_saved_run_state(
       { ..submitted, run_state_observation: Some((1L, None)), },
       run,
     ).unwrap()
     is None,
   )
   assert_true(
-    restore_native_saved_run_state(
+    test_restore_native_saved_run_state(
       { ..submitted, run_state_original: Some("missing original metadata"), },
       run,
     ).unwrap()

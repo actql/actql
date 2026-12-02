@@ -7,6 +7,7 @@ import fsPromises, {mkdir, mkdtemp, open, readFile, rm} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {compileFunction} from 'node:vm';
 import {createServer} from 'node:http';
+import {createClientHttpHandler} from './client-http.mjs';
 import {parse} from 'acorn';
 import {basename, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -725,26 +726,6 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     };
     syncBuiltinESMExports();
 
-    // Keep the whole HTTP handler and its real wire/preparation imports.
-    // Only Result delivery is an explicit fixture port, not Result authority.
-    const httpFile = new URL('./client-http.mjs', import.meta.url);
-    const httpSource = await readFile(httpFile, 'utf8');
-    const imports = parse(httpSource, {ecmaVersion: 'latest', sourceType: 'module'})
-      .body.filter(node => node.type === 'ImportDeclaration');
-    const delivery = 'export const deliverAuthorizedResult = (service, ...args) => service.deliver(...args);' +
-      'export const describeAuthorizedResult = () => {throw new Error("UnselectedDescription");};' +
-      'export const inspectAuthorizedDeliveryAttempt = () => {throw new Error("UnselectedDeliveryLookup");};';
-    assert.equal(imports.filter(node => node.source.value === './result-access.mjs').length, 1);
-    let httpModule = httpSource;
-    for (const node of [...imports].reverse()) {
-      const specifier = node.source.value === './result-access.mjs'
-        ? 'data:text/javascript;base64,' + Buffer.from(delivery).toString('base64')
-        : new URL(node.source.value, httpFile).href;
-      httpModule = httpModule.slice(0, node.source.start) + JSON.stringify(specifier) +
-        httpModule.slice(node.source.end);
-    }
-    const {createClientHttpHandler} = await import('data:text/javascript;base64,' +
-      Buffer.from(httpModule).toString('base64'));
     const hostSource = await readFile(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
     const transport = parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'}).body
       .find(node => node.type === 'FunctionDeclaration' && node.id.name === 'installedRemoteHttpTransport');
@@ -767,10 +748,10 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     });
     const host = install({diagnostic: {status: () => ({active: 0})}, hostOperations: {
       authorizeConnection: () => true,
-      resultService: {async deliver(_request, sink) {
+      async deliverResult(_request, sink) {
         await sink.write(Buffer.from('{"value":1}\n'));
         await sink.finish();
-      }},
+      },
     }}, {authenticate: () => 'owner', loopbackHttp: true}, shutdown,
     (operation, original) => {
       assert.equal(operation, 'read');

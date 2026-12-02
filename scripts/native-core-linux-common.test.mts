@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 import {parse} from 'yaml';
-import {nativeCoreTestCaseInventory} from './native-core-test-selection.mjs';
+import {nativeCoreFixtureBaseEnvironment, nativeCoreTestCaseInventory} from './native-core-test-selection.mjs';
 import {nativeCoreCiPartitions} from './ci-core-partitions.mjs';
 import {partitionNativeCorePlatformPackages} from './native-core-platform-packages.mjs';
 import {nativeCoreLinuxCommonArguments, nativeCoreLinuxCommonPartitions, runNativeCoreLinuxCommon} from './test-native-core-linux-common.mjs';
@@ -23,7 +23,8 @@ type CoreJob = {
   'timeout-minutes': string;
 };
 type LinuxCommonOptions = NonNullable<Parameters<typeof runNativeCoreLinuxCommon>[0]>;
-type CompilerRecord = Parameters<typeof selectReviewedNativeCoreCases>[0]['records'][number];
+type SelectionRecord = Parameters<typeof selectReviewedNativeCoreCases>[0]['records'][number];
+type CompilerRecord = Omit<SelectionRecord, 'entry'> & {entry: [...SelectionRecord['entry']]};
 
 const workflow: {jobs: Record<string, CoreJob>} = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
 
@@ -318,6 +319,13 @@ test('hosted Darwin Core selects the complementary scope without changing local 
   assert(core.includes("process.platform !== (linuxCommonImporters ? 'linux' : 'darwin')"));
   assert(core.includes(': platformPackages.darwin)'));
   assert(core.includes('[...platformPackages.common, ...platformPackages.importers].sort()'));
-  assert.equal((core.match(/ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: undefined/gu) ?? []).length, 2,
-    'The selection-only marker cannot leak into original producers or runtime children');
+  assert.match(core, /const compilerEnvironment = \{[^}]*ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: undefined/u);
+  assert.match(core, /const fixtureEnvironment = \{\s*\.\.\.nativeCoreFixtureBaseEnvironment\(process\.env, full\)/u);
+  const original = {ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: 'darwin-differences', LANG: 'C'};
+  for (const full of [false, true]) {
+    const child = nativeCoreFixtureBaseEnvironment(original, full);
+    assert.equal(child.ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE, undefined);
+    assert.equal(child.LANG, original.LANG);
+  }
+  assert.equal(original.ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE, 'darwin-differences');
 });

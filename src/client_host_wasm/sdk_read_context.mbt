@@ -1,4 +1,10 @@
 ///|
+priv enum SavedReadUse {
+  ContinueDelivery
+  ReconcileDelivery
+}
+
+///|
 /// Ephemeral projection of the original Run/commit/current Owners. This is
 /// neither a registry nor permission; every consumer must recheck the callback.
 priv struct OriginalSDKReadContext {
@@ -11,26 +17,183 @@ priv struct OriginalSDKReadContext {
   view : @publication.PublicationCommitReadView
   result_name : String
   format : String
-  // Enables a fresh probe against the enclosing export's first census.
-  // The physical reader still decides whether any repeated scan is needed.
-  same_reader_census : Bool
-  task_material_proof : SavedTaskMaterialProof?
-  read_only_saved_control : Bool
+  retained_saved_delivery : Bool
+  closed_saved_read : Bool
   check_current : () -> Result[Unit, Int]
 }
 
 ///|
-fn sdk_read_request_fields(
+priv struct SDKReadRequest {
+  result_name : String
+  format : String
+  attempt_id : String
+  observed_at_ms : Int64
+}
+
+///|
+const SDK_READ_REQUEST_LIMIT : Int = 1048576
+
+///|
+fn decode_sdk_read_request(wire : Bytes) -> SDKReadRequest? {
+  let header = 24
+  let extent = wire.length()
+  guard extent >= header &&
+    extent <= SDK_READ_REQUEST_LIMIT &&
+    wire[:4].to_owned() == b"RDR1" else {
+    return None
+  }
+  let name_bytes = bundle_get_u32(wire, 12)
+  let format_bytes = bundle_get_u32(wire, 16)
+  let attempt_bytes = bundle_get_u32(wire, 20)
+  guard name_bytes >= 0 && name_bytes <= extent - header else { return None }
+  let name_end = header + name_bytes
+  guard format_bytes >= 0 && format_bytes <= extent - name_end else {
+    return None
+  }
+  let format_end = name_end + format_bytes
+  guard attempt_bytes == extent - format_end else { return None }
+  let result_name = @utf8.decode(wire[header:name_end]) catch {
+    _ => return None
+  }
+  let format = @utf8.decode(wire[name_end:format_end]) catch {
+    _ => return None
+  }
+  let attempt_id = @utf8.decode(wire[format_end:]) catch { _ => return None }
+  let observed_at_ms = reader_evidence_word(wire, 4).reinterpret_as_int64()
+  Some({ result_name, format, attempt_id, observed_at_ms, })
+}
+
+///|
+/// Fund and decode the exact input only once per original delivery projection.
+/// The output keeps these fields until its existing cleanup, including refusal.
+fn admit_sdk_read_request(
   value : Instance,
+  record : StoredPublicationCommitExport,
   slot : @buffers.BufferSlot,
-) -> @decode.ObjectView? {
-  guard input_cursor(value, slot) is Some(cursor) else { return None }
-  match
-    @decode.closed_object(cursor, [
-      "result_name", "format", "attempt_id", "observed_at",
-    ]) {
-    Ok(request) => Some(request)
-    Err(_) => None
+) -> Result[SDKReadRequest, Int] {
+  guard @buffers.filled_raw_input_available(
+    value.pool,
+    slot,
+    SDK_READ_REQUEST_LIMIT,
+  ) else {
+    return Err(-30)
+  }
+  if record.sdk_read_request is Some((original, decoded)) {
+    return if physical_equal(original, slot) { Ok(decoded) } else { Err(-33) }
+  }
+  if record.sdk_read_request_capacity is Some(_) {
+    return Err(-33)
+  }
+  let extent = slot.wire_length
+  guard extent >= 24 &&
+    @execution.preparation_representation_cost({
+      record_headers: 4L,
+      reference_slots: 12L,
+      scalar_words: 10L,
+      owned_utf16_units: (extent - 24).to_int64(),
+      owned_wire_bytes: 0L,
+    })
+    is Some(working) else {
+    return Err(-30)
+  }
+  let capacity = match
+    @resources.reserve_capacity(value.root, working, working) {
+    Ok(value) => value
+    Err(_) => return Err(-4)
+  }
+  record.sdk_read_request_capacity = Some(capacity)
+  guard @buffers.snapshot_filled_raw_input(
+      value.pool,
+      slot,
+      SDK_READ_REQUEST_LIMIT,
+    )
+    is Some(wire) &&
+    decode_sdk_read_request(wire) is Some(request) else {
+    return Err(-30)
+  }
+  record.sdk_read_request = Some((slot, request))
+  Ok(request)
+}
+
+///|
+fn retained_sdk_read_request(
+  value : Instance,
+  record : StoredPublicationCommitExport,
+) -> SDKReadRequest? {
+  guard record.sdk_read_request is Some((slot, request)) &&
+    sdk_read_request_slot(value, record, slot) else {
+    return None
+  }
+  Some(request)
+}
+
+///|
+fn saved_sdk_read_driver(
+  value : Instance,
+  record : StoredPublicationCommitExport,
+  slot : @buffers.BufferSlot,
+) -> @local_run.LocalSavedReadPlan? {
+  guard saved_result_export_parent(value, record.publication)
+    is Some((parent, saved)) &&
+    parent.borrow is Ok(original) &&
+    physical_equal(original.slot, slot) &&
+    @buffers.buffer_source(value.pool, slot) is Some(_) &&
+    saved.planning is Some(plan) else {
+    return None
+  }
+  Some(plan)
+}
+
+///|
+fn sdk_read_request_slot(
+  value : Instance,
+  record : StoredPublicationCommitExport,
+  slot : @buffers.BufferSlot,
+) -> Bool {
+  guard record.sdk_read_request is Some((original, _)) &&
+    physical_equal(original, slot) else {
+    return false
+  }
+  if value.publications.get(record.publication) is None {
+    return saved_sdk_read_driver(value, record, slot) is Some(_)
+  }
+  record.state_borrow is Some(input) &&
+  physical_equal(input.slot, slot) &&
+  @buffers.filled_raw_input_available(value.pool, slot, SDK_READ_REQUEST_LIMIT)
+}
+
+///|
+fn sdk_first_delivery(
+  record : StoredPublicationCommitExport,
+) -> @local_run.LocalSDKReadDeliveryPreparation? {
+  match record.sdk_saved_driver {
+    Some(driver) => driver.first_delivery()
+    None => record.sdk_delivery_first
+  }
+}
+
+///|
+fn sdk_delivery_encoding(
+  record : StoredPublicationCommitExport,
+) -> @local_run.LocalSDKPayloadEncoding? {
+  match record.sdk_saved_driver {
+    Some(driver) => driver.encoding()
+    None =>
+      if record.sdk_payload_outcome is Some(Ok(encoding)) {
+        Some(encoding)
+      } else {
+        None
+      }
+  }
+}
+
+///|
+fn sdk_delivery_terminal(
+  record : StoredPublicationCommitExport,
+) -> @local_run.LocalSDKDeliveryTerminal? {
+  match record.sdk_saved_driver {
+    Some(driver) => driver.terminal()
+    None => record.sdk_payload_terminal
   }
 }
 
@@ -40,11 +203,9 @@ fn original_sdk_read_context(
   record : StoredPublicationCommitExport,
   run : Int,
   current_configuration : Int,
-  same_reader_census? : Bool = false,
   request_input? : @buffers.BufferSlot? = None,
-  reuse_proven_fence_rows? : Bool = false,
-  targeted_task_material? : Bool = false,
-  read_only_saved_control? : Bool = false,
+  saved_use? : SavedReadUse = ContinueDelivery,
+  closed_read_phase? : Bool = false,
 ) -> Result[OriginalSDKReadContext, Int] {
   if value.publications.get(record.publication) is None {
     return saved_sdk_read_context(
@@ -52,10 +213,8 @@ fn original_sdk_read_context(
       record,
       run,
       current_configuration,
-      same_reader_census~,
-      reuse_proven_fence_rows~,
-      targeted_task_material~,
-      read_only_saved_control~,
+      saved_use,
+      closed_read_phase~,
     )
   }
   guard value.publications.get(record.publication) is Some(parent) &&
@@ -119,20 +278,19 @@ fn original_sdk_read_context(
   let result_name = match fixed_name {
     Some(name) => name
     None => {
-      // The initial call only selects a name from the sealed input. It still
+      // The initial call only selects a name from the filled input. It still
       // validates the exact name after borrowing that same request. Later
       // exports use the retained borrow from the original delivery.
       let selected = match record.state_borrow {
         Some(original) => Some(original.slot)
         None => request_input
       }
-      guard selected is Some(slot) &&
-        sdk_read_request_fields(value, slot) is Some(request) &&
-        required_text(request, "result_name") is Some(name) &&
-        !name.is_empty() else {
-        return Err(-30)
+      guard selected is Some(slot) else { return Err(-30) }
+      match admit_sdk_read_request(value, record, slot) {
+        Ok(request) if !request.result_name.is_empty() => request.result_name
+        Ok(_) => return Err(-30)
+        Err(code) => return Err(code)
       }
-      name
     }
   }
   let source = @local_run.local_sdk_read_source(preflight, selection=sdk.read)
@@ -205,9 +363,8 @@ fn original_sdk_read_context(
         view,
         result_name,
         format,
-        same_reader_census: false,
-        task_material_proof: None,
-        read_only_saved_control: false,
+        retained_saved_delivery: false,
+        closed_saved_read: false,
         check_current,
       })
   }

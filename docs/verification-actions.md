@@ -91,10 +91,9 @@ Separate targets, crash states, restoration checks and execution observations
 must remain independent. Missing dependency evidence cannot become equality.
 A successful exit means reporting succeeded, not that verification passed.
 
-For example, current scheduling can contain the same bounded-session runner
-before mutations and again for final restoration. Its literal invocation
-matches; its purpose and preceding execution state do not establish equivalent
-actions. Repeated Host `moon build` declarations likewise occur after different
+For example, scheduling can contain the same runner before mutations and again
+for final restoration. Its literal invocation matches; its purpose and
+preceding execution state do not establish equivalent actions. Repeated Host `moon build` declarations likewise occur after different
 commands and unknown filesystem effects. The fixed Run-materials vector runs
 under separate matrix targets; those observations must not be collapsed.
 Root `check:spec` includes scripts also available through separate local npm
@@ -129,17 +128,10 @@ not all possible pairs. The full occurrence list remains available even when
 no pair is emitted. Shared names or subsets of a multi-test command are not
 split into claimed independent actions.
 
-## Action-input evidence owner
+## Action identity
 
-[#195](https://github.com/actql/actql/issues/195) and
-[#214](https://github.com/actql/actql/pull/214) own the bounded Lean input manifest
-and comparator in `proofs/bounded-session/action-inputs.mjs`. This independent
-scheduling report, based on main before that integration, explicitly reports
-`actionIdentity.status: unavailable`. It does not copy the module, mint another
-key or assume an unmerged dependency. Once integrated, use that owner's
-`readManifestFile` and `compareManifests` on **two explicitly supplied manifests**
-for the bounded Lean action. Even equal observed inputs retain unresolved
-runtime/distribution/environment boundaries and never permit skipping or reuse.
+The report states `actionIdentity.status: unavailable`: no action-input
+evidence is collected, so equal command text never permits skipping or reuse.
 
 The fixtures use independently authored commands and expected differences,
 including negative input/target/flag/environment/fault cases, compiler and

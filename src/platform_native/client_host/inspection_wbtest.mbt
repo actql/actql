@@ -12,7 +12,7 @@ test "Native Client state inspection distinguishes absence from retained custody
   let database = library.open_database(path, 131072L).unwrap()
   initialize_native_client_epoch_authority(database, epoch_test_crypto()).unwrap()
   initialize_native_client_run_journal(database).unwrap()
-  initialize_native_client_submitted_intents(database).unwrap()
+  seed_test_journal_counters(database, SubmittedIntent).unwrap()
   let epoch = database.read("client_submission_epoch", "authority").unwrap()
   let count = database.read("client_run_custody", "issued").unwrap()
   let submitted_count = database
@@ -79,7 +79,7 @@ test "Native Client state inspection refuses lost or corrupt custody without rep
     database.read("client_submitted_intent_custody", "issued")
     is Err(@sqlite.NotFound),
   )
-  initialize_native_client_submitted_intents(database).unwrap()
+  seed_test_journal_counters(database, SubmittedIntent).unwrap()
   let previous = database.read("client_run_custody", "issued").unwrap()
   database
   .compare_exchange("client_run_custody", "issued", previous.revision, b"1")

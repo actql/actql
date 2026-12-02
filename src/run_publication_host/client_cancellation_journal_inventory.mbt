@@ -198,9 +198,8 @@ fn[E] inspect_client_cancellation_journal_inventory_original(
   if originals != count {
     return Err(custody_lost)
   }
-  // Forward validation proved an injective mapping from accepted receipts
-  // to Run heads in this snapshot. Reverse coverage only needs a bounded
-  // census of the heads. Each original receipt and witness was checked above.
+  // Both accepted receipt kinds must account for the complete Run-head
+  // census. Pending Request cancellations do not themselves create heads.
   let (run_count, run_revision) = match
     journal_inventory_count(
       "client_run_custody", max_records, scan, read, custody_lost,
@@ -208,10 +207,26 @@ fn[E] inspect_client_cancellation_journal_inventory_original(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  if accepted > run_count {
+    return Err(custody_lost)
+  }
+  let transferred = match
+    inspect_client_request_cancellation_run_inventory(
+      max_records,
+      run_count - accepted,
+      scan,
+      read,
+      validate_run,
+      custody_lost,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let accepted_heads = accepted + transferred
   if run_coverage is Some((covered_count, covered_revision, covered_heads)) {
     if covered_count != run_count ||
       covered_revision != run_revision ||
-      covered_heads != accepted {
+      covered_heads != accepted_heads {
       return Err(custody_lost)
     }
     return Ok((count, revision))
@@ -237,14 +252,14 @@ fn[E] inspect_client_cancellation_journal_inventory_original(
     }
     if run.cancellation_head is Some(_) {
       heads += 1
-      if heads > accepted {
+      if heads > accepted_heads {
         return Err(custody_lost)
       }
     }
     runs += 1
     run_cursor = row.key
   }
-  if runs != run_count || heads != accepted {
+  if runs != run_count || heads != accepted_heads {
     return Err(custody_lost)
   }
   Ok((count, revision))

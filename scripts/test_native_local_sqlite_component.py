@@ -23,15 +23,23 @@ class NativeLocalSQLite(unittest.TestCase):
         self.root = Path(temporary.name).resolve()
         self.exe = self.root / 'native_client.exe'
         self.exe.write_bytes(b'original executable bytes')
-        raw = (P.ROOT / 'packages/python-local-runtime/native/pre-root/scoped-read-source.json').read_bytes()
+        pre_root = P.ROOT / 'packages/python-local-runtime/native/pre-root'
+        raw = (pre_root / 'scoped-read-source.json').read_bytes()
         recipe = json.loads(raw)
+        patch = (pre_root / recipe['patch']['path']).read_bytes()
+        # Staged identities are computed by the preparation step. Only the
+        # unpatched toolchain binaries are compared with a committed pin.
+        outputs = {name: {'bytes': 1, 'sha256': '2' * 64} for name in recipe['outputs']}
+        outputs.update({item['output']: {'bytes': item['bytes'], 'sha256': item['sha256']}
+                        for item in recipe['inputs'] if item['root'] == 'moonbit'
+                        and item['path'].startswith('lib/lib')})
         self.record = {'source': SOURCE, 'entry': 'src/cmd/native_client',
             'target': 'darwin-arm64', 'plan_only': False, 'moon_build_exit': 0,
             'providers': 1, 'commands_completed': 3,
             'executable': {'path': str(self.exe), **P.SQLITE.identity(self.exe, 1000)},
             'allocator': {'target': recipe['target'], 'recipe_sha256': hashlib.sha256(raw).hexdigest(),
-                'patch_sha256': recipe['patch']['sha256'], 'required_defines': recipe['required_defines'],
-                'outputs': recipe['outputs']}}
+                'patch_sha256': hashlib.sha256(patch).hexdigest(),
+                'required_defines': recipe['required_defines'], 'outputs': outputs}}
 
     def test_provider_is_exact_completed_local_executable(self):
         path, item = P.provider_original(self.record, SOURCE)

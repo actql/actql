@@ -13,7 +13,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parse} from 'yaml';
 import {checkBudget, durationSeconds, runLocalCheck} from './local-checks-guard.mjs';
-import {ciOnlyPipelineJobs, classifyJob, classifyMoon,
+import {ciOnlyPipelineJobs, pipelineJobs, classifyJob, classifyMoon,
   type LocalCheckPolicy} from './local-checks-policy.mjs';
 
 type WorkflowStep = {
@@ -70,7 +70,7 @@ function option(name: string, fallback: string) {
 
 // Steps that only prepare a runner: installs and records of versions. A
 // developer's checkout keeps its own installed toolchain and dependencies.
-const preparation = (step: WorkflowStep) => /^(npm ci|moon version|node scripts\/setup-moonbit)/u
+const preparation = (step: WorkflowStep) => /^(npm ci|moon version|node (?:--experimental-strip-types )?scripts\/setup-moonbit)/u
   .test(step.run!.trim()) || /^(Install|Record) /u.test(step.name ?? '');
 
 // The commands of one job with its CI expressions resolved for this
@@ -119,15 +119,6 @@ function commands(name: string, target: string, raw = false) {
       ...plan.flatMap(group => group.steps.map(step => ({...step, 'timeout-minutes': step.timeoutMinutes}))),
       ...(retained ? [retained] : [])];
     steps = steps.map(step => ({...step, env: {...environment, ...step.env}}));
-  }
-  if (name === 'session-evidence' && !raw && workflow.jobs['session-controls']) {
-    // Preserve the original complete local route without a second setup or
-    // collector. Hosted jobs run controls independently on another runner.
-    const controls = workflow.jobs['session-controls'].steps!.filter(step =>
-      typeof step.run === 'string' && !preparation(step));
-    const index = steps.findIndex(step => step.run === 'node proofs/ci-evidence/collect.mjs init');
-    if (index < 0 || controls.length !== 1) fail('Incomplete local Session controls composition');
-    steps = [...steps.slice(0, index), ...controls, ...steps.slice(index)];
   }
   const resolve = (text: string) => raw ? String(text) : String(text)
     .replaceAll('${{ matrix.target }}', target)
@@ -325,7 +316,7 @@ if (command === 'list') {
   catch (error) { fail((error as Error).message); }
 } else if (command === 'changed') {
   const {reportChangedLocalChecks} = await import('./local-checks-changed.mjs');
-  await reportChangedLocalChecks(root, option('--base', 'origin/main'), ciOnly, Object.keys(ciOnlyPipelineJobs), classifyJob);
+  await reportChangedLocalChecks(root, option('--base', 'origin/main'), ciOnly, pipelineJobs, classifyJob);
 } else if (command === 'run' && argument) {
   try { process.exitCode = await runJob(argument, process.argv.slice(4)); }
   catch (error) { fail((error as Error).message); }

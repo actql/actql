@@ -4,6 +4,7 @@
 // Journal, permission, initialization route or acknowledgement.
 priv struct NativeClientJournalOperationAccess {
   reads : NativeClientJournalReadAccess
+  lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
   before_construction : ((Int, Int, Int) -> Result[
     Unit,
     @host.ClientJournalEncodingIssue,
@@ -227,6 +228,23 @@ fn insert_client_journal_value(
       }
       (original.insert)(table_name, key, body)
     }
+  }
+}
+
+///|
+fn apply_client_journal_mutation(
+  database : @sqlite.Database,
+  mutation : @host.ClientJournalPhysicalMutation,
+  access : NativeClientJournalOperationAccess?,
+) -> Result[Int64, @sqlite.NativeSqliteIssue] {
+  let { target: { namespace_name, key, }, expected_revision, body, } = mutation
+  match expected_revision {
+    None =>
+      insert_client_journal_value(database, namespace_name, key, body, access)
+    Some(revision) =>
+      compare_exchange_client_journal_value(
+        database, namespace_name, key, revision, body, access,
+      )
   }
 }
 

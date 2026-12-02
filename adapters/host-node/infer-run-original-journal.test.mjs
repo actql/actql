@@ -87,6 +87,20 @@ function restore(value, materials = value.materials, evidence = value.evidence) 
 
 test('original Infer codec restores one nominal preparation graph and same complete Run without current defaults', async t => {
   const value = await original(t);
+  const {compiled, definition, evidence} = value;
+  assert.deepEqual(control.captureCheckedClientRunObservation(compiled, definition),
+    {prepared: evidence.prepared, authorization: evidence.authorization});
+  assert.throws(() => control.captureCheckedClientRunObservation({...compiled}, definition),
+    /Foreign Client compiled Run/u);
+  assert.throws(() => control.captureCheckedClientRunObservation(compiled, {...definition}),
+    /Foreign publication contract/u);
+  const duplicate = control.admit('run_definition', definition.wire, bounds);
+  assert.equal(duplicate.identity, definition.identity);
+  assert.throws(() => control.captureCheckedClientRunObservation(compiled, duplicate),
+    {code: 'MoonBitHostFailure'});
+  const foreign = await original(t, 'foreign-infer-observation');
+  assert.throws(() => control.captureCheckedClientRunObservation(compiled, foreign.definition),
+    {code: 'MoonBitHostFailure'});
   const restored = restore(value);
   assert.notStrictEqual(restored.prepared, value.prepared);
   assert.equal(restored.runDefinition, value.definition);

@@ -12,19 +12,19 @@ import sys
 import actql
 import actql_sdk
 from actql_sdk._local_distribution import installed_local_components
-from actql_sdk._local_host_binding import OriginalHostBinding
-from actql_sdk._local_storage_physical import _SQLiteByteDatabase, _TrackedSQLiteConnection
+from actql_sdk._local_storage_physical import _SQLiteByteDatabase, _TrackedSQLiteConnection, _record_address
 
 
-RUN_PREFIX = 'namespace:11:client_runs:'
-SETTINGS_PREFIX = 'namespace:21:client_local_settings:'
+RUN_NAMESPACE = 'client_runs'
 LEVELS = (1, 10, 100, 1000)
 TARGET_QUERY = 'SELECT 1 AS id'
 RESULT_NAME = 'answer'
 READ_CODE = _SQLiteByteDatabase.read_row.__code__
 SCAN_CODE = _SQLiteByteDatabase.scan_range.__code__
+DEFINITION_CODE = _SQLiteByteDatabase.read_run_definition_owner.__code__
+BATCH_CODE = _SQLiteByteDatabase.read_body_batch.__code__
+BODY_CODES = (READ_CODE, SCAN_CODE, DEFINITION_CODE, BATCH_CODE)
 EXECUTE_CODE = _TrackedSQLiteConnection.execute.__code__
-SETTINGS_CODE = OriginalHostBinding._settings_inventory.__code__
 
 
 def report(**value):
@@ -32,92 +32,71 @@ def report(**value):
 
 
 def original_rows(connection, limit):
-    keys = connection.execute('SELECT key FROM core_bytes WHERE key >= ? AND key < ? '
-                              'ORDER BY key LIMIT ?', (RUN_PREFIX, RUN_PREFIX[:-1] + ';', limit + 1)).fetchall()
-    assert len(keys) == limit and all(key.startswith(RUN_PREFIX) for key, in keys)
+    keys = connection.execute(
+        'SELECT record_key FROM main.actql_records WHERE namespace = ? ORDER BY record_key LIMIT ?',
+        (RUN_NAMESPACE, limit + 1)).fetchall()
+    assert len(keys) == limit and all(type(key) is str and key for key, in keys)
     return {key for key, in keys}
 
 
 def target_snapshot(connection, target):
     generation, payload = connection.execute(
-        'SELECT generation, CASE WHEN length(payload) <= 1048576 THEN payload END FROM core_bytes WHERE key = ?',
-        (target,)).fetchone()
+        'SELECT revision, CASE WHEN length(body) <= 1048576 THEN body END '
+        'FROM main.actql_records WHERE namespace = ? AND record_key = ?',
+        (RUN_NAMESPACE, target)).fetchone()
     assert type(generation) is int and type(payload) is bytes
     return dict(generation=str(generation), sha256=hashlib.sha256(payload).hexdigest()), json.loads(payload)
 
 
 class PhysicalResultObservation:
     """Profile SQLite reads separately. Profiling excludes closed reconciliation."""
-    def __init__(self, database, connection, binding, target):
+    def __init__(self, database, connection, target):
         assert type(database) is _SQLiteByteDatabase and type(connection) is _TrackedSQLiteConnection
-        assert type(binding) is OriginalHostBinding
         self.database, self.connection, self.target = database, connection, target
-        self.binding = binding
         self.namespace_reads = Counter()
         self.reads = self.body_selects = self.body_read_ports = self.target_rows = self.unrelated_rows = 0
-        self.settings = {'manifest': binding._fences[1].payload} | {
-            'file:' + value.name: value.body for value in binding._selected}
-        self.settings_rows = [(SETTINGS_PREFIX + name, 0, True) for name in sorted(self.settings)] + [None]
-        originals = [(name, hashlib.sha256(self.settings[name]).hexdigest()) for name in sorted(self.settings)]
-        self.settings_fact = hashlib.sha256(json.dumps(originals, separators=(',', ':')).encode()).hexdigest()
-        self.settings_scans = None
-        self.settings_complete = self.settings_unmatched = 0
 
-    def settings_inventory(self):
-        return dict(factSha256=self.settings_fact, sqliteGeneration='0', members=len(self.settings),
-                    completeScans=self.settings_complete, unmatchedScopes=self.settings_unmatched,
-                    comparedRows=self.settings_complete * len(self.settings), trailingChecks=self.settings_complete)
+    def observe_body(self, address, payload):
+        if type(address) is not str or type(payload) is not bytes:
+            return
+        namespace, key = _record_address(address)
+        if not namespace:
+            namespace = 'bare'
+        assert re.fullmatch(r'[a-z_]{1,64}', namespace)
+        self.namespace_reads[namespace] += 1
+        if namespace == RUN_NAMESPACE:
+            if key == self.target:
+                self.target_rows += 1
+            else:
+                self.unrelated_rows += 1
 
     def profile(self, frame, event, value):
-        code = frame.f_code
-        if code is SETTINGS_CODE and event in ('call', 'return') and frame.f_locals['self'] is self.binding:
-            if event == 'call':
-                self.settings_scans = []
-            else:
-                if self.settings_scans == self.settings_rows:
-                    self.settings_complete += 1
-                else:
-                    self.settings_unmatched += 1
-                self.settings_scans = None
-            return
         if event != 'return':
             return
-        if code not in (READ_CODE, SCAN_CODE, EXECUTE_CODE):
-            return
+        code = frame.f_code
         local = frame.f_locals
         if code is EXECUTE_CODE and local['self'] is self.connection:
-            statement = local['sql'].lstrip().upper()
-            if statement.startswith('SELECT') and isinstance(value, sqlite3.Cursor):
+            leading = local['sql'].lstrip().split(None, 1)[0].upper()
+            if leading in ('SELECT', 'WITH') and isinstance(value, sqlite3.Cursor):
                 self.reads += 1
-                self.body_selects += 'FROM CORE_BYTES' in statement and 'THEN PAYLOAD' in statement
-        if local.get('self') is not self.database:
+                caller = frame.f_back
+                if caller is not None and caller.f_code in BODY_CODES:
+                    assert caller.f_locals['self'] is self.database
+                    self.body_selects += 1
+        if code not in BODY_CODES or local.get('self') is not self.database:
             return
         self.body_read_ports += 1
-        if (code is SCAN_CODE and self.settings_scans is not None and local['lower'].startswith(SETTINGS_PREFIX)
-                and local['upper'] == SETTINGS_PREFIX[:-1] + ';' and not local['exact']):
-            if value is None:
-                self.settings_scans.append(None)
-            else:
-                key, generation, payload = value[:3]
-                name = key[len(SETTINGS_PREFIX):] if type(key) is str else ''
-                self.settings_scans.append((key, generation, name in self.settings and payload == self.settings[name]))
         if value is None:
             return
         if code is READ_CODE:
-            key, payload = local['key'], value[1]
-        elif code is SCAN_CODE:
-            key, payload = value[0], value[2]
+            self.observe_body(local['key'], value[1])
+        elif code in (SCAN_CODE, DEFINITION_CODE):
+            self.observe_body(value[0], value[2])
         else:
-            return
-        if type(key) is str and type(payload) is bytes:
-            if key == self.target:
-                self.target_rows += 1
-            elif key.startswith(RUN_PREFIX):
-                self.unrelated_rows += 1
-            parts = key.split(':', 3)
-            namespace = parts[2] if len(parts) == 4 and parts[0] == 'namespace' else 'bare'
-            if re.fullmatch(r'[a-z_]{1,64}', namespace):
-                self.namespace_reads[namespace] += 1
+            for ordinal, status, _, _, _, body in value:
+                assert type(ordinal) is int and 0 <= ordinal < len(local['targets'])
+                if status == 1:
+                    self.observe_body(local['targets'][ordinal][0], body)
 
     @contextmanager
     def observe(self):
@@ -162,18 +141,19 @@ def measure(state, expected_source, levels):
             completed = size
             assert target in original_rows(connection, size + 1) and len(used) == size + 1
             report(phase='read', size=size)
-            observer = PhysicalResultObservation(store._physical, connection, host._installation.binding, target)
+            observer = PhysicalResultObservation(store._physical, connection, target)
             with observer.observe():
                 rows = execution.result(RESULT_NAME).all()
             assert rows == [{'id': 1}] and dict(execution.ref) == reference
             after, _ = target_snapshot(connection, target)
             assert before == after and target in original_rows(connection, size + 1)
             assert 0 < observer.body_read_ports == observer.body_selects <= observer.reads
+            assert observer.target_rows > 0 and sum(observer.namespace_reads.values()) <= observer.body_read_ports
             report(phase='observed', size=size, targetRun=reference['runDefinitionCid'],
                    targetRow=after, retainedRuns=len(used), rows=rows,
                    executedSelects=observer.reads, boundedBodySelects=observer.body_selects, bodyReadPorts=observer.body_read_ports,
                    targetRunBodyReads=observer.target_rows, unrelatedRunBodyReads=observer.unrelated_rows,
-                   physicalNamespaces=observer.namespace_reads, settingsInventory=observer.settings_inventory())
+                   physicalNamespaces=observer.namespace_reads)
     assert client._closed
     report(phase='closed', firstClose=client._closed)
 

@@ -208,13 +208,14 @@ fn prepare_local_submitted_run_rows_original(
     Err(issue) => return Err(Encoding(issue))
   }
   let submitted = match
-    @host.client_submitted_intent_journal_row_body(
-      reference_wire,
+    @host.prepare_client_first_run_ready_mutation(
+      reference,
       intent,
-      run_admission=Some((plan.request, local_run_definition_cid(plan), 0L)),
-      run_state_observation=Some((0L, None)),
+      (plan.request, local_run_definition_cid(plan), 0L),
+      0L,
+      @host.InitializeSavedObservation,
     ) {
-    Ok(value) => value
+    Ok(value) => value.body
     Err(issue) => return Err(Encoding(issue))
   }
   Ok({
@@ -266,6 +267,16 @@ pub fn local_submitted_run_rows(
       value.submitted,
     ),
   )
+}
+
+///|
+/// Compare the current request's exact reference to this retained original.
+pub fn local_submitted_run_reference_matches(
+  value : LocalSubmittedRunRows,
+  reference : @host.ClientSubmissionReferenceRecord,
+) -> Bool {
+  @host.client_submission_reference_record_wire(reference) ==
+  @host.client_submission_reference_record_wire(value.reference)
 }
 
 ///|
@@ -363,8 +374,7 @@ fn local_saved_submitted_row_originals(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  if @host.client_submission_reference_record_wire(submitted.reference) !=
-    @host.client_submission_reference_record_wire(value.reference) ||
+  if !local_submitted_run_reference_matches(value, submitted.reference) ||
     @host.client_submitted_intent_cid(submitted.intent) !=
     @host.client_submitted_intent_cid(
       @input.local_submitted_preparation_intent(preparation),

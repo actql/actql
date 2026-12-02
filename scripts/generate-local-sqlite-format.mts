@@ -1,0 +1,316 @@
+import {readFileSync, writeFileSync} from 'node:fs';
+
+type CatalogEntry = {
+  readonly kind: 'table' | 'index' | 'trigger';
+  readonly name: string;
+  readonly table: string;
+  readonly ddl: string;
+};
+
+type RecordRole<Store extends 'journal' | 'publication'> = {
+  readonly store: Store;
+  readonly namespace: string;
+};
+
+type LocalFormat = {
+  readonly applicationId: number;
+  readonly maximumRevision: string;
+  readonly ordinaryReservationLimit: number;
+  readonly storeLocation: Readonly<{stateDirectory: string; journalDatabaseFile: string}>;
+  readonly publicationStore: Readonly<{
+    applicationId: number;
+    resultsDirectory: string;
+    databaseFile: string;
+    catalogTables: readonly string[];
+    readEvidenceScope: Readonly<{expression: string; index: CatalogEntry}>;
+  }>;
+  readonly connectionProfile: Readonly<{journalMode: 'wal'; lockingMode: 'normal'; synchronous: 2}>;
+  readonly stateOwnership: Readonly<{
+    directory: 'stateDirectory';
+    acquire: 'flock-exclusive-nonblocking-before-either-sqlite-open';
+    release: 'after-all-opened-sqlite-connections-close';
+  }>;
+  readonly records: Readonly<{
+    adoption: RecordRole<'journal'> & {readonly key: string; readonly bodyVersion: string};
+    settings: RecordRole<'journal'> & {
+      readonly manifestKey: string;
+      readonly manifestBodyVersion: string;
+      readonly fileKeyPrefix: string;
+      readonly initialRevision: 0;
+    };
+    runIdLocator: RecordRole<'journal'> & {readonly ambiguous: string};
+    runReferenceLocator: RecordRole<'journal'> & {readonly ambiguous: string};
+    publicationIndex: RecordRole<'publication'> & {
+      readonly keyVersion: string;
+      readonly pointerBytes: number;
+      readonly pointedContractVersion: string;
+    };
+    publicationContract: RecordRole<'publication'>;
+  }>;
+  readonly keyColumns: Record<string, readonly string[]>;
+  readonly selector: {
+    readonly runDefinition: {readonly namespace: string; readonly expression: string};
+    readonly readEvidenceRequest: {readonly namespace: string; readonly expression: string};
+    readonly retainedNames: {readonly namespace: string; readonly recordKey: string};
+    readonly submittedNames: {readonly namespace: string; readonly sqlMaximum: number};
+  };
+  readonly catalog: readonly CatalogEntry[];
+};
+
+const mode = process.argv[2];
+if (process.argv.length !== 3 || (mode !== '--write' && mode !== '--check')) {
+  throw new Error('Usage: generate-local-sqlite-format.mjs --write|--check');
+}
+const root = new URL('../', import.meta.url);
+const source = new URL('scripts/local-sqlite-format.json', root);
+function generated(path: string, output: string) {
+  const target = new URL(path, root);
+  let actual: string | undefined;
+  try { actual = readFileSync(target, 'utf8'); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  if (actual === output) return;
+  if (mode === '--check') throw new Error('Local SQLite format drift: ' + path);
+  writeFileSync(target, output);
+}
+const definition: LocalFormat = JSON.parse(readFileSync(source, 'utf8'));
+const replacements = new Map<string, string>([['maximumRevision', definition.maximumRevision]]);
+for (const [name, selector] of Object.entries(definition.selector)) {
+  for (const [field, value] of Object.entries(selector)) {
+    replacements.set(name + '.' + field, String(value));
+  }
+}
+
+function expandFormatReferences(sql: string) {
+  return sql.replace(/\{\{([a-zA-Z.]+)\}\}/gu, (_, reference: string) => {
+    const value = replacements.get(reference);
+    if (value === undefined) throw new Error('Unknown Local format reference ' + reference);
+    return value;
+  });
+}
+const {readEvidenceScope} = definition.publicationStore;
+const publicationEvidenceScope = expandFormatReferences(readEvidenceScope.expression);
+replacements.set('readEvidenceScope.expression', publicationEvidenceScope);
+const catalog = definition.catalog.map(entry => ({...entry, ddl: expandFormatReferences(entry.ddl)}));
+const catalogNames = new Set(catalog.map(entry => entry.name));
+if (catalogNames.size !== catalog.length || catalog.some(entry => !catalogNames.has(entry.table))) {
+  throw new Error('Invalid Local SQLite catalog membership');
+}
+function readCatalog(entries: readonly CatalogEntry[]) {
+  const width = Math.max(...entries.flatMap(({name, table, ddl}) =>
+    [Buffer.byteLength(name), Buffer.byteLength(table), Buffer.byteLength(ddl)]));
+  const boundedText = (column: string) => `CASE WHEN length(CAST(${column} AS BLOB)) <= ${width} THEN ${column} END`;
+  return `SELECT type, ${boundedText('name')}, ${boundedText('tbl_name')}, ${boundedText('sql')} ` +
+    `FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name COLLATE BINARY LIMIT ${entries.length + 1}`;
+}
+const keyPredicate = (columns: readonly string[]) =>
+  columns.map((column, index) => `${column} = ?${index + 1}`).join(' AND ');
+const recordKey = keyPredicate(definition.keyColumns.records);
+const sameRecord = recordKey + ' AND revision = ?3 AND length(body) = length(?4) AND body = ?4';
+const noSiblingRecord = ' AND NOT EXISTS (SELECT 1 FROM main.actql_records ' +
+  'WHERE namespace = ?1 AND record_key <> ?2)';
+const nextInNamespace = 'SELECT record_key FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ' +
+  'ORDER BY record_key LIMIT 1';
+const capacityKey = keyPredicate(definition.keyColumns.capacity);
+const claimKey = keyPredicate(definition.keyColumns.claims);
+const capacityUsageKey = keyPredicate(definition.keyColumns.capacityUsage);
+const storeUsageKey = keyPredicate(definition.keyColumns.storeUsage);
+const {runDefinition, readEvidenceRequest} = definition.selector;
+const storage = {
+  applicationId: definition.applicationId,
+  ordinaryReservationLimit: definition.ordinaryReservationLimit,
+  storeLocation: definition.storeLocation,
+  connectionProfile: definition.connectionProfile,
+  keyColumns: definition.keyColumns,
+  catalog,
+  readCatalog: readCatalog(catalog),
+  readHeader: 'SELECT revision, length(body) FROM main.actql_records WHERE ' + recordKey,
+  readBoundedBody: 'SELECT revision, length(body), CASE WHEN length(body) <= ?3 THEN body END ' +
+    'FROM main.actql_records WHERE ' + recordKey,
+  observeRecord: 'SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE ' + recordKey,
+  observeSingletonRecord: 'SELECT revision, length(body) AS body_bytes FROM main.actql_records WHERE ' +
+    recordKey + noSiblingRecord,
+  observeNextRecord: 'SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records ' +
+    'WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1',
+  copyExactRecord: 'SELECT body FROM main.actql_records WHERE ' + recordKey +
+    ' AND revision = ?3 AND length(body) = ?4',
+  copyExactSingletonRecord: 'SELECT body FROM main.actql_records WHERE ' + recordKey +
+    ' AND revision = ?3 AND length(body) = ?4' + noSiblingRecord,
+  copyExactNextRecord: 'SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?3 ' +
+    'AND revision = ?4 AND length(body) = ?5 AND record_key = (' + nextInNamespace + ')',
+  matchExactRecord: 'SELECT 1 FROM main.actql_records WHERE ' + sameRecord,
+  removeExactRecord: 'DELETE FROM main.actql_records WHERE ' + sameRecord,
+  insertRecord: 'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?1, ?2, 0, ?3)',
+  replaceRecord: 'UPDATE main.actql_records SET revision = revision + 1, body = ?4 WHERE ' + recordKey +
+    ' AND revision = ?3 AND revision < ' + definition.maximumRevision,
+  readRunDefinitionOwner: 'SELECT record_key, revision, length(body) FROM main.actql_records ' +
+    'INDEXED BY actql_client_run_definition_unique WHERE ' +
+    `namespace = '${runDefinition.namespace}' AND ${runDefinition.expression} = ?1`,
+  readEvidenceForRequest: 'SELECT length(body) FROM main.actql_records ' +
+    'INDEXED BY actql_client_read_evidence_request WHERE ' +
+    `namespace = '${readEvidenceRequest.namespace}' AND (${readEvidenceRequest.expression}) = ?1 COLLATE BINARY LIMIT ?2`,
+  readReservation: 'SELECT reserved_bytes, reserved_objects FROM main.actql_capacity WHERE ' + capacityKey,
+  readCapacityUsage: 'SELECT reservations, reserved_bytes, reserved_objects FROM main.actql_capacity_usage WHERE ' + capacityUsageKey,
+  readStoreUsage: 'SELECT reservations, records, payload_bytes FROM main.actql_store_usage WHERE ' + storeUsageKey,
+  insertStoreUsage: 'INSERT INTO main.actql_store_usage(singleton, reservations, records, payload_bytes) VALUES (?1, ?2, ?3, ?4)',
+  insertReservation: 'INSERT INTO main.actql_capacity(namespace, reservation_key, reserved_bytes, reserved_objects) VALUES (?1, ?2, ?3, ?4)',
+  replaceReservation: 'UPDATE main.actql_capacity SET reserved_bytes = ?5, reserved_objects = ?6 WHERE ' +
+    capacityKey + ' AND reserved_bytes = ?3 AND reserved_objects = ?4',
+  deleteReservation: 'DELETE FROM main.actql_capacity WHERE ' +
+    capacityKey + ' AND reserved_bytes = ?3 AND reserved_objects = ?4',
+  insertCapacityUsage: 'INSERT INTO main.actql_capacity_usage(namespace, reservations, reserved_bytes, reserved_objects) VALUES (?1, ?2, ?3, ?4)',
+  replaceCapacityUsage: 'UPDATE main.actql_capacity_usage SET reservations = ?5, reserved_bytes = ?6, reserved_objects = ?7 WHERE ' +
+    capacityUsageKey + ' AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4',
+  deleteCapacityUsage: 'DELETE FROM main.actql_capacity_usage WHERE ' +
+    capacityUsageKey + ' AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4',
+  replaceStoreUsage: 'UPDATE main.actql_store_usage SET reservations = ?5, records = ?6, payload_bytes = ?7 WHERE ' +
+    storeUsageKey + ' AND reservations = ?2 AND records IS ?3 AND payload_bytes IS ?4',
+  readClaim: 'SELECT ordinal FROM main.actql_claims WHERE ' + claimKey,
+  readLastClaim: 'SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 ORDER BY ordinal DESC LIMIT 1',
+  insertClaim: 'INSERT INTO main.actql_claims(namespace, claim_key, ordinal) VALUES (?1, ?2, ?3)',
+};
+
+const {
+  applicationId, ordinaryReservationLimit, storeLocation, connectionProfile,
+  keyColumns, catalog: entries, ...statements
+} = storage;
+const {stateDirectory, journalDatabaseFile} = storeLocation;
+const {applicationId: publicationId, resultsDirectory, databaseFile: publicationDatabaseFile, catalogTables} =
+  definition.publicationStore;
+const safeBasename = /^(?:[a-zA-Z0-9]|\.[a-zA-Z0-9])[a-zA-Z0-9._-]*$/u;
+if ([stateDirectory, journalDatabaseFile, resultsDirectory, publicationDatabaseFile]
+    .some(value => typeof value !== 'string' || !safeBasename.test(value)) ||
+    stateDirectory === resultsDirectory) {
+  throw new Error('Invalid Local SQLite store location');
+}
+const validApplicationId = (value: number) => Number.isInteger(value) && value > 0 && value <= 0x7fff_ffff;
+if (!validApplicationId(applicationId) || !validApplicationId(publicationId) || publicationId === applicationId) {
+  throw new Error('Local SQLite stores require distinct application IDs');
+}
+if (!Array.isArray(catalogTables) || !catalogTables.length || new Set(catalogTables).size !== catalogTables.length) {
+  throw new Error('Invalid Publication SQLite catalog membership');
+}
+const publicationEntries = catalogTables.map(table => {
+  const entry = entries.find(candidate => candidate.kind === 'table' && candidate.name === table);
+  if (!entry) throw new Error('Unknown Publication SQLite table: ' + table);
+  return entry;
+});
+const scopeIndex = readEvidenceScope.index;
+if (scopeIndex.kind !== 'index' || catalogNames.has(scopeIndex.name) ||
+    !catalogTables.includes(scopeIndex.table)) {
+  throw new Error('Invalid Publication SQLite evidence scope index');
+}
+publicationEntries.push({...scopeIndex, ddl: expandFormatReferences(scopeIndex.ddl)});
+const publication = {
+  applicationId: publicationId,
+  storeLocation: {resultsDirectory, publicationDatabaseFile},
+  connectionProfile,
+  catalog: publicationEntries,
+  readCatalog: readCatalog(publicationEntries),
+  readEvidenceForScope: `SELECT length(body) FROM main.${scopeIndex.table} INDEXED BY ${scopeIndex.name} WHERE ` +
+    `namespace = '${readEvidenceRequest.namespace}' AND (${publicationEvidenceScope}) = ?1 COLLATE BINARY LIMIT ?2`,
+};
+const {journalMode, lockingMode, synchronous} = connectionProfile;
+if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
+  throw new Error('Invalid Local SQLite connection profile');
+}
+const {records, stateOwnership} = definition;
+const {adoption, settings, runIdLocator, runReferenceLocator, publicationIndex, publicationContract} = records;
+if (stateOwnership.directory !== 'stateDirectory' ||
+    stateOwnership.acquire !== 'flock-exclusive-nonblocking-before-either-sqlite-open' ||
+    stateOwnership.release !== 'after-all-opened-sqlite-connections-close' ||
+    adoption.store !== 'journal' || settings.store !== 'journal' || runIdLocator.store !== 'journal' ||
+    runReferenceLocator.store !== 'journal' ||
+    publicationIndex.store !== 'publication' || publicationContract.store !== 'publication') {
+  throw new Error('Invalid Local SQLite record or state directory ownership');
+}
+const names = [adoption.namespace, settings.namespace, runIdLocator.namespace,
+  runReferenceLocator.namespace, publicationIndex.namespace, publicationContract.namespace];
+if (names.some(name => !/^[a-z][a-z0-9_]*$/u.test(name)) ||
+    new Set(names).size !== names.length || !/^[a-z][a-z0-9_]*$/u.test(settings.manifestKey) ||
+    !/^actql-[a-z0-9-]+\/[0-9]+\.[0-9]+$/u.test(settings.manifestBodyVersion) ||
+    !/^[a-z][a-z0-9_]*:$/u.test(settings.fileKeyPrefix) || settings.initialRevision !== 0 ||
+    !/^[a-z]+$/u.test(runIdLocator.ambiguous) || !/^[a-z]+$/u.test(runReferenceLocator.ambiguous) ||
+    !Number.isSafeInteger(publicationIndex.pointerBytes) || publicationIndex.pointerBytes < 1) {
+  throw new Error('Invalid Local SQLite record role');
+}
+const quoted = JSON.stringify;
+const moonConstant = (name: string, type: 'String' | 'Int', value: string | number,
+  visibility: '' | 'pub ' = '') => `///|\n${visibility}const ${name} : ${type} = ${quoted(value)}\n\n`;
+generated('adapters/store-local/local-sqlite-format.generated.mts',
+  '// Generated from scripts/local-sqlite-format.json.\nexport const localSqliteFormat = ' +
+  JSON.stringify(storage, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
+  JSON.stringify(publication, null, 2) + ' as const;\n');
+const pythonRows = (rows: readonly CatalogEntry[]) => rows.map(({kind, name, table, ddl}) =>
+  `    (${[kind, name, table, ddl].map(value => quoted(value)).join(', ')}),`).join('\n');
+generated('packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py',
+  '# Generated from scripts/local-sqlite-format.json.\n' +
+  `APPLICATION_ID = ${applicationId}\nORDINARY_RESERVATION_LIMIT = ${ordinaryReservationLimit}\n` +
+  `STATE_DIRECTORY = ${quoted(stateDirectory)}\nJOURNAL_DATABASE_FILE = ${quoted(journalDatabaseFile)}\n` +
+  `JOURNAL_MODE = ${quoted(journalMode)}\nLOCKING_MODE = ${quoted(lockingMode)}\nSYNCHRONOUS = ${synchronous}\n` +
+  `RUN_DEFINITION_NAMESPACE = ${quoted(runDefinition.namespace)}\n` +
+  `RUN_ID_LOCATOR_NAMESPACE = ${quoted(runIdLocator.namespace)}\n` +
+  `RUN_DEFINITION_EXPRESSION = ${quoted(runDefinition.expression)}\n` +
+  'CATALOG = (\n' + pythonRows(entries) + '\n)\n' +
+  `READ_CATALOG = ${quoted(statements.readCatalog)}\n\n` +
+  `PUBLICATION_APPLICATION_ID = ${publicationId}\nPUBLICATION_RESULTS_DIRECTORY = ${quoted(resultsDirectory)}\n` +
+  `PUBLICATION_DATABASE_FILE = ${quoted(publicationDatabaseFile)}\n` +
+  'PUBLICATION_CATALOG = (\n' + pythonRows(publicationEntries) + '\n)\n' +
+  `READ_PUBLICATION_CATALOG = ${quoted(publication.readCatalog)}\n` +
+  `PUBLICATION_READ_EVIDENCE_FOR_SCOPE = ${quoted(publication.readEvidenceForScope)}\n`);
+const cRows = (rows: readonly CatalogEntry[]) => rows.map(({kind, name, table, ddl}) =>
+  `  {${[kind, name, table, ddl].map(value => quoted(value)).join(', ')}},`).join('\n');
+generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
+  '/* Generated from scripts/local-sqlite-format.json. */\n' +
+  '#ifndef ACTQL_LOCAL_SQLITE_FORMAT_GENERATED_H\n#define ACTQL_LOCAL_SQLITE_FORMAT_GENERATED_H\n' +
+  `#define ACTQL_LOCAL_SQLITE_APPLICATION_ID ${applicationId}\n` +
+  `#define ACTQL_LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT ${ordinaryReservationLimit}\n` +
+  `#define ACTQL_LOCAL_SQLITE_STATE_DIRECTORY ${quoted(stateDirectory)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_JOURNAL_DATABASE_FILE ${quoted(journalDatabaseFile)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_JOURNAL_MODE ${quoted(journalMode)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_LOCKING_MODE ${quoted(lockingMode)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_SYNCHRONOUS ${synchronous}\n` +
+  `#define ACTQL_LOCAL_SQLITE_CATALOG_COUNT ${entries.length}\n` +
+  'typedef struct { const char *kind, *name, *table, *ddl; } actql_local_sqlite_catalog_entry;\n' +
+  'static const actql_local_sqlite_catalog_entry actql_local_sqlite_catalog[] = {\n' +
+  cRows(entries) + '\n};\n' +
+  Object.entries(statements).map(([name, sql]) =>
+    `#define ACTQL_LOCAL_SQLITE_${name.replace(/[A-Z]/gu, letter => '_' + letter).toUpperCase()} ${quoted(sql)}\n`).join('') +
+  `#define ACTQL_LOCAL_SQLITE_PUBLICATION_APPLICATION_ID ${publicationId}\n` +
+  `#define ACTQL_LOCAL_SQLITE_PUBLICATION_RESULTS_DIRECTORY ${quoted(resultsDirectory)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_PUBLICATION_DATABASE_FILE ${quoted(publicationDatabaseFile)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_PUBLICATION_CATALOG_COUNT ${publicationEntries.length}\n` +
+  `#define ACTQL_LOCAL_SQLITE_PUBLICATION_READ_CATALOG ${quoted(publication.readCatalog)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_PUBLICATION_READ_EVIDENCE_FOR_SCOPE ${quoted(publication.readEvidenceForScope)}\n` +
+  'static const actql_local_sqlite_catalog_entry actql_local_sqlite_publication_catalog[] = {\n' +
+  cRows(publicationEntries) + '\n};\n' +
+  '#endif\n');
+generated('src/run_publication_host/client_local_journal_location_generated.mbt',
+  '// Generated from scripts/local-sqlite-format.json.\n\n' +
+  '///|\npub fn client_local_journal_state_directory() -> String {\n' +
+  `  ${quoted(stateDirectory)}\n}\n\n` +
+  '///|\npub fn client_local_journal_database_filename() -> String {\n' +
+  `  ${quoted(journalDatabaseFile)}\n}\n\n` +
+  '///|\npub fn client_local_publication_results_directory() -> String {\n' +
+  `  ${quoted(resultsDirectory)}\n}\n\n` +
+  '///|\npub fn client_local_publication_database_filename() -> String {\n' +
+  `  ${quoted(publicationDatabaseFile)}\n}\n\n` +
+  moonConstant('CLIENT_LOCAL_JOURNAL_ADOPTION_NAMESPACE', 'String', adoption.namespace) +
+  moonConstant('CLIENT_LOCAL_JOURNAL_ADOPTION_KEY', 'String', adoption.key) +
+  moonConstant('CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION', 'String', adoption.bodyVersion) +
+  moonConstant('CLIENT_LOCAL_SETTINGS_NAMESPACE', 'String', settings.namespace) +
+  moonConstant('CLIENT_LOCAL_SETTINGS_MANIFEST_KEY', 'String', settings.manifestKey) +
+  moonConstant('CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION', 'String', settings.manifestBodyVersion) +
+  moonConstant('CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX', 'String', settings.fileKeyPrefix) +
+  moonConstant('CLIENT_LOCAL_RUN_ID_INDEX_NAMESPACE', 'String', runIdLocator.namespace) +
+  '///|\nfn client_local_run_id_index_ambiguous_body() -> Bytes {\n' +
+  `  b${quoted(runIdLocator.ambiguous)}\n}\n\n` +
+  moonConstant('CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE', 'String', runReferenceLocator.namespace) +
+  '///|\nfn client_local_run_reference_index_ambiguous_body() -> Bytes {\n' +
+  `  b${quoted(runReferenceLocator.ambiguous)}\n}\n`);
+generated('src/run_publication/publication_storage_format_generated.mbt',
+  ('// Generated from scripts/local-sqlite-format.json.\n\n' +
+    moonConstant('PUBLICATION_STORE_INDEX_NAMESPACE', 'String', publicationIndex.namespace, 'pub ') +
+    moonConstant('PUBLICATION_STORE_CONTRACT_NAMESPACE', 'String', publicationContract.namespace, 'pub ') +
+    moonConstant('PUBLICATION_STORE_CONTRACT_POINTER_BYTES', 'Int', publicationIndex.pointerBytes, 'pub ') +
+    moonConstant('PUBLICATION_STORE_INDEX_KEY_VERSION', 'String', publicationIndex.keyVersion) +
+    moonConstant('PUBLICATION_STORE_INDEX_CONTRACT_VERSION', 'String', publicationIndex.pointedContractVersion)).trimEnd() + '\n');

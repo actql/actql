@@ -170,7 +170,7 @@ strategy, runtime or package manifest was changed. These observations are
 diagnostics, not pristine Local/HTTP acceptance or proof that every strategy
 candidate is unavailable. Candidate derivation/installation is still unresolved.
 
-The [minimal authored source and independent single-row expectation](../../scripts/fixtures/join-property-shared-seed.repro.mjs)
+The minimal authored source and independent single-row expectation
 reduce this to one shared producer:
 
 ```sql
@@ -189,7 +189,7 @@ its own FROM-less SELECT instead succeeds and returns exactly that row.
 This control is diagnostic isolation; it does not replace the shared-producer
 fixture or satisfy its acceptance obligation.
 
-The [saved ten-step generated Program](../../scripts/fixtures/join-property-shared-seed.repro.program.json)
+The saved ten-step generated Program
 is a reproduction, **not** a lowering oracle, saved from the ordinarily prepared
 source. Minimal JSON preparation/execution was not executed at that earlier SHA;
 the integrated-source diagnosis below now executes this unchanged document. The larger

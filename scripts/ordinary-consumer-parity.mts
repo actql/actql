@@ -16,6 +16,7 @@ import {observeNativeOrdinaryWorkload} from './ordinary-parity-workload-native.m
 import {observeProcessOrdinaryWorkload, stageOrdinaryNodeObservations}
   from './ordinary-parity-workload-process.mjs';
 import {currentnessSelectOne, observeOrdinaryWorkloads} from './ordinary-parity-workloads.mjs';
+import {verifyOrdinaryReleaseSelectOne} from './ordinary-parity-release.mjs';
 
 import {originalOrdinaryManifest, verifyOrdinaryInstalledEnvironment, verifyOrdinaryParityStage, type StagedPackages} from './ordinary-parity-stage.mjs';
 
@@ -27,14 +28,19 @@ const [sourceSha, stagePath, custodySha256, destination, mode, caseId, ...extra]
 assert(sourceSha && /^[a-f0-9]{40}$/u.test(sourceSha) && stagePath && custodySha256 &&
   /^[a-f0-9]{64}$/u.test(custodySha256) && destination &&
   isAbsolute(stagePath) && isAbsolute(destination) && extra.length === 0 &&
-  (mode === '--currentness' && caseId === undefined ||
+  ((mode === '--currentness' || mode === '--release-parity') && caseId === undefined ||
     mode === '--w0' && (caseId === undefined || /^compat-(?:0[1-9]|[1-7][0-9]|8[0-8])$/u.test(caseId))),
-  'Expected source, authenticated staging, custody SHA-256, fresh output and --currentness or --w0 [compat-NN]');
+  'Expected source, authenticated staging, custody SHA-256, fresh output and --currentness or --release-parity or --w0 [compat-NN]');
 assert(relative(repository, resolve(destination)).startsWith('../'), 'The consumer must be outside checkout');
 
 const stage = JSON.parse(await readFile(stagePath, 'utf8')) as StagedPackages;
 assert.equal(stage.sourceSha, sourceSha);
 const {originalPythonReport, ...artifactOrigin} = await verifyOrdinaryParityStage(stage, custodySha256);
+const releaseParity = mode === '--release-parity';
+if (releaseParity) {
+  assert(artifactOrigin.kind === 'release-ordinary-parity-custody/1' && artifactOrigin.packageVersion === '0.0.3' &&
+    stage.node.kind === 'release', 'Release parity requires the original approved RC custody');
+}
 // A retained cohort can be inspected with a newer tooling checkout. All
 // product source checks still run against the original checked source.
 assert(stage.sourceCheckout === undefined || isAbsolute(stage.sourceCheckout), 'Expected an absolute source checkout');
@@ -100,6 +106,7 @@ const registry = await openReleaseTestRegistry([
 ]);
 const commands: Command[] = [];
 let workloads: Awaited<ReturnType<typeof observeOrdinaryWorkloads>> | undefined;
+let releaseSelectOne: Awaited<ReturnType<typeof verifyOrdinaryReleaseSelectOne>> | undefined;
 let nodeObservation: Awaited<ReturnType<typeof stageOrdinaryNodeObservations>> | undefined;
 let primary: unknown;
 let registryCloseReturned = false;
@@ -178,17 +185,17 @@ try {
   await copyFile(join(repository, 'scripts/fixtures/observe-node-sqlite.mjs'), join(root, 'observe-node-sqlite.mjs'));
   const nativeLauncher = join(launcherRoot, 'bin', 'actql.mjs');
   const pythonWorker = (facade: 'sync' | 'async') => ({executable: python.interpreter,
-    arguments: ['-I', '-B', pythonFixture, '--workload-observed', facade], env});
+    arguments: ['-I', '-B', pythonFixture, releaseParity ? '--workload' : '--workload-observed', facade], env});
   workloads = await observeOrdinaryWorkloads(join(root, 'workloads'), sourceSha,
     {node: stage.node.manifestSha256, native: stage.native.manifestSha256, python: python.manifestSha256}, {
       node: point => observeProcessOrdinaryWorkload(point, {executable: process.execPath, arguments: [workloadNode],
-        env: {...env, ACTQL_S0_NODE_OBSERVE: '1', ACTQL_S0_OBSERVE_CLOSE: '1',
+        env: {...env, ...(!releaseParity ? {ACTQL_S0_NODE_OBSERVE: '1'} : {}), ACTQL_S0_OBSERVE_CLOSE: '1',
           ...(nodeObservation ? {ACTQL_S0_NODE_OBSERVER_CATALOG: nodeObservation.path,
             ACTQL_S0_NODE_OBSERVER_CATALOG_SHA256: nodeObservation.sha256} : {})}}),
       native: point => observeNativeOrdinaryWorkload(point, nativeLauncher, env),
       'python-sync': point => observeProcessOrdinaryWorkload(point, pythonWorker('sync')),
       'python-async': point => observeProcessOrdinaryWorkload(point, pythonWorker('async')),
-    }, mode === '--currentness' ? currentnessSelectOne : caseId);
+    }, mode === '--currentness' || releaseParity ? currentnessSelectOne : caseId);
   await verifyPython();
   assert.deepEqual(verifyOrdinaryInstalledEnvironment(python, originalPythonReport), installedEnvironment,
     'Installed environment changed during ordinary parity');
@@ -197,13 +204,23 @@ try {
   await originalOrdinaryManifest(stage.native, 'release.json');
   assertOriginalCheckout();
   assert(!workloads.records.some(record => record.kind === 'harness-failure'), 'Ordinary workload evidence contains a failed consumer');
+  if (releaseParity) releaseSelectOne = await verifyOrdinaryReleaseSelectOne(join(root,'workloads'),workloads);
 } catch (error) {primary = error;}
 try {await registry.close(); registryCloseReturned = true;}
 catch (error) {primary ??= error;}
 await writeFile(join(root, 'receipt.json'), JSON.stringify({sourceSha, sourceCheckout, artifactOrigin, ...installedEnvironment,
-  selection: mode === '--currentness' ? currentnessSelectOne : 'ordinary-w0-observation', nodePackageKind: nodeKind,
+  selection: releaseParity ? 'release-select-one' : mode === '--currentness' ? currentnessSelectOne : 'ordinary-w0-observation',
+  nodePackageKind: nodeKind,
   valid: primary === undefined, manifests: {node: stage.node.manifestSha256, native: stage.native.manifestSha256,
     python: python.manifestSha256}, registryCloseReturned, registryRequests: registry.requested,
   ...(nodeTransport ? {nodeTransport} : {}), nodeObservation: nodeObservation ?? null,
   ...(workloads ? {workloads} : {}), acceptanceEligible: false, commands}, null, 2) + '\n', {flag: 'wx', mode: 0o600});
 if (primary !== undefined) throw primary;
+if (releaseParity) {
+  assert(releaseSelectOne && registryCloseReturned, 'Missing original release SELECT 1 parity');
+  await writeFile(join(root,'release-parity.json'), JSON.stringify({
+    kind:'actql-ordinary-release-select-one/0.1',sourceSha,artifactOrigin,
+    manifests:{node:stage.node.manifestSha256,native:stage.native.manifestSha256,python:python.manifestSha256},
+    registryCloseReturned,pythonDependencies:installedEnvironment.pythonDependencies,...releaseSelectOne,
+  },null,2) + '\n',{flag:'wx',mode:0o600});
+}

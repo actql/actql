@@ -19,6 +19,12 @@ type ReaderInput = Readonly<{limits: unknown; assertCurrent(): undefined; signal
 type FileObservation = Readonly<{path: string; metadata: Metadata; version: string}>;
 type ListingInput = Readonly<{contentVersion?: boolean; onFile(file: FileObservation): unknown}>;
 type ReadInput = Readonly<{expectedVersion?: string; contentVersion?: boolean}>;
+type ContentOriginal = Readonly<{device: bigint; inode: bigint; size: bigint; digest: string}>;
+type ContentConsumer = Readonly<{windowBytes: number; currentWindow?: () => number; accept(chunk: Buffer): unknown}>;
+type PayloadGeneration = Readonly<{
+  directory: Readonly<{name: string; device: bigint; inode: bigint}>;
+  file: Readonly<{name: string; device: bigint; inode: bigint; bytes: bigint}>;
+}>;
 const fail: (code: string, cause?: unknown) => never = (code, cause) => {throw Object.assign(new Error(code, {cause}), {code});};
 const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
 const methods = ['openFileRoot', 'openFileDirectory', 'openRootFile', 'fileRootCurrent',
@@ -153,8 +159,9 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
         slots.splice(slots.indexOf(slot), 1);
       }
       async function content(slot: Slot, metadata: Metadata, collect: true): Promise<{version: string; bytes: Buffer}>;
-      async function content(slot: Slot, metadata: Metadata, collect: false): Promise<{version: string}>;
-      async function content(slot: Slot, metadata: Metadata, collect: boolean): Promise<{version: string; bytes?: Buffer}> {
+      async function content(slot: Slot, metadata: Metadata, collect: false, window?: number): Promise<{version: string}>;
+      async function content(slot: Slot, metadata: Metadata, collect: boolean, window = 65536):
+        Promise<{version: string; bytes?: Buffer}> {
         if (metadata.size > BigInt(bounds.maxFileBytes) ||
             metadata.size > BigInt(bounds.maxReadBytes - readBytes)) fail('LocalFileBytesLimit');
         readBytes += Number(metadata.size);
@@ -166,10 +173,9 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
         let offset = 0;
         while (offset < Number(metadata.size)) {
           check();
-          const chunk = call('fileRootRead', slot.original, offset,
-            Math.min(65536, Number(metadata.size) - offset));
-          if (!Buffer.isBuffer(chunk) || chunk.length === 0 ||
-              chunk.length > Math.min(65536, Number(metadata.size) - offset)) fail('LocalFileChanged');
+          const request = Math.min(window, Number(metadata.size) - offset);
+          const chunk = call('fileRootRead', slot.original, offset, request);
+          if (!Buffer.isBuffer(chunk) || chunk.length === 0 || chunk.length > request) fail('LocalFileChanged');
           hash.update(chunk);if (collect) chunk.copy(bytes!, offset);
           offset += chunk.length;
           await yieldTurn(undefined, {signal});
@@ -184,6 +190,21 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
         const work = Promise.resolve().then(operation);
         flight = work;
         return work.catch(cause => {failure = cause;throw cause;}).finally(() => {flight = undefined;});
+      }
+      function pathComponents(path: string) {
+        if (typeof path !== 'string' || !path.isWellFormed() || !path ||
+            Buffer.byteLength(path) > bounds.maxPathBytes) fail('InvalidLocalFilePath');
+        const components = path.split('/');
+        if (components.some(name => !name || name === '.' || name === '..' || name.includes('\0')) ||
+            components.length - 1 > bounds.maxDepth) fail('InvalidLocalFilePath');
+        return components;
+      }
+      function openPath(components: readonly string[]) {
+        let parent = root;
+        for (const component of components.slice(0,-1)) {
+          parent = acquire('openFileDirectory', parent, component, bounds.maxEntries).original;
+        }
+        return acquire('openRootFile', parent, components.at(-1)!);
       }
       const reader = Object.freeze({
         close,
@@ -221,20 +242,104 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
           });
         },
         read(path: string, {expectedVersion, contentVersion = false}: ReadInput = {}) {
-          if (typeof path !== 'string' || !path.isWellFormed() || !path ||
-              Buffer.byteLength(path) > bounds.maxPathBytes || typeof contentVersion !== 'boolean') fail('InvalidLocalFilePath');
-          const components = path.split('/');
-          if (components.some(name => !name || name === '.' || name === '..' || name.includes('\0')) ||
-              components.length - 1 > bounds.maxDepth) fail('InvalidLocalFilePath');
+          if (typeof contentVersion !== 'boolean') fail('InvalidLocalFilePath');
+          const components = pathComponents(path);
           return execute(async () => {
-            let parent = root;
-            for (const component of components.slice(0,-1)) parent = acquire('openFileDirectory', parent, component, bounds.maxEntries).original;
-            const file = acquire('openRootFile', parent, components.at(-1)!);
+            const file = openPath(components);
             const metadata = readMetadata(call('fileRootStat', file.original));
             const value = await content(file, metadata, true);
             const observedVersion = contentVersion ? value.version : version(metadata);
             if (expectedVersion !== undefined && expectedVersion !== observedVersion) fail('LocalFileVersionConflict');
             return Object.freeze({path, metadata, version: observedVersion, bytes: value.bytes});
+          });
+        },
+        observePayloadGeneration({directory, file}: PayloadGeneration) {
+          check();
+          if (slots.length !== 0 || flight !== undefined || failure !== undefined ||
+              pathComponents(directory.name).length !== 1 || pathComponents(file.name).length !== 1 ||
+              file.bytes < 0n || file.bytes > BigInt(bounds.maxFileBytes)) fail('InvalidLocalFileReadLimits');
+          const allocation = acquire('openFileDirectory', root, directory.name, 1);
+          const opened = acquire('openRootFile', root, file.name);
+          const area = readMetadata(call('fileRootStat', allocation.original));
+          const generation = readMetadata(call('fileRootStat', opened.original));
+          if (area.dev !== directory.device || area.ino !== directory.inode ||
+              generation.dev !== file.device || generation.ino !== file.inode || generation.size !== file.bytes) {
+            fail('LocalFileOriginalChanged');
+          }
+          const assertCurrent = (): undefined => {
+            check();
+            if (!equalMetadata(area, readMetadata(call('fileRootStat', allocation.original))) ||
+                !equalMetadata(generation, readMetadata(call('fileRootStat', opened.original)))) {
+              fail('LocalFileOriginalChanged');
+            }
+          };
+          assertCurrent();
+          return Object.freeze({assertCurrent});
+        },
+        // Hold the exact named generation for a later synchronous Store fence.
+        // The caller still owns the Reader's first close.
+        observeContent(path: string, expected: ContentOriginal, consumer?: ContentConsumer) {
+          const components = pathComponents(path);
+          const {device, inode, size, digest} = expected;
+          if (typeof device !== 'bigint' || device < 0n ||
+              typeof inode !== 'bigint' || inode < 0n ||
+              typeof size !== 'bigint' || size < 0n ||
+              typeof digest !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(digest)) {
+            fail('InvalidLocalFileContentOriginal');
+          }
+          const windowBytes = consumer?.windowBytes ?? 0;
+          const accept = consumer?.accept, currentWindow = consumer?.currentWindow;
+          if (consumer !== undefined && (!positive(windowBytes) || windowBytes > 65536 ||
+              typeof accept !== 'function' || currentWindow !== undefined && typeof currentWindow !== 'function'))
+            fail('InvalidLocalFileReadLimits');
+          if (consumer !== undefined && size * 2n > BigInt(bounds.maxReadBytes - readBytes)) {
+            fail('LocalFileBytesLimit');
+          }
+          return execute(async () => {
+            const file = openPath(components);
+            const metadata = readMetadata(call('fileRootStat', file.original));
+            if (metadata.dev !== device || metadata.ino !== inode || metadata.size !== size) {
+              fail('LocalFileOriginalChanged');
+            }
+            function assertCurrent(): undefined {
+              check();
+              if (stopping || released) fail('LocalFileReadClosing');
+              // Native stat already checks both the descriptor and its named original.
+              if (!equalMetadata(metadata, readMetadata(call('fileRootStat', file.original)))) {
+                fail('LocalFileOriginalChanged');
+              }
+              return undefined;
+            }
+            let previousWindow = windowBytes;
+            const nextWindow = () => {
+              if (currentWindow === undefined) return previousWindow;
+              const available = currentWindow();
+              if (!positive(available) || available > previousWindow) fail('InvalidLocalFileReadLimits');
+              previousWindow = available;
+              return available;
+            };
+            const {version} = await content(file, metadata, false, currentWindow === undefined ? undefined : nextWindow());
+            assertCurrent();
+            if (version !== digest) fail('LocalFileOriginalChanged');
+            if (accept !== undefined) {
+              // The first traversal authenticates the whole original before
+              // disclosure. The second uses that same FD and a single window.
+              readBytes += Number(size);
+              let offset = 0;
+              while (offset < Number(size)) {
+                assertCurrent();
+                const requested = Math.min(nextWindow(), Number(size) - offset);
+                const chunk = call('fileRootRead', file.original, offset, requested);
+                if (!Buffer.isBuffer(chunk) || chunk.length === 0 || chunk.length > requested) {
+                  fail('LocalFileChanged');
+                }
+                assertCurrent();
+                await accept(chunk);
+                assertCurrent();
+                offset += chunk.length;
+              }
+            }
+            return Object.freeze({device, inode, size, digest: version, assertCurrent});
           });
         },
       });

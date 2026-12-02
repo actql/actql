@@ -82,8 +82,10 @@ class StoreInspectionTests(unittest.TestCase):
                 def inspect(read):
                     read('index', lambda row: observed.append(row))
                     writer.execute('BEGIN IMMEDIATE')
-                    writer.execute("UPDATE core_bytes SET payload = ?, generation = 1 WHERE key = 'index'",
-                                   (b'new',))
+                    changed = writer.execute(
+                        'UPDATE main.actql_records SET body=?, revision=1 WHERE namespace=? AND record_key=?',
+                        (b'new', '', 'index'))
+                    self.assertEqual(changed.rowcount, 1)
                     read('index', lambda row: observed.append(row))
                 store.inspect_publication_projected_attached(inspect, original, current=lambda: None)
                 self.assertEqual(observed, [StoredBytes(0, b'old')] * 2)
@@ -138,8 +140,9 @@ class StoreInspectionTests(unittest.TestCase):
                 with self.store(Path(directory) / 'core.sqlite') as store:
                     original = self.original(store)
                     if kind == 'oversized':
-                        store._connection.execute('INSERT INTO core_bytes VALUES (?, ?, ?)',
-                                                  ('index', 0, b'x' * 257))
+                        store._connection.execute(
+                            'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?, ?, ?, ?)',
+                            ('', 'index', 0, b'x' * 257))
                     else:
                         store._connection.set_authorizer(
                             lambda action, *_: sqlite3.SQLITE_DENY
@@ -219,7 +222,7 @@ class StoreInspectionTests(unittest.TestCase):
                 with self.assertRaises((ValueError, LocalStorageError)):
                     store.inspect_publication_projected_attached(inspect, original, current=current)
                 self.assertFalse(store._connection.in_transaction)
-            self.assertEqual(store._connection.execute('SELECT count(*) FROM core_bytes').fetchone(), (1,))
+            self.assertEqual(store._connection.execute('SELECT count(*) FROM main.actql_records').fetchone(), (1,))
 
     def test_read_count_and_cumulative_copy_budget_bound_repeated_reads(self):
         for kind in ('count', 'bytes'):
@@ -267,7 +270,7 @@ class StoreInspectionTests(unittest.TestCase):
                     return database.execute(sql, *args)
                 def close(self):
                     raise sqlite3.OperationalError('Same connection close pending')
-            store._connection = FailingCleanup()
+            store._physical._connection = store._connection = FailingCleanup()
             def inspect(read):
                 captured.append(read)
                 read('missing', lambda _: None)
@@ -283,7 +286,7 @@ class StoreInspectionTests(unittest.TestCase):
                     store.close()
                 self.assertFalse(store._closed)
             finally:
-                store._connection = database
+                store._physical._connection = store._connection = database
                 store.close()
 
     def test_actual_file_core_store_lock_order_same_facts_loan_and_original_publisher_request(self):
@@ -325,7 +328,8 @@ class StoreInspectionTests(unittest.TestCase):
                     self.assertIs(facts.pending_input, original_input)
                     self.assertIs(root._readers[id(reader)], reader)
                     self.assertIs(core._loans[10], record)
-                    self.assertEqual(sum(f == 'buffer' and n == 'reserve' for f, n, _ in calls), 1)
+                    self.assertEqual(sum((f, n) == ('publication_commit_export', 'acquire_reader_evidence')
+                                         for f, n, _ in calls), 1)
                     state['meta_cleanup'] = False
                     self.assertFalse(facts.close())
                     self.assertIs(facts.pending_input, original_input)

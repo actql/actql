@@ -18,7 +18,7 @@ test('actual Local Run state revision survives Host release and attach without a
     accountConfiguration:JSON.stringify({version:'actql-execution-account-config/0.1',
       account_id:'state-revision', entries:[{entry_id:'write', outcome:'allow',
         principal:{all:true}, connection:{all:true}, resource:{all:true},
-        operation:{any_of:['write']}, exclusions:[]}]}),
+        operation:{any_of:['read','write']}, exclusions:[]}]}),
     reviewers:[{keyId:'reviewer', reviewerId:'reviewer', principalId:userInfo().username,
       publicKey:keys.publicKey.export({type:'spki',format:'pem'})}],
     hostKey:{keyId:'host', privateKey:keys.privateKey.export({type:'pkcs8',format:'pem'})},

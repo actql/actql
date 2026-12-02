@@ -1,0 +1,40 @@
+{
+  "scope": "Independent fixture expectations for warm and distinct-process Saved public reads",
+  "fixtureIndexSha256": "6e48ec09ff8b5bfd056fb7ec08e2050c6de3ce032ddfbab8bc7d2e45b2d7b7c0",
+  "authoredProgramSha256": "3f5bb6cafc1a335dc0075449f7a788b73c5b73a94366dff37c82bae02be67df7",
+  "results": [
+    {
+      "ordinal": 0,
+      "name": "updates",
+      "fields": [
+        "account_id",
+        "contact_id",
+        "account_before",
+        "contact_before",
+        "account_next",
+        "contact_next",
+        "second_account_id",
+        "second_account_next"
+      ],
+      "resultSchemaCid": "sha256:745075c4d66f55c4295edf72f1c72745c0c44b7a9ec53a85084b3bf88075cae4",
+      "canonicalPayloadBytes": 191,
+      "canonicalPayloadSha256": "b64d02b818f1744eb0961e535332002560c06caef99443ec1bdd9312f14ddd17",
+      "deliveredJsonlBytes": 190,
+      "deliveredJsonlSha256": "5605505826b89a772a6405bb34bb11f4fdc89990ca50ebc6e6d97b8830401d1c"
+    },
+    {
+      "ordinal": 1,
+      "name": "verification",
+      "fields": [
+        "second_account_id",
+        "account_id",
+        "contact_next"
+      ],
+      "resultSchemaCid": "sha256:586de44a8dade25fb1630b2d95d79ef033d9452874ab8eb9a56f8d217ef59d4f",
+      "canonicalPayloadBytes": 69,
+      "canonicalPayloadSha256": "55b751ec8e96e5928eeecf9ea00c591249185d993fcd7228bd2c290b13940770",
+      "deliveredJsonlBytes": 68,
+      "deliveredJsonlSha256": "50e95a4a91d8fa03b4f3a932e70747bf3e6245b14dd62eb824c0a5e0113f214c"
+    }
+  ]
+}

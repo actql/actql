@@ -12,7 +12,7 @@ import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {releaseSourceRankingFixturePaths, releaseSourceRankingEnvironment} from './release-source-ranking-fixtures.mjs';
 import {createTransportOwner, transportModes} from './fixtures/packed-query-transport-owner.mjs';
-import {auditSourceRankingTransport} from '../reviews/2026-10-14-source-ranking-public-controls/public-audit.mjs';
+import {auditSourceRankingTransport} from './release-source-ranking-public-audit.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const [input, receiptPath, ...extra] = process.argv.slice(2);

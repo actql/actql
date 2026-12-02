@@ -1,6 +1,6 @@
 ///|
-// The existing Adoption Owner retains the actual operator file independently
-// of the Product's copy. This view issues no key, Account decision or grant.
+// The Adoption Owner retains the actual operator file as the settings source.
+// This view issues no key, Account decision or grant.
 struct NativeLocalOperatorHostOriginal {
   current : Ref[Bool]
   root : @filesystem.Root

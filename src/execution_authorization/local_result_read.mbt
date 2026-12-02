@@ -26,32 +26,46 @@ pub fn local_result_read_authority_resource(
     return if named is Allow(_) { Some(named_tuple.resource) } else { None }
   }
   guard named is (Allow(_) | Deny(NoMatch)) &&
-    account.account_id == "local-cli" &&
-    named_tuple.principal == "local-cli" else {
+    local_account_has_installed_original_result_read_role(
+      account,
+      named_tuple.principal,
+      named_tuple.connection,
+    ) else {
     return None
   }
-  // File adoption may reserve a disjoint control connection when a Source
-  // owns the preferred name. Require its standard profile and the exact
-  // current Result role on that same connection.
-  if named_tuple.connection != "local" &&
-    account.bootstrap != Some(local_result_file_bootstrap_profile) {
-    return None
-  }
-  let exact = account.entries.any(entry => {
-    entry.entry_id == local_original_result_read_entry_id &&
-    entry.outcome == Allow &&
-    entry.exclusions.is_empty() &&
-    entry.scope.dims[0] is Finite(["local-cli"]) &&
-    entry.scope.dims[1] is Finite([connection]) &&
-    connection == named_tuple.connection &&
-    entry.scope.dims[2] is Finite([resource]) &&
-    resource == local_original_result_read_resource &&
-    entry.scope.dims[3] is Finite(["read"])
-  })
   let scoped = { ..named_tuple, resource: local_original_result_read_resource, }
-  if exact && evaluate_account(account, scoped) is Allow(_) {
+  if evaluate_account(account, scoped) is Allow(_) {
     Some(scoped.resource)
   } else {
     None
   }
+}
+
+///|
+/// The selected Account declares the exact installed original Result role.
+/// Named Result authorization and the current Account still belong to the read.
+pub fn local_account_has_installed_original_result_read_role(
+  account : AdmittedAccountConfiguration,
+  principal : String,
+  connection : String,
+) -> Bool {
+  if account.account_id != "local-cli" ||
+    principal != "local-cli" ||
+    (
+      connection != "local" &&
+      account.bootstrap != Some(local_result_file_bootstrap_profile)
+    ) {
+    return false
+  }
+  account.entries.any(entry => {
+    entry.entry_id == local_original_result_read_entry_id &&
+    entry.outcome == Allow &&
+    entry.exclusions.is_empty() &&
+    entry.scope.dims[0] is Finite(["local-cli"]) &&
+    entry.scope.dims[1] is Finite([selected_connection]) &&
+    selected_connection == connection &&
+    entry.scope.dims[2] is Finite([resource]) &&
+    resource == local_original_result_read_resource &&
+    entry.scope.dims[3] is Finite(["read"])
+  })
 }

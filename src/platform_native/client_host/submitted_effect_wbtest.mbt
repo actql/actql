@@ -31,12 +31,10 @@ test "Native original Effect Submission is admitted without reserving or startin
   assert_false(before.dispatch_reserved)
   assert_false(before.physical_start_claimed)
   assert_true(before.checkpoint is None)
-  guard before.run_observation_originals is Some(observation_wire) else {
+  guard before.observation_original is Some(stored_observation) else {
     fail("original Effect admission omitted observation originals")
   }
-  let observation = read_native_run_observation_originals(
-    observation_wire, definition,
-  ).unwrap()
+  let observation = stored_observation.observation
   assert_eq(
     @publication.run_evidence_value_json(observation.prepared()),
     @publication.run_evidence_value_json(
@@ -411,7 +409,7 @@ test "Native Effect first admission retains its original computation Plan after 
   |> ignore
   guard journal.lookup(request, true) is Ok(Retained(before)) &&
     before.observation_original is Some(observation) &&
-    observation.plan is Some(plan) else {
+    observation.observation.plan() is Some(plan) else {
     fail("first Effect acceptance omitted the original Plan")
   }
   let original_view = plan.view
@@ -428,7 +426,7 @@ test "Native Effect first admission retains its original computation Plan after 
   let journal = open_native_client_run_journal(database, 8).unwrap()
   guard journal.lookup(request, true) is Ok(Retained(after)) &&
     after.observation_original is Some(restored) &&
-    restored.plan is Some(saved) else {
+    restored.observation.plan() is Some(saved) else {
     fail("cold Effect acceptance lost its original Plan")
   }
   assert_eq(saved.view, original_view)

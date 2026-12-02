@@ -9,6 +9,7 @@ priv struct ClientRequestResultReadBudget {
   max_nodes : Int
   mut window : Int
   mut row_units : Int
+  mut preserve_window : Bool
   mut wire_work : @resources.PreparationPhaseWorkContinuation64?
   mut wire_preflight : @source.JsonSourcePreflight?
 }
@@ -174,6 +175,7 @@ pub fn[I] reserve_request_result_read(
     Int64::min(desired_window.to_int64(), spare / per_byte).to_int()
   }
   let output = result_read_window_cost(window).unwrap()
+  let capture_scratch = result_read_capture_scratch(owner)
   owner.phase = Selecting
   let result = @resources.reserve_working_preparation_phase(
     owner.capacity,
@@ -186,13 +188,14 @@ pub fn[I] reserve_request_result_read(
     Err(issue) => Err(Capacity(issue))
     Ok(_) => {
       owner.result_read = Some({
-        base_retention: base_r,
-        base_execution: base_e,
+        base_retention: base_r - capture_scratch,
+        base_execution: base_e - capture_scratch,
         schema_cost: schema,
         max_row,
         max_nodes,
         window,
         row_units,
+        preserve_window: false,
         wire_work: None,
         wire_preflight: None,
       })
@@ -259,15 +262,18 @@ fn[I] reserve_request_result_read_row_cost(
   }
   let limits = @resources.ledger_limits(owner.ledger)
   let usage = @resources.ledger_usage(owner.ledger)
+  let capture_scratch = result_read_capture_scratch(owner)
+  let base_retention = read.base_retention + capture_scratch
+  let base_execution = read.base_execution + capture_scratch
   let spare = Int64::min(
     limits.retained_bytes -
     usage.held_bytes -
     (usage.reserved_retention_bytes - old.0) -
-    read.base_retention -
+    base_retention -
     row,
     limits.execution_bytes -
     (usage.reserved_execution_bytes - old.1) -
-    read.base_execution -
+    base_execution -
     row,
   )
   // The caller has flushed/disposed its old staged text before this boundary.
@@ -287,8 +293,8 @@ fn[I] reserve_request_result_read_row_cost(
   let result = @resources.reserve_working_preparation_phase(
     owner.capacity,
     input,
-    Int64::max(old.0, read.base_retention + output + row),
-    Int64::max(old.1, read.base_execution + output + row),
+    Int64::max(old.0, base_retention + output + row),
+    Int64::max(old.1, base_execution + output + row),
   )
   owner.phase = ResultRead
   match result {

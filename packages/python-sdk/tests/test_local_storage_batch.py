@@ -112,7 +112,7 @@ class AtomicByteBatchTests(unittest.TestCase):
             commits = 0
 
             def execute(self, sql: str, *args: object, **kwargs: object) -> sqlite3.Cursor:
-                if sql.startswith('INSERT INTO main.core_bytes '):
+                if sql.startswith('INSERT INTO main.actql_records '):
                     self.inserts += 1
                 result = super().execute(sql, *args, **kwargs)
                 if sql == 'COMMIT':

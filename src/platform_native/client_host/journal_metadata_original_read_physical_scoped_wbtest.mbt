@@ -33,21 +33,63 @@ impl Show for JournalMetadataFixtureDomainFailure with fn output(self, logger) {
 fn journal_metadata_original_read_fixture(
   retained_limit? : Int64 = 4194304L,
 ) -> JournalMetadataOriginalReadFixture raise {
+  let fixture = journal_metadata_original_read_resources(retained_limit)
+  fixture.original
+  .stage(@arena.HostSqlite, fn() {
+    let library = fixture.host
+      .borrow_local_host_sqlite(fixture.pair)
+      .map_err(issue => OriginalResources(issue))
+      .unwrap()
+    // The scoped runner provides an independent physical namespace per case.
+    let path = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap() +
+      "/journal-metadata-original-read.sqlite3"
+    match library.open_database_with_custody(path, 2097152L) {
+      Ok(value) => fixture.database.val = Some(value)
+      Err(failure) => {
+        failure.retry_cleanup().unwrap()
+        return Err(CustodyLost)
+      }
+    }
+    let db = fixture.database.val.unwrap()
+    initialize_native_client_run_journal(db)
+    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+    .unwrap()
+    fixture.journal.val = Some(
+      open_native_client_run_journal(db, 256)
+      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+      .unwrap(),
+    )
+    Ok(())
+  })
+  .unwrap()
+  fixture
+}
+
+///|
+fn journal_metadata_original_read_resources(
+  retained_limit : Int64,
+  shared_wal_bytes? : Int64 = 0L,
+  workspace? : Int64 = 1048576L,
+  read_execution_limit? : Int64 = 67108864L,
+) -> JournalMetadataOriginalReadFixture raise {
   let mib = 1048576L
+  let arena_bytes = 256L * mib
   let host = @arena.prepare_installed_arena_host(
     "0123456789012345678901234567890123456789",
     Bytes::make(32, 17),
     1L,
-    256L * mib,
+    arena_bytes,
     {
       planning_work: 4096,
       attempts: 2048,
       holdings: 1024,
       transfer_bytes: 32L * mib,
       retained_bytes: 0L,
-      execution_bytes: 256L * mib,
+      execution_bytes: arena_bytes + 2L * shared_wal_bytes,
     },
     65536L,
+    journal_shared_wal_bytes=shared_wal_bytes,
+    publication_shared_wal_bytes=shared_wal_bytes,
   ).unwrap()
   host.acquire().unwrap()
   let backing = host.borrow_backing().unwrap()
@@ -60,7 +102,7 @@ fn journal_metadata_original_read_fixture(
       holdings: 256,
       transfer_bytes: 16L * mib,
       retained_bytes: retained_limit,
-      execution_bytes: 64L * mib,
+      execution_bytes: read_execution_limit,
     })
     .unwrap() {
     @arena.PreparedDomain(value) => value
@@ -93,9 +135,9 @@ fn journal_metadata_original_read_fixture(
     .prepare_domain_original_read(read_domain, {
       bootstrap_retained: 65536L,
       bootstrap_execution: 65536L,
-      workspace_execution: mib,
+      workspace_execution: workspace,
       read_retained: 65536L,
-      read_execution: mib,
+      read_execution: workspace,
     })
     .unwrap() {
     @arena.ReadyOriginalRead(value) => value
@@ -111,7 +153,8 @@ fn journal_metadata_original_read_fixture(
       fail("metadata selected SQLite component pending")
   }
   let pair = host.bind_local_host_resources(read, sqlite).unwrap()
-  host.prepare_local_host_read_consumer(pair, 65536L, mib).unwrap() |> ignore
+  host.prepare_local_host_read_consumer(pair, 65536L, workspace).unwrap()
+  |> ignore
   let original : NativeLocalJournalOriginalResources = {
     host,
     pair,
@@ -124,37 +167,6 @@ fn journal_metadata_original_read_fixture(
   }
   let database : Ref[@sqlite.Database?] = Ref(None)
   let journal : Ref[NativeClientRunJournal?] = Ref(None)
-  original
-  .stage(@arena.HostSqlite, fn() {
-    let library = host
-      .borrow_local_host_sqlite(pair)
-      .map_err(issue => OriginalResources(issue))
-      .unwrap()
-    // This fixture installs a fresh one-shot journal schema. The scoped runner
-    // issues this private physical namespace per case, even when the legacy
-    // SQLite input namespace is shared by adjacent cases.
-    let path = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap() +
-      "/journal-metadata-original-read.sqlite3"
-    match library.open_database_with_custody(path, 2097152L) {
-      Ok(value) => database.val = Some(value)
-      Err(failure) => {
-        // A failed open stays an actual failed setup, never an executed case.
-        failure.retry_cleanup().unwrap()
-        return Err(CustodyLost)
-      }
-    }
-    let db = database.val.unwrap()
-    initialize_native_client_run_journal(db)
-    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-    .unwrap()
-    journal.val = Some(
-      open_native_client_run_journal(db, 256)
-      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-      .unwrap(),
-    )
-    Ok(())
-  })
-  .unwrap()
   { host, read_domain, sqlite_domain, read, pair, original, database, journal, }
 }
 
@@ -185,8 +197,12 @@ fn journal_metadata_original_row(ordinal : Int) -> (String, Bytes) {
     local_run_policy_originals: None,
     run_observation_originals: Some(
       native_run_observation_originals_wire(
-        observation,
-        plan=Some(plan.original),
+        @host.bind_client_run_observation_plan(
+          observation,
+          plan.original,
+          definition,
+          @host.client_request_program_cid(request),
+        ).unwrap(),
       ).unwrap(),
     ),
     observation_original: None,
@@ -328,8 +344,9 @@ fn effect_route_original_read_quote_case(
 ) -> Unit raise {
   let limit = 4194304L // Existing fixture default, not a product allowance.
   let initial = 65536L + 65536L // Original bootstrap + initial Read consumer.
-  // Independent routing 64H/161R/16W plus signing wrapper 24H/64R/32W.
-  let controls = if signing { 3592L } else { 2440L }
+  // Independent routing 65H/164R/16W includes the retained invalidator.
+  // Initial signing adds 24H/64R/32W within the same Read.
+  let controls = if signing { 3632L } else { 2480L }
   let fixture = journal_metadata_original_read_fixture(retained_limit=limit)
   // The absolute construction entrance adds the original 65536-byte consumer
   // to metadata; its same ledger also retains the 65536-byte bootstrap. Reserve
@@ -472,8 +489,7 @@ fn native_model_http_configuration_original_read_refusal(
     metadata_retained=prefix,
   )
   capture.opening = JournalAcquired(host)
-  capture.read_callback_active = true
-  capture.read_facts_valid = true
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   capture.read_material = Some(host.adopted_current_material().unwrap())
   let original = capture.original_resources.unwrap()
   let limits : @environment.Limits = {
@@ -770,8 +786,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
     8388608L,
   )
   capture.opening = JournalAcquired(host)
-  capture.read_callback_active = true
-  capture.read_facts_valid = true
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   let material = host.adopted_current_material().unwrap()
   let account = {
     ..account,
@@ -818,6 +833,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
     retained_persisted: None,
     _retained_checkpoint: None,
     _retained_continuation: None,
+    _checkpoint_approval_read: None,
     _retained_original: None,
     _retained_store_location: None,
     _retained_restoration: None,
@@ -942,8 +958,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
     )
     assert_true(refused)
   }
-  capture.read_callback_active = false
-  capture.read_facts_valid = false
+  capture.read_operation = @host.client_journal_read_operation_idle()
   // The fixture lent this old Host to the negative input. Close it through
   // its actual owner, independently from the separately entered Read.
   capture.opening = JournalNotAttempted
@@ -1151,4 +1166,144 @@ test "Native scoped Journal reuses the whole manifest point and retires it after
   assert_true(capture.descriptor_cleanup_acknowledged())
   assert_true(crypto.close_checked() is Ok(_))
   account_original_read_close_fixture(fixture)
+}
+
+///|
+// Scoped Native caller over the installed component. The legacy initializer
+// seeds this exact state only once; the tested open and checks use the pair.
+test "selected Native configuration batches the exact retained manifest and files" {
+  let process_root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let input = @filesystem.open_private_root(process_root).unwrap()
+  let name = "retained-batch"
+  let config_names = ["batch-a.json", "batch-b.json", "batch-c.json"]
+  for i, file in config_names {
+    let writer = input
+      .create_writer("batch-stage-" + i.to_string(), 128L)
+      .unwrap()
+    writer.append(b"{}").unwrap()
+    writer.seal(file).unwrap() |> ignore
+  }
+  input.close().unwrap()
+  let seed = policy_host_fixture(name, files=config_names)
+  seed.close().unwrap()
+
+  let crypto = epoch_test_crypto()
+  let adoption_input = {
+    ..adoption_capture_test_input(name),
+    configuration_files: config_names,
+  }
+  let fixture = journal_metadata_original_read_fixture()
+  let adoption = fixture.original
+    .stage(@arena.HostRead, fn() {
+      let original = match
+        prepare_native_local_existing_adoption_capture_in_current_read_context(
+          adoption_input, crypto, 256,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match
+        original
+        .open(
+          construction=Some(value => {
+            fixture.original.prepare_account_construction(value)
+          }),
+        )
+        .issue() {
+        None => Ok(original)
+        Some(AdoptionOriginal(issue)) => Err(issue)
+        Some(_) => Err(CustodyLost)
+      }
+    })
+    .unwrap()
+  let capture = adoption
+    .capture_journal_with_original_resources(
+      fixture.host,
+      fixture.pair,
+      fixture.read,
+      100.0,
+      8,
+      8388608L,
+      metadata_retained=fixture.original.metadata_retained,
+    )
+    .unwrap()
+  assert_eq(capture.open().issue_family(), 0)
+  let opened = capture.original_host().unwrap()
+  let original = capture.original_resources.unwrap()
+  let size = opened.session.settings.files.length()
+  assert_eq(size, 3)
+
+  // A point can bind and step an already prepared statement. Count actual
+  // SELECT work separately from preparation, including the changed-row case.
+  let counters = () => {
+    let prepares = native_timing_counter_value(1)
+    let steps = native_timing_counter_value(2)
+    assert_true(prepares >= 0L && steps >= 0L)
+    (prepares, steps)
+  }
+
+  let (before_prepare, before_step) = counters()
+  original
+  .stage(@arena.HostSqlite, fn() {
+    opened.session.settings.check_retained(opened.database)
+  })
+  .unwrap()
+  let (prepares, steps) = counters()
+  let points = steps - before_step
+  assert_eq((prepares - before_prepare, points), (0L, 4L))
+  let (before_prepare, before_step) = counters()
+  original
+  .audit_read_stage(opened.database, crypto, queries => {
+    let selected = opened.session.settings
+    queries.check_retained_configuration(selected, Some(selected.manifest))
+  })
+  .unwrap()
+  let (prepares, steps) = counters()
+  let grouped = steps - before_step
+  assert_eq((prepares - before_prepare, grouped), (1L, 1L))
+  let (before_prepare, before_step) = counters()
+  original
+  .audit_read_stage(opened.database, crypto, queries => {
+    queries.check_retained_configuration(opened.session.settings, None)
+  })
+  .unwrap()
+  let (prepares, steps) = counters()
+  let files = steps - before_step
+  assert_eq((prepares - before_prepare, files), (1L, 1L))
+  original.check_journal_current(opened).unwrap()
+  println(
+    "CONFIGURATION_BATCH sqlite_steps points=" +
+    points.to_string() +
+    " grouped=" +
+    grouped.to_string() +
+    " files=" +
+    files.to_string(),
+  )
+
+  original
+  .stage(@arena.HostSqlite, fn() {
+    let key = "file:" + config_names[1]
+    opened.database
+    .compare_exchange("client_local_settings", key, 0L, b"[]")
+    .map(_ => ())
+    .map_err(issue => Physical(issue))
+  })
+  .unwrap()
+  let (before_prepare, before_step) = counters()
+  assert_true(
+    original.audit_read_stage(opened.database, crypto, queries => {
+      let selected = opened.session.settings
+      queries.check_retained_configuration(selected, Some(selected.manifest))
+    })
+    is Err(CustodyLost),
+  )
+  let (prepares, steps) = counters()
+  assert_eq((prepares - before_prepare, steps - before_step), (1L, 1L))
+  assert_true(original.check_journal_current(opened) is Err(CustodyLost))
+  assert_true(adoption.close().issue() is None)
+  assert_true(adoption.descriptor_cleanup_acknowledged())
+  assert_true(capture.descriptor_cleanup_acknowledged())
+  crypto.close_checked().unwrap()
+  account_original_read_close_fixture(fixture)
+  println("CONFIGURATION_BATCH changed refused and first close complete")
 }

@@ -2,9 +2,9 @@
 
 The caller supplies a new fixture's successful warm reference and its current
 normal wheel installation. This is not a pristine default-fuel success case:
-the test wraps the Saved call and its operation-current port to reduce remaining fuel to zero
-inside the actual saved-binding validation's original current callback. It
-does not replace the Core, module, physical current result, or cleanup callback.
+the test reduces remaining fuel to zero after the same Saved call receives
+its original physical reader evidence. The Core, module, evidence copy and
+cleanup callback all stay in use.
 The same instance must retain its physical duties and close explicitly.
 """
 from pathlib import Path
@@ -62,7 +62,7 @@ def main():
         print(json.dumps({'stage': row}), flush=True)
 
     import actql
-    from actql_sdk._local_core import LocalCore, _Output
+    from actql_sdk._local_core import LocalCore, _Output, _READER_EVIDENCE_BYTES
     from actql_sdk._local_distribution import installed_local_components
     from wasmtime import Trap
     fuel_fixture = run_path(str(Path(__file__).with_name('ci-python-installed-fuel.py')))
@@ -74,8 +74,8 @@ def main():
     report.update(module=installed.module_sha256, image=installed.image_sha256)
     report['versions'] = {name: metadata.version(name)
                           for name in ('actql', 'actql-sdk', 'actql-local-runtime', 'wasmtime')}
-    call, current_operation = LocalCore._call, LocalCore._journal_current_operation
-    selected, entered, held = [False], [False], []
+    call, copy_evidence = LocalCore._call, LocalCore._input_copy
+    selected, entered, held, traps = [False], [False], [], []
 
     def observed_call(self, family, name, *arguments):
         if family == 'submission' and name == 'begin_cleanup':
@@ -86,10 +86,10 @@ def main():
                 'closing': self._closing,
             })
         if (selected[0] and family == 'publication_commit_export'
-                and name == 'validate_saved_reader_facts' and len(arguments) == 6
+                and name == 'acquire_reader_evidence' and len(arguments) == 7
                 and arguments[0] > 0 and arguments[1] > 0 and arguments[5] > 0):
-            # The input must be the live original Saved parent and the
-            # observation an independent sealed input on that same instance.
+            # The call holds the live Saved parent and its original payload
+            # record while copying new physical reader evidence.
             selected[0] = False
             if entered[0] or held:
                 raise AssertionError('The same selected invocation must not repeat')
@@ -99,38 +99,43 @@ def main():
             scope = self._host_operation_scope
             if not self._ordinary_host or self._host_fuel_phase != 'operation' or scope is None:
                 raise AssertionError('Original normal outer operation required')
-            held.append((self, self._store, scope, self._host_operation_id))
+            held.append((self, self._store, scope, self._host_operation_id, arguments[5]))
             entered[0] = True
             try:
                 return call(self, family, name, *arguments)
+            except Trap as trap:
+                traps.append(trap)
+                raise
             finally:
                 entered[0] = False
         return call(self, family, name, *arguments)
 
-    def observed_current_operation(self, ticket):
-        result = current_operation(self, ticket)
-        if not entered[0] or ticket <= 0 or report['injections']:
+    def observed_evidence_copy(self, caller, ticket, start, offset, length):
+        result = copy_evidence(self, caller, ticket, start, offset, length)
+        if not entered[0] or report['injections']:
             return result
-        original, store, scope, operation = held[0]
-        if operation <= 0 or result != operation:
+        original, store, scope, operation, expected_ticket = held[0]
+        if (ticket != expected_ticket or start != 0
+                or length != _READER_EVIDENCE_BYTES or result != length):
             return result
         if self is not original or self._store is not store:
             raise AssertionError('Foreign Core or replacement Store')
         if (not self._invoking or self._host_fuel_phase != 'operation'
                 or self._host_operation_scope is not scope or self._host_operation_id != operation):
-            raise AssertionError('Original saved binding is not in flight in the same operation')
+            raise AssertionError('Original Saved evidence is not in flight in the same operation')
         before = store.get_fuel()
         if before <= 0:
             raise AssertionError('Counter must reduce an available original budget')
         store.set_fuel(0)
         report['injections'].append({'before': before, 'after': store.get_fuel(),
-                                     'actualCurrentResult': result, 'ticket': ticket,
+                                     'actualEvidenceBytes': result, 'ticket': ticket,
+                                     'currentOperation': self._host_operation_id,
                                      'operation': operation})
         return result
 
     client, close_attempted = None, False
     LocalCore._call = observed_call
-    LocalCore._journal_current_operation = observed_current_operation
+    LocalCore._input_copy = observed_evidence_copy
     try:
         event('public reopen original fresh installation')
         client = actql.open(state_dir=state)
@@ -144,14 +149,16 @@ def main():
             execution.result(original['resultName']).all()
         except BaseException as error:
             report['expectedOperationFailure'] = error_chain(error)
-            trap, = [cause for cause in causes(error) if type(cause) is Trap]
+            trap, = traps
+            if not any(cause is trap for cause in causes(error)):
+                raise AssertionError('Original evidence trap was lost during unwind') from error
             report['originalTrapCode'] = fuel_fixture['fuel_trap_code'](trap)
             report['outOfFuelTrapCode'] = fuel_fixture['expected_fuel_trap_code']()
         else:
             raise AssertionError('Selected interruption did not fail the operation')
         if len(held) != 1 or len(report['injections']) != 1:
             raise AssertionError('The exact selected original was not interrupted once')
-        core, store, _, _ = held[0]
+        core, store, _, _, _ = held[0]
         if not core._closing or core._invoking or core._store is not store or store.get_fuel() != 0:
             raise AssertionError('Interrupted original did not remain fenced and quiescent')
         try:
@@ -181,7 +188,7 @@ def main():
             except BaseException as error:
                 report['cleanupFailure'] = error_chain(error)
         LocalCore._call = call
-        LocalCore._journal_current_operation = current_operation
+        LocalCore._input_copy = copy_evidence
         (directory / 'fresh-interruption-result.json').write_text(json.dumps(report, indent=2) + '\n')
         print(json.dumps(report), flush=True)
     return 0 if report['passed'] else 1

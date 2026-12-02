@@ -1,8 +1,7 @@
-import {partJobs} from '../proofs/relation-pipeline/proof-parts.mjs';
 import {nativeCoreLinuxCommonPartitions} from './test-native-core-linux-common.mjs';
 import {nativeCoreCiPartitions} from './ci-core-partitions.mjs';
 import assert from 'node:assert/strict';
-import {readFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync, symlinkSync} from 'node:fs';
+import {existsSync, readFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync, symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -13,7 +12,8 @@ import test from 'node:test';
 import {parse} from 'yaml';
 import {parse as parseModule} from 'acorn';
 import ts from 'typescript';
-import {pullRequestDraft, readChanges, selectTargets, validateSelection, verifyGate, maintenanceFiles, documentationFiles, gateJobs, advisoryGateJobs, pythonWheelAcceptanceRequired, pythonWheelMatrix, deepProofRequired, gateJobRequired, readPushChanges} from './ci-targets.mjs';
+import {pullRequestDraft, readChanges, selectTargets, validateSelection, verifyGate, maintenanceFiles, documentationFiles, gateJobs, pythonWheelAcceptanceRequired, pythonWheelMatrix, pythonWheelPreparationOnly, deepProofRequired, differentialInput, gateJobRequired, readPushChanges, toolingRoots} from './ci-targets.mjs';
+import type {CiPlan} from './ci-targets.mjs';
 import {occurrences} from './check-owned-contract-versions.mjs';
 import {prepareNativeRuntimeBundle} from './native-runtime-bundle-fixture.mjs';
 import {readCiInput} from './ci-input.mjs';
@@ -753,7 +753,7 @@ test('platform, per-file target, runtime ownership, identities and build retain 
     '.github/workflows/ci.yml', 'toolchain.json', 'moon.mod', 'package-lock.json',
     'spec/contracts/pin.json', 'scripts/ci-targets.mjs',
     'packages/python-sdk/src/actql_sdk/client.py', 'packages/python-local-runtime/README.md',
-    'src/random/new.S', 'src/encode_core/value.mbt', 'src/decode_scalar/value.mbt', 'src/a/pkg.generated.mbti', 'portability/corpus/value.json', 'proofs/relation-pipeline/run.mjs',
+    'src/random/new.S', 'src/encode_core/value.mbt', 'src/decode_scalar/value.mbt', 'src/a/pkg.generated.mbti', 'portability/corpus/value.json',
     'vendor/runtime/code.mbt']) {
     const result = selectTargets([path]);
     assert.deepEqual(result.targets, all, path);
@@ -920,7 +920,7 @@ for (const [name, driver, output] of [
 }
 
 test('whole-family scheduling retains the core matrix and complete selected proof campaigns', () => {
-  assert.equal(jobs['session-evidence']['timeout-minutes'], 60);
+  assert.equal(jobs['pipeline-differential']['timeout-minutes'], 60);
   assert.deepEqual(jobs.core.needs, ['select-targets', 'core-js', 'core-common', 'core-darwin']);
   assert.equal(jobs['core-common'].strategy['fail-fast'], false);
   assert.equal(jobs['core-darwin'].strategy['fail-fast'], false);
@@ -935,15 +935,19 @@ test('whole-family scheduling retains the core matrix and complete selected proo
   assert.equal(jobs['native-macos-workloads']['timeout-minutes'], 115);
   assert.equal(jobs['native-workloads']['timeout-minutes'], 110);
   assert.match(jobs['native-macos'].if, /needs\.select-targets\.outputs\.macos == 'true'/u);
-  for (const name of ['session-evidence', 'session-controls', 'pipeline-mutations', 'pipeline-mutations-rest', 'pipeline-capacity', 'pipeline-capacity-mutants', 'pipeline-validation']) {
+  const check = jobs.check;
+  for (const name of ['proof-checks', 'pipeline-differential', 'proof-mutations']) {
     assert.match(jobs[name].if, /needs\.select-targets\.outputs\.profile == 'full'/u);
     assert.deepEqual(jobs[name].needs, ['select-targets']);
   }
-  assert.deepEqual(jobs['pipeline-evidence'].needs, [...Object.values(partJobs), 'pipeline-validation']);
-  const capacity = jobs['pipeline-capacity'].steps.map(step => step.run ?? '').join('\n');
-  assert.match(capacity, /node proofs\/relation-pipeline\/capacity\/run\.mjs all/u);
-  assert.match(capacity, /node proofs\/relation-pipeline\/run\.mjs all/u);
-  const check = jobs.check;
+  const differential = jobs['pipeline-differential'].steps.map(step => step.run ?? '').join('\n');
+  assert.match(differential, /node proofs\/relation-pipeline\/capacity\/run\.mjs all/u);
+  assert.match(differential, /node proofs\/relation-pipeline\/run\.mjs all/u);
+  // Mutation campaigns never gate a pull request or the aggregate check.
+  for (const name of ['proof-mutations', 'client-distribution-mutations']) {
+    assert.match(jobs[name].if, /github\.event_name != 'pull_request'/u);
+    assert(!gateJobs.includes(name) && !check.needs.includes(name) && !jobs.client.needs.includes(name), name);
+  }
   assert(check.needs.includes('select-targets'));
   assert.equal(check.steps.find(step => step.run?.includes('node scripts/ci-targets.mjs gate'))!.env.CI_PLAN_PATH, '${{ runner.temp }}/actql-ci-plan.json');
   assert.match(check.if, /always\(\)/u);
@@ -1109,7 +1113,7 @@ test('Darwin Source co-location retains independent failures and its original no
 test('required aggregate rejects failed, cancelled, skipped and missing selected jobs', () => {
   const selection = selectTargets(['src/unregistered/engine.mbt']);
   assert.equal(verifyGate(plan(selection), results(selection), context).length, gateJobs.length);
-  for (const name of gateJobs.filter(name => gateJobRequired(selection, name) && !advisoryGateJobs.has(name))) {
+  for (const name of gateJobs.filter(name => gateJobRequired(selection, name))) {
     for (const result of ['failure', 'cancelled', 'skipped', 'in_progress', undefined]) {
       const candidate = results(selection); candidate[name] = {result};
       assert.throws(() => verifyGate(plan(selection), candidate, context), `${name}: ${result}`);
@@ -1120,6 +1124,7 @@ test('required aggregate rejects failed, cancelled, skipped and missing selected
   assert.throws(() => verifyGate(plan(selection), {...results(selection), unknown: {result: 'success'}}, context));
   const portable = selectTargets(['README.md']);
   assert.doesNotThrow(() => verifyGate(plan(portable), results(portable), context));
+  assert.throws(() => verifyGate(plan(selection), results(portable), context));
 });
 
 // The unchanged annotation can be far outside the edited hunk.
@@ -1227,7 +1232,9 @@ test('reviewed evaluation test modifications retain the existing light gate', ()
     'proofs/relation-pipeline/inventory.mts', 'examples/infer-evaluation/new.test.mjs']) {
     const value = maintenanceSelection([paths[0], input]);
     assert.equal(value.profile, 'full', input);
-    assert.equal(deepProofRequired(value), true, input);
+    // Only an input of the differential workspace selects that campaign.
+    assert.equal(deepProofRequired(value), ['src/client_local_host/moon.pkg', 'package.json', 'toolchain.json',
+      '.github/workflows/ci.yml', 'proofs/relation-pipeline/inventory.mts'].includes(input), input);
   }
 });
 
@@ -1298,9 +1305,10 @@ test('Native command parsing remains a full execution input when its implementat
   assert.equal(selection.profile, 'full');
   assert.deepEqual(selection.targets, ['js', 'wasm', 'native']);
   assert.equal(selection.macos, true);
-  assert.equal(deepProofRequired(selection), true);
+  // The parser is not an input of the differential workspace.
+  assert.equal(deepProofRequired(selection), false);
   assert(!maintenanceFiles.includes(path));
-  for (const job of ['core', 'native', 'native-macos', 'host', 'client', 'pipeline-evidence', 'pipeline-validation'])
+  for (const job of ['core', 'native', 'native-macos', 'host', 'client', 'proof-checks'])
     assert.equal(gateJobRequired(selection, job), true, job);
   assert.throws(() => verifyGate(plan(selection), {...results(selection), core: {result: 'skipped'}}, context));
   assert.equal(maintenanceSelection(['scripts/verification-actions.test.mts']).profile, 'maintenance');
@@ -1313,20 +1321,23 @@ test('maintenance inventory is nonempty unique and every existing reviewed modif
     const selection = validateSelection(maintenanceSelection([path]));
     assert.equal(selection.profile, documentationFiles.includes(path) ? 'documentation' : 'maintenance', path);
     const lines = verifyGate(plan(selection), results(selection), context);
-    assert(lines.some(line => line.startsWith('ADVISORY pipeline-evidence')));
+    assert(lines.some(line => line.startsWith('NOT APPLICABLE pipeline-differential')));
     assert(lines.some(line => line.startsWith('PASS lint')));
     assert(lines.some(line => line.startsWith('PASS spec')));
   }
   assert.equal(maintenanceSelection(maintenanceFiles).profile, 'maintenance');
   for (const path of ['README.md', 'src/source_span/span.mbt', 'packages/sdk/README.md',
     'docs/spec/language.md', 'docs/design/something.md', 'docs/reviews/report.json',
-    'scripts/local-checks.mjs', 'proofs/relation-pipeline/ci-artifacts.mjs',
+    'scripts/local-checks.mjs',
     'scripts/ci-review.config.json', 'scripts/new-reporter.mjs',
     'scripts/ci-artifact-reader.mjs', 'scripts/ci-artifact-reader.test.mjs',
     'scripts/verification-actions.mjs', 'scripts/verification-actions.mts']) {
     assert.equal(maintenanceSelection([path]).profile, 'full', path);
     assert.equal(maintenanceSelection([maintenanceFiles[0], path]).profile, 'full', path);
   }
+  // Proof tooling has its own profile and does not combine with this inventory.
+  assert.equal(maintenanceSelection(['proofs/relation-pipeline/run.mjs']).profile, 'tooling');
+  assert.equal(maintenanceSelection([maintenanceFiles[0], 'proofs/relation-pipeline/run.mjs']).profile, 'full');
   assert.equal(selectTargets(maintenanceFiles).profile, 'full', 'paths alone are not modification evidence');
 });
 
@@ -1381,6 +1392,7 @@ test('real Git endpoints admit only existing regular documentation modifications
   git(['init', '--quiet']); git(['config', 'user.name', 'Fixture']); git(['config', 'user.email', 'fixture@example.invalid']);
   const path = 'docs/reference/status.md'; mkdirSync(dirname(join(root, path)), {recursive: true});
   writeFileSync(join(root, path), '# Original status\n');
+  writeFileSync(join(root, 'package.json'), JSON.stringify({version: '0.0.1'}));
   git(['add', '.']); git(['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Original documentation']);
   const before = git(['rev-parse', 'HEAD']).trim();
   const inspect = (event: string) => {
@@ -1522,7 +1534,7 @@ test('maintenance plans reject inconsistent fields identities and input membersh
 
 test('maintenance N/A is explicit and cannot hide execution or selected check failures', () => {
   const selection = maintenanceSelection(['docs/development.md']);
-  for (const name of gateJobs.filter(name => !advisoryGateJobs.has(name))) {
+  for (const name of gateJobs) {
     const candidate = results(selection);
     candidate[name] = {result: candidate[name]!.result === 'success' ? 'skipped' : 'success'};
     assert.throws(() => verifyGate(plan(selection), candidate, context), name);
@@ -1539,55 +1551,87 @@ const scheduled = (name: string, needs: GateNeeds, inputs = {}, isCancelled = fa
   return Function('needs', 'inputs', 'always', 'cancelled', 'vars', 'github', 'toJSON', 'fromJSON', 'contains', `return (${expression});`)(needs, inputs, () => true, () => isCancelled,
     {}, {event: {repository: {visibility: 'public', private: false}}}, JSON.stringify, JSON.parse, (values: readonly unknown[], value: unknown) => values.includes(value));
 };
-test('pipeline evidence aggregates dependency failures but stops on workflow cancellation', () => {
-  const names = jobs['pipeline-evidence'].needs;
-  const healthy = Object.fromEntries(names.map(name => [name, {result: 'success'}]));
-  for (const result of ['success', 'failure', 'cancelled', 'skipped', undefined]) {
-    const needs = {...healthy, 'pipeline-capacity': {result}};
-    assert.equal(scheduled('pipeline-evidence', needs), true, `dependency ${result} must be aggregated`);
-    assert.equal(scheduled('pipeline-evidence', needs, {}, true), false,
-      `workflow cancellation must stop evidence work after dependency ${result}`);
+const pythonWheelWorkflowNeeds = (selection: Selection, version = '0.0.1') => {
+  const matrix = pythonWheelMatrix(selection, version);
+  const preparationOnly = pythonWheelPreparationOnly(selection, version);
+  const paired = version === '0.0.3' && !preparationOnly && matrix.include.length === 2;
+  return {
+    'select-targets': {result: 'success', outputs: {
+      profile: selection.profile, targets: JSON.stringify(selection.targets), macos: String(selection.macos),
+      python_wheels: String(matrix.include.length > 0), python_wheel_matrix: JSON.stringify(matrix),
+      python_wheel_pair: String(paired), python_runtime_only: String(preparationOnly),
+    }},
+    'python-runtime-preparation': {result: paired ? 'success' : 'skipped'},
+    'python-shared-wheels': {result: paired ? 'success' : 'skipped'},
+  };
+};
+
+test('versioned Python jobs require the same successful producer chain', () => {
+  const ready = pythonWheelWorkflowNeeds(selectTargets([], {event: 'push'}), '0.0.3');
+  const draft = pythonWheelWorkflowNeeds(selectTargets(['package.json'], {draft: true}), '0.0.3');
+  const old = pythonWheelWorkflowNeeds(selectTargets([], {event: 'push'}));
+  for (const upstream of ['python-runtime-preparation', 'python-shared-wheels']) {
+    assert.equal(scheduled(upstream, ready), true);
+    assert.equal(scheduled(upstream, draft), false);
+    assert.equal(scheduled(upstream, old), false);
   }
+  for (const needs of [ready, draft, old]) {
+    assert.equal(scheduled('python-wheels', needs), true);
+    assert.equal(scheduled('python-wheels', needs, {}, true), false);
+    for (const name of ['python_wheel_pair', 'python_runtime_only']) {
+      const outputs: Record<string, string> = {...needs['select-targets'].outputs};
+      delete outputs[name];
+      assert.equal(scheduled('python-wheels', {...needs, 'select-targets': {result: 'success', outputs}}), false);
+    }
+  }
+  const outputs = {...ready['select-targets'].outputs, python_runtime_only: 'true'};
+  assert.equal(scheduled('python-wheels', {...ready, 'select-targets': {result: 'success', outputs}}), false);
+  for (const result of ['failure', 'cancelled', 'skipped']) {
+    assert.equal(scheduled('python-shared-wheels', {...ready, 'python-runtime-preparation': {result}}), false);
+    assert.equal(scheduled('python-wheels', {...ready, 'python-shared-wheels': {result}}), false);
+  }
+  assert.equal(scheduled('python-wheels', {...old, 'python-shared-wheels': {result: 'success'}}), false);
+  const shared = jobs['python-shared-wheels'];
+  assert.equal(shared.steps.filter(step => step.run?.includes('--pair-runtime-preparation')).length, 1);
+  const uploads = shared.steps.filter(step => step.uses?.startsWith('actions/upload-artifact@'));
+  assert.deepEqual(uploads.filter(step => step.with.path.includes('/wheels/*.whl')).map(step => step.id), ['shared-cohort']);
+});
+
+test('the gate requires the selected differential pipeline run', () => {
   const selection = selectTargets(['src/unregistered/engine.mbt']);
   for (const result of ['failure', 'cancelled', 'skipped']) {
     const candidate = results(selection);
-    candidate['pipeline-evidence'] = {result};
-    // Evidence custody reports its result but no longer decides the gate.
-    assert(verifyGate(plan(selection), candidate, context).includes(`ADVISORY pipeline-evidence: ${result}`));
+    candidate['pipeline-differential'] = {result};
+    assert.throws(() => verifyGate(plan(selection), candidate, context), /pipeline-differential/u);
   }
 });
 test('aggregate workflow expressions run on mixed failures and skip only wholly unselected families', () => {
-  for (const [name, groups] of [['client', ['client-packages', 'client-supported-versions', 'client-distribution', 'client-distribution-callers', 'client-distribution-mutations', 'client-distribution-packed', 'native-cli-installed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-model-packed']],
-    ['pipeline-evidence', [...Object.values(partJobs), 'pipeline-validation']]] as const) {
+  for (const [name, groups] of [['client', ['client-packages', 'client-supported-versions', 'client-distribution', 'client-distribution-callers', 'client-distribution-packed', 'native-cli-installed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-model-packed']]] as const) {
     assert.deepEqual(jobs[name].needs, groups);
     assert.match(jobs[name].if, /always\(\)/u);
     const skipped = Object.fromEntries(groups.map(group => [group, {result: 'skipped'}]));
     assert.equal(scheduled(name, skipped), false);
-    for (const group of groups.filter(group => group !== 'pipeline-validation')) for (const result of ['success', 'failure', 'cancelled', undefined]) {
+    for (const group of groups) for (const result of ['success', 'failure', 'cancelled', undefined]) {
       assert.equal(scheduled(name, {...skipped, [group]: {result}}), true, `${name}/${group}/${result}`);
     }
     assert.equal(scheduled(name, Object.fromEntries(groups.map(group => [group, {result: 'success'}]))), true);
     assert.equal(scheduled(name, skipped, {performance_matrix: true}), false);
   }
-  const evidence = jobs['pipeline-evidence'];
-  assert.equal(evidence.steps.find(step => step.name === 'Require every producer and mandatory validation before transfer')!.env.PIPELINE_NEEDS,
-    '${{ toJSON(needs) }}');
-  assert.equal(evidence.steps.find(step => step.run === 'node proofs/relation-pipeline/ci-parts.mjs join')!.env.PIPELINE_NEEDS,
-    '${{ toJSON(needs) }}');
 });
 
 test('every heavy primitive is selected as one complete job and lint/spec always retain their tests', () => {
   const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-distribution', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
-    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'session-evidence', 'session-controls', 'pipeline-mutations', 'pipeline-mutations-rest', 'pipeline-capacity', 'pipeline-capacity-mutants', 'pipeline-validation', 'native-macos', 'python-wheels',
+    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-runtime-preparation', 'python-shared-wheels', 'python-wheels',
     'native-separated-network', 'workers', 'connector-addition', 'duckdb-node'];
+  const full = pythonWheelWorkflowNeeds(selectTargets([], {event: 'push'}), '0.0.3');
+  Object.assign(full['select-targets'].outputs, {deep_proofs: 'true', macos: 'true'});
   for (const name of heavy) {
     assert(jobs[name].needs.includes('select-targets'));
     assert.equal(scheduled(name, {'select-targets': {outputs: {profile: 'maintenance', targets: '["js"]', macos: 'false'}},
       lint: {result: 'success'}, 'core-js': {result: 'skipped'}}), false);
-    assert.equal(scheduled(name, {'select-targets': {result: 'success', outputs: {profile: 'full', targets: '["js","wasm","native"]', python_wheels: 'true', deep_proofs: 'true', macos: 'true'}},
-      lint: {result: 'success'}, 'core-js': {result: 'success'}, 'native-cli-linux-local': {result: 'success'},
-      'native-cli-installed': {result: 'success'}}), true);
+    assert.equal(scheduled(name, {...full, lint: {result: 'success'}, 'core-js': {result: 'success'},
+      'native-cli-linux-local': {result: 'success'}, 'native-cli-installed': {result: 'success'}}), true, name);
     assert.equal(scheduled(name, {'select-targets': {outputs: {profile: '', targets: '[]', macos: 'true'}},
       lint: {result: 'success'}, 'core-js': {result: 'skipped'}}), false);
   }
@@ -1667,7 +1711,7 @@ test('actual final gate command fails closed for missing or corrupted plans', t 
       GITHUB_SHA: head, GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: eventPath, GITHUB_STEP_SUMMARY: ''}});
   const good = run(JSON.stringify(plan(selection)));
   assert.equal(good.status, 0, good.stderr);
-  assert.match(good.stdout, /ADVISORY pipeline-evidence/u);
+  assert.match(good.stdout, /NOT APPLICABLE pipeline-differential/u);
   writeFileSync(eventPath, JSON.stringify({action: 'converted_to_draft', pull_request: {draft: true}}));
   const draftSelection = selectTargets(['scripts/ci-python-wheels.py'], {draft: true});
   const draftPlan = JSON.stringify(plan(draftSelection));
@@ -1872,11 +1916,11 @@ test('real Git raw changes admit a regular modification and reject structural ch
 });
 
 
-test('unclassified proof records retain full coverage without a historical declaration profile', () => {
+test('unclassified proof records use the proof tooling jobs without a historical declaration profile', () => {
   const path = 'proofs/relation-pipeline/new-record.json';
   const selected = validateSelection(selectTargets([path]));
-  assert.equal(selected.profile, 'full');
-  assert.deepEqual(selected.targets, all);
+  assert.equal(selected.profile, 'tooling');
+  for (const name of ['proof-checks', 'pipeline-differential']) assert.equal(gateJobRequired(selected, name), true);
   assert.throws(() => validateSelection({...selected, profile: 'declaration'}), /Invalid selection profile/u);
   assert.throws(() => validateSelection({...selected, declarationChanges: []}), /Invalid selection fields/u);
 });
@@ -1939,8 +1983,8 @@ test('PR lifecycle uses current event Draft state; ready and later heads retain 
 test('Unrelated Draft cannot start product, packed, proof or backend jobs; final gate still runs', () => {
   const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-distribution', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
-    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'session-evidence', 'session-controls', 'pipeline-mutations', 'pipeline-mutations-rest', 'pipeline-capacity',
-    'pipeline-capacity-mutants', 'pipeline-validation', 'native-macos', 'python-wheels', 'native-separated-network',
+    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'proof-checks', 'pipeline-differential', 'proof-mutations',
+    'native-macos', 'python-runtime-preparation', 'python-shared-wheels', 'python-wheels', 'native-separated-network',
     'workers', 'connector-addition', 'duckdb-node'];
   for (const profile of ['draft', 'draft-focused']) {
     const needs = {'select-targets': {outputs: {profile, targets: '["js"]', macos: 'false'}},
@@ -2043,7 +2087,7 @@ test('public jobs do not require an activation variable; private and unknown rep
         github: {event: {repository: {visibility, private: privateFlag}}}, toJSON: JSON.stringify}, {timeout: 100}), expected, name);
     }
   }
-  for (const name of ['check', 'client', 'pipeline-evidence']) assert(jobs[name].if.includes('always()'), name);
+  for (const name of ['check', 'client']) assert(jobs[name].if.includes('always()'), name);
 });
 
 test('automatic main integration remains full without cumulative evidence', () => {
@@ -2238,7 +2282,8 @@ test('main CLI selects full checks from a fresh checkout without API token or pr
   command(['init', '-q']); command(['config', 'user.name', 'CI fixture']);
   command(['config', 'user.email', 'fixture@example.invalid']);
   writeFileSync(join(root, 'fixture.txt'), 'current source\n');
-  command(['add', 'fixture.txt']); command(['commit', '-qm', 'fixture']);
+  writeFileSync(join(root, 'package.json'), JSON.stringify({version: '0.0.1'}));
+  command(['add', 'fixture.txt', 'package.json']); command(['commit', '-qm', 'fixture']);
   const revision = command(['rev-parse', 'HEAD']);
   const payloadPath = join(root, 'event.json'), output = join(root, 'output');
   writeFileSync(payloadPath, JSON.stringify({ref: 'refs/heads/main', after: revision}));
@@ -2302,10 +2347,7 @@ test('select Mac wheel and workload platforms from affected inputs and event sco
     const selection = selectTargets(paths, options);
     assert.equal(selection.macos, macos, selection.reason);
     assert.deepEqual(matrix(selection), wheels, selection.reason);
-    const needs = {'select-targets': {result: 'success', outputs: {
-      profile: selection.profile, targets: JSON.stringify(selection.targets), macos: String(selection.macos),
-      python_wheels: String(wheels.length > 0),
-    }}};
+    const needs = pythonWheelWorkflowNeeds(selection);
     for (const job of ['native-macos-workloads', 'native-http-macos', 'native-macos'])
       assert.equal(scheduled(job, needs), macos, job);
     for (const job of ['native-workloads', 'native-http', 'core-darwin'])
@@ -2376,22 +2418,170 @@ test('a wheel aggregate requires each selected same-source platform result and s
   }
 });
 
+test('paired Python wheels require the exact shared artifact before installation', () => {
+  const shared = jobs['python-shared-wheels'];
+  const consumers = jobs['python-wheels'];
+  const verify = consumers.steps.find(step => step.name === 'Require the shared wheel producer from this source and attempt');
+  const download = consumers.steps.find(step => step.name === 'Download the shared wheels from this attempt');
+  const accept = consumers.steps.find(step => step.id === 'python-normal-cohort');
+  assert(verify?.run && download && accept?.run);
+  assert(consumers.steps.indexOf(verify) < consumers.steps.indexOf(download));
+  assert(consumers.steps.indexOf(download) < consumers.steps.indexOf(accept));
+  assert.equal(download.with['artifact-ids'], '${{ needs.python-shared-wheels.outputs.artifact-id }}');
+  assert.equal(shared.outputs['artifact-id'], '${{ steps.shared-cohort.outputs.artifact-id }}');
+  assert.equal(shared.outputs['artifact-origin'], '${{ steps.shared-origin.outputs.binding }}');
+  assert(accept.run.includes('--runtime-preparation "$runtime" --shared-wheels "$RUNNER_TEMP/python-shared-download"'));
+  assert(accept.run.includes('--model-crypto-preparation "$RUNNER_TEMP/python-model-crypto/component"'));
+  const env = { GITHUB_SHA: head, GITHUB_RUN_ID: '717', GITHUB_RUN_ATTEMPT: '2',
+    SHARED_ORIGIN: head + ':717:2', SHARED_ARTIFACT_ID: '221', SHARED_ARTIFACT_DIGEST: 'c'.repeat(64) };
+  const verifyScript = verify.run;
+  const invoke = (overrides: NodeJS.ProcessEnv) => spawnSync('/bin/bash', ['-eu', '-c', verifyScript], {
+    env: { ...env, ...overrides }, encoding: 'utf8', timeout: 5000,
+  });
+  assert.equal(invoke({}).status, 0);
+  for (const overrides of [{ SHARED_ORIGIN: head + ':717:1' }, { SHARED_ORIGIN: head + ':718:2' },
+    { SHARED_ORIGIN: 'a'.repeat(40) + ':717:2' }, { SHARED_ARTIFACT_ID: '' }, { SHARED_ARTIFACT_ID: '1,2' },
+    { SHARED_ARTIFACT_DIGEST: 'c'.repeat(63) }])
+    assert.equal(invoke(overrides).status, 1);
+  const crypto = selectTargets(['scripts/prepare-python-model-crypto.py'], { draft: false });
+  assert.equal(crypto.darwinWheels, true);
+  assert.equal(pythonWheelAcceptanceRequired(selectTargets(['scripts/prepare-python-model-crypto.py'], { draft: true })), true);
+});
+test('the paired Python release requires File and signed Mock in its original installation', () => {
+  const { steps } = jobs['python-wheels'];
+  const business = steps.find(step => step.id === 'python-file-mock-acceptance');
+  const installed = steps.find(step => step.id === 'python-normal-cohort');
+  const minimum = steps.find(step => step.id === 'python-minimum');
+  const gate = steps.find(step => step.id === 'wheel-acceptance');
+  const archive = steps.find(step => step.name === 'Preserve wheel acceptance and step timing diagnostics');
+  assert(installed && business?.run && minimum && gate?.if && archive);
+  assert(steps.indexOf(installed) < steps.indexOf(business) && steps.indexOf(business) < steps.indexOf(minimum));
+  assert.equal(business.if, "${{ success() && steps.python-normal-cohort.outcome == 'success' && needs.select-targets.outputs.python_wheel_pair == 'true' }}");
+  assert.equal(business.env.WHEEL_PLATFORM, '${{ matrix.platform }}');
+  assert.match(business.run, /scripts\/ci-python-file-mock[.]py --source "\$GITHUB_SHA"/u);
+  assert.match(business.run, /--platform "\$WHEEL_PLATFORM" --producer "\$RUNNER_TEMP\/python-wheel-acceptance"/u);
+  assert.match(gate.if, /python_wheel_pair == 'false' \|\| steps[.]python-file-mock-acceptance[.]outcome == 'success'/u);
+  assert(archive.with.path.includes('/python-wheel-acceptance/file-mock/**/*.json'));
+  assert(!archive.with.path.includes('/python-wheel-acceptance/file-mock/**\n'));
+});
+test('the versioned Python draft prepares Linux only and Ready binds both platform acceptance results', t => {
+  const root = mkdtempSync(join(tmpdir(), 'actql-ci-python-release-version-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (args: readonly string[]) => {
+    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 5000 });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git(['init', '--quiet']);
+  function choose(version: string) {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ version }));
+    git(['add', 'package.json']);
+    git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+      '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Select fixture version']);
+    return git(['rev-parse', 'HEAD']);
+  }
+  const base = choose('0.0.1');
+  const revision = choose('0.0.3');
+  // A worktree-only value or unrelated environment flag cannot select the older mode.
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '0.0.1' }));
+  const output = join(root, 'output'), event = join(root, 'event.json');
+  const script = fileURLToPath(new URL('./ci-targets.mjs', import.meta.url));
+  function invoke(command: readonly string[], extra: NodeJS.ProcessEnv = {}) {
+    return spawnSync(process.execPath, [script, ...command], { cwd: root, encoding: 'utf8', timeout: 10000,
+      env: { ...process.env, GITHUB_SHA: revision, GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/1/merge',
+        GITHUB_EVENT_PATH: event, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: '', CI_PLAN_PATH: '', RESULTS_PATH: '',
+        PYTHON_PACKAGE_VERSION: '0.0.1', ...extra },
+    });
+  }
+  for (const draft of [true, false]) {
+    const action = draft ? 'synchronize' : 'ready_for_review';
+    writeFileSync(event, JSON.stringify({ action, pull_request: { draft, base: { sha: base } } }));
+    writeFileSync(output, '');
+    const selected = invoke([]);
+    assert.equal(selected.status, 0, selected.stderr);
+    const published = Object.fromEntries(readFileSync(output, 'utf8').trimEnd().split('\n')
+      .map(row => [row.slice(0, row.indexOf('=')), row.slice(row.indexOf('=') + 1)]));
+    assert.equal(published.python_runtime_only, String(draft));
+    assert.equal(published.python_wheel_pair, String(!draft));
+    const value: CiPlan = JSON.parse(published.plan);
+    assert.equal(value.sourceRevision, revision);
+    assert.equal(value.selection.darwinWheels, false, 'the ordinary version-only diff does not require Darwin by path');
+    assert.equal(pythonWheelPreparationOnly(value.selection, '0.0.3'), draft);
+    assert.equal(pythonWheelPreparationOnly(value.selection, '0.0.3-rc.1'), draft);
+    assert.equal(pythonWheelPreparationOnly(value.selection, '0.0.1'), false);
+    const matrix: ReturnType<typeof pythonWheelMatrix> = JSON.parse(published.python_wheel_matrix);
+    assert.deepEqual(matrix.include.map(row => row.platform), draft ? ['linux-x64'] : ['linux-x64', 'darwin-arm64']);
+    const needs = results(value.selection);
+    const receipt: Record<string, string> = draft ? { 'linux-prepared': revision } : { 'linux-x64': revision, 'darwin-arm64': revision };
+    const verify = (outputs: Record<string, string>, overrides: NodeJS.ProcessEnv = {}) => invoke(['gate'], { CI_PLAN: published.plan,
+      RESULTS: JSON.stringify({ ...needs, 'python-wheels': { result: 'success', outputs } }), ...overrides });
+    const good = verify(receipt);
+    assert.equal(good.status, 0, good.stderr);
+    assert.equal(verify({}).status, 1);
+    assert.equal(verify(receipt, { GITHUB_SHA: base }).status, 1);
+    if (draft) {
+      assert.match(good.stdout, /Draft preparation passed/u);
+      assert.match(verify({ 'linux-prepared': base }).stderr, /missing, foreign or unexpected preparation result/u);
+      assert.match(verify({ ...receipt, 'linux-x64': revision }).stderr, /missing, foreign or unexpected acceptance result/u);
+    }
+    else {
+      assert.match(verify({ 'linux-x64': revision }).stderr, /darwin-arm64.*missing, foreign/u);
+      assert.match(verify({ ...receipt, 'darwin-arm64': base }).stderr, /darwin-arm64.*missing, foreign/u);
+      assert.match(verify({ ...receipt, 'linux-prepared': revision }).stderr, /missing, foreign or unexpected preparation result/u);
+    }
+  }
+});
+test('versioned Draft preparation invokes the Linux component producer without wheel acceptance', t => {
+  const job = jobs['python-wheels'];
+  const prepare = job.steps.find(step => step.id === 'python-draft-preparation');
+  const accept = job.steps.find(step => step.id === 'python-normal-cohort');
+  const diagnostics = job.steps.find(step => step.name === 'Preserve the versioned Draft runtime preparation diagnostics');
+  const release = job.steps.find(step => step.name === 'Preserve wheel acceptance and step timing diagnostics');
+  assert(prepare?.run && accept && diagnostics && release);
+  assert.equal(prepare.if, "${{ needs.select-targets.outputs.python_runtime_only == 'true' }}");
+  assert.equal(accept.if, "${{ needs.select-targets.outputs.python_runtime_only != 'true' }}");
+  assert.equal(job.outputs['linux-prepared'], '${{ steps.python-draft-preparation.outputs.linux-prepared }}');
+  assert.match(diagnostics.with.name, /^python-wheel-preparation-linux-x64-/u);
+  assert(!diagnostics.with.path.includes('cohort') && !diagnostics.with.path.includes('.whl'));
+  assert.equal(diagnostics.if, "${{ always() && needs.select-targets.outputs.python_runtime_only == 'true' }}");
+  assert.equal(release.if, "${{ always() && needs.select-targets.outputs.python_runtime_only != 'true' }}");
+  const root = mkdtempSync(join(tmpdir(), 'actql-ci-python-preparation-command-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const python = join(root, 'python3'), output = join(root, 'output'), args = join(root, 'arguments');
+  writeFileSync(python, '#!/bin/sh\nprintf "%s\\n" "$@" > "$ARGUMENTS"\nexit "$CHILD_STATUS"\n');
+  chmodSync(python, 0o755);
+  const preparationScript = prepare.run;
+  const run = (platform: string, status: number) => spawnSync('/bin/bash', ['-e', '-c', preparationScript], { encoding: 'utf8',
+    env: { PATH: root + ':/usr/bin:/bin', RUNNER_TEMP: root, GITHUB_SHA: head, WHEEL_PLATFORM: platform,
+      GITHUB_OUTPUT: output, ARGUMENTS: args, CHILD_STATUS: String(status) }, timeout: 10000 });
+  const selected = run('linux-x64', 0);
+  assert.equal(selected.status, 0, selected.stderr);
+  assert.deepEqual(readFileSync(args, 'utf8').trimEnd().split('\n'), [
+    '-B', 'scripts/ci-python-wheels.py', '--source', head, '--destination', join(root, 'python-wheel-preparation'),
+    '--prepare-runtime-only', '--model-crypto-preparation', join(root, 'python-model-crypto/component'),
+  ]);
+  assert.equal(readFileSync(output, 'utf8'), `linux-prepared=${head}\n`);
+  writeFileSync(output, '');
+  assert.equal(run('darwin-arm64', 0).status, 1);
+  assert.equal(run('linux-x64', 7).status, 7);
+  assert.equal(readFileSync(output, 'utf8'), '');
+});
+
 test('normal Python wheels are mandatory for full profiles independently of optional native macOS', t => {
   const job = jobs['python-wheels'];
   assert.equal(job['runs-on'], '${{ matrix.runner }}');
-  assert.deepEqual(job.needs, ['select-targets']);
-  assert.equal(scheduled('python-wheels', {'select-targets': {result: 'success', outputs: {profile: 'full', targets: '["js","wasm","native"]', python_wheels: 'true', macos: 'false'}},
-    lint: {result: 'success'}, 'core-js': {result: 'success'}}), true);
+  assert.deepEqual(job.needs, ['select-targets', 'python-shared-wheels']);
+  const ordinaryNeeds = pythonWheelWorkflowNeeds(selectTargets(['src/source_frontend/lower.mbt']));
+  assert.equal(scheduled('python-wheels', {...ordinaryNeeds, lint: {result: 'success'}, 'core-js': {result: 'success'}}), true);
   const platformAdmission = job.steps.find(step => step.env?.EXPECTED_SYSTEM);
   const portable = job.steps.filter(step => step.run?.includes('scripts/prepare-python-model-crypto.py'));
   const wheel = job.steps.find(step => step.id === 'python-normal-cohort');
   assert(platformAdmission && portable.length === 1 && wheel);
   assert(job.steps.indexOf(platformAdmission) < job.steps.indexOf(portable[0]));
   assert(job.steps.indexOf(portable[0]) < job.steps.indexOf(wheel));
-  for (const step of [...portable, wheel]) {
-    assert.equal(step.if, undefined);
-    assert.equal(step['continue-on-error'], undefined);
-  }
+  assert(portable[0].if?.includes("python_wheel_pair != 'true'"));
+  assert(wheel.if?.includes("python_runtime_only != 'true'"));
+  for (const step of [...portable, wheel]) assert.equal(step['continue-on-error'], undefined);
   const root = mkdtempSync(join(tmpdir(), 'python-wheel-normal-recipe-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const python = join(root, 'python3');
@@ -2402,7 +2592,8 @@ test('normal Python wheels are mandatory for full profiles independently of opti
   const run = (step: WorkflowStep) => {
     assert(step.run);
     const result = spawnSync('/bin/bash', ['-eu', '-c', step.run], {
-      env: {...process.env, PATH: root + ':' + process.env.PATH, RUNNER_TEMP: wheelRoot, GITHUB_SHA: head},
+      env: {...process.env, PATH: root + ':' + process.env.PATH, RUNNER_TEMP: wheelRoot, GITHUB_SHA: head,
+        PAIRED_PYTHON_WHEELS: 'false'},
       encoding: 'utf8', timeout: 5000,
     });
     assert.equal(result.status, 0, result.stderr);
@@ -2428,17 +2619,16 @@ test('normal Python wheels are mandatory for full profiles independently of opti
 });
 
 test('Python wheel overlap requires successful Source admission and cannot clear final validation failures', () => {
-  const selected = {profile: 'full', targets: '["js","wasm","native"]', python_wheels: 'true'};
+  const needs = pythonWheelWorkflowNeeds(selectTargets(['src/source_frontend/lower.mbt']));
+  const selected = needs['select-targets'].outputs;
   for (const result of ['success', 'failure', 'cancelled', 'skipped', undefined]) {
     // Even retained selection outputs cannot authorize work after admission
     // failed. Independent lint/Core outcomes are not wheel build inputs.
-    const needs = {'select-targets': {result, outputs: selected},
-      lint: {result: 'failure'}, 'core-js': {result: 'cancelled'}};
-    assert.equal(scheduled('python-wheels', needs), result === 'success');
+    assert.equal(scheduled('python-wheels', {...needs, 'select-targets': {result, outputs: selected},
+      lint: {result: 'failure'}, 'core-js': {result: 'cancelled'}}), result === 'success');
   }
-  const needs = {'select-targets': {result: 'success', outputs: selected}};
   for (const flag of ['false', '', undefined])
-    assert.equal(scheduled('python-wheels', {'select-targets': {
+    assert.equal(scheduled('python-wheels', {...needs, 'select-targets': {
       result: 'success', outputs: Object.assign({...selected}, {python_wheels: flag}) as Record<string, string>}}), false);
   assert.equal(scheduled('python-wheels', needs, {}, true), false);
   for (const inputs of [{performance_matrix: true}, {packed_query_evidence_probe: true}])
@@ -2497,8 +2687,8 @@ test('normal wheel platforms reject foreign machines and keep independent same-p
     assert.equal(readFileSync(output, 'utf8'), `${platform}=${revision.stdout.trim()}\n`);
     assert.equal(job.outputs[platform], '${{ steps.wheel-acceptance.outputs.' + platform + ' }}');
   }
-  const retention = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
-  assert.equal(retention!.if, '${{ always() }}');
+  const retention = job.steps.find(step => step.name === 'Preserve wheel acceptance and step timing diagnostics');
+  assert.equal(retention!.if, "${{ always() && needs.select-targets.outputs.python_runtime_only != 'true' }}");
   assert(retention!.with.name.includes('${{ matrix.platform }}'));
   assert(retention!.with.name.includes('${{ github.run_id }}'));
   assert(retention!.with.name.includes('${{ github.run_attempt }}'));
@@ -2524,7 +2714,10 @@ test('Python original observation fixture selects its same-source wheel consumer
 test('Draft normal Python and CI changes automatically select real wheel acceptance without Ready', () => {
   for (const path of ['.github/workflows/ci.yml', '.github/actions/setup-toolchain/action.yml',
     'scripts/ci-targets.mjs', 'scripts/ci-preflight.mts', 'scripts/ci-focused-tests.mts',
+    'scripts/setup-moonbit.mjs', 'scripts/setup-moonbit.mts',
     'scripts/ci-python-wheels.py', 'scripts/test_ci_python_wheels.py',
+    'scripts/ci-python-file-mock.py', 'scripts/prepare-python-model-crypto.py',
+    'scripts/fixtures/python-file-mock-acceptance/originals.json',
     'scripts/ci-supported-python.py', 'scripts/test_ci_supported_python.py',
     'scripts/fixtures/ci-python-installed-audit.py', 'scripts/fixtures/ci-python-installed-health.py',
     'scripts/fixtures/ci-python-installed-run.py',
@@ -2538,8 +2731,7 @@ test('Draft normal Python and CI changes automatically select real wheel accepta
     'packages/python-local-runtime/new.py']) {
     const selection = selectTargets([path], {draft: true});
     assert.equal(pythonWheelAcceptanceRequired(selection), true, path);
-    assert.equal(scheduled('python-wheels', {'select-targets': {result: 'success', outputs: {
-      profile: 'draft', targets: JSON.stringify(selection.targets), python_wheels: String(pythonWheelAcceptanceRequired(selection)), macos: 'false'}},
+    assert.equal(scheduled('python-wheels', {...pythonWheelWorkflowNeeds(selection),
       lint: {result: 'success'}, 'core-js': {result: 'skipped'}}), true);
     assert.throws(() => verifyGate(plan(selection), results(selection), {...context, draft: true}), /awaiting ready_for_review/);
     for (const result of ['failure', 'cancelled', 'skipped', undefined]) {
@@ -2572,65 +2764,222 @@ test('deleted or renamed Python inputs remain in the tested merge diff and selec
   }
 });
 
-test('deep proof scheduling covers its complete snapshot and safety inputs without narrowing runtime', async () => {
+test('a pull request runs the differential for an input of its workspace only', async () => {
   const {snapshotDirectories, snapshotFiles} = await import('../proofs/relation-pipeline/inventory.mjs');
-  for (const path of [...snapshotFiles, ...snapshotDirectories.map(root => `${root}/new-input`),
-    'adapters/store-local/new-owner.mjs', 'packages/sdk/resource-control.mjs',
-    'proofs/ci-evidence/receipts.mjs', 'scripts/new-tool.mjs', 'unknown/config']) {
-    assert.equal(deepProofRequired(selectTargets([path])), true, path);
+  // The run's own source snapshot, with each emitted member's authored source.
+  const snapshot = [...snapshotDirectories.map(root => `${root}/new-input`), ...snapshotFiles,
+    ...snapshotFiles.filter(path => /\.[mc]js$/u.test(path)).map(path => path.replace(/js$/u, 'ts'))];
+  // Modules outside `proofs` that the two runner entries and the Lean setup import.
+  const imported = new Set<string>(), pending = ['proofs/relation-pipeline/run.mts',
+    'proofs/relation-pipeline/capacity/run.mts', 'proofs/bounded-session/setup-lean.mts'];
+  for (let module = pending.pop(); module; module = pending.pop()) {
+    if (imported.has(module)) continue;
+    imported.add(module);
+    const source = readFileSync(new URL('../' + module, import.meta.url), 'utf8');
+    for (const [, specifier] of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/gu)) {
+      pending.push(join(dirname(module), specifier).replace(/\.mjs$/u, '.mts').replace(/\.cjs$/u, '.cts'));
+    }
   }
-  for (const path of ['README.md', 'LICENSE', 'CONTRIBUTING.md']) {
-    const selection = selectTargets([path], {event: 'push'});
-    assert.equal(selection.profile, 'full'); assert.deepEqual(selection.targets, all);
-    assert.equal(deepProofRequired(selection), false, path);
-    assert.equal(gateJobRequired(selection, 'pipeline-validation'), true);
+  const outside = [...imported].filter(path => !path.startsWith('proofs/'));
+  assert(imported.size > 20 && outside.length > 0);
+  for (const path of [...snapshot, ...outside,
+    'src/execution_relation/bounded_index_sort.mbt', 'src/bounded_execution/session.mbt',
+    'src/physical_resources/ledger.mbt', 'src/query_integration/moon.pkg', 'src/connectors/local/managed_provider.mbt',
+    'vendor/duckdb/1.4.3/duckdb.h', 'proofs/relation-pipeline/run.mts', 'proofs/relation-pipeline/harness.mbt',
+    'proofs/relation-pipeline/capacity/census.json', 'proofs/bounded-session/setup-lean.mts', 'proofs/README.md',
+    'toolchain.json', 'moon.mod', 'tsconfig.tooling.json',
+    '.github/workflows/ci.yml', '.github/actions/setup-toolchain/action.yml',
+    '.github/actions/typescript-emit-cache/action.yml', 'scripts/ci-targets.mts']) {
+    assert.equal(differentialInput(path), true, path);
+    const selection = selectTargets([path]);
+    assert.equal(selection.profile, path.startsWith('proofs/') ? 'tooling' : 'full', path);
+    assert.equal(deepProofRequired(selection), true, path);
+    assert.equal(deepProofRequired(selectTargets(['adapters/store-local/new-owner.mts', path])), true, path);
   }
-  for (const options of [{failure: 'unavailable'}, {event: 'schedule'}, {event: 'workflow_dispatch'}])
-    assert.equal(deepProofRequired(selectTargets(['README.md'], options)), true);
-  assert.equal(deepProofRequired(selectTargets([])), true);
-});
-
-test('unclassified adapter and package safety inputs retain deep campaigns', () => {
-  const duckdbWitness = 'adapters/connectors/duckdb/node/test/standard-host.test.mjs';
-  const nest = JSON.parse(readFileSync(new URL('../proofs/bounded-session/nest-obligations.json', import.meta.url), 'utf8'));
-  assert(nest.retainedSuites.includes(duckdbWitness), 'Use the actual retained Nest proof input');
-  for (const path of [
-    'adapters/host-node/infer-original-installation.mts',
-    'packages/python-sdk/src/actql_sdk/_local_core.py',
-    'adapters/workers/wrangler.toml',
-    'packages/sdk/tsconfig.json',
-    duckdbWitness,
-    'packages/sdk/format.mjs',
-    'adapters/connectors/rest/format.test.mjs',
-  ]) for (const event of ['pull_request', 'push']) {
-    const selection = selectTargets([path], {event});
+  for (const path of ['README.md', 'LICENSE', 'CONTRIBUTING.md', 'docs/guides/node.md', 'docs/spec/values.md',
+    'adapters/store-local/new-owner.mts', 'adapters/host-node/infer-original-installation.mts',
+    'adapters/connectors/duckdb/node/test/standard-host.test.mjs', 'adapters/workers/wrangler.toml',
+    'packages/sdk/resource-control.mts', 'packages/sdk/tsconfig.json',
+    'packages/python-sdk/src/actql_sdk/_local_core.py', 'scripts/new-tool.mts', 'scripts/owned-scratch.test.mts',
+    'scripts/fixtures/node-wait-cpu.actor.mts', 'spec/contracts/example.json', 'portability/corpus/bound-join.json',
+    'benchmarks/retained-results/fixtures.mts', 'examples/sheets/acceptance.mts',
+    '.github/workflows/release-candidate.yml', 'unknown/config']) {
+    assert.equal(differentialInput(path), false, path);
+    const selection = selectTargets([path]);
     assert.equal(selection.profile, 'full', path);
-    // The Python SDK is a Core target input and the DuckDB transport selects
-    // the macOS workload; the remaining paths use JS core on a PR only.
-    assert.deepEqual(selection.targets, event === 'push' || path === duckdbWitness ||
-      path.startsWith('packages/python-sdk/') ? all : ['js'], `${event}/${path}`);
-    assert.equal(deepProofRequired(selection), true, `${event}/${path}`);
+    assert.equal(deepProofRequired(selection), false, path);
+    // Narrowing the differential leaves the remaining proof and runtime owners required.
+    for (const name of ['proof-checks', 'core', 'host', 'client', 'native']) {
+      assert.equal(gateJobRequired(selection, name), true, `${path}/${name}`);
+    }
   }
 });
 
-test('unclassified safety changes require proof success while reviewed shallow changes require skips', () => {
-  for (const event of ['pull_request', 'push']) for (const [path, deep] of [
-    ['adapters/host-node/infer-original-installation.mts', true],
-    ['README.md', false],
-  ]) {
+test('scheduled, manual, main and unknown changes always run the differential', () => {
+  for (const event of ['schedule', 'workflow_dispatch', 'push']) for (const paths of [[], ['README.md'],
+    ['adapters/store-local/new-owner.mts'], ['src/execution_relation/bounded_index_sort.mbt']]) {
+    const selection = selectTargets(paths, {event});
+    assert.equal(selection.profile, 'full');
+    assert.equal(deepProofRequired(selection), true, `${event}/${paths}`);
+    assert.equal(gateJobRequired(selection, 'pipeline-differential'), true);
+  }
+  assert.equal(deepProofRequired(selectTargets(['README.md'], {event: 'workflow_dispatch', mainIntegration: true})), true);
+  assert.equal(deepProofRequired(selectTargets(['README.md'], {failure: 'unavailable'})), true);
+  assert.equal(deepProofRequired(selectTargets([])), true);
+  // Profiles without proof owners never select it.
+  assert.equal(deepProofRequired(selectTargets(['src/execution_relation/bounded_index_sort.mbt'], {draft: true})), false);
+});
+
+test('the aggregate requires a selected differential to succeed and an unselected one to be skipped', () => {
+  for (const [event, path, deep] of [
+    ['pull_request', 'src/execution_relation/bounded_index_sort.mbt', true],
+    ['pull_request', 'vendor/duckdb/1.4.3/duckdb.h', true],
+    ['pull_request', 'adapters/host-node/infer-original-installation.mts', false],
+    ['pull_request', 'README.md', false],
+    ['schedule', 'README.md', true],
+    ['workflow_dispatch', 'README.md', true],
+  ] as const) {
     const selection = selectTargets([path], {event});
-    const needs = results(selection);
-    for (const name of ['session-evidence', 'session-controls', 'pipeline-evidence']) needs[name]!.result = deep ? 'success' : 'skipped';
+    assert.equal(deepProofRequired(selection), deep, `${event}/${path}`);
+    const needs = results(selection), name = 'pipeline-differential';
+    assert.equal(needs[name]!.result, deep ? 'success' : 'skipped');
     const lines = verifyGate(plan(selection), needs, {...context, event});
-    for (const name of ['session-evidence', 'session-controls', 'pipeline-evidence']) {
-      assert(lines.some(line => line.startsWith(`ADVISORY ${name}:`)));
-      assert.doesNotThrow(() => verifyGate(plan(selection), {...needs,
-        [name]: {result: deep ? 'skipped' : 'success'}}, {...context, event}), `${event}/${path}/${name}`);
+    assert(lines.some(line => line.startsWith(`${deep ? 'PASS' : 'NOT APPLICABLE'} ${name}:`)));
+    for (const wrong of ['success', 'skipped', 'failure', 'cancelled', undefined].filter(value => value !== needs[name]!.result)) {
+      assert.throws(() => verifyGate(plan(selection), {...needs, [name]: {result: wrong}}, {...context, event}),
+        /pipeline-differential/u, `${event}/${path}/${wrong}`);
     }
-    const scheduleNeeds = {'select-targets': {outputs: {profile: 'full', deep_proofs: String(deepProofRequired(selection))}}};
-    for (const name of ['session-evidence', 'session-controls', 'pipeline-mutations', 'pipeline-mutations-rest', 'pipeline-capacity', 'pipeline-capacity-mutants']) {
-      assert.equal(scheduled(name, scheduleNeeds), deep, `${event}/${path}/${name}`);
+    const published = {'select-targets': {outputs: {profile: 'full', deep_proofs: String(deep)}}};
+    assert.equal(scheduled(name, published), deep, `${event}/${path}`);
+  }
+});
+
+const toolingJobs = ['select-targets', 'preflight', 'lint', 'spec', 'proof-checks', 'pipeline-differential'];
+
+test('a pull request confined to the proof tooling runs admission, lint, specification and proof jobs only', () => {
+  assert.deepEqual(toolingRoots, ['proofs/']);
+  for (const paths of [['proofs/relation-pipeline/corpus.mts'], ['proofs/relation-pipeline/harness.mbt'],
+    ['proofs/bounded-session/Session.lean'], ['proofs/relation-pipeline/README.md'],
+    ['proofs/relation-pipeline/capacity/census.json'], ['proofs/relation-pipeline/capacity/backing/probe/layout_stub.c'],
+    ['proofs/relation-pipeline/capacity/backing/probe/moon.pkg'], ['proofs/new-model/check.mts'],
+    ['proofs/relation-chain/check.mts', 'proofs/relation-chain/mutations.mts', 'proofs/README.md']]) {
+    for (const options of [{}, {draft: false}, {draft: false, targetSensitiveDiff: true}]) {
+      const selection = validateSelection(selectTargets(paths, options));
+      assert.equal(selection.profile, 'tooling', String(paths));
+      assert.deepEqual(selection.targets, ['js']);
+      assert.equal(selection.macos, false);
+      assert.equal(selection.darwinWheels, false);
+      assert.equal(deepProofRequired(selection), true);
+      assert.equal(pythonWheelAcceptanceRequired(selection), false);
+      assert.deepEqual(gateJobs.filter(name => gateJobRequired(selection, name)).sort(), [...toolingJobs].sort());
+      const needs = results(selection);
+      const lines = verifyGate(plan(selection), needs, context);
+      assert.equal(lines.filter(line => line.startsWith('PASS ')).length, toolingJobs.length);
+      // A failed or skipped required job, or an executed product family, is never accepted.
+      for (const name of gateJobs) {
+        for (const wrong of ['success', 'skipped', 'failure', 'cancelled', undefined].filter(value => value !== needs[name]!.result)) {
+          assert.throws(() => verifyGate(plan(selection), {...needs, [name]: {result: wrong}}, context), `${name}/${wrong}`);
+        }
+      }
     }
+  }
+});
+
+test('every change outside the proof tooling keeps the complete selection', () => {
+  const proof = 'proofs/relation-pipeline/corpus.mts';
+  for (const other of [
+    // Product, build and release inputs.
+    'src/execution_relation/bounded_index_sort.mbt', 'packages/sdk/index.mts', 'adapters/host-node/compile-cache.mts',
+    'spec/contracts/example.json', 'portability/corpus/bound-join.json', 'release/policy.json', 'vendor/duckdb/1.4.3/duckdb.h',
+    'package.json', 'package-lock.json', 'toolchain.json', 'moon.mod', 'tsconfig.tooling.json',
+    // Workflows, actions, the selector and the local check entry.
+    '.github/workflows/ci.yml', '.github/workflows/release-candidate.yml', '.github/actions/setup-toolchain/action.yml',
+    'scripts/ci-targets.mts', 'scripts/local-checks.mts', 'scripts/local-checks-policy.mts',
+    // Scripts are pack inputs; their tests and fixtures run in product jobs.
+    'scripts/packed-client-packages.mts', 'scripts/new-tool.mts', 'scripts/packed-client-packages.test.mts',
+    'scripts/fixtures/node-wait-cpu.actor.mts', 'scripts/fixtures/python-product-installed.py',
+    // Prose, review data and benchmarks have runtime, packed or performance readers.
+    'README.md', 'docs/guides/node.md', 'docs/spec/language.md', 'docs/reference/check-reasons.md',
+    'docs/design/versioning.md', 'docs/reviews/fixtures/analytic-offset.expected.json', 'docs/reviews/report.md',
+    'benchmarks/retained-results/fixtures.mts', 'benchmarks/retained-results/managed-boundary-model.md',
+    'examples/sheets/acceptance.mts', 'packages/sdk/README.md', 'proofs-other/check.mts', 'unknown/config',
+  ]) {
+    assert.equal(selectTargets([other]).profile, 'full', other);
+    for (const paths of [[proof, other], [other, proof]]) {
+      const selection = validateSelection(selectTargets(paths));
+      assert.equal(selection.profile, 'full', other);
+      for (const name of ['core', 'host', 'client', 'native', 'proof-checks']) {
+        assert.equal(gateJobRequired(selection, name), true, `${other}/${name}`);
+      }
+    }
+  }
+  // The exact reviewed inventories stay separate profiles and do not combine with it.
+  assert.equal(maintenanceSelection(['docs/ci-client.md']).profile, 'documentation');
+  assert.equal(maintenanceSelection(['scripts/ci-timing.mts']).profile, 'maintenance');
+  assert.equal(selectTargets([proof, 'scripts/ci-timing.mts'],
+    {maintenanceChanges: changes(['scripts/ci-timing.mts'])}).profile, 'full');
+  // Draft preparation, other events and an unavailable diff are unchanged.
+  assert.equal(selectTargets([proof], {draft: true}).profile, 'draft');
+  for (const event of ['schedule', 'workflow_dispatch', 'push']) {
+    const selection = selectTargets([proof], {event});
+    assert.equal(selection.profile, 'full', event);
+    assert.deepEqual(selection.targets, all);
+  }
+  assert.equal(selectTargets([proof], {failure: 'unavailable'}).profile, 'full');
+  assert.equal(selectTargets([]).profile, 'full');
+});
+
+test('a tooling selection cannot name a path outside its roots or another event', () => {
+  const selection = validateSelection(selectTargets(['proofs/relation-pipeline/corpus.mts']));
+  for (const mutation of [{paths: ['proofs/relation-pipeline/corpus.mts', 'src/query/new-case.mbt']},
+    {paths: ['scripts/new-tool.mts']}, {paths: []}, {event: 'schedule'}, {event: 'push'},
+    {targets: all}, {macos: true}, {darwinWheels: true}]) {
+    assert.throws(() => validateSelection({...selection, ...mutation}), JSON.stringify(mutation));
+    assert.throws(() => verifyGate(plan({...selection, ...mutation} as Selection), results(selection), context));
+  }
+});
+
+test('the workflow starts exactly the tooling jobs for the tooling profile', () => {
+  // Every producer succeeded, so only the profile can keep a job from starting.
+  const needs = (profile: string): GateNeeds => ({
+    ...Object.fromEntries(Object.keys(jobs).map(name => [name, {result: 'success', outputs: {}}])),
+    'select-targets': {result: 'success', outputs: {profile, deep_proofs: 'true',
+      targets: '["js"]', macos: 'false', python_wheels: 'false', python_wheel_pair: 'false', python_runtime_only: 'false'}}});
+  let product = 0;
+  for (const [name, job] of Object.entries(jobs)) {
+    if (!job.needs?.includes('select-targets') || !/^\$\{\{ .* \}\}$/u.test(job.if ?? '')) continue;
+    if (!job.if.includes('needs.select-targets.outputs.profile')) continue;
+    const started = scheduled(name, needs('tooling'));
+    if (['proof-checks', 'pipeline-differential'].includes(name)) {
+      assert.equal(started, true, name);
+      assert.equal(scheduled(name, needs('full')), true, name);
+      assert.equal(scheduled(name, needs('maintenance')), false, name);
+    } else {
+      assert.equal(Boolean(started), false, name);
+      product += 1;
+    }
+  }
+  assert(product >= 20, String(product));
+  for (const name of ['preflight', 'lint', 'spec']) assert.equal(scheduled(name, needs('tooling')), true, name);
+  assert.equal(scheduled('pipeline-differential', {'select-targets': {outputs: {profile: 'tooling', deep_proofs: 'false'}}}), false);
+});
+
+// A normal pack copies and compiles the proof modules that the compiler
+// configuration lists. The emitted proof modules being exactly those is what
+// keeps a proof-only change out of every product build.
+test('the tooling roots reach product builds only through the listed compiler inputs', async () => {
+  const {BUILD_INPUTS} = await import('./packed-client-packages.mjs');
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const {include}: {include: string[]} = JSON.parse(readFileSync(join(root, 'tsconfig.tooling.json'), 'utf8'));
+  for (const tooling of toolingRoots) {
+    for (const input of BUILD_INPUTS) assert(!input.startsWith(tooling) && !tooling.startsWith(input + '/'), input);
+    const tracked = spawnSync('git', ['ls-files', '-z', '--', tooling], {cwd: root, encoding: 'utf8'});
+    assert.equal(tracked.status, 0, tracked.stderr);
+    const emitted = tracked.stdout.split('\0').filter(path => /(?<!\.d)\.[mc]ts$/u.test(path)
+      && existsSync(join(root, path.replace(/ts$/u, 'js')))).sort();
+    const listed = include.filter(path => path.startsWith(tooling)).sort();
+    assert(listed.length > 0);
+    assert.deepEqual(emitted, listed);
   }
 });
 
@@ -2640,7 +2989,7 @@ test('shallow and deep aggregate expectations reject every wrong status, includi
       const selection = selectTargets(paths, {event});
       const env = {...context, event};
       assert.doesNotThrow(() => verifyGate(plan(selection), results(selection), env));
-      for (const name of gateJobs.filter(name => !advisoryGateJobs.has(name))) {
+      for (const name of gateJobs) {
         const correct = gateJobRequired(selection, name) ? 'success' : 'skipped';
         for (const wrong of ['success', 'skipped', 'failure', 'cancelled', undefined].filter(value => value !== correct)) {
           const candidate = results(selection); candidate[name] = {result: wrong};
@@ -2649,9 +2998,6 @@ test('shallow and deep aggregate expectations reject every wrong status, includi
       }
     }
   }
-  const needs = Object.fromEntries(jobs['pipeline-evidence'].needs.map(name => [name, {result: 'skipped'}]));
-  needs['pipeline-validation'].result = 'success';
-  assert.equal(scheduled('pipeline-evidence', needs), false, 'cheap checks alone do not start deep assembly');
 });
 
 test('Scheduled main and Ready PR observations select the same existing package consumers as the aggregate', () => {

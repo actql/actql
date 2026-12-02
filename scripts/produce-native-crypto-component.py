@@ -64,6 +64,15 @@ def verify_original_inputs(*inventories: dict) -> None:
                 raise ValueError('Original Crypto build input changed: ' + name)
 
 
+def local_sources(names: object) -> list[str]:
+    """Selected repository sources. Their identities are observed, not pinned."""
+    if (type(names) is not list or not names or len(set(names)) != len(names)
+            or any(type(name) is not str or not name or name.startswith('/')
+                   or any(part in ('', '.', '..') for part in name.split('/')) for name in names)):
+        raise ValueError('Invalid Crypto repository source selection')
+    return names
+
+
 def original_tool_inputs(tools: dict) -> tuple[dict, dict]:
     inputs, aliases = {}, {}
     for path in tools.values():
@@ -97,12 +106,8 @@ def produce(output: Path, openssl: Path, clang: Path, sdk: Path, *,
     recipe_path = SOURCE / 'source.json'
     recipe = json.loads(recipe_path.read_bytes())
     inputs = {str(recipe_path): original(recipe_path)}
-    for name, expected in recipe['local'].items():
-        path = SOURCE / name
-        observed = original(path)
-        if observed != expected:
-            raise ValueError('Stale Crypto source identity: ' + name)
-        inputs[str(path)] = observed
+    for name in local_sources(recipe['local']):
+        inputs[str(SOURCE / name)] = original(SOURCE / name)
     if source_static is None:
         selected = recipe['candidate_static_input']
         minimum_macos = recipe['minimum_macos']
@@ -633,12 +638,8 @@ def produce_linux(output: Path, openssl: Path | None, clang: Path, seconds: int,
     if (package_archives is None) == (openssl is None):
         raise ValueError('Select exactly one Linux OpenSSL source: installed prefix or explicit package archives')
     inputs = {str(recipe_path): original(recipe_path)}
-    for name, expected in recipe['local'].items():
-        path = SOURCE / name
-        actual = original(path)
-        if actual != expected:
-            raise ValueError('Stale original Crypto source identity: ' + name)
-        inputs[str(path)] = actual
+    for name in local_sources(recipe['local']):
+        inputs[str(SOURCE / name)] = original(SOURCE / name)
     package_inputs = None
     if package_archives is None:
         inputs.update(linux_source_inputs(openssl, selected))
@@ -797,14 +798,10 @@ def produce_portable(output: Path, compiler: Path, sdk: Path | None, seconds: in
     inputs.update({str(path): original(path, 512 * 1024 * 1024) for path in (
         recipe_path, Path(__file__).resolve(), Path(sys.executable).resolve(), source_archive,
         *((sdk / 'SDKSettings.json',) if sdk is not None else ()))})
-    owned = {**recipe['portable']['local'],
-             'component_arena.inc': recipe['local']['component_arena.inc']}
-    for name, expected in owned.items():
-        path = SOURCE / name
-        observed = original(path)
-        if observed != expected:
-            raise ValueError('Stale Portable Crypto source identity: ' + name)
-        inputs[str(path)] = observed
+    if 'component_arena.inc' not in local_sources(recipe['local']):
+        raise ValueError('Portable Crypto requires the shared component arena source')
+    for name in (*local_sources(recipe['portable']['local']), 'component_arena.inc'):
+        inputs[str(SOURCE / name)] = original(SOURCE / name)
 
     deadline = time.monotonic() + seconds
     output.mkdir(parents=True, exist_ok=False)

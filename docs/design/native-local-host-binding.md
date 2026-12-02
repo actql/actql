@@ -421,15 +421,15 @@ immutable admitted facts do not replace current authority or physical cleanup.
 
 A subordinate scope/Run-ID locator commits in the same transaction as fresh
 admission. Arbitrary Run IDs remain valid and duplicate IDs remain ambiguous.
-Lookup verifies the indexed original identity and epoch. Without a locator,
-the ordinary CLI's Run-ID/Submission-ID equality is only a candidate until the
-retained original proves it. Other legacy IDs require explicit bounded indexing
-through the adopted Host's `index_saved_run_ids`, with current RunRead before,
-inside and after the transaction. Until coverage of the exact issuance snapshot
-is established, a missing locator returns `RunIdIndexIncomplete`, not absence.
-Later admissions invalidate that absence coverage. Indexing authenticates the
-existing originals and changes only subordinate locators; missing or inconsistent
-history never permits a new execution or resend.
+The ordinary reader uses the shared locator and authenticates its selected
+Submission and Run in the same Read. A missing locator makes the Run
+unavailable. Reading does not change the locator or the retained Run.
+
+Common sequences the Runtime check, transaction fence, configuration
+observation and retained-row check for both Native binding entry points.
+Each physical stage returns to its existing scope before the next stage.
+The captured path passes the exact observed database generation to the
+retained-row stage for change-stamp admission.
 
 The captured Read path keeps the existing opened SQLite connection and the
 same named database identity. A short synchronous read samples
@@ -448,6 +448,14 @@ SQLite write attempts on the same connection before reusing the selected
 configuration manifest. This catches changes made through unstamped write
 entrances. An attempt is physical evidence of possible change. Only the
 acknowledged original transaction advances the Common write generation.
+
+The selected configuration files are still compared on that same Read. Common
+funds and selects finite groups of exact keys, revisions and original bytes.
+SQLite compares each group in one statement and returns only the control.
+Startup also compares the selected manifest in its group. On a stamped Read
+the manifest's exact point is already observed or reused, so the group only
+contains the selected files. The adoption row is checked at its existing
+boundary after the file comparisons succeed.
 
 Account authorization and time are fresh at the existing action and return
 boundaries. A scope, key, role, target or physical custody change invokes its
@@ -2306,6 +2314,28 @@ partial initialization and COMMIT uncertainty retain their original carriers;
 there is no NORMAL-mode fallback, fresh acquisition, replay or capacity increase.
 
 
+### Currentness of the selected shared Journal
+
+The selected shared Journal uses the generated `state/client.sqlite3` location
+and the original state-directory lease. The lease coordinates ordinary Hosts.
+An independent SQLite connection can still commit while a read is active.
+
+Within each retained Journal Read, Native samples `main.data_version` on the
+original connection after `BEGIN` and before row checks. Common binds this
+sample to the current file identity and the connection's own write generation.
+With the same mark and installation original, the settings manifest, its
+selected setting rows, and the complete adoption singleton reuse their checked
+facts. The SQLite transaction must finish and the original Host Read must
+return before Common retains a fresh verification. Filesystem evidence and the
+Account decision each retain their existing checks at every stage of use.
+
+A changed mark retires the old facts and matches the settings and singleton
+inside the new snapshot. If the mark query fails while the same original Read
+remains usable, that Read performs the exact matches and retains no facts. A
+lost scope, changed file identity, or uncertain transaction keeps the original
+refusal and cleanup duty. Acknowledged own writes and unconfirmed write paths
+both invalidate retained facts under their existing distinct outcomes.
+
 The command profile keeps its later Native storage inventory separate from the
 initial argv/Command/parser envelope. Its one configured Crypto heap serves
 both Signature Libraries; its one configured SQLite heap contains DB/schema,
@@ -3009,27 +3039,11 @@ is not authority. Run insertion, issuance CAS and definition replacement keep
 their existing transaction and rollback/Unknown rules. Ordinary open and
 append do not inventory unrelated Runs or Effects.
 
-Older Journals without this schema and retained-byte usage metadata refuse
-fresh insertion rather than interpreting missing metadata as absence or resend
-permission. The explicit `adopt --migrate-journal` command authenticates a
-bounded original inventory under current RunRead and installs the constraint
-and usage in the same captured Read/SQL transaction. The existing inspection
-byte bound also caps the schema installation's row work conservatively: each
-stored row occupies at least one byte. This work cap is not capacity, fit or
-permission evidence. Already admitted Runs are reused for Submission checks and scope-local saved
-Run-ID/reference locators. The same maintenance route completes legacy
-arbitrary-ID coverage; missing coverage on an ordinary lookup remains
-migration-required, never false absence or resend permission.
-
-The actual UNIQUE-index schema distinguishes the legacy format from usage
-metadata deleted after adoption. An indexed installation with missing or
-inconsistent usage refuses instead of rebuilding it. Repeated maintenance on
-a complete installation reads only its local metadata. The cached format
-changes only after its original COMMIT ACK; uncertainty remains fenced. This
-route does not run on ordinary open/read, repair originals, renew an epoch,
-rekey or authorize execution. Unindexed Common callers retain their existing
-inventory route until their physical usage port commits its additional CAS
-in the original transaction.
+The current installation creates this schema and the retained-byte usage row
+in its first Journal transaction. A retained installation with missing or
+inconsistent metadata fails admission. Confirmed original Runs retain their
+scope-local Run-ID and reference locators. Missing coverage leaves the
+original history unresolved. An uncertain COMMIT remains fenced.
 
 
 Selected read-evidence usage is grouped by the existing request identity

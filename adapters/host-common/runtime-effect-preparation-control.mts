@@ -1,4 +1,5 @@
-import {runtimeField, runtimeIsBoxedSome} from './compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsBoxedSome, runtimeIsError, runtimeOptionalField}
+  from './compiler-binding.generated.mjs';
 import {checked} from './runtime-result.mjs';
 
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
@@ -35,7 +36,35 @@ type CapturedSource = Readonly<{
   }>;
   sourceEvidenceWire?: string;
 }>;
-type ProgramRetentionTimes = Readonly<{availableUntil: string; deleteBy: string; metadataDeleteBy: string}>;
+type ProgramRetentionTimes = Readonly<{
+  availableUntil: string; deleteBy: string; extensionCeilingAt: string; metadataDeleteBy: string;
+}>;
+type LocalResultRetentionPolicy = Readonly<{
+  retentionContractCid: string; effectiveDataPolicyCid: string;
+  metadataRetentionPolicyCid: string; clockContractCid: string;
+}>;
+export type PreparedLocalResultRetentionBody = Readonly<{
+  kind: 'prepared_local_result_retention';
+  policy: LocalResultRetentionPolicy; observedAt: string; retainUntil: string | undefined;
+}>;
+export function localResultRetentionPolicyWire(policy: LocalResultRetentionPolicy, times: ProgramRetentionTimes): string {
+  return JSON.stringify({
+    version: 'actql-result-retention-policy/0.1',
+    retention_contract_cid: policy.retentionContractCid,
+    effective_data_policy_cid: policy.effectiveDataPolicyCid,
+    available_until: times.availableUntil,
+    delete_by: times.deleteBy,
+    extension_ceiling_at: times.extensionCeilingAt,
+    metadata_retention_policy_cid: policy.metadataRetentionPolicyCid,
+    metadata_delete_by: times.metadataDeleteBy,
+    clock_contract_cid: policy.clockContractCid,
+  });
+}
+declare const localNodePublicationClock: unique symbol;
+type LocalNodePublicationClockOriginal = Readonly<{[localNodePublicationClock]: true}>;
+export type LocalNodePublicationClockSelection = ProgramRetentionTimes & Readonly<{
+  original: LocalNodePublicationClockOriginal; observedAt: string; retainUntil: string | undefined;
+}>;
 type EffectRetentionSelection = ProgramRetentionTimes & Readonly<{
   retentionContractCid: string; metadataRetentionPolicyCid: string; clockContractCid: string;
 }>;
@@ -46,6 +75,7 @@ type EffectDependencyOwner =
 
 // The actual Common ABI retains nominal handles and unchecked Result variants.
 type CommonEffectPreparationBindings = Readonly<{
+  clientSelectLocalNodePublicationClock?(observedAt: string, retainUntil: string | undefined): unknown;
   clientProgramAdmitEffectPublication(prepared: unknown, template: unknown, invocation: unknown,
     authorization: unknown, plan: unknown): unknown;
   clientProgramAllowedEffectRunAdmission(value: unknown): unknown;
@@ -127,10 +157,11 @@ type CommonEffectPreparationBindings = Readonly<{
     inputLogical: unknown, authority: string, policy: string, started: string, completed: string,
     maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramIssueProgramInitialRetention(owner: unknown, prepared: unknown, request: unknown,
-    retentionContractCid: string, effectiveDataPolicyCid: string, availableUntil: string,
-    deleteBy: string, extensionCeilingAt: string, metadataRetentionPolicyCid: string,
-    metadataDeleteBy: string, clockContractCid: string, maxBytes: number, maxNodes: number,
-    maxDepth: number): unknown;
+    retentionContractCid: string, effectiveDataPolicyCid: string, clock: LocalNodePublicationClockOriginal,
+    metadataRetentionPolicyCid: string, clockContractCid: string,
+    maxBytes: number, maxNodes: number, maxDepth: number): unknown;
+  clientProgramIssueNodeValuesInstalledRetention(owner: unknown, prepared: unknown, request: unknown,
+    original: object, createdAt: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramPrepareCombinedEffectSourceUnit(publication: unknown, unit: number,
     retention: unknown, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramPrepareInstalledEffectDirectSourcesPublication(plan: unknown, prepared: unknown,
@@ -175,12 +206,50 @@ type EffectPreparationPorts = Readonly<{
     deferCatalogs?: boolean) => SourceUnit;
 }>;
 
+// The Common calculation consumes bounded timestamp DATA. Only the installed
+// Run projection lends its nominal clock to an original retention issuer.
+function localNodePublicationClockProjection(
+  moon: Pick<CommonEffectPreparationBindings, 'clientSelectLocalNodePublicationClock'>,
+  observedAt: string, retainUntil?: string,
+) {
+  if (typeof moon.clientSelectLocalNodePublicationClock !== 'function') {
+    throw new TypeError('LocalNodePublicationClockUnavailable');
+  }
+  const result = moon.clientSelectLocalNodePublicationClock(observedAt, retainUntil);
+  if (runtimeIsError(result)) throw new RangeError('InvalidLocalNodePublicationClock');
+  const selected = checked(result);
+  const original = runtimeOptionalField(selected, 0);
+  const availableUntil = runtimeOptionalField(selected, 1);
+  const deleteBy = runtimeOptionalField(selected, 2);
+  const extensionCeilingAt = runtimeOptionalField(selected, 3);
+  const metadataDeleteBy = runtimeOptionalField(selected, 4);
+  if (original === null || typeof original !== 'object' ||
+      typeof availableUntil !== 'string' || typeof deleteBy !== 'string' ||
+      typeof extensionCeilingAt !== 'string' || typeof metadataDeleteBy !== 'string') {
+    throw new TypeError('InvalidLocalNodePublicationClockProjection');
+  }
+  return {original: original as LocalNodePublicationClockOriginal,
+    availableUntil, deleteBy, extensionCeilingAt, metadataDeleteBy};
+}
+
+export function preparedLocalResultRetentionWire(
+  moon: Pick<CommonEffectPreparationBindings, 'clientSelectLocalNodePublicationClock'>,
+  body: PreparedLocalResultRetentionBody,
+): string {
+  return localResultRetentionPolicyWire(body.policy,
+    localNodePublicationClockProjection(moon, body.observedAt, body.retainUntil));
+}
+
 export function createEffectPreparationControls(moon: CommonEffectPreparationBindings, {
   admissionToken, token, evidenceToken, inspectAdmission, inspect, inspectEvidence,
   issuanceLimits, captureContractLimits, localEffectDependencyTokens, inferInvocationTokens,
   compiledRunTokens, serializationGenerationTokens, inspectAcquiredEffectEvidence,
 }: EffectPreparationPorts) {
   return {
+    selectLocalNodePublicationClock(observedAt: string, retainUntil?: string): LocalNodePublicationClockSelection {
+      const {original, ...times} = localNodePublicationClockProjection(moon, observedAt, retainUntil);
+      return Object.freeze({original, observedAt, retainUntil, ...times});
+    },
     checkClientRunDefinitionBinding(checkedProgram: unknown, admission: unknown, definition: unknown) {
       if (typeof moon.clientProgramCheckRunBinding !== 'function' ||
           !moon.clientProgramCheckRunBinding(checkedProgram,
@@ -422,15 +491,27 @@ export function createEffectPreparationControls(moon: CommonEffectPreparationBin
         limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
     },
     issueProgramInitialRetention(owner: unknown, prepared: unknown, request: unknown, policy: string,
-      selection: ProgramRetentionTimes, contracts: readonly Readonly<{cid: string}>[], limits: Limits) {
+      selection: LocalNodePublicationClockSelection, contracts: readonly Readonly<{cid: string}>[], limits: Limits) {
       if (owner === undefined || prepared === undefined || request === undefined) {
         throw new TypeError('OriginalProgramRetentionOwnerRequired');
       }
+      const clock = selection.original;
+      if (clock === null || typeof clock !== 'object') {
+        throw new TypeError('OriginalProgramRetentionClockRequired');
+      }
       limits = captureContractLimits(limits, 'Initial Program retention');
       return inspect(checked(moon.clientProgramIssueProgramInitialRetention(owner, prepared, request,
-        contracts[0].cid, policy, selection.availableUntil, selection.deleteBy, selection.metadataDeleteBy,
-        contracts[1].cid, selection.metadataDeleteBy, contracts[2].cid,
+        contracts[0].cid, policy, clock, contracts[1].cid, contracts[2].cid,
         limits.maxWireBytes, limits.maxNodes, limits.maxDepth)), limits);
+    },
+    issueNodeValuesInstalledRetention(owner: unknown, prepared: unknown, request: unknown,
+      original: object, createdAt: string, limits: Limits) {
+      if (typeof moon.clientProgramIssueNodeValuesInstalledRetention !== 'function') {
+        throw new TypeError('OriginalProgramRetentionOwnerRequired');
+      }
+      limits = captureContractLimits(limits, 'Initial Program retention');
+      return inspect(checked(moon.clientProgramIssueNodeValuesInstalledRetention(owner, prepared, request, original,
+        createdAt, limits.maxWireBytes, limits.maxNodes, limits.maxDepth)), limits);
     },
     issueInstalledEffectInitialRetention(owner: unknown, prepared: unknown, request: unknown, plan: unknown,
       policy: string, selection: EffectRetentionSelection, limits: Limits) {
@@ -439,7 +520,7 @@ export function createEffectPreparationControls(moon: CommonEffectPreparationBin
       }
       limits = captureContractLimits(limits, 'Initial Effect retention');
       return inspect(checked(moon.clientProgramIssueInstalledEffectInitialRetention(owner, prepared, request, plan,
-        selection.retentionContractCid, policy, selection.availableUntil, selection.deleteBy, selection.metadataDeleteBy,
+        selection.retentionContractCid, policy, selection.availableUntil, selection.deleteBy, selection.extensionCeilingAt,
         selection.metadataRetentionPolicyCid, selection.metadataDeleteBy, selection.clockContractCid,
         limits.maxWireBytes, limits.maxNodes, limits.maxDepth)), limits);
     },

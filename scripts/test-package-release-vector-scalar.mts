@@ -12,7 +12,7 @@ import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {releaseVectorScalarFixturePaths, releaseVectorScalarEnvironment} from './release-vector-scalar-fixtures.mjs';
 import {createTransportOwner, transportModes} from './fixtures/packed-query-transport-owner.mjs';
-import {auditVectorScalarTransport} from '../reviews/2026-10-13-vector-scalar-installed-source/public-audit.mjs';
+import {auditVectorScalarTransport} from './release-vector-scalar-public-audit.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const [input, receiptPath, ...extra] = process.argv.slice(2);

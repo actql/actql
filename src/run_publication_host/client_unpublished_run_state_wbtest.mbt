@@ -113,6 +113,85 @@ test "unpublished state metadata confirms exact saved successor and keeps termin
     run_state_observation=Some((0L, None)),
   ).unwrap()
   let original = client_unpublished_snapshot(body, 6L)
+  let storage = prepare_client_run_state_storage_update(
+      original,
+      original,
+      definition,
+      None,
+      client_unpublished_state,
+      (retained, working) => retained > 0L && retained < working,
+    )
+    .unwrap()
+    .unwrap()
+  let (guards, mutation) = client_run_state_storage_update_rows(storage)
+  assert_eq(mutation.length(), 1)
+  let write = mutation[0]
+  assert_eq(guards.length(), 2)
+  assert_eq(guards[0].namespace_name, "client_runs")
+  let run = original.run.unwrap()
+  assert_eq(
+    (guards[0].row.key, guards[0].row.revision, guards[0].row.body),
+    (run.key, run.revision, run.body),
+  )
+  assert_eq(
+    (guards[1].row.key, guards[1].row.revision, guards[1].row.body),
+    (
+      original.submission.key,
+      original.submission.revision,
+      original.submission.body,
+    ),
+  )
+  assert_eq(write.target.namespace_name, "client_submitted_intents")
+  assert_eq(write.target.key, original.submission.key)
+  assert_eq(write.expected_revision, Some(6L))
+  assert_true(
+    confirm_client_run_state_storage_update(storage, () => original)
+    is Err(OriginalUnavailable),
+  )
+  let actual = client_unpublished_snapshot(write.body, 7L)
+  assert_eq(
+    confirm_client_run_state_storage_update(storage, () => actual).unwrap(),
+    client_unpublished_state,
+  )
+  assert_true(
+    prepare_client_run_state_storage_update(
+      original,
+      actual,
+      definition,
+      None,
+      client_unpublished_state,
+      (_, _) => abort("forward progress must reobserve before funding"),
+    )
+    is Ok(None),
+  )
+  assert_true(
+    prepare_client_run_state_storage_update(
+      original,
+      { ..actual, submission: { ..actual.submission, revision: 6L, }, },
+      definition,
+      None,
+      client_unpublished_state,
+      (_, _) => abort("changed predecessor must refuse before funding"),
+    )
+    is Err(OriginalUnavailable),
+  )
+  let retained_storage = prepare_client_run_state_storage_update(
+      actual,
+      actual,
+      definition,
+      None,
+      client_unpublished_state.replace(old="00:00:01.000Z", new="00:00:02.000Z"),
+      (_, _) => true,
+    )
+    .unwrap()
+    .unwrap()
+  assert_true(
+    client_run_state_storage_update_rows(retained_storage).1.is_empty(),
+  )
+  assert_eq(
+    confirm_client_run_state_storage_update(retained_storage, () => actual).unwrap(),
+    client_unpublished_state,
+  )
   let update = prepare_client_unpublished_run_state_update(
     original,
     original.inspection.unwrap().request,
@@ -208,8 +287,69 @@ test "dependent Unknown requires the exact selected Entry proof" {
     0L,
     observation.key(),
   ).unwrap()
-  assert_true(retained.requires_model_proof())
-  assert_true(retained.requires_dependent_model_unknown_proof())
+  let wire = Some(original.wire())
+  let coordinates = Some((0L, Some(observation.key())))
+  let observe_failure = (_, _) => Err("wrong Model operation")
+  let untouched = Ref(0)
+  let read_unknown = (actual_attempt, actual_digest) => {
+    untouched.val += 1
+    if (actual_attempt, actual_digest) == (attempt, digest) {
+      Ok(())
+    } else {
+      Err("changed Model locator")
+    }
+  }
+  let no_proof : Result[
+    ClientSavedRunState?,
+    ClientSavedRunStateRestoreIssue[Unit],
+  ] = restore_client_saved_run_state(
+    definition,
+    9L,
+    None,
+    wire,
+    coordinates,
+    Some(retained),
+  )
+  assert_true(no_proof is Err(SavedModelProofRequired))
+  assert_true(
+    restore_client_saved_run_state(
+      definition,
+      9L,
+      None,
+      wire,
+      Some((0L, Some("changed"))),
+      Some(retained),
+      model=Some((observe_failure, read_unknown)),
+    )
+    is Err(InvalidSavedState),
+  )
+  assert_eq(untouched.val, 0)
+  assert_true(
+    restore_client_saved_run_state(
+      definition,
+      9L,
+      None,
+      wire,
+      coordinates,
+      Some(retained),
+      model=Some((observe_failure, (_, _) => Err("lost original Read"))),
+    )
+    is Err(SavedModelObservation("lost original Read")),
+  )
+  let restored = restore_client_saved_run_state(
+      definition,
+      9L,
+      None,
+      wire,
+      coordinates,
+      Some(retained),
+      model=Some((observe_failure, read_unknown)),
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(untouched.val, 1)
+  assert_eq(restored.control_revision, 9L)
+  assert_eq(restored.state_wire, state)
   assert_true(retained.resolve() is Err(CustodyLost))
   assert_true(
     restore_client_run_state_original(definition, original.wire())

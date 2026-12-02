@@ -2,7 +2,7 @@ import {openRequestPreparation, cleanupRequestInput} from '../local-node/request
 import {physicalContentReadWindowBytes} from '../store-local/publication-store.mjs';
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {ResultDeliveryError} from '../host-common/result-delivery.mjs';
-import {checked} from '../host-common/runtime-result.mjs';
+import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {setImmediate as yieldRead} from 'node:timers/promises';
 import {types as nodeTypes} from 'node:util';
 
@@ -11,38 +11,53 @@ import type {installResultAccessService} from '../host-common/result-access.mjs'
 import type {installClientRunExplanation} from './client-run-explanation.mjs';
 import type {installClientControlOperationLookup, installClientRunSample} from './client-run-plan.mjs';
 import type {installClientRunInspect} from './client-run-inspect.mjs';
+import type {Handler} from './in-process-client.mjs';
 
 type ResultWorkspace = NonNullable<Parameters<typeof installResultAccessService>[0]['readWorkspace']>;
 type ResultRequest = Parameters<ResultWorkspace['begin']>[0];
+type JournalRequest = Parameters<Handler<'submit-intent' | 'submit-named-intent' | 'restart-intent' |
+  'lookup-submission' | 'lookup-request'>>[0];
+type ResultMetadataRequest = ResultRequest | Parameters<Handler<
+  'delivery-attempt' | 'attach' | 'status' | 'wait' | 'owner-observations' | 'cancel' | 'lookup-cancellation' | 'cancel-request'>>[0] | JournalRequest;
 type ExplanationRequest = Parameters<Parameters<typeof installClientRunExplanation>[0]['authorize']>[0];
 type InspectionRequest = Parameters<Parameters<typeof installClientRunInspect>[0]['authorize']>[0];
 type ControlRequest = Parameters<Parameters<typeof installClientControlOperationLookup>[0]['authorize']>[0];
 type SampleRequest = Parameters<Parameters<typeof installClientRunSample>[0]['authorize']>[0];
-type Request = ResultRequest | ExplanationRequest | InspectionRequest | ControlRequest | SampleRequest;
+type Request = ResultMetadataRequest | ExplanationRequest | InspectionRequest | ControlRequest | SampleRequest;
 type ExplanationKind = 'run-explanation' | 'run-explanation-context';
 type ExplanationExtent = Readonly<{storedBytes: number; contextBytes?: number; invocationTemplateBytes?: number}>;
 type RowAdmission = Awaited<ReturnType<ResultWorkspace['row']>>;
 type RowResult<Value extends number | string> = Value extends number ? RowAdmission : Promise<RowAdmission>;
 type Limits = Parameters<ResultWorkspace['prepare']>[2];
 type FrameLimits = Parameters<ResultWorkspace['prepare']>[3];
-type Metadata = Parameters<ResultWorkspace['prepare']>[1];
+type Metadata = Pick<Parameters<ResultWorkspace['prepare']>[1],
+  'payloadBytes' | 'rowCount' | 'resultSchemaWire' | 'resultFields'>;
 type RequestMemory = RequestPreparationState['context']['requestMemory'];
 
 // Parent and raw Common Results stay opaque at this boundary.
 type ReadBinding<Args extends unknown[] = []> =
   (parent: unknown, request: Request, ...args: Args) => unknown;
+type ReserveCaptureScratch = (peak: number) => boolean;
 type Runtime = Readonly<{
   clientProgramReserveRequestResultRead:
     ReadBinding<[maxRow: number, frame: number, schemaUnits: number, maxNodes: number, desiredWindow: number]>;
   clientProgramGrowRequestResultReadFrame: ReadBinding<[units: number]>;
   clientProgramBeginRequestResultReadWire: ReadBinding<[payloadBytes: bigint, rowCount: number]>;
+  clientProgramBeginCanonicalRequestResultReadWire?: ReadBinding<[payloadBytes: bigint, rowCount: number]>;
   clientProgramBeginRequestResultReadWireRow: ReadBinding<[wire: string]>;
   clientProgramAdvanceRequestResultReadWireRow: ReadBinding<[quantum: number]>;
   clientProgramReserveRequestResultMetadata: ReadBinding<[bytes: number]>;
   clientProgramReserveRequestResultConstruction?: ReadBinding<[peak: number]>;
+  clientProgramWithRequestResultCaptureScratch?: ReadBinding<[
+    use: (reserve: ReserveCaptureScratch) => boolean]>;
+  clientProgramReserveRequestJournalRowConstruction?: ReadBinding<[bytes: number, nodes: number, depth: number]>;
+  clientProgramReserveRequestResultJournalDecode?: ReadBinding<[
+    submission: boolean, phase: string, bytes: number, textUnits: bigint, nodes: number, depth: number
+  ]>;
   clientProgramRetainRequestResultMetadataData: ReadBinding<[slot: number, nodes: number, textUnits: number]>;
   clientProgramReleaseRequestResultMetadata: ReadBinding<[slot: number]>;
   clientProgramFinishRequestResultMetadata: ReadBinding;
+  clientProgramHoldRequestResultMetadata?: ReadBinding;
   clientProgramReconcileRequestResultReadSerializer: ReadBinding<[serializer: unknown]>;
   clientProgramBeginRequestExplanationRead: ReadBinding;
   clientProgramReserveRequestExplanationRead:
@@ -122,13 +137,18 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
   const reserve = runtime.clientProgramReserveRequestResultRead;
   const grow = runtime.clientProgramGrowRequestResultReadFrame;
   const beginWire = runtime.clientProgramBeginRequestResultReadWire;
+  const beginCanonicalWire = runtime.clientProgramBeginCanonicalRequestResultReadWire;
   const beginRow = runtime.clientProgramBeginRequestResultReadWireRow;
   const advanceRow = runtime.clientProgramAdvanceRequestResultReadWireRow;
   const metadata = runtime.clientProgramReserveRequestResultMetadata;
   const construction = runtime.clientProgramReserveRequestResultConstruction;
+  const captureScratch = runtime.clientProgramWithRequestResultCaptureScratch;
+  const journalConstruction = runtime.clientProgramReserveRequestJournalRowConstruction;
+  const journalDecode = runtime.clientProgramReserveRequestResultJournalDecode;
   const retainData = runtime.clientProgramRetainRequestResultMetadataData;
   const releaseMetadata = runtime.clientProgramReleaseRequestResultMetadata;
   const finishMetadata = runtime.clientProgramFinishRequestResultMetadata;
+  const holdMetadata = runtime.clientProgramHoldRequestResultMetadata;
   const reconcileSerializer = runtime.clientProgramReconcileRequestResultReadSerializer;
   const beginExplanation = runtime.clientProgramBeginRequestExplanationRead;
   const reserveExplanation = runtime.clientProgramReserveRequestExplanationRead;
@@ -337,6 +357,44 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       checked(Reflect.apply(construction, runtime, [entry.state.parent, request, peak]));
       entry.metadataActive = true;
     },
+    withCaptureScratch<Value extends SynchronousRuntimeData>(
+      request: ResultRequest, use: (reserve: ReserveCaptureScratch) => Value,
+    ): Value {
+      const entry = original(request);
+      if (!entry.active || typeof captureScratch !== 'function') return unavailable();
+      assertCurrent();
+      let returned: {value: Value} | undefined, failed: {cause: unknown} | undefined;
+      checked(captureScratch(entry.state.parent, request, reserveCapture => {
+        try {
+          returned = {value: use(reserveCapture)};
+          return true;
+        } catch (cause) {
+          failed = {cause};
+          return false;
+        }
+      }));
+      if (failed !== undefined) throw failed.cause;
+      if (returned === undefined) return unavailable();
+      return returned.value;
+    },
+    journalConstruction(request: ResultMetadataRequest, bytes: number, nodes: number, depth: number): true {
+      const entry = original(request);
+      if (!entry.active || typeof journalConstruction !== 'function') unavailable();
+      assertCurrent();
+      checked(Reflect.apply(journalConstruction!, runtime, [entry.state.parent, request, bytes, nodes, depth]));
+      entry.metadataActive = true;
+      return true;
+    },
+    journalDecode(request: ResultMetadataRequest, submission: boolean, phase: string, bytes: number,
+      textUnits: bigint, nodes: number, depth: number): true {
+      const entry = original(request);
+      if (!entry.active || typeof journalDecode !== 'function') unavailable();
+      assertCurrent();
+      checked(Reflect.apply(journalDecode, runtime,
+        [entry.state.parent, request, submission, phase, bytes, textUnits, nodes, depth]));
+      entry.metadataActive = true;
+      return true;
+    },
     metadataRetain(request: ResultRequest, slot: number, originalContract: Parameters<ResultWorkspace['metadataRetain']>[2], mode: number) {
       const entry = original(request);
       if (!entry.active || typeof entry.retained !== 'function') unavailable();
@@ -354,16 +412,20 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       checked(Reflect.apply(releaseMetadata, runtime,
         [entry.state.parent, request, slot]));
     },
-    metadataFinish(request: Request) {
+    metadataFinish(request: Request, retain?: true) {
       const entry = original(request);
       if (!entry.active) unavailable();
       if (!entry.metadataActive) return;
-      checked(Reflect.apply(finishMetadata, runtime, [entry.state.parent, request]));
+      const finish = retain === true ? holdMetadata : finishMetadata;
+      if (typeof finish !== 'function') return unavailable();
+      checked(Reflect.apply(finish, runtime, [entry.state.parent, request]));
       entry.metadataActive = false;
     },
-    prepare(request: ResultRequest, metadata: Metadata, limits: Limits, frames: FrameLimits) {
+    prepare(request: ResultRequest, metadata: Metadata, limits: Limits, frames: FrameLimits,
+      canonicalWindow?: number) {
       const entry = original(request);
-      if (!entry.active || entry.prepared) unavailable();
+      if (!entry.active || entry.prepared || canonicalWindow !== undefined &&
+          (!Number.isSafeInteger(canonicalWindow) || canonicalWindow < 1)) unavailable();
       assertCurrent();
       const payload = metadata.payloadBytes;
       const rows = metadata.rowCount;
@@ -375,11 +437,13 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       for (const field of metadata.resultFields) schemaUnits += field.length;
       if (!Number.isSafeInteger(schemaUnits) || schemaUnits > 2147483647) unavailable();
       const desired = Math.max(1, Math.min(physicalContentReadWindowBytes,
-        frames.maxFrameBytes, limits.maxWireBytes, payload));
+        frames.maxFrameBytes, limits.maxWireBytes, payload, canonicalWindow ?? physicalContentReadWindowBytes));
       const window = checked(Reflect.apply(reserve, runtime,
         [entry.state.parent, request, maxRow, frame, schemaUnits, limits.maxNodes, desired])) as number;
       if (!Number.isSafeInteger(window) || window < 1 || window > desired) unavailable();
-      checked(Reflect.apply(beginWire, runtime, [entry.state.parent, request, BigInt(payload), rows]));
+      const begin = canonicalWindow === undefined ? beginWire : beginCanonicalWire;
+      if (typeof begin !== 'function') return unavailable();
+      checked(Reflect.apply(begin, runtime, [entry.state.parent, request, BigInt(payload), rows]));
       entry.prepared = true;
       entry.window = window;
       return window;
@@ -408,7 +472,7 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       entry.window = window;
       return {units: high, window} as RowResult<Value>;
     },
-    close(request: Request, failure?: unknown): undefined {
+    close(request: Request, failure?: unknown, joinPhysical?: true): undefined {
       const entry = original(request);
       entry.active = false;
       // The canonical delivery failure can join a failed terminal-record
@@ -438,7 +502,9 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
           } else entry.physical.push({receiver, status, retry});
         } catch {entry.unknownPhysical = true;}
       }
-      try {retire(entry);} catch (cause) {throw cleanupFailure(entry, failure ?? cause);}
+      let retired: boolean;
+      try {retired = retire(entry);} catch (cause) {throw cleanupFailure(entry, failure ?? cause);}
+      if (joinPhysical === true && !retired) throw cleanupFailure(entry, failure);
     },
     async closeAll() {
       closing = true;

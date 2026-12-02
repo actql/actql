@@ -15,6 +15,7 @@ import {exercisePackedInferSource} from './packed-infer-source-acceptance.mjs';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
 import {validatePackedPublicQueryArguments} from './packed-public-query-options.mjs';
 import {selectAcceptanceTimeout} from './fixtures/packed-query-transport-owner.mjs';
+import {registeredPublicQueryInventory} from './public-query-inventory.mjs';
 
 type PortableParts = {parts: Record<string, {receiptPrefixes: readonly string[]}>};
 type TransportEvidenceFailure = {transportEvidenceErrors?: {name: string; code: string | undefined}[]};
@@ -47,6 +48,8 @@ function run(command: string, args: readonly string[], cwd = root, env = environ
 }
 console.log(`Packed public-query evidence: ${directory}`);
 if (!unionBudgetOnly && ciPart !== 'native' && portableExtras) console.log(run(process.execPath, ['--test', 'scripts/analytic-offset-profiles.test.mjs',
+  'scripts/boolean-cast-source-input.test.mjs', 'scripts/analytic-output-scope-source-input.test.mjs',
+  'scripts/optional-output-as-source-input.test.mjs',
   'scripts/distinct-join-order-source-input.test.mjs',
   'scripts/graph-difference-source-input.test.mjs',
   'scripts/graph-relation-join-source-input.test.mjs',
@@ -66,10 +69,11 @@ run('bash', ['-eu', '-c', quickstart.install], root,
 if (unionBudgetOnly) {
   // Reuse this exact canonical five-tar install and evidence owner. This branch
   // has no provider, new compiler producer, alternate install or Source rewrite.
+  await mkdir(join(root, 'record-approval'));
   for (const [source, destination] of [
     ['scripts/fixtures/union-budget-source-input.mjs', 'union-budget-source-input.mjs'],
     ['scripts/fixtures/union-budget-public.mjs', 'union-budget-public.mjs'],
-    ['scripts/fixtures/record-approval/scoped-fds.fixture.mjs', 'scoped-fds.fixture.mjs'],
+    ['scripts/fixtures/record-approval/scoped-fds.fixture.mjs', 'record-approval/scoped-fds.fixture.mjs'],
   ]) await writeFile(join(root, destination), await readFile(join(repository, source)));
   auditPackedPackages(root, packages);
   const normalEnvironment = {...environment, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};
@@ -135,6 +139,9 @@ for (const [source, destination] of [
   ['scripts/fixtures/analytic-partition-expression-source-input.mjs', 'analytic-partition-expression-source-input.mjs'],
   ['scripts/fixtures/grouped-rows-boundary-source-input.mjs', 'grouped-rows-boundary-source-input.mjs'],
   ['scripts/fixtures/positive-limit-source-input.mjs', 'positive-limit-source-input.mjs'],
+  ['scripts/fixtures/optional-output-as-source-input.mjs', 'optional-output-as-source-input.mjs'],
+  ['scripts/fixtures/boolean-cast-source-input.mjs', 'boolean-cast-source-input.mjs'],
+  ['scripts/fixtures/analytic-output-scope-source-input.mjs', 'analytic-output-scope-source-input.mjs'],
   ['scripts/fixtures/limit-parameter-source-input.mjs', 'limit-parameter-source-input.mjs'],
   ['scripts/fixtures/having-object-property-source-input.mjs', 'having-object-property-source-input.mjs'],
   ['scripts/fixtures/aggregate-member-call-reuse-source-input.mjs', 'aggregate-member-call-reuse-source-input.mjs'],
@@ -248,7 +255,6 @@ for (const [source, destination] of [
   ['scripts/fixtures/packed-public-query.mjs', 'acceptance.mjs'],
   ['scripts/fixtures/packed-query-transports.mjs', 'packed-query-transports.mjs'],
   ['scripts/fixtures/public-query-portable-parts.json', 'public-query-portable-parts.json'],
-  ['scripts/fixtures/public-query-inventory.json', 'public-query-inventory.json'],
   ['scripts/fixtures/packed-query-worker.mjs', 'packed-query-worker.mjs'],
   ['scripts/fixtures/packed-query-restart-transports.mjs', 'packed-query-restart-transports.mjs'],
   ['scripts/fixtures/packed-query-transport-owner.mjs', 'packed-query-transport-owner.mjs'],
@@ -269,10 +275,14 @@ for (const [source, destination] of [
   ['scripts/graph-public-host.test.mjs', 'graph-public-host.test.mjs'],
   ['scripts/graph-source-snapshot.test.mjs', 'graph-source-snapshot.test.mjs'],
   ['scripts/check-canonical-json.mjs', 'check-canonical-json.mjs'],
-  ['docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json', 'local-family-coverage.json'],
+  ['scripts/fixtures/graph-profile-classification.json', 'graph-profile-classification.json'],
 ]) {
   await writeFile(join(root, destination), await readFile(join(repository, source)));
 }
+// The transport coordinator compares each worker's completed inventory with
+// this registration, enumerated here from the authored fixture sources.
+await writeFile(join(root, 'public-query-inventory.json'), JSON.stringify({
+  version: 'actql-public-query-fixture-inventory/0.1', ...await registeredPublicQueryInventory()}) + '\n');
 await mkdir(join(root, 'two-source-fixtures'));
 for (const name of ['database-rows.json', 'two-source-join.program.json', 'two-source-join.aql',
   'two-source-join.expected.json', 'equal-content-join.expected.json',
@@ -743,6 +753,15 @@ if (process.argv.includes('--hex-integer-only')) {
 if (process.argv.includes('--aggregate-filter-only')) {
   runtimeEnvironment.ACTQL_TEST_AGGREGATE_FILTER_ONLY = '1';
 }
+if (process.argv.includes('--optional-output-as-only')) {
+  runtimeEnvironment.ACTQL_TEST_OPTIONAL_OUTPUT_AS_ONLY = '1';
+}
+if (process.argv.includes('--boolean-cast-only')) {
+  runtimeEnvironment.ACTQL_TEST_BOOLEAN_CAST_ONLY = '1';
+}
+if (process.argv.includes('--analytic-output-scope-only')) {
+  runtimeEnvironment.ACTQL_TEST_ANALYTIC_OUTPUT_SCOPE_ONLY = '1';
+}
 if (process.argv.includes('--ifnull-only')) {
   runtimeEnvironment.ACTQL_TEST_IFNULL_ONLY = '1';
 }
@@ -862,7 +881,7 @@ if (process.argv.includes('--cancellation-only')) {
 await installDuckDB();
 const twoSourceExampleOnly = process.argv.includes('--two-source-example-only');
 const plannerSelectionOnly = process.argv.includes('--planner-selection-only');
-const narrowPublicQuery = process.argv.some(flag => ['--vector-scalar-only', '--window-group-only', '--sequence-source-only', '--ranking-fusion-only', '--temporal-join-only', '--time-series-primary-only', '--carrier-continuation-only', '--lag-only', '--event-dedupe-only', '--row-watermark-only', '--aggregate-filter-only', '--grouped-rows-boundary-only', '--positive-limit-only', '--hex-integer-only', '--unpivot-multicolumn-only', '--unpivot-row-label-only', '--from-unpivot-only', '--pipe-pivot-only', '--pipe-unpivot-only', '--graph-relation-join-only', '--traversal-join-only', '--graph-rows-join-only', '--between-only', '--ifnull-coalesce-reuse-only', '--negated-predicate-reuse-only', '--abs-only', '--distinct-aggregate-order-only', '--analytic-distinct-frame-only', '--countif-distinct-only', '--min-max-distinct-only', '--pipe-distinct-only', '--set-corresponding-only', '--set-inner-by-name-only', '--set-by-name-list-only', '--lower-only', '--short-rows-only', '--order-window-only', '--upper-only', '--window-scalar-only', '--analytic-string-agg-only', '--sqrt-only', '--unnest-checked-array-only', '--correlated-unnest-only', '--in-unnest-literal-array-only', '--membership-expression-reuse-only', '--array-literal-only', '--unnest-source-only', '--unnest-parameter-path-only', '--ceiling-only', '--unary-plus-only', '--replace-call-only', '--character-length-only', '--select-all-only', '--star-exclusion-only', '--typed-json-literal-only', '--analytic-partition-expression-only', '--graph-subtraction-only', '--graph-graft-only', '--graph-union-only', '--statistical-aggregate-only', '--limit-parameter-only', '--ifnull-only', '--having-object-property-only', '--analytic-partition-property-only', '--analytic-countif-only', '--analytic-frame-parameter-only', '--grouped-in-only', '--analytic-profiles-only', '--analytic-order-only', '--source-free-only',
+const narrowPublicQuery = process.argv.some(flag => ['--optional-output-as-only', '--boolean-cast-only', '--analytic-output-scope-only', '--vector-scalar-only', '--window-group-only', '--sequence-source-only', '--ranking-fusion-only', '--temporal-join-only', '--time-series-primary-only', '--carrier-continuation-only', '--lag-only', '--event-dedupe-only', '--row-watermark-only', '--aggregate-filter-only', '--grouped-rows-boundary-only', '--positive-limit-only', '--hex-integer-only', '--unpivot-multicolumn-only', '--unpivot-row-label-only', '--from-unpivot-only', '--pipe-pivot-only', '--pipe-unpivot-only', '--graph-relation-join-only', '--traversal-join-only', '--graph-rows-join-only', '--between-only', '--ifnull-coalesce-reuse-only', '--negated-predicate-reuse-only', '--abs-only', '--distinct-aggregate-order-only', '--analytic-distinct-frame-only', '--countif-distinct-only', '--min-max-distinct-only', '--pipe-distinct-only', '--set-corresponding-only', '--set-inner-by-name-only', '--set-by-name-list-only', '--lower-only', '--short-rows-only', '--order-window-only', '--upper-only', '--window-scalar-only', '--analytic-string-agg-only', '--sqrt-only', '--unnest-checked-array-only', '--correlated-unnest-only', '--in-unnest-literal-array-only', '--membership-expression-reuse-only', '--array-literal-only', '--unnest-source-only', '--unnest-parameter-path-only', '--ceiling-only', '--unary-plus-only', '--replace-call-only', '--character-length-only', '--select-all-only', '--star-exclusion-only', '--typed-json-literal-only', '--analytic-partition-expression-only', '--graph-subtraction-only', '--graph-graft-only', '--graph-union-only', '--statistical-aggregate-only', '--limit-parameter-only', '--ifnull-only', '--having-object-property-only', '--analytic-partition-property-only', '--analytic-countif-only', '--analytic-frame-parameter-only', '--grouped-in-only', '--analytic-profiles-only', '--analytic-order-only', '--source-free-only',
   '--qualified-star-only',
   '--distinct-join-order-only',
   '--right-join-only',
@@ -1084,6 +1103,8 @@ if (process.argv.includes('--pipe-join-input-only')) return;
 if (process.argv.includes('--pipe-join-ranges-only')) return;
 if (process.argv.includes('--star-replace-only')) return;
 if (process.argv.includes('--qualify-only')) return;
+if (process.argv.includes('--analytic-output-scope-only') ||
+    process.argv.includes('--optional-output-as-only') || process.argv.includes('--boolean-cast-only')) return;
 if (process.argv.includes('--named-window-only')) return;
 if (process.argv.includes('--group-order-range-alias-only')) return;
 if (process.argv.includes('--distinct-order-receiver-only')) return;

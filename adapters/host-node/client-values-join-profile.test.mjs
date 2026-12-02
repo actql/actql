@@ -136,7 +136,7 @@ test('JOIN output guard never publishes a truncated successful result', async ()
     // failed nor an unresolved execution may publish one truncated match.
     assert.ok(['failed', 'needs_reconciliation'].includes(status.status));
     assert.equal(status.result_available, false);
-    await assert.rejects(run.result('answer').all(), {code: 'ResultAccessDenied', rowsYielded: 0});
+    await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
   });
 });
 

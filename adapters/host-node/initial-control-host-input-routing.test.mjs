@@ -99,7 +99,8 @@ test('omitted open enters the same original begin before path selection and keep
   assert.deepEqual(result.record.input, {});
   assert.equal(result.record.openOptions, result.options);
   assert.deepEqual(result.clientOptions, {mode: 'local', owner: 'local'});
-  assert.deepEqual({...result.suppliedInstallation}, {directory: '/original/.actql'});
+  assert.equal(result.record.openStateDirectory, '/original/.actql');
+  assert.deepEqual({...result.suppliedInstallation}, {});
   assert.equal(Object.getPrototypeOf(result.suppliedInstallation), null);
   assert.equal((await result.control.close()).pending, true);
   assert.equal(f.closes, 0);
@@ -221,6 +222,21 @@ test('the selected Host consumer forwards admitted connect and open without a ra
   assert.equal(route('open', null, connect, error), originalPromise);
   assert.equal(route('connect', raw, connect, error), originalPromise);
   assert.equal(connects, 4); assert.equal(observations, 0);
+});
+
+test('installed Local uses explicit state, Project state, and the captured open default in order', () => {
+  const declaration = body.find(node => node.type === 'VariableDeclaration' &&
+    node.declarations.some(value => value.id.type === 'Identifier' && value.id.name === 'root'));
+  assert.ok(declaration);
+  const select = compileFunction(source.slice(declaration.start, declaration.end) + '\nreturn root;',
+    ['installation', 'project', 'record', 'localStateRoot', 'resolve']);
+  const captured = {openStateDirectory: '/from-open/.actql'};
+  const project = {stateDirectory: '/admitted/project/state'};
+  const ordinary = () => '/from-connect/state';
+  assert.equal(select({directory:'/explicit'}, project, captured, ordinary, resolve), '/explicit');
+  assert.equal(select({}, project, captured, ordinary, resolve), project.stateDirectory);
+  assert.equal(select({}, undefined, captured, ordinary, resolve), captured.openStateDirectory);
+  assert.equal(select({}, undefined, {}, ordinary, resolve), '/from-connect/state');
 });
 
 test('selected connect defaults only the admitted omitted owner and retains call-time installation', async () => {

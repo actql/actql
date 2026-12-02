@@ -1,0 +1,199 @@
+{
+  "applicationId": 1095846978,
+  "maximumRevision": "9223372036854775807",
+  "ordinaryReservationLimit": 4096,
+  "storeLocation": {
+    "stateDirectory": "state",
+    "journalDatabaseFile": "client.sqlite3"
+  },
+  "publicationStore": {
+    "applicationId": 1095846992,
+    "resultsDirectory": "results",
+    "databaseFile": ".actql-publication.sqlite3",
+    "catalogTables": [
+      "actql_records",
+      "actql_capacity",
+      "actql_claims",
+      "actql_capacity_usage",
+      "actql_store_usage"
+    ],
+    "readEvidenceScope": {
+      "expression": "json_extract(({{readEvidenceRequest.expression}}), '$.logical_request_scope_cid')",
+      "index": {
+        "kind": "index",
+        "name": "actql_publication_read_evidence_scope",
+        "table": "actql_records",
+        "ddl": "CREATE INDEX actql_publication_read_evidence_scope ON actql_records(({{readEvidenceScope.expression}}) COLLATE BINARY) WHERE namespace='{{readEvidenceRequest.namespace}}'"
+      }
+    }
+  },
+  "connectionProfile": {
+    "journalMode": "wal",
+    "lockingMode": "normal",
+    "synchronous": 2
+  },
+  "stateOwnership": {
+    "directory": "stateDirectory",
+    "acquire": "flock-exclusive-nonblocking-before-either-sqlite-open",
+    "release": "after-all-opened-sqlite-connections-close"
+  },
+  "records": {
+    "adoption": {
+      "store": "journal",
+      "namespace": "client_local_adoption",
+      "key": "adoption",
+      "bodyVersion": "actql-native-local-journal-custody/0.1",
+      "bodyOwner": "client_local_journal_custody_record",
+      "writeOwner": "select_client_local_journal_adoption",
+      "writeBoundary": "initial journal write, insert once"
+    },
+    "settings": {
+      "store": "journal",
+      "namespace": "client_local_settings",
+      "manifestKey": "manifest",
+      "manifestBodyVersion": "actql-native-local-configuration-selection/0.1",
+      "manifestBodyOwner": "client_local_configuration_selection_body",
+      "fileKeyPrefix": "file:",
+      "fileBody": "exact bytes of each selected original configuration file",
+      "initialRevision": 0,
+      "writeBoundary": "initial journal write, all selected rows insert once"
+    },
+    "runIdLocator": {
+      "store": "journal",
+      "namespace": "client_run_id_index",
+      "key": "lower hex SHA-256 of UTF-8(authority scope CID + NUL + Run ID)",
+      "keyOwner": "client_saved_run_id_locator_point",
+      "bodyOwner": "client_submission_reference_record_wire",
+      "ambiguous": "ambiguous",
+      "writeOwner": "prepare_client_saved_run_id_locator",
+      "writeBoundary": "first Run admission write, insert or compare-and-exchange ambiguous"
+    },
+    "runReferenceLocator": {
+      "store": "journal",
+      "namespace": "client_run_reference_index",
+      "key": "lower hex SHA-256 of UTF-8(namespace ID + NUL + authority scope CID + NUL + Run Definition CID)",
+      "keyOwner": "client_saved_run_reference_locator_key",
+      "bodyOwner": "client_submission_reference_record_wire",
+      "ambiguous": "ambiguous",
+      "writeOwner": "client_saved_run_reference_locator",
+      "writeBoundary": "first Run admission write, insert or compare-and-exchange ambiguous"
+    },
+    "publicationIndex": {
+      "store": "publication",
+      "namespace": "public_index",
+      "keyOwner": "publication_index_storage_key",
+      "keyVersion": "actql-public-index-key/0.1",
+      "bodyOwner": "publication_store_contract_pointer",
+      "pointerBytes": 71,
+      "pointedContractVersion": "actql-public-index-entry/0.1",
+      "writeOwner": "publication_store_index_row",
+      "writeBoundary": "publication commit write, insert once"
+    },
+    "publicationContract": {
+      "store": "publication",
+      "namespace": "publication_contract",
+      "keyOwner": "publication_contract_identity",
+      "bodyOwner": "publication_contract_json",
+      "writeOwner": "PublicationCommitPreparation::view_store_contract_window and publication_store_first_delivery_rows / publication_store_terminal_delivery_rows",
+      "writeBoundary": "publication or delivery write for the owning contract"
+    }
+  },
+  "keyColumns": {
+    "records": [
+      "namespace",
+      "record_key"
+    ],
+    "capacity": [
+      "namespace",
+      "reservation_key"
+    ],
+    "claims": [
+      "namespace",
+      "claim_key"
+    ],
+    "claimOrder": [
+      "namespace",
+      "ordinal"
+    ],
+    "capacityUsage": [
+      "namespace"
+    ],
+    "storeUsage": [
+      "singleton"
+    ]
+  },
+  "selector": {
+    "runDefinition": {
+      "namespace": "client_runs",
+      "expression": "json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.run_definition_cid')"
+    },
+    "readEvidenceRequest": {
+      "namespace": "client_local_read_evidence",
+      "expression": "CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END"
+    },
+    "retainedNames": {
+      "namespace": "client_submission_name_custody",
+      "recordKey": "retained"
+    },
+    "submittedNames": {
+      "namespace": "client_submission_names",
+      "sqlMaximum": 1024
+    }
+  },
+  "catalog": [
+    {
+      "kind": "table",
+      "name": "actql_records",
+      "table": "actql_records",
+      "ddl": "CREATE TABLE actql_records(namespace TEXT NOT NULL,record_key TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision >= 0),body BLOB NOT NULL,PRIMARY KEY(namespace, record_key)) STRICT"
+    },
+    {
+      "kind": "table",
+      "name": "actql_capacity",
+      "table": "actql_capacity",
+      "ddl": "CREATE TABLE actql_capacity(namespace TEXT NOT NULL,reservation_key TEXT NOT NULL,reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes >= 0),reserved_objects INTEGER NOT NULL CHECK(reserved_objects >= 0),PRIMARY KEY(namespace, reservation_key)) STRICT"
+    },
+    {
+      "kind": "table",
+      "name": "actql_claims",
+      "table": "actql_claims",
+      "ddl": "CREATE TABLE actql_claims(namespace TEXT NOT NULL,claim_key TEXT NOT NULL,ordinal INTEGER NOT NULL CHECK(ordinal > 0),PRIMARY KEY(namespace, claim_key),UNIQUE(namespace, ordinal)) STRICT"
+    },
+    {
+      "kind": "table",
+      "name": "actql_capacity_usage",
+      "table": "actql_capacity_usage",
+      "ddl": "CREATE TABLE actql_capacity_usage (\n    namespace TEXT PRIMARY KEY NOT NULL,\n    reservations INTEGER NOT NULL CHECK(reservations > 0),\n    reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes >= 0),\n    reserved_objects INTEGER NOT NULL CHECK(reserved_objects >= 0)\n) STRICT, WITHOUT ROWID"
+    },
+    {
+      "kind": "table",
+      "name": "actql_store_usage",
+      "table": "actql_store_usage",
+      "ddl": "CREATE TABLE actql_store_usage (\n    singleton INTEGER PRIMARY KEY CHECK(singleton = 1),\n    reservations INTEGER NOT NULL CHECK(reservations >= 0),\n    records INTEGER CHECK(records >= 0),\n    payload_bytes INTEGER CHECK(payload_bytes >= 0),\n    CHECK((records IS NULL) = (payload_bytes IS NULL))\n) STRICT"
+    },
+    {
+      "kind": "index",
+      "name": "actql_client_run_definition_unique",
+      "table": "actql_records",
+      "ddl": "CREATE UNIQUE INDEX actql_client_run_definition_unique ON actql_records({{runDefinition.expression}}) WHERE namespace='{{runDefinition.namespace}}'"
+    },
+    {
+      "kind": "index",
+      "name": "actql_client_read_evidence_request",
+      "table": "actql_records",
+      "ddl": "CREATE INDEX actql_client_read_evidence_request ON actql_records({{readEvidenceRequest.expression}}) WHERE namespace='{{readEvidenceRequest.namespace}}'"
+    },
+    {
+      "kind": "trigger",
+      "name": "actql_submission_names_insert",
+      "table": "actql_records",
+      "ddl": "CREATE TRIGGER actql_submission_names_insert AFTER INSERT ON actql_records WHEN NEW.namespace='{{submittedNames.namespace}}' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)+1 AS BLOB) WHERE namespace='{{retainedNames.namespace}}' AND record_key='{{retainedNames.recordKey}}' AND revision<{{maximumRevision}} AND CAST(body AS INTEGER)>=0 AND CAST(body AS INTEGER)<{{submittedNames.sqlMaximum}} AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
+    },
+    {
+      "kind": "trigger",
+      "name": "actql_submission_names_delete",
+      "table": "actql_records",
+      "ddl": "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records WHEN OLD.namespace='{{submittedNames.namespace}}' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)-1 AS BLOB) WHERE namespace='{{retainedNames.namespace}}' AND record_key='{{retainedNames.recordKey}}' AND revision<{{maximumRevision}} AND CAST(body AS INTEGER)>0 AND CAST(body AS INTEGER)<={{submittedNames.sqlMaximum}} AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
+    }
+  ]
+}

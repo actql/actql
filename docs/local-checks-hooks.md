@@ -43,20 +43,18 @@ an authorization token, or permission to bypass the client's normal controls.
   paths. Unknown Moon options remain unclassified; the wrapper rejects them
   until the shared policy explicitly supports them.
 - Heavy jobs are an explicit reviewed list: `core`, `host`, `native`,
-  `session-evidence`, `client-packages`,
+  `proof-checks`, `pipeline-differential`, `proof-mutations`, `client-packages`,
   `client-distribution`, `client-packed`, `client-salesforce`, `workers`,
   `connector-addition`, `duckdb-node`, and `spec`. `lint` does not need a heavy
   override. An unfamiliar job is not assumed cheap or heavy from its timeout.
-- `pipeline-mutations`, `pipeline-capacity`, and `pipeline-evidence` are
-  explicitly CI-only wrappers, not locally executable heavy jobs. Producers
-  need real GitHub source SHA, run, attempt and output metadata for begin,
-  stage and seal; the final join needs sealed exact-artifact producer inputs
-  from that same run and attempt. Both wrapper and matching hooks refuse
-  execution even with `--allow-heavy` or supplied GitHub environment variables.
-  `list`, `changed`, and these jobs' `--dry-run` remain read-only; their dry-run
-  prints literal workflow commands without substituting fake CI context.
-  Underlying raw proof campaigns remain ordinary heavy work outside the hook's
-  command grammar. Running one locally does not replace the hosted artifact join.
+- Jobs that need hosted Actions context, such as `client-supported-versions`,
+  `client-direct-model` and `main-performance`, are explicitly CI-only
+  wrappers, not locally executable heavy jobs. Both wrapper and matching hooks
+  refuse execution even with `--allow-heavy` or supplied GitHub environment
+  variables. `list`, `changed`, and these jobs' `--dry-run` remain read-only;
+  their dry-run prints literal workflow commands without substituting fake CI
+  context. Raw proof campaigns remain ordinary heavy work outside the hook's
+  command grammar.
 - Help, dry-run, `list`, and `changed` are reporting operations. Focused Node
   file tests are unaffected. A focused classification is about selection, not
   a runtime guarantee; execution budgets still matter.

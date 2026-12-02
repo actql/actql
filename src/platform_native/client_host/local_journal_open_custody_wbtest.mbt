@@ -303,7 +303,7 @@ test "custodied original Reader Unknown prevents database open and keeps the act
     adoption_open_require_locked(session.parent)
     assert_true(session.root.private_ownership() is Ok(_))
   }
-  session.lock.close_checked().unwrap()
+  session.lock.unwrap().close_checked().unwrap()
   session.root.close().unwrap()
   session.source_root.close().unwrap()
   session.parent.close().unwrap()
@@ -339,7 +339,7 @@ test "custodied Root Unknown never falls through to release the journal acquisit
     )
     adoption_open_require_locked(borrowed)
   }
-  session.lock.close_checked().unwrap()
+  session.lock.unwrap().close_checked().unwrap()
   borrowed.close().unwrap()
   journal_open_pending_originals.push(failed)
 }

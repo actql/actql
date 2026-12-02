@@ -16,47 +16,47 @@ fn observe_named_submission_inventory(
   if physical_journal_schema(current.physical) != 1 {
     return Err(-41)
   }
-  @host.inspect_client_submitted_name_inventory(
+  let observe_name = cursor => {
+    physical_journal_row(
+      current.physical,
+      check,
+      2,
+      "client_submission_names",
+      cursor,
+      expected_body_length=Some(0),
+    ).map(row => row.map(original => (original.key, original.revision)))
+  }
+  @host.inspect_client_submitted_name_inventory_with_retained(
     key,
     1024,
-    (table, cursor) => {
-      physical_journal_row(
-        current.physical,
-        check,
-        0,
-        table,
-        cursor,
-        maximum_body_length=Some(16),
-      )
-    },
     cursor => {
       physical_journal_row(
         current.physical,
         check,
-        2,
-        "client_submission_names",
-        cursor,
-        expected_body_length=Some(0),
-      ).map(row => row.map(original => (original.key, original.revision)))
+        0,
+        "client_submission_name_custody",
+        cursor.unwrap_or(""),
+        maximum_body_length=Some(16),
+      ).map(row => {
+        row.map(original => {
+          (original.key, original.revision, () => Ok(Some(original)))
+        })
+      })
     },
-    (table, key) => {
+    () => observe_name(""),
+    observe_name,
+    (table, key, maximum) => {
       physical_journal_row(
         current.physical,
         check,
         1,
         table,
         key,
-        maximum_body_length=Some(
-          if table == "client_submission_names" {
-            16384
-          } else {
-            16
-          },
-        ),
+        maximum_body_length=Some(maximum.to_int()),
       )
     },
     -32,
-  )
+  ).map(value => value.0)
 }
 
 ///|

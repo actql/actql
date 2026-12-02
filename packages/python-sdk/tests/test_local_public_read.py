@@ -1,5 +1,6 @@
 """Public SDK/Host read caller with opaque transport doubles; product E2E0."""
 import json
+from struct import unpack_from
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -21,19 +22,21 @@ class PublicLocalReadTests(unittest.IsolatedAsyncioTestCase):
         def persist(request, original_run):
             core._owned_input(request)
             self.assertEqual(original_run, run.handle)
-            body = json.loads(core._inputs[request.ticket].payload)
-            self.assertEqual((body['result_name'], body['format']), ('answer', 'jsonl'))
+            raw = core._inputs[request.ticket].payload
+            marker, time, name_size, format_size, attempt_size = unpack_from('<4sqIII', raw)
+            self.assertEqual(marker, b'RDR1')
+            self.assertGreaterEqual(time, 0)
+            self.assertEqual(len(raw), 24 + name_size + format_size + attempt_size)
+            self.assertEqual(raw[24:24 + name_size], b'answer')
+            self.assertEqual(raw[24 + name_size:24 + name_size + format_size], b'jsonl')
+            self.assertTrue(attempt_size)
             calls.append(('first', request))
         holder.persist = persist
         def prepare(request, clock):
             calls.append(('codecs', request))
             calls.append(('selected', request))
             return fact
-        holder.prepare_original_payload = prepare
-        def evidence(original_run, candidate, request):
-            self.assertIs(original_run, run)
-            self.assertIs(candidate, projection)
-            calls.append(('evidence', request))
+        holder.prepare_live_payload = prepare
         def acquire(storage, request, clock, selected):
             self.assertIs(storage, holder)
             self.assertIs(selected, fact)
@@ -44,6 +47,9 @@ class PublicLocalReadTests(unittest.IsolatedAsyncioTestCase):
                 self._attached = False
                 self._host = original_host
                 self._host._response_streams.add(self)
+            def _bind_operation(self):
+                if not self._attached:
+                    raise ValueError('Original test response was not attached')
             async def __aiter__(self):
                 # Fixed wire vector only: this fixture does not fabricate
                 # Core sink/receipt/ACK evidence or claim installed success.
@@ -54,7 +60,6 @@ class PublicLocalReadTests(unittest.IsolatedAsyncioTestCase):
                 return True
             async def aclose(self): self._close()
         patches = [patch.object(host, '_original_sdk_delivery_store', return_value=holder),
-                   patch.object(host, '_persist_original_sdk_read_evidence', side_effect=evidence),
                    patch('actql_sdk._local_product.OriginalSDKPayloadReader', side_effect=acquire),
                    patch('actql_sdk._local_product.OriginalLocalSDKResponseStream', Stream)]
         for p in patches: p.start();self.addCleanup(p.stop)
@@ -70,7 +75,7 @@ class PublicLocalReadTests(unittest.IsolatedAsyncioTestCase):
             before = len(events)
             rows = await execution.result('answer').all()
             self.assertEqual(rows, [{'n': 1}])
-            self.assertEqual([name for name, _ in calls], ['evidence', 'first', 'codecs', 'selected', 'reader'])
+            self.assertEqual([name for name, _ in calls], ['first', 'codecs', 'selected', 'reader'])
             self.assertTrue(all(request is calls[0][1] for _, request in calls))
             self.assertFalse(host._response_streams)
             self.assertFalse(any(family in ('run', 'compute', 'task', 'source') for family, _ in events[before:]))
@@ -87,7 +92,7 @@ class PublicLocalReadTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ClientError) as error: await execution.result('answer').all()
                 self.assertEqual(error.exception.code, 'ClientTransportUnknown')
                 self.assertEqual(commit.call_count, 1)
-            self.assertEqual([name for name, _ in calls], ['evidence'])
+            self.assertEqual([name for name, _ in calls], [])
             self.assertFalse(host._response_streams)
             await client.aclose()
 
@@ -112,7 +117,7 @@ class SyncPublicLocalReadTests(unittest.TestCase):
                 calls, _ = pipeline.pipeline(host, core, run, projection)
                 before = len(events)
                 self.assertEqual(execution.result('answer').all(), [{'n': 1}])
-                self.assertEqual([name for name, _ in calls], ['evidence', 'first', 'codecs', 'selected', 'reader'])
+                self.assertEqual([name for name, _ in calls], ['first', 'codecs', 'selected', 'reader'])
                 self.assertFalse(any(family in ('run', 'compute', 'task', 'source') for family, _ in events[before:]))
             self.assertFalse(any(name == 'cancel' for _, name in events))
             self.assertTrue(core._closed)

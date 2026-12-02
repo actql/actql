@@ -31,6 +31,21 @@ fn observed_result_read_original(
 }
 
 ///|
+/// Project the financed Result count from this validated view. Other callers
+/// retain their selected limit.
+pub fn PublicationCommitPreparation::observed_result_limit(
+  preparation : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+  default_limit : Int,
+) -> Int {
+  match preparation.read_view_inputs(view) {
+    Ok({ origin: StoredInputs(Some(count)), .. }) if default_limit > 0 =>
+      Int::max(default_limit, count)
+    _ => default_limit
+  }
+}
+
+///|
 /// Select through the complete actual stored index, never the candidate index.
 /// Bound every original inventory before the existing delivery selector scans
 /// it. The Host must separately hold the original view/loans and current
@@ -50,6 +65,7 @@ pub fn PublicationCommitPreparation::observed_result_read_materials(
     Err(issue) => return Err(Commit(issue))
   }
   let chain = inputs.computation
+  let max_results = preparation.observed_result_limit(view, max_results)
   if max_results <= 0 ||
     inputs.bindings.length() > max_results ||
     inputs.retentions.length() > max_results ||

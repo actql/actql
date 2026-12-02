@@ -1,0 +1,153 @@
+{
+  "version": "actql/0.1",
+  "id": "fixture.mock-three-ordered-targets",
+  "stages": [
+    {
+      "id": "apply",
+      "inputs": {
+        "accounts": {
+          "connector": "salesforce",
+          "resource": "Account"
+        },
+        "contacts": {
+          "connector": "salesforce",
+          "resource": "Contact"
+        }
+      },
+      "from": "accounts",
+      "steps": [
+        {
+          "join": {
+            "with": "contacts",
+            "kind": "inner",
+            "on": [
+              {
+                "left": "group",
+                "right": "group"
+              }
+            ],
+            "select": {
+              "account_id": "left.id",
+              "contact_id": "right.id",
+              "account_before": "left.value",
+              "contact_before": "right.value"
+            }
+          }
+        },
+        {
+          "derive": {
+            "account_next": {
+              "literal": "A-new"
+            },
+            "contact_next": {
+              "literal": "C-new"
+            },
+            "second_account_id": {
+              "literal": "a2"
+            },
+            "second_account_next": {
+              "literal": "A2-new"
+            }
+          }
+        },
+        {
+          "select": [
+            "account_id",
+            "contact_id",
+            "account_before",
+            "contact_before",
+            "account_next",
+            "contact_next",
+            "second_account_id",
+            "second_account_next"
+          ],
+          "as": "updates"
+        }
+      ],
+      "results": {
+        "rows": {
+          "from": "updates",
+          "fields": [
+            "account_id",
+            "contact_id",
+            "account_before",
+            "contact_before",
+            "account_next",
+            "contact_next",
+            "second_account_id",
+            "second_account_next"
+          ]
+        },
+        "verification_rows": {
+          "from": "updates",
+          "fields": [
+            "second_account_id",
+            "account_id",
+            "contact_next"
+          ]
+        }
+      },
+      "effects": {
+        "a_first": {
+          "update": {
+            "target": "connector://salesforce/Account",
+            "mapping": "mapping:salesforce/Account/update-cd4d1d065cc201b7.v1",
+            "from": {
+              "result": "rows"
+            },
+            "id": "account_id",
+            "set": {
+              "value": {
+                "field": "account_next"
+              }
+            }
+          }
+        },
+        "b_middle": {
+          "update": {
+            "target": "connector://salesforce/Contact",
+            "mapping": "mapping:salesforce/Contact/update-bfab525c7c063542.v1",
+            "from": {
+              "result": "rows"
+            },
+            "id": "contact_id",
+            "set": {
+              "value": {
+                "field": "contact_next"
+              }
+            }
+          }
+        },
+        "c_last": {
+          "update": {
+            "target": "connector://salesforce/Account",
+            "mapping": "mapping:salesforce/Account/update-cd4d1d065cc201b7.v1",
+            "from": {
+              "result": "rows"
+            },
+            "id": "second_account_id",
+            "set": {
+              "value": {
+                "field": "second_account_next"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "results": {
+    "updates": {
+      "from": {
+        "stage": "apply",
+        "result": "rows"
+      }
+    },
+    "verification": {
+      "from": {
+        "stage": "apply",
+        "result": "verification_rows"
+      }
+    }
+  }
+}

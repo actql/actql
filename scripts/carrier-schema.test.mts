@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {carrierBodyContract} from './carrier-schema.mjs';
+const read=<T,>(p: string): T=>JSON.parse(readFileSync(p,'utf8'));
+const protocol=read<Parameters<typeof carrierBodyContract>[0] & {schemas: {canonical_value_contract: {$defs: unknown}; source_view: {properties: {output: {properties: {carrier: {enum: string[]}}}}}}}>( 'spec/contracts/actql-protocol-schemas.json'),aoa=read<Parameters<typeof carrierBodyContract>[1] & {execution_contracts: {'BRIDGE.rows.to_graph': {params_schema: {properties: {contract: unknown}}}}}>( 'spec/contracts/actql-aoa.json');
+type SchemaArm = {
+  additionalProperties?: boolean | SchemaArm; properties?: Record<string, SchemaArm>;
+  const?: unknown; minProperties?: number; minItems?: number; uniqueItems?: boolean;
+  propertyNames?: unknown; required?: readonly string[]; oneOf?: readonly SchemaArm[];
+};
+const {schema}=carrierBodyContract(protocol,aoa);
+test('five disjoint Carrier bodies reuse checked value grammar and separate Relation presence',()=>{
+  const {$defs}=schema;
+  const {record,...types}=$defs;
+  assert.deepEqual(types,protocol.schemas.canonical_value_contract.$defs);
+  assert.equal((record as SchemaArm).properties!.nullable.const,false);
+  assert.equal((record as SchemaArm).properties!.fields.minProperties,undefined);
+  assert.equal(schema.oneOf.length,5);
+  const [,graph,events,vectors,relation]=schema.oneOf as readonly SchemaArm[];
+  for(const arm of [relation,graph,events,vectors]) assert.equal(arm.additionalProperties,false);
+  assert.deepEqual(relation.required,['version','fields']);
+  assert.equal(relation.properties!.version.const,'actql-relation-schema/0.1');
+  assert.deepEqual(relation.properties!.fields.propertyNames,(record as SchemaArm).properties!.fields.propertyNames);
+  const [required,conditional]=(relation.properties!.fields.additionalProperties as SchemaArm).oneOf!;
+  assert.deepEqual(required,{$ref:'#/$defs/value_contract'});
+  assert.deepEqual(conditional.required,['contract','presence']);
+  assert.equal(conditional.properties!.presence.const,'conditional');
+  assert.equal(conditional.additionalProperties,false);
+  assert.deepEqual(events.required,['version','records','id','time']);
+  assert.deepEqual(vectors.required,['version','records','ids','components']);
+  assert.equal(vectors.properties!.ids.minItems,1);
+  assert.equal(vectors.properties!.ids.uniqueItems,true);
+  assert.equal(graph.properties!.identity_law_cid.const,aoa.graph_law_manifest_cid);
+  assert.equal(graph.properties!.value_law_cid.const,aoa.graph_law_manifest_cid);
+  assert.deepEqual(graph,aoa.execution_contracts['BRIDGE.rows.to_graph'].params_schema.properties.contract);
+  assert.equal((graph as SchemaArm).properties!.node_id_contract,undefined);
+  assert.equal((graph as SchemaArm).properties!.edge_labels,undefined);
+});
+test('Carrier enum additions require an explicit body grammar decision',()=>{
+  assert.deepEqual([...protocol.schemas.source_view.properties.output.properties.carrier.enum].sort(),['events','graph','relation','vectors']);
+  assert.deepEqual(read<{carrier_contract_bodies: unknown}>('spec/contracts/actql-check-environment.json').carrier_contract_bodies,carrierBodyContract(protocol,aoa));
+});

@@ -1,12 +1,11 @@
 ///|
-fn payload_replay_fixture() -> (
-  PublicationOutputExport,
-  @payload.PublicationPayloadRequest,
-) {
-  let parent = retry_export()
+fn payload_replay_fixture(
+  max_batch_bytes? : Int = 10000,
+) -> (PublicationOutputExport, @payload.PublicationPayloadRequest) {
+  let parent = retry_export(max_batch_bytes~)
   let (run, invocation, retention) = storage_binding_context()
   let cid = fn(ch : String) { "sha256:" + ch.repeat(64) }
-  while parent.next().unwrap() is Some(_) {
+  while parent.next(batch=true).unwrap() is Some(_) {
 
   }
   parent.finish().unwrap() |> ignore
@@ -127,5 +126,26 @@ test "portable payload replay refuses substituted Result bindings before opening
   }
   let child = parent.replay_payload_request(request).unwrap()
   child.cancel()
+  parent.cancel()
+}
+
+///|
+test "physical payload replay fragments the same sealed rows within the batch bound" {
+  let (parent, request) = payload_replay_fixture(max_batch_bytes=7)
+  let whole = parent.replay_payload_request(request).unwrap()
+  assert_true(
+    whole.next() is Err(Output(@execution.Wire(@execution.Encoding(_)))),
+  )
+  whole.cancel()
+
+  let replay = parent.replay_payload_request(request).unwrap()
+  let bytes = StringBuilder()
+  while replay.next(batch=true).unwrap() is Some(chunk) {
+    assert_true(!chunk.is_empty() && chunk.length() <= 7)
+    bytes.write_string(chunk)
+  }
+  bytes.write_string(replay.finish().unwrap())
+  assert_eq(bytes.to_string(), "[{\"id\":1},{\"id\":2}]")
+  assert_true(replay.next(batch=true) is Err(InvalidState))
   parent.cancel()
 }

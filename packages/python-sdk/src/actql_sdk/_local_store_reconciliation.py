@@ -5,11 +5,14 @@ import sqlite3
 from typing import Literal, TypeVar
 
 from ._local_commit_projection import OriginalCommitProjection
-from ._local_core import LocalResultProgress, _Input, _Output
-from ._local_host_binding import OriginalHostBinding
+from ._local_core import _Input, _Output
+from ._local_host_binding import OriginalHostBinding, _OriginalPublisherPort
 from ._local_observation_transfer import OriginalObservationTransfer, _ObservationSource
 from ._local_reader_facts import OriginalReaderFacts
-from ._local_storage import ByteFence, ByteWrite, CapacityReservation, LocalByteStore, LocalStorageError, StoredBytes
+from ._local_storage import (ByteFence, ByteWrite, CapacityReservation, LocalByteStore,
+                             LocalStorageError, LocalStoragePublicationIndexConflict, StoredBytes,
+                             _NamespaceReader, _PublicationRows)
+from ._local_storage_physical import _SQLiteByteDatabase, _TrackedSQLiteConnection
 
 _T = TypeVar('_T')
 
@@ -42,7 +45,9 @@ class OriginalStoreReconciliation:
                  originals: tuple[tuple[ByteFence, CapacityReservation], ...],
                  publisher: _Output, lookup: OriginalObservationTransfer,
                  response: OriginalObservationTransfer, *,
-                 effect_points: tuple[ByteFence, ...] = ()) -> None:
+                 effect_points: tuple[ByteFence, ...] = (),
+                 live_sdk_transfer: bool = False,
+                 conflict: LocalStoragePublicationIndexConflict | None = None) -> None:
         if (type(projection) is not OriginalCommitProjection
                 or type(facts) is not tuple or not facts
                 or any(type(fact) is not OriginalReaderFacts or fact._projection is not projection
@@ -50,6 +55,10 @@ class OriginalStoreReconciliation:
                        for index, fact in enumerate(facts))
                 or len({id(fact) for fact in facts}) != len(facts)
                 or type(store) is not LocalByteStore
+                or type(live_sdk_transfer) is not bool
+                or (live_sdk_transfer and (len(facts) != 1 or effect_points))
+                or (conflict is not None and (type(conflict) is not LocalStoragePublicationIndexConflict
+                    or conflict.original_store is not store or live_sdk_transfer or effect_points))
                 or type(lookup) is not OriginalObservationTransfer
                 or type(response) is not OriginalObservationTransfer or lookup is response
                 or lookup._projection is not projection or response._projection is not projection
@@ -64,9 +73,12 @@ class OriginalStoreReconciliation:
         self._original = self
         self._projection = projection
         self._facts = facts
+        self._checked_live_facts: tuple[OriginalReaderFacts, ...] | None = None
         self._store = store
         self._originals = originals
         self._effect_points = effect_points
+        self._live_sdk_transfer = live_sdk_transfer
+        self._conflict = conflict
         self._publisher: _Output | None = publisher
         self._lookup: OriginalObservationTransfer | None = lookup
         self._response: OriginalObservationTransfer | None = response
@@ -99,7 +111,7 @@ class OriginalStoreReconciliation:
                 or type(projection) is not OriginalCommitProjection or not projection._saved
                 or not callable(current)
                 or type(store) is not LocalByteStore or type(binding) is not OriginalHostBinding
-                or binding._core is not projection._core or binding._store is not store
+                or binding._core is not projection._core or binding._publication is not store
                 or type(facts) is not tuple or len(facts) != 1
                 or any(type(fact) is not OriginalReaderFacts or fact._projection is not projection
                        for fact in facts)):
@@ -110,8 +122,11 @@ class OriginalStoreReconciliation:
             value = cls.__new__(cls)
             value._original = value
             value._projection, value._facts = projection, facts
+            value._checked_live_facts = None
             value._store, value._originals = store, originals
             value._effect_points = ()
+            value._live_sdk_transfer = False
+            value._conflict = None
             value._publisher = value._lookup = value._response = None
             value._entered, value._active, value._binding = True, False, binding
             value._exact_response = False
@@ -150,21 +165,79 @@ class OriginalStoreReconciliation:
             return
         if self._publisher is None:
             raise ValueError('Original live publisher is unavailable')
-        if self._projection._core.publication_commit_result_count(
-                self._projection._publication, self._projection._configuration) != len(self._facts):
+        facts = self._facts
+        check_count = self._checked_live_facts is not facts
+        # The completed view's layout cannot advance. Each use still runs
+        # the original bindings, physical facts and Publisher current below.
+        if check_count and self._projection._core.publication_commit_result_count(
+                self._projection._publication, self._projection._configuration) != len(facts):
             raise ValueError('Incomplete original Store reader inventory')
-        for fact in self._facts:
+        for fact in facts:
             fact.before_lookup(self._publisher)
-        self._validate_facts()
+        # Each fact has just been observed after publisher authorization.
+        # Multiple facts still need their complete inventory rechecked after
+        # the other facts and their publisher callbacks have run.
+        if len(facts) > 1:
+            self._validate_facts()
+        if self._conflict is not None:
+            self._projection._core.admit_publication_index_conflict(
+                self._projection._publication, self._publisher, self._projection._configuration)
+            self._conflict = None
+        if check_count:
+            self._checked_live_facts = facts
 
     def _validate_facts(self) -> None:
         for fact in self._facts:
             fact.validate()
 
-    def _query(self, read: Callable[[str, Callable[[StoredBytes | None], object]], None],
-               key: str, consume: Callable[[StoredBytes | None], object]) -> None:
+    def _closed_lookup_row_fence(self, binding: OriginalHostBinding
+                                 ) -> Callable[[_NamespaceReader], None] | None:
+        # Raw Store rows and their private input transfers remain inside one
+        # installed read. The full Request check still brackets the inspection.
+        publisher = self._publisher
+        facts = self._facts
+        database, connection = self._store._physical, self._store._connection
+        if (not self._live_sdk_transfer or publisher is None or len(facts) != 1
+                or not self._store._ordinary or type(database) is not _SQLiteByteDatabase
+                or not database._ordinary_catalog or type(connection) is not _TrackedSQLiteConnection
+                or not connection._closed_eligible()
+                or binding._source._observe_roots is not None or binding._state._observe_roots is not None):
+            return None
+        core = self._projection._core
+        callbacks = core._publisher_callbacks(publisher.ticket)
+        port = None if callbacks is None else callbacks.original
+        if type(port) is not _OriginalPublisherPort or port.binding is not binding:
+            return None
+        port._require_live()
+        fact = facts[0]
+        originals, loan = fact._material_originals(), fact.pending_input
+        if loan is None or not fact._sealed:
+            return None
+
+        def current(reader: _NamespaceReader) -> None:
+            current = binding._current
+            original = None if current is None else core._inputs.get(current.ticket)
+            publication = None if original is None else core._journal_callbacks(original.publication_ticket)
+            if (publication is None or publication.reader is not reader
+                    or reader.check_unchanged is None or current is None or not self._active or self._binding is not binding
+                    or self._publisher is not publisher or self._facts is not facts
+                    or self._checked_live_facts is not facts
+                    or not fact._active or not fact._same_material_originals(originals)
+                    or not fact._sealed or fact.pending_input is not loan):
+                raise ValueError('Original live publication lookup reader changed')
+            port._require_live()
+            binding._require_observation_frame(core, current, binding._observed_reader)
+            fact._ready()
+            core._owned_input(loan)
+            fact._observe_reader()
+            reader.check_unchanged(reader)
+            port._require_live()
+
+        return current
+
+    def _query(self, read: Callable[[], None]) -> None:
         try:
-            read(key, consume)
+            read()
         except sqlite3.Error as error:
             # Preserve the actual physical cause if the failure report
             # cannot run in this same protected frame.
@@ -187,7 +260,7 @@ class OriginalStoreReconciliation:
             if self._entered or self._active:
                 raise RuntimeError('Original Store inspection cannot be repeated automatically')
             if binding is not None and (type(binding) is not OriginalHostBinding
-                    or binding._core is not core or binding._store is not self._store):
+                    or binding._core is not core or binding._publication is not self._store):
                 raise ValueError('Foreign original Store current binding')
             for transfer in (self._lookup, self._response):
                 transfer._ready()
@@ -203,19 +276,22 @@ class OriginalStoreReconciliation:
                             self._inspect, self._originals,
                             current=lambda: self._before_lookup())
                     else:
-                        with binding.fenced() as selected:
-                            self._store.inspect_publication_projected_inspected(
-                                self._inspect, self._originals, selected,
-                                namespace=lambda reader, consume:
-                                    binding.inspect_reader(reader, lambda _: consume()),
+                        # Keep the transport cleanup boundary as a physical effect.
+                        # The enclosing Journal Read can lend its original data.
+                        stamped_journal = self._live_sdk_transfer and binding._store._ordinary
+                        binding.with_publication_store(
+                            lambda _, inspect: self._store.inspect_publication_projected_inspected(
+                                self._inspect, self._originals, (), namespace=inspect,
                                 current=binding._current_observer,
                                 before_lookup=self._before_lookup,
-                                _retain_task_points=self._lookup._retain_task_points,
-                                _effect_points=self._effect_points)
+                                _before_row=self._closed_lookup_row_fence(binding)),
+                            effect_points=self._effect_points,
+                            _sample_stamp=stamped_journal, _lend_journal_facts=stamped_journal,
+                            _retain_task_points=self._lookup._retain_task_points)
             finally:
                 self._active = False
 
-    def _inspect(self, read: Callable[[str, Callable[[StoredBytes | None], object]], None]) -> None:
+    def _inspect(self, read: _PublicationRows) -> None:
         lookup, response = self._lookup, self._response
         if lookup is None or response is None:
             raise ValueError('Saved read has no live publication lookup transfer')
@@ -228,7 +304,7 @@ class OriginalStoreReconciliation:
             else:
                 reference = lookup.retain_source(row.payload)
         self._projection.project_index_lookup_key(
-            lambda key: self._query(read, key, reference_row))
+            lambda key: self._query(lambda: read(key, reference_row)))
         if reference is None:
             return
         index_key = ''
@@ -244,29 +320,46 @@ class OriginalStoreReconciliation:
             if row is None:
                 raise LocalStorageError('Original stored index body is missing')
             index = lookup.retain_source(row.payload)
-        self._query(read, index_key, index_row)
+        self._query(lambda: read(index_key, index_row))
         if index is None:
             raise LocalStorageError('Original stored index transfer is incomplete')
-        self._before_lookup()
+        combined = (self._live_sdk_transfer and self._binding is not None
+                    and self._binding._observed_reader is not None
+                    and self._checked_live_facts is self._facts)
+        if combined:
+            self._validate_facts()
+        else:
+            self._before_lookup()
         lookup.transfer_lookup_inputs(reference, index)
-        exact = self._projection._core.publication_observation_exact_index(
-            self._projection._publication, self._projection._configuration)
-        if not exact:
-            def retain_index(raw: bytes) -> None:
-                response.retain_source(raw)
-            lookup.consume_source(index, retain_index)
-        fields: tuple[Literal['request', 'attempt'], ...] = ('request', 'attempt')
-        for field in fields:
-            def contract_row(row: StoredBytes | None) -> None:
-                if row is None:
-                    raise LocalStorageError('Original stored publication contract is missing')
-                response.retain_source(row.payload)
-            self._projection.project_stored_contract_lookup_key(
-                field, lambda key: self._query(read, key, contract_row))
-        self._before_lookup()
+        if combined:
+            self._validate_facts()
+        exact = False
+
+        def select_dependencies(keys: tuple[str, str], original: bool) -> None:
+            nonlocal exact
+            exact = original
+            if not exact:
+                def retain_index(raw: bytes) -> None:
+                    response.retain_source(raw)
+                lookup.consume_source(index, retain_index)
+
+            def contract_rows(rows: tuple[StoredBytes | None, StoredBytes | None]) -> None:
+                for row in rows:
+                    if row is None:
+                        raise LocalStorageError('Original stored publication contract is missing')
+                    response.retain_source(row.payload)
+            self._query(lambda: read.dependencies(keys, contract_rows))
+
+        self._projection.project_stored_dependencies(select_dependencies)
+        if combined and exact:
+            self._validate_facts()
+        else:
+            self._before_lookup()
         if exact:
             request, attempt = response.pending_sources
             response.transfer_exact_stored_inputs(request, attempt)
+            if combined:
+                self._validate_facts()
             self._exact_response = True
         else:
             actual_index, request, attempt = response.pending_sources
@@ -285,8 +378,9 @@ class OriginalStoreReconciliation:
                 return False
             return self._response.close() and self._lookup.retire_staging_workspace()
 
-    def advance(self, quantum: int) -> LocalResultProgress:
-        """Advance the same Owner's total work budget under current physical facts."""
+    def advance_wait(self, quantum: int) -> tuple[
+            int, Literal['append_unknown', 'confirm_uncommitted_failure', 'adopt_committed_index'] | None]:
+        """Advance and, when ready, reconcile the same original Store in one Read."""
         self._projection._require_live()
         core = self._projection._core
         with core._lock:
@@ -294,30 +388,14 @@ class OriginalStoreReconciliation:
             if self._active or not self._entered:
                 raise RuntimeError('Original Store observation transfer is not available')
             with self._serialized_facts():
-                def consume() -> LocalResultProgress:
+                def consume() -> tuple[
+                        int, Literal['append_unknown', 'confirm_uncommitted_failure', 'adopt_committed_index'] | None]:
                     self._before_lookup()
-                    progress = core.advance_publication_observation(
+                    progress = core.advance_wait_publication_observation(
                         self._projection._publication, self._projection._configuration, quantum)
                     self._validate_facts()
                     return progress
-                return self._current_call(consume)
-
-    def finish(self) -> Literal['append_unknown', 'confirm_uncommitted_failure', 'adopt_committed_index']:
-        """Read the Core action after complete original chain/current checks; no ACK."""
-        self._projection._require_live()
-        core = self._projection._core
-        with core._lock:
-            self._nominal()
-            if self._active or not self._entered:
-                raise RuntimeError('Original Store observation transfer is not available')
-            with self._serialized_facts():
-                def consume() -> Literal['append_unknown', 'confirm_uncommitted_failure', 'adopt_committed_index']:
-                    self._before_lookup()
-                    action = core.finish_publication_observation(
-                        self._projection._publication, self._projection._configuration)
-                    self._validate_facts()
-                    return action
-                return self._current_call(consume)
+                return self._current_call(consume, _closed_read=self._live_sdk_transfer)
 
     def project_observed_index(self, consume: Callable[[bytes, bytes], object]) -> None:
         """Transport the actual admitted index under the same complete File/current frame.
@@ -374,57 +452,8 @@ class OriginalStoreReconciliation:
                     self._projection.project_run_state(observed_at, transfer)
                 self._current_call(project)
 
-    def project_sdk_read_original(self, request: _Input, original_run: int,
-                                  ordinal: int,
-                                  consume: Callable[[bytes, bytes], object]) -> None:
-        """Use the same original six File facts and actual current Store frame.
-
-        Core chooses the saved finite packet/selection and checks its current
-        independent publisher and Account permissions. This physical holder
-        creates no scope, Allow, grant, Run state or Store acknowledgement.
-        """
-        if not callable(consume):
-            raise ValueError('Invalid original SDK read consumer')
-        core = self._projection._core
-        with core._lock:
-            self._nominal()
-            core._owned_input(request)
-            if self._active or not self._entered:
-                raise RuntimeError('Original Store observation transfer is not available')
-            with self._serialized_facts():
-                def project() -> None:
-                    self._before_lookup()
-                    def transfer(identity: bytes, body: bytes) -> None:
-                        self._validate_facts()
-                        if consume(identity, body) is not None:
-                            raise ValueError('Invalid synchronous SDK original consumer result')
-                        self._validate_facts()
-                    self._projection.project_sdk_read_original(request, original_run, ordinal, transfer)
-                self._current_call(project)
-
-    def project_sdk_read_evidence_decision(self, request: _Input, original_run: int,
-                                          consume: Callable[[bytes], object]) -> None:
-        self._project_sdk_read_store(request, lambda transfer:
-            self._projection.project_sdk_read_evidence_decision(request, original_run, transfer), consume)
-
-    def project_sdk_read_evidence(self, request: _Input, original_run: int,
-                                  consume: Callable[[ByteWrite], object]) -> None:
-        self._project_sdk_read_store(request, lambda transfer:
-            self._projection.project_sdk_read_evidence(request, original_run, transfer), consume)
-
-    def project_sdk_read_grant(self, request: _Input, original_run: int,
-                               consume: Callable[[ByteWrite], object]) -> None:
-        self._project_sdk_read_store(request, lambda transfer:
-            self._projection.project_sdk_read_grant(request, original_run, transfer), consume)
-
     def project_sdk_delivery_lookup(self, request: _Input, original_run: int,
                                     consume: Callable[[bytes], object]) -> None:
-        self._project_sdk_read_store(request, lambda transfer:
-            self._projection.project_sdk_delivery_lookup(request, original_run, transfer), consume)
-
-    def _project_sdk_read_store(self, request: _Input,
-                                produce: Callable[[Callable[[_T], None]], None],
-                                consume: Callable[[_T], object]) -> None:
         """Keep all original reader facts and current Store around each projection.
 
         The physical consumer does not choose scope, authority, comparison or
@@ -441,22 +470,26 @@ class OriginalStoreReconciliation:
             with self._serialized_facts():
                 def project() -> None:
                     self._before_lookup()
-                    def transfer(value: _T) -> None:
+                    def transfer(value: bytes) -> None:
                         self._validate_facts()
                         if consume(value) is not None:
                             raise ValueError('Invalid synchronous SDK read Store consumer result')
                         self._validate_facts()
-                    produce(transfer)
+                    self._projection.project_sdk_delivery_lookup(request, original_run, transfer)
                 self._current_call(project)
 
-    def _current_call(self, consume: Callable[[], _T]) -> _T:
+    def _current_call(self, consume: Callable[[], _T], *, _closed_read: bool = False) -> _T:
         # File/Core locks are held by the caller before the fresh Store frame.
         # Reuse the original binding after prepare; never manufacture a grant
         # from its earlier read or from physical COMMIT success.
         if self._binding is None:
             return consume()
         captured: list[_T] = []
-        self._binding.inspect(lambda _: captured.append(consume()))
+        closed_read = _closed_read and self._store._ordinary
+        stamped_journal = self._live_sdk_transfer and self._binding._store._ordinary
+        self._binding.inspect_publication(lambda _current, _publication: captured.append(consume()),
+                                          _sample_stamp=closed_read or stamped_journal,
+                                          _closed_read=closed_read)
         if len(captured) != 1:
             raise RuntimeError('Incomplete original Store current observation')
         return captured[0]

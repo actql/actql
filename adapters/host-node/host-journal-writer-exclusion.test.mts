@@ -1,21 +1,16 @@
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import {open as openFile} from 'node:fs/promises';
-import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {compileFunction} from 'node:vm';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
-import {parse} from 'acorn';
-import type {AnyNode, AssignmentExpression, CallExpression, FunctionDeclaration,
-  Identifier, Property} from 'acorn';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {openClientRequestJournal, observeOriginalClientRequestJournalCustody}
-  from './client-request-journal.mjs';
+import {observeOriginalClientRequestJournalCustody} from './client-request-journal.mjs';
+import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {prepareLocalPublicationStoreOwnership, assertOriginalPreparedLocalPublicationStoreOwnership, closePreparedLocalPublicationStoreOwnership, captureOriginalLocalExecutionOwner} from '../store-local/prepared-publication-store-ownership.mjs';
+import {captureOriginalLocalExecutionOwner} from '../store-local/prepared-publication-store-ownership.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 
 type CloseStatus = {pending: boolean};
@@ -24,97 +19,11 @@ type CleanupFailure = Error & {
   primaryFailure?: unknown;
   cleanupHandle: {status(): CloseStatus; retry(): CloseStatus | Promise<CloseStatus>};
 };
-type Journal = ReturnType<typeof openClientRequestJournal>;
+type Journal = Awaited<ReturnType<ReturnType<typeof prepareOrdinaryHostJournal>['openRequestJournal']>>;
 type Store = {close(): Promise<boolean>};
 type OpenStore = (options: object, control: unknown, io?: unknown, bootstrap?: unknown,
   original?: unknown) => Promise<Store>;
-type HostFixture = {
-  open(options: object): Promise<Journal>;
-  openStore(): Promise<Store>;
-  failInitialization(cause: unknown): Promise<Awaited<ReturnType<typeof retainInstalledHostInitializationFailure>>>;
-  readonly journal: Journal;
-  readonly ownership: object;
-  closeJournal(): Promise<void>;
-  closeOwnership(): Promise<void>;
-};
 
-const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-const nodes: AnyNode[] = [];
-function collect(node: unknown) {
-  if (node === null || typeof node !== 'object') return;
-  nodes.push(node as AnyNode);
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(collect);
-    else if (value !== null && typeof value === 'object') collect(value);
-  }
-}
-collect(parse(source, {ecmaVersion: 'latest', sourceType: 'module'}));
-const helpers = ['hostJournalExclusion', 'closeHostRequestJournal',
-  'closeHostPublicationOwnership', 'openHostRequestJournal'];
-const declarations = helpers.map(name => nodes.find((node): node is FunctionDeclaration => node.type === 'FunctionDeclaration' &&
-  node.id!.name === name)).filter(Boolean) as FunctionDeclaration[];
-const assignments = nodes.filter((node): node is AssignmentExpression => node.type === 'AssignmentExpression' &&
-  (node.left as Identifier).name === 'journal' && node.right.type === 'ConditionalExpression');
-// Retain the actual old writer assignment for the original red. The repaired
-// case executes the actual Host's complete opening/custody functions below.
-const body = declarations.length === 0
-  ? `${source.slice(assignments[0].start, assignments[0].end)};return journal;`
-  : 'return openHostRequestJournal(journalOptions);';
-const stores = nodes.filter((node): node is AssignmentExpression => node.type === 'AssignmentExpression' &&
-  (node.left as Identifier).name === 'store' && (node.right.type === 'AwaitExpression' &&
-  ((node.right.argument as CallExpression).callee as Identifier | undefined)?.name === 'openLocalPublicationStore' ||
-  node.right.type === 'ConditionalExpression' &&
-  node.right.consequent.type === 'AwaitExpression' &&
-  ((node.right.consequent.argument as CallExpression).callee as Identifier | undefined)?.name === 'openLocalPublicationStore'));
-assert.equal(stores.length, 1);
-const storeTry = nodes.find((node): node is Extract<AnyNode, {type: 'TryStatement'}> => node.type === 'TryStatement' &&
-  node.block.body.some(statement => statement.type === 'ExpressionStatement' &&
-    statement.expression === stores[0]));
-assert(storeTry?.handler);
-const storeOptionsDeclaration = storeTry.block.body.find((statement): statement is Extract<AnyNode, {type: 'VariableDeclaration'}> =>
-  statement.type === 'VariableDeclaration' &&
-  statement.declarations.some(declaration => (declaration.id as Identifier).name === 'storeOptions'));
-const optionsFactory = nodes.filter((node): node is FunctionDeclaration =>
-  node.type === 'FunctionDeclaration' && node.id!.name === 'localPublicationStoreOptions');
-assert.equal(optionsFactory.length, 1);
-const {hostResultStorePolicy}: {hostResultStorePolicy: object} =
-  createRequire(import.meta.url)('./host-result-service-recipe.cjs');
-const openStoreBody = `${storeOptionsDeclaration === undefined ? '' :
-  source.slice(storeOptionsDeclaration.start, storeOptionsDeclaration.end)}
-  ${source.slice(stores[0].start, stores[0].end)};`;
-const failureCalls = nodes.filter((node): node is CallExpression => node.type === 'CallExpression' &&
-  (node.callee as Identifier).name === 'retainInstalledHostInitializationFailure' &&
-  node.arguments[1]?.type === 'ObjectExpression' && node.arguments[1].properties.some(property =>
-    ((property as Property).key as Identifier).name === 'closeInitializationJournal'));
-const load = compileFunction(`
-  let journal, originalJournalClose, publicationOwnership, publicationOpeningFailure, store;
-  const checkpoints=undefined,dispatchOwner=undefined,sourceProfile=undefined,
-    installedEffect=undefined,observation=undefined,ownerViews=undefined,
-    runAcceptance=undefined;
-  let unselectedJournalAttempted=false, unselectedJournalFailure;
-  const preparation=undefined, publicationDirectory=join(root,'publication');
-  ${declarations.map(node => source.slice(node.start, node.end)).join('\n')}
-  ${source.slice(optionsFactory[0].start, optionsFactory[0].end)}
-  return {async open(journalOptions){${body}},
-    async openStore(){try{${openStoreBody}}${source.slice(storeTry.handler.start, storeTry.handler.end)}return store;},
-    async failInitialization(cause){return retainInstalledHostInitializationFailure(cause,
-      ${failureCalls.length === 0 ? '{journal,store}' : source.slice(
-        failureCalls[0].arguments[1].start, failureCalls[0].arguments[1].end)});},
-    get journal(){return journal;},get ownership(){return publicationOwnership;},
-    async closeJournal(){${declarations.length === 0 ? 'journal?.close();' : 'return closeHostRequestJournal();'}},
-    async closeOwnership(){${declarations.length === 0 ? '' : 'return closeHostPublicationOwnership();'}}};`,
-['root', 'journalDirectory', 'openClientRequestJournal', 'observeOriginalClientRequestJournalCustody',
-  'prepareLocalPublicationStoreOwnership', 'assertOriginalPreparedLocalPublicationStoreOwnership',
-  'closePreparedLocalPublicationStoreOwnership', 'join', 'clientOperationError',
-  'openLocalPublicationStore', 'control', 'storeAuthorityCid', 'localOutputLimits',
-  'effectInstallation', 'effectEvidenceKey', 'retainInstalledHostInitializationFailure', 'hostResultStorePolicy']) as
-  (root: string, directory: string, openJournal: typeof openClientRequestJournal,
-    observeJournal: typeof observeOriginalClientRequestJournalCustody, prepareOwnership: unknown,
-    assertOwnership: unknown, closeOwnership: unknown, joinPaths: typeof join,
-    operationError: (code: string) => Error, openStore: OpenStore,
-    control: ReturnType<typeof createPublicationContractControlFixture>, authorityCid: string,
-    limits: {maxWireBytes: number}, effect: undefined, evidence: undefined,
-    retainFailure: typeof retainInstalledHostInitializationFailure, storePolicy: object) => HostFixture;
 const storeOptions = (directory: string) => ({directory, storeAuthorityCid: 'sha256:' + 'a'.repeat(64),
   capacityBytes: 1024 * 1024, maxObjectBytes: 4096, maxObjects: 16,
   maxContractNodes: 128, maxContractDepth: 16});
@@ -122,17 +31,34 @@ async function fixture({openStore = openLocalPublicationStore}: {openStore?: Ope
   const scratch = await createOwnedScratch({parent: fileURLToPath(new URL('../../_build/', import.meta.url)),
     prefix: 'host-writer-exclusion-', label: 'actual same-root Host writer ordering'});
   const directory = join(scratch.path, 'requests');
-  const host = load(scratch.path, directory, openClientRequestJournal,
-    observeOriginalClientRequestJournalCustody, prepareLocalPublicationStoreOwnership,
-    assertOriginalPreparedLocalPublicationStoreOwnership, closePreparedLocalPublicationStoreOwnership,
-    join, code => Object.assign(new Error(code), {code}), openStore,
-    createPublicationContractControlFixture(), 'sha256:' + 'a'.repeat(64),
-    {maxWireBytes: 4096}, undefined, undefined, retainInstalledHostInitializationFailure, hostResultStorePolicy);
+  const owner = prepareOrdinaryHostJournal({host: {}, installation: {root: scratch.path}, generation: {}});
+  let journal: Journal | undefined, ownership: object | undefined;
+  const closeJournal = () => journal?.close();
+  const host = {
+    async open(options: object) {
+      journal = await owner.openRequestJournal(directory, options);
+    },
+    openStore() {
+      ownership = owner.publicationOwnership();
+      return openStore(storeOptions(join(scratch.path, 'publication')),
+        createPublicationContractControlFixture(), undefined, undefined, ownership);
+    },
+    get journal() { return journal!; },
+    get ownership() { return ownership!; },
+    closeJournal,
+    async closeOwnership() {
+      assert.equal((await owner.close()).pending, false, 'The original ownership remains pending');
+    },
+    failInitialization(cause: unknown) {
+      return retainInstalledHostInitializationFailure(cause,
+        {journal, closeJournal, closeInitializationJournal: closeJournal});
+    },
+  };
   return {scratch, host, directory};
 }
 
-test('an unselected same-root Host refuses the live Store owner before native Journal work', async () => {
-  const {scratch, host} = await fixture();
+test('the ordinary same-root Host refuses the live Store owner before native Journal work', async () => {
+  const {scratch, host, directory} = await fixture();
   const store = await openLocalPublicationStore(storeOptions(join(scratch.path, 'publication')),
     createPublicationContractControlFixture());
   const original = DatabaseSync.prototype.open;
@@ -144,6 +70,7 @@ test('an unselected same-root Host refuses the live Store owner before native Jo
   try {
     await assert.rejects(host.open({}));
     assert.equal(opens, 0);
+    assert.equal(existsSync(directory), false);
   } finally {
     DatabaseSync.prototype.open = original;
     await host.closeJournal();
@@ -180,7 +107,7 @@ test('ordinary Host adopts its exact pre-Journal owner and retains it through in
     const receipt = captureOriginalLocalExecutionOwner(host.ownership);
     assert.deepEqual(leaseAnchor, receipt?.anchor);
     if (receipt !== undefined) assert.equal(receipt.token, original.token);
-    await assert.rejects(host.closeJournal(), /OriginalWriterClosePending/u);
+    assert.throws(host.closeJournal, /OriginalWriterClosePending/u);
     await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
     assert.deepEqual(readFileSync(ownerPath), adoptedBytes);
     await assert.rejects(host.closeOwnership());
@@ -217,8 +144,10 @@ test('Host close retries the original secondary ACK before returning the shared 
   let store: Store | undefined;
   try {
     store = await host.openStore();
-    await assert.rejects(host.closeJournal(), {code: 'InstalledHostJournalCleanupPending'});
-    assert.equal(observeOriginalClientRequestJournalCustody(host.journal).databaseClosed, true);
+    host.closeJournal();
+    const observed = observeOriginalClientRequestJournalCustody(host.journal);
+    assert.equal(observed.databaseClosed, true);
+    assert.equal(observed.observationDatabaseClosed, false);
     assert.equal(secondary!.isOpen, true);
     await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
     assert.equal(existsSync(join(scratch.path, 'publication/owner/owner.json')), true);
@@ -253,7 +182,8 @@ test('partial original Journal construction retains the same owner until constru
   catch (cause) { failure = cause as CleanupFailure; }
   finally { DatabaseSync.prototype.open = open; DatabaseSync.prototype.close = close; }
   try {
-    assert.equal(failure!.code, 'SqliteJournalInitializationCleanupPending');
+    assert.equal(failure!.code, 'InstalledHostJournalCleanupPending');
+    assert.equal((failure!.cause as CleanupFailure).code, 'SqliteJournalInitializationCleanupPending');
     assert.equal(failure!.cleanupHandle.status().pending, true);
     await assert.rejects(host.closeOwnership());
     assert.equal(existsSync(join(scratch.path, 'publication/owner/owner.json')), true);

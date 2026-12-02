@@ -359,9 +359,9 @@ pub fn issue_client_effect_run_policy_originals(
 ///|
 // The checked body table stays borrowed. Account for the owned policy packet
 // and its temporary writer by the exact quoted geometry of the selected wires.
-fn client_policy_originals_packet_capacity(
+fn client_policy_originals_packet_geometry(
   bodies : Array[(String, String, String)],
-) -> Result[(Int64, Int64), ClientRunPolicyOriginalsIssue] {
+) -> Result[(Int, Int64, Int), ClientRunPolicyOriginalsIssue] {
   // The caller has checked 1..64 bodies. The quoted extent includes the
   // surrounding quotes, so these literals count only keys and punctuation.
   let fixed = "{\"bodies\":[],\"root_policy_cid\":}".length().to_int64()
@@ -391,8 +391,19 @@ fn client_policy_originals_packet_capacity(
   }
   // Root object, body array, root CID, then each member object and its three
   // values. The ordinary writer below still uses its original 512/8 limits.
-  let nodes = 3 + 4 * bodies.length()
-  guard @encode.text_writer_construction_inventory(bytes.to_int(), nodes, 3)
+  Ok((bytes.to_int(), units, 3 + 4 * bodies.length()))
+}
+
+///|
+fn client_policy_originals_packet_capacity(
+  bodies : Array[(String, String, String)],
+) -> Result[(Int64, Int64), ClientRunPolicyOriginalsIssue] {
+  let (bytes, units, nodes) = match
+    client_policy_originals_packet_geometry(bodies) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @encode.text_writer_construction_inventory(bytes, nodes, 3)
     is Some(writer) &&
     @execution.preparation_representation_cost({
       record_headers: 2L,
@@ -421,6 +432,7 @@ fn client_policy_originals_packet_capacity(
 fn encode_client_run_policy_originals(
   bodies : Array[(String, String, String)],
   before_packet? : ((Int64, Int64) -> Bool)? = None,
+  before_wire? : ((Int, Int, Int) -> Bool)? = None,
 ) -> Result[String, ClientRunPolicyOriginalsIssue] {
   guard bodies.length() > 0 && bodies.length() <= 64 else {
     return Err(CapacityExceeded)
@@ -429,6 +441,15 @@ fn encode_client_run_policy_originals(
     match client_policy_originals_packet_capacity(bodies) {
       Ok((retained, scratch)) =>
         if !fund(retained, scratch) {
+          return Err(CapacityExceeded)
+        }
+      Err(issue) => return Err(issue)
+    }
+  }
+  if before_wire is Some(fund) {
+    match client_policy_originals_packet_geometry(bodies) {
+      Ok((bytes, _, nodes)) =>
+        if !fund(bytes, nodes, 3) {
           return Err(CapacityExceeded)
         }
       Err(issue) => return Err(issue)

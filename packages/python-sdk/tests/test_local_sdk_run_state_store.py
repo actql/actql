@@ -707,6 +707,36 @@ class SDKRunStateStoreTests(unittest.IsolatedAsyncioTestCase):
             InstalledLocalHost._project_original_sdk_run_state(host, run, projection, consume)
         return host, core, client, run, store, key, calls, codes, observe
 
+    async def test_wait_uses_one_initial_current_read_for_observed_publication(self):
+        with TemporaryDirectory() as directory:
+            host, core, client, run, store, key, calls, _, _ = await self.bridge(directory)
+            projection = host._commit_projections[0]
+            before = store.read(key)
+            validation_readers = []
+            previous = core._call
+
+            def observe(family, name, *args):
+                if (family, name) == ('publication', 'validate_run'):
+                    callbacks = core._journal_callbacks(host._configuration.current.ticket)
+                    self.assertIsNotNone(callbacks.reader)
+                    self.assertTrue(store._physical.in_transaction)
+                    validation_readers.append(callbacks.reader)
+                return previous(family, name, *args)
+
+            core._call = original_byte_fixture_port(observe)
+            with (core._lock, patch.object(host, '_project_original_sdk_run_state',
+                    side_effect=lambda *args: InstalledLocalHost._project_original_sdk_run_state(host, *args))):
+                response = host._original_run_response(run, projection, wait=True)
+            self.assertEqual(json.loads(await response.aread()), fixture.STATE)
+            await response.aclose()
+            self.assertEqual(len(validation_readers), 2)
+            self.assertIsNot(validation_readers[0], validation_readers[1])
+            self.assertEqual(calls.count('confirm_sdk_run_state'), 1)
+            self.assertEqual(store.read(key).generation, before.generation + 1)
+            self.assertFalse(store._physical.in_transaction)
+            await client.aclose()
+            self.assertTrue(core._closed)
+
     async def test_commit_confirm_and_same_original_reobservation_do_not_rewrite(self):
         with TemporaryDirectory() as directory:
             host, core, client, run, store, key, calls, _, observe = await self.bridge(directory)
@@ -841,8 +871,10 @@ class SDKRunStateStoreTests(unittest.IsolatedAsyncioTestCase):
     async def test_retained_state_at_maximum_sql_generation_needs_no_successor(self):
         with TemporaryDirectory() as directory:
             _, _, client, _, store, key, calls, _, observe = await self.bridge(directory)
-            store._connection.execute('UPDATE core_bytes SET generation=?,payload=? WHERE key=?',
-                                      (2**63 - 1, SAVED_STATE, key))
+            changed = store._connection.execute(
+                'UPDATE main.actql_records SET revision=?, body=? WHERE namespace=? AND record_key=?',
+                (2**63 - 1, SAVED_STATE, 'client_submitted_intents', submission_fixture.REQUEST))
+            self.assertEqual(changed.rowcount, 1)
             before = store.read(key)
             states = []
             with patch.object(store, 'compare_exchange_many_inspected',

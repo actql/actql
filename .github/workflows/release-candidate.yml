@@ -7,6 +7,11 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+    inputs:
+      python-wheel-cohort:
+        description: Exact regular CI run, attempt, and Linux and Darwin Python wheel producers
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -26,6 +31,11 @@ jobs:
     timeout-minutes: 5
     outputs:
       sha: ${{ steps.source.outputs.sha }}
+      package-version: ${{ steps.version.outputs.package-version }}
+      npm-tag: ${{ steps.version.outputs.npm-tag }}
+      mode: ${{ steps.version.outputs.mode }}
+      python-producers-artifact: ${{ steps.retain-python-producers.outputs.artifact-id }}
+      python-producers-sha256: ${{ steps.python-producers.outputs.sha256 }}
     steps:
       - name: Fix the immutable candidate source
         id: source
@@ -45,7 +55,77 @@ jobs:
                    "runId": os.environ["GITHUB_RUN_ID"], "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"]}
           pathlib.Path(os.environ["RUNNER_TEMP"], "release-source.json").write_text(json.dumps(value, indent=2) + "\n")
           PY
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.22.0'
+      - name: Select the version and preparation or acceptance route
+        id: version
+        env:
+          SELECTED_SOURCE: ${{ steps.source.outputs.sha }}
+          PYTHON_WHEEL_COHORT: ${{ inputs.python-wheel-cohort }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SELECTED_SOURCE"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {appendFileSync, readFileSync} from 'node:fs';
+          import {releaseVersion} from './scripts/release-version.mts';
+          const {GITHUB_SHA, GITHUB_EVENT_NAME, GITHUB_OUTPUT, SELECTED_SOURCE, PYTHON_WHEEL_COHORT} = process.env;
+          const read = path => JSON.parse(readFileSync(path, 'utf8'));
+          const cohort = read('release/client-cohort.json');
+          const {version, line, prerelease} = releaseVersion(cohort.packageVersion);
+          assert(line === '0.0' && !prerelease, 'Select an exact stable release on the 0.0 line');
+          let mode = 'acceptance';
+          if (version === '0.0.3') {
+            assert.equal(read('package.json').version, version, 'Ordinary wheel and release candidate versions differ');
+            assert.deepEqual(read(`release/${version}/node-cohort.json`), cohort);
+            assert.deepEqual(read(`release/${version}/native-cli-cohort.json`), {
+              packageVersion: version, registry: cohort.registry, access: cohort.access, tag: cohort.tag});
+            assert.match(cohort.tag, /^[a-z][a-z0-9.-]*$/u);
+            assert(cohort.tag !== 'latest' && !/^release-[0-9]+\.[0-9]+$/u.test(cohort.tag),
+              'Select the reviewed staging tag');
+            if (GITHUB_EVENT_NAME === 'pull_request') {
+              assert(!PYTHON_WHEEL_COHORT, 'A pull request only prepares the candidate source');
+              mode = 'preparation';
+            } else {
+              assert(GITHUB_EVENT_NAME === 'workflow_dispatch' && SELECTED_SOURCE === GITHUB_SHA,
+                'Select the fixed candidate source ref');
+              assert(PYTHON_WHEEL_COHORT?.trim(), 'Both same-source ordinary Python wheel artifacts are required');
+            }
+          } else {
+            assert.equal(cohort.tag, 'latest');
+            assert(!PYTHON_WHEEL_COHORT, 'The paired Python release input is for v0.0.3');
+          }
+          appendFileSync(GITHUB_OUTPUT, `package-version=${version}\nmode=${mode}\nnpm-tag=${cohort.tag}\n`);
+          JS
+      - name: Prepare the selected release verification tools
+        if: ${{ steps.version.outputs.package-version == '0.0.3' && steps.version.outputs.mode == 'acceptance' }}
+        run: npm ci
+      - name: Authenticate the ordinary wheel producers before release construction
+        if: ${{ steps.version.outputs.package-version == '0.0.3' && steps.version.outputs.mode == 'acceptance' }}
+        id: python-producers
+        env:
+          SELECTED_SOURCE: ${{ steps.source.outputs.sha }}
+          PYTHON_WHEEL_COHORT: ${{ inputs.python-wheel-cohort }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/ordinary-operation-packages.mjs admit-python-wheel-pair "$SELECTED_SOURCE" > "$RUNNER_TEMP/python-wheel-producers.json"
+          digest="$(sha256sum "$RUNNER_TEMP/python-wheel-producers.json" | cut -d ' ' -f 1)"
+          printf 'sha256=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+      - name: Retain authenticated ordinary wheel producer identities
+        if: ${{ steps.version.outputs.package-version == '0.0.3' && steps.version.outputs.mode == 'acceptance' }}
+        id: retain-python-producers
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: python-wheel-producers-${{ steps.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-wheel-producers.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain the original candidate identity
+        if: ${{ always() && steps.source.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-source-${{ steps.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -55,6 +135,7 @@ jobs:
 
   node-native:
     needs: [source]
+    if: ${{ needs.source.outputs.mode == 'acceptance' }}
     name: Node native input (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
@@ -126,12 +207,18 @@ jobs:
       artifact-id: ${{ steps.artifact.outputs.artifact-id }}
       artifact-digest: ${{ steps.artifact.outputs.artifact-digest }}
       manifest-sha256: ${{ steps.release.outputs.manifest-sha256 }}
+    env:
+      SELECTED_VERSION: ${{ needs.source.outputs.package-version }}
+      SELECTED_NPM_TAG: ${{ needs.source.outputs.npm-tag }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
+        with:
+          # A release candidate compiles its selected source itself.
+          reuse-typescript-emit: 'false'
       - name: Download the exact same-run Darwin input
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -153,12 +240,13 @@ jobs:
           import {readFileSync, writeFileSync, appendFileSync} from 'node:fs';
           import {join} from 'node:path';
           const cohort = JSON.parse(readFileSync('release/client-cohort.json'));
-          assert.equal(cohort.packageVersion, '0.0.2'); assert.equal(cohort.tag, 'latest');
+          assert.equal(cohort.packageVersion, process.env.SELECTED_VERSION);
+          assert.equal(cohort.tag, process.env.SELECTED_NPM_TAG);
           const root = join(process.env.RUNNER_TEMP, 'node-native-inputs');
           const inputs = ['darwin/native-input.json', 'linux/native-input.json'].map(path => {
             const bytes = readFileSync(join(root, path)), value = JSON.parse(bytes);
             assert.equal(value.source.revision, process.env.CANDIDATE_SHA);
-            assert.equal(value.source.packageVersion, '0.0.2');
+            assert.equal(value.source.packageVersion, process.env.SELECTED_VERSION);
             return {path, sha256: createHash('sha256').update(bytes).digest('hex')};
           });
           const bytes = Buffer.from(JSON.stringify({version: 'actql-node-directory-native-selection/0.1', inputs}, null, 2) + '\n');
@@ -173,7 +261,7 @@ jobs:
       - name: Prepare and verify the fixed four public release archives
         id: release
         run: |
-          node scripts/package-release.mjs prepare "$RUNNER_TEMP/node-release-rc" release/0.0.2/node-cohort.json
+          node scripts/package-release.mjs prepare "$RUNNER_TEMP/node-release-rc" "release/$SELECTED_VERSION/node-cohort.json"
           node scripts/package-release.mjs verify "$RUNNER_TEMP/node-release-rc"
           node --input-type=module - <<'JS'
           import {createHash} from 'node:crypto';
@@ -194,10 +282,10 @@ jobs:
           name: node-release-rc-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/node-release-rc/release.json
-            ${{ runner.temp }}/node-release-rc/actql-client-wire-0.0.2.tgz
-            ${{ runner.temp }}/node-release-rc/actql-sdk-0.0.2.tgz
-            ${{ runner.temp }}/node-release-rc/actql-local-node-0.0.2.tgz
-            ${{ runner.temp }}/node-release-rc/actql-node-0.0.2.tgz
+            ${{ runner.temp }}/node-release-rc/actql-client-wire-${{ needs.source.outputs.package-version }}.tgz
+            ${{ runner.temp }}/node-release-rc/actql-sdk-${{ needs.source.outputs.package-version }}.tgz
+            ${{ runner.temp }}/node-release-rc/actql-local-node-${{ needs.source.outputs.package-version }}.tgz
+            ${{ runner.temp }}/node-release-rc/actql-node-${{ needs.source.outputs.package-version }}.tgz
             ${{ runner.temp }}/node-release-rc/development/packed-client-packages.json
             ${{ runner.temp }}/node-release-rc/development/actql-client-wire-0.0.0-development.tgz
             ${{ runner.temp }}/node-release-rc/development/actql-sdk-0.0.0-development.tgz
@@ -269,6 +357,7 @@ jobs:
       - name: Bind the consumer to the original release manifest
         env:
           CANDIDATE_SHA: ${{ needs.source.outputs.sha }}
+          PACKAGE_VERSION: ${{ needs.source.outputs.package-version }}
           MANIFEST_SHA256: ${{ needs.node-packages.outputs.manifest-sha256 }}
         run: |
           node --input-type=module - <<'JS'
@@ -278,7 +367,9 @@ jobs:
           import {join} from 'node:path';
           const bytes = readFileSync(join(process.env.RUNNER_TEMP, 'node-release-input/node-release-rc/release.json'));
           assert.equal(createHash('sha256').update(bytes).digest('hex'), process.env.MANIFEST_SHA256);
-          assert.equal(JSON.parse(bytes).sourceSha, process.env.CANDIDATE_SHA);
+          const manifest = JSON.parse(bytes);
+          assert.equal(manifest.sourceSha, process.env.CANDIDATE_SHA);
+          assert.equal(manifest.cohort.packageVersion, process.env.PACKAGE_VERSION);
           JS
       - name: Select the existing locked Table fixture interpreter
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -291,7 +382,12 @@ jobs:
       - name: Test the original public README and File inventory lifecycles
         env:
           ACTQL_TABLE_PYTHON: ${{ runner.temp }}/readme-table-python/bin/python
-        run: node scripts/test-package-release-readme.mjs "$RUNNER_TEMP/node-release-input/node-release-rc" "$RUNNER_TEMP/node-readme-receipt.json"
+          ACTQL_EXPECTED_RC_NODE_VERSION: ${{ needs.source.outputs.package-version }}
+        run: |
+          : "${ACTQL_EXPECTED_RC_NODE_VERSION:?Missing authenticated RC Node version}"
+          export ACTQL_TEST_NPM_CACHE="$RUNNER_TEMP/node-readme-transport-cache"
+          node scripts/prepare-packed-client-install-cache.mjs "$ACTQL_TEST_NPM_CACHE"
+          node scripts/test-package-release-readme.mjs "$RUNNER_TEMP/node-release-input/node-release-rc" "$RUNNER_TEMP/node-readme-receipt.json"
       - name: Preserve actual receipts, failures and original fixture observations
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -331,6 +427,7 @@ jobs:
 # https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md
   native-production:
     needs: [source]
+    if: ${{ needs.source.outputs.mode == 'acceptance' }}
     name: Native normal producer (${{ matrix.platform }})
     strategy:
       fail-fast: false
@@ -351,6 +448,8 @@ jobs:
       NODE_AUTH_TOKEN: ''
       PYTHONDONTWRITEBYTECODE: '1'
       SELECTED_SOURCE: ${{ needs.source.outputs.sha }}
+      SELECTED_VERSION: ${{ needs.source.outputs.package-version }}
+      SELECTED_NPM_TAG: ${{ needs.source.outputs.npm-tag }}
       SELECTED_PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -359,6 +458,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
         with:
+          # A release candidate compiles its selected source itself.
+          reuse-typescript-emit: 'false'
           python: 'true'
       - name: Require exact clean selected source and version
         shell: bash
@@ -371,8 +472,8 @@ jobs:
           import assert from 'node:assert/strict';
           import {readFileSync} from 'node:fs';
           assert.match(process.env.SELECTED_SOURCE, /^[a-f0-9]{40}$/u);
-          const cohort = JSON.parse(readFileSync('release/0.0.2/native-cli-cohort.json'));
-          assert.deepEqual(cohort, {packageVersion:'0.0.2',registry:'https://registry.npmjs.org/',access:'public',tag:'latest'});
+          const cohort = JSON.parse(readFileSync(`release/${process.env.SELECTED_VERSION}/native-cli-cohort.json`));
+          assert.deepEqual(cohort, {packageVersion:process.env.SELECTED_VERSION,registry:'https://registry.npmjs.org/',access:'public',tag:process.env.SELECTED_NPM_TAG});
           NODE
       - name: Install the selected normal Linux compiler
         if: matrix.platform == 'linux-x64-gnu'
@@ -458,7 +559,7 @@ jobs:
               with (inputs / name).open('xb') as stream:
                   stream.write(data)
               observed.append({'file': name, 'url': original['url'], 'bytes': len(data), 'sha256': original['sha256']})
-          host = {'source': os.environ['SELECTED_SOURCE'], 'platform': platform, 'packageVersion': '0.0.2',
+          host = {'source': os.environ['SELECTED_SOURCE'], 'platform': platform, 'packageVersion': os.environ['SELECTED_VERSION'],
                   'runId': os.environ['GITHUB_RUN_ID'], 'attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'inputs': observed}
           if platform == 'darwin-arm64':
               host['observedHostProductVersion'] = subprocess.check_output(['sw_vers','-productVersion'], text=True).strip()
@@ -487,7 +588,7 @@ jobs:
             --source "$SELECTED_SOURCE" "${selected[@]}" \
             --make "$(tool make)" --perl "$(tool perl)" --gpg "$(tool gpg)" --gpgv "$(tool gpgv)" \
             --model-resolver --destination "$output/model-http" --seconds 1200 --tls-jobs 2
-      - name: Produce the exact normal Linux Local artifact with compiled 0.0.2
+      - name: Produce the exact normal Linux Local artifact with the selected compiled version
         if: matrix.platform == 'linux-x64-gnu'
         timeout-minutes: 40
         shell: bash
@@ -495,7 +596,7 @@ jobs:
           test "$(node -p 'process.platform+"/"+process.arch')" = linux/x64
           test -x /usr/bin/clang-19
           node scripts/produce-native-cli-linux-local.mjs \
-            --source "$SELECTED_SOURCE" --package-version 0.0.2 \
+            --source "$SELECTED_SOURCE" --package-version "$SELECTED_VERSION" \
             --output "$RUNNER_TEMP/native-release-linux-x64-gnu/production" \
             --clang "$(realpath /usr/bin/clang-19)" \
             --sqlite-archive "$RUNNER_TEMP/native-release-linux-x64-gnu/inputs/sqlite.zip" \
@@ -504,13 +605,13 @@ jobs:
             --model-http-preparation "$RUNNER_TEMP/native-release-linux-x64-gnu/model-http/preparation.json" \
             --component-seconds 300 --compile-seconds 1800 \
             2>&1 | tee "$RUNNER_TEMP/native-release-linux-x64-gnu/producer.log"
-      - name: Produce the exact normal Darwin Local artifact with compiled 0.0.2
+      - name: Produce the exact normal Darwin Local artifact with the selected compiled version
         if: matrix.platform == 'darwin-arm64'
         timeout-minutes: 60
         shell: bash
         run: |
           node scripts/produce-native-cli-darwin-local.mjs \
-            --source "$SELECTED_SOURCE" --package-version 0.0.2 \
+            --source "$SELECTED_SOURCE" --package-version "$SELECTED_VERSION" \
             --output "$RUNNER_TEMP/native-release-darwin-arm64/production" \
             --clang "$SELECTED_DARWIN_CLANG" --sdk "$SELECTED_DARWIN_SDK" \
             --sqlite-archive "$RUNNER_TEMP/native-release-darwin-arm64/inputs/sqlite.zip" \
@@ -530,7 +631,7 @@ jobs:
           import {admitNativeArtifact, requireNativePackageVersion} from './scripts/native-cli-artifact-reader.mjs';
           const p = process.env.SELECTED_PLATFORM, root = join(process.env.RUNNER_TEMP,'native-release-'+p);
           const artifact = join(root,'production/artifact');
-          const record = requireNativePackageVersion(await admitNativeArtifact(artifact,process.env.SELECTED_SOURCE),'0.0.2');
+          const record = requireNativePackageVersion(await admitNativeArtifact(artifact,process.env.SELECTED_SOURCE),process.env.SELECTED_VERSION);
           assert.equal(record.platform,p); assert(record.localRuntime);
           const retained = join(root,'transport/native-originals'); await mkdir(retained,{recursive:true});
           const target = join(retained,'production/artifact');
@@ -564,7 +665,7 @@ jobs:
           }
           await walk(retained);
           await writeFile(join(retained,'transport.json'),JSON.stringify({source:process.env.SELECTED_SOURCE,platform:p,
-            packageVersion:'0.0.2',runId:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT,
+            packageVersion:process.env.SELECTED_VERSION,runId:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT,
             abi:record.abi,testedHost:record.testedHost,files},null,2)+'\n',{flag:'wx'});
           NODE
           # Tar is only the mode-preserving transport envelope, never a new
@@ -621,6 +722,8 @@ jobs:
       NPM_TOKEN: ''
       NODE_AUTH_TOKEN: ''
       SELECTED_SOURCE: ${{ needs.source.outputs.sha }}
+      SELECTED_VERSION: ${{ needs.source.outputs.package-version }}
+      SELECTED_NPM_TAG: ${{ needs.source.outputs.npm-tag }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -628,6 +731,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
         with:
+          # A release candidate compiles its selected source itself.
+          reuse-typescript-emit: 'false'
           python: 'true'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -653,26 +758,26 @@ jobs:
             const root=await unpack(join(base,'download-'+short,'native-originals.tar.gz'),join(base,short),{rootName:'native-originals'});
             const transport=JSON.parse(await readFile(join(root,'transport.json')));
             assert.equal(transport.source,process.env.SELECTED_SOURCE);assert.equal(transport.platform,platform);
-            assert.equal(transport.packageVersion,'0.0.2');assert.equal(transport.runId,process.env.GITHUB_RUN_ID);
+            assert.equal(transport.packageVersion,process.env.SELECTED_VERSION);assert.equal(transport.runId,process.env.GITHUB_RUN_ID);
             assert.equal(transport.attempt,process.env.GITHUB_RUN_ATTEMPT);
             for(const file of transport.files){
               const path=join(root,file.path),bytes=await readFile(path);
               assert.equal(bytes.length,file.bytes);assert.equal((await stat(path)).mode&0o777,file.mode);
               assert.equal(createHash('sha256').update(bytes).digest('hex'),file.sha256);
             }
-            const original=requireNativePackageVersion(await admitNativeArtifact(join(root,'production/artifact'),process.env.SELECTED_SOURCE),'0.0.2');
+            const original=requireNativePackageVersion(await admitNativeArtifact(join(root,'production/artifact'),process.env.SELECTED_SOURCE),process.env.SELECTED_VERSION);
             assert.equal(original.platform,platform);assert(original.localRuntime);
           }
           NODE
           node scripts/native-cli-release.mjs prepare-local "$RUNNER_TEMP/native-joint/release" \
-            release/0.0.2/native-cli-cohort.json \
+            "release/$SELECTED_VERSION/native-cli-cohort.json" \
             "$RUNNER_TEMP/native-joint/linux/native-originals/production/artifact" \
             "$RUNNER_TEMP/native-joint/darwin/native-originals/production/artifact"
           node scripts/native-cli-release.mjs verify "$RUNNER_TEMP/native-joint/release"
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
           const value=JSON.parse(await readFile(process.env.RUNNER_TEMP+'/native-joint/release/release.json'));
-          assert.equal(value.sourceSha,process.env.SELECTED_SOURCE);assert.equal(value.cohort.packageVersion,'0.0.2');
+          assert.equal(value.sourceSha,process.env.SELECTED_SOURCE);assert.equal(value.cohort.packageVersion,process.env.SELECTED_VERSION);
           assert.deepEqual(Object.keys(value.platforms).sort(),['darwin-arm64','linux-x64-gnu']);
           assert.deepEqual(value.packages.map(row=>row.name).sort(),['@actql/cli-darwin-arm64','@actql/cli-linux-x64-gnu','actql']);
           NODE
@@ -689,12 +794,12 @@ jobs:
         id: artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: native-public-0.0.2-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: native-public-${{ needs.source.outputs.package-version }}-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/native-joint/release/release.json
-            ${{ runner.temp }}/native-joint/release/actql-cli-linux-x64-gnu-0.0.2.tgz
-            ${{ runner.temp }}/native-joint/release/actql-cli-darwin-arm64-0.0.2.tgz
-            ${{ runner.temp }}/native-joint/release/actql-0.0.2.tgz
+            ${{ runner.temp }}/native-joint/release/actql-cli-linux-x64-gnu-${{ needs.source.outputs.package-version }}.tgz
+            ${{ runner.temp }}/native-joint/release/actql-cli-darwin-arm64-${{ needs.source.outputs.package-version }}.tgz
+            ${{ runner.temp }}/native-joint/release/actql-${{ needs.source.outputs.package-version }}.tgz
           if-no-files-found: error
           retention-days: 14
 
@@ -720,6 +825,8 @@ jobs:
       NPM_TOKEN: ''
       NODE_AUTH_TOKEN: ''
       SELECTED_SOURCE: ${{ needs.source.outputs.sha }}
+      SELECTED_VERSION: ${{ needs.source.outputs.package-version }}
+      SELECTED_NPM_TAG: ${{ needs.source.outputs.npm-tag }}
       SELECTED_PLATFORM: ${{ matrix.platform }}
       ACTQL_TEST_PRESERVE_SCRATCH: '1'
     steps:
@@ -729,6 +836,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
         with:
+          # A release candidate compiles its selected source itself.
+          reuse-typescript-emit: 'false'
           python: 'true'
       - name: Require the exact joint Native artifact ID
         env:
@@ -855,7 +964,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: native-installed-${{ matrix.platform }}-0.0.2-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: native-installed-${{ matrix.platform }}-${{ needs.source.outputs.package-version }}-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/native-installed/release/*.json
             ${{ runner.temp }}/native-installed/release/approval-*.txt
@@ -870,9 +979,368 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  python-ordinary:
+    name: Python ordinary release consumer (${{ matrix.platform }})
+    needs: [source, node-packages, native-packages]
+    if: ${{ needs.source.outputs.package-version == '0.0.3' && needs.source.outputs.mode == 'acceptance' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-24.04
+          - platform: darwin-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    env:
+      SELECTED_SOURCE: ${{ needs.source.outputs.sha }}
+      SELECTED_VERSION: ${{ needs.source.outputs.package-version }}
+      SELECTED_PLATFORM: ${{ matrix.platform }}
+      PRODUCERS_SHA256: ${{ needs.source.outputs.python-producers-sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.22.0'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Prepare the exact ordinary consumer source
+        run: |
+          test "$(git rev-parse HEAD)" = "$SELECTED_SOURCE"
+          npm ci
+      - name: Retrieve the authenticated wheel producer receipt
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.source.outputs.python-producers-artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/python-rc
+      - name: Verify and extract the selected original platform wheels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          asset="$(node --input-type=module - "$rc/python-wheel-producers.json" <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {readFileSync} from 'node:fs';
+          const {PRODUCERS_SHA256, SELECTED_SOURCE, SELECTED_PLATFORM} = process.env;
+          const bytes = readFileSync(process.argv[2]);
+          assert.equal(createHash('sha256').update(bytes).digest('hex'), PRODUCERS_SHA256);
+          const receipt = JSON.parse(bytes);
+          assert.equal(receipt.sourceSha, SELECTED_SOURCE);
+          const selected = receipt.producers.filter(producer => producer.platform === SELECTED_PLATFORM);
+          assert.equal(selected.length, 1);
+          assert.match(selected[0].artifactId, /^[1-9][0-9]*$/u);
+          process.stdout.write(selected[0].artifactId);
+          JS
+          )"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$asset/zip" > "$rc/wheels.zip"
+          node scripts/ordinary-operation-packages.mjs extract-python-wheel-pair-member \
+            "$SELECTED_SOURCE" "$SELECTED_PLATFORM" "$SELECTED_VERSION" "$rc/python-wheel-producers.json" \
+            "$PRODUCERS_SHA256" "$rc/wheels.zip" "$rc/packages" > "$rc/archive.json"
+      - name: Install the ordinary cohort and verify the exact original dependency resolution
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          python3 -E -s -B scripts/ordinary-python-consumer.py \
+            --cohort "$rc/packages/cohort" --source "$SELECTED_SOURCE" --expected-version "$SELECTED_VERSION" \
+            --destination "$rc/consumer" --producer-report "$rc/packages/pip-report.json" > "$rc/consumer.json"
+      - name: Check short public operations on the original installed Python cohort
+        timeout-minutes: 5
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          node scripts/python-release-cold-archive.mjs preflight \
+            "$rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM" > "$rc/public-short-result.json"
+      - name: Retrieve the two original RC companion archives
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NODE_ARTIFACT_ID: ${{ needs.node-packages.outputs.artifact-id }}
+          NATIVE_ARTIFACT_ID: ${{ needs.native-packages.outputs.artifact-id }}
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          if ! [[ "$NODE_ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$NATIVE_ARTIFACT_ID" =~ ^[1-9][0-9]*$ &&
+              "$NODE_ARTIFACT_ID" != "$NATIVE_ARTIFACT_ID" ]]; then
+            echo "Expected two distinct original RC companion artifact IDs" >&2
+            exit 1
+          fi
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$NODE_ARTIFACT_ID/zip" > "$rc/node-release.zip"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE_ARTIFACT_ID/zip" > "$rc/native-release.zip"
+      - name: Stage the exact RC companion packages with this installed wheel cohort
+        timeout-minutes: 5
+        env:
+          NODE_ARTIFACT_ID: ${{ needs.node-packages.outputs.artifact-id }}
+          NODE_ARTIFACT_DIGEST: ${{ needs.node-packages.outputs.artifact-digest }}
+          NODE_MANIFEST_SHA256: ${{ needs.node-packages.outputs.manifest-sha256 }}
+          NATIVE_ARTIFACT_ID: ${{ needs.native-packages.outputs.artifact-id }}
+          NATIVE_ARTIFACT_DIGEST: ${{ needs.native-packages.outputs.artifact-digest }}
+          NATIVE_MANIFEST_SHA256: ${{ needs.native-packages.outputs.manifest-sha256 }}
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          node scripts/python-release-cold-archive.mjs stage-parity \
+            "$rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM" > "$rc/parity-stage-result.json"
+      - name: Verify SELECT 1 and Saved across the three original release packages
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          custody="$(node -e 'const {custodySha256}=require(process.argv[1]); if (!/^[a-f0-9]{64}$/.test(custodySha256 || "")) process.exit(1); process.stdout.write(custodySha256)' "$rc/parity-stage-result.json")"
+          export ACTQL_TEST_NPM_CACHE="$RUNNER_TEMP/python-rc-parity-transport-cache"
+          node scripts/prepare-packed-client-install-cache.mjs "$ACTQL_TEST_NPM_CACHE"
+          node scripts/ordinary-consumer-parity.mjs "$SELECTED_SOURCE" "$rc/parity-stage/staging.json" \
+            "$custody" "$rc/public-parity" --release-parity
+      - name: Record retained Python Status and Result controls
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          node scripts/python-release-cold-archive.mjs start-controls \
+            "$rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM" > "$rc/sqlite-control-start-result.json"
+          start_sha="$(node --input-type=module - "$rc/sqlite-control-start-result.json" <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const {startSha256} = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          assert.match(startSha256, /^[0-9a-f]{64}$/u);
+          process.stdout.write(startSha256);
+          JS
+          )"
+          node scripts/python-release-cold-archive.mjs status-control \
+            "$rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM" "$start_sha" > "$rc/sqlite-status-control-result.json"
+          for operation in warm-status warm-result; do
+            node scripts/python-release-cold-archive.mjs retained-policy \
+              "$rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM" "$operation" "$start_sha" > "$rc/sqlite-$operation-policy-result.json"
+          done
+      - name: Record original Saved reopen, publication reply loss and Saved continuation
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          status=0
+          for operation in cold-existing warm-select warm-result; do
+            node scripts/python-release-cold-archive.mjs boundary \
+              "$rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM" "$operation" \
+              > "$rc/$operation-boundary-result.json" || status=1
+          done
+          exit "$status"
+      - name: Record Journal row transfer and public Saved streaming
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          status=0
+          for diagnostic in journal-row-transport public-saved-stream; do
+            node scripts/python-release-cold-archive.mjs transport \
+              "$rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM" "$diagnostic" \
+              > "$rc/$diagnostic-result.json" || status=1
+          done
+          exit "$status"
+      - name: Record physical SQLite reads over Saved Run history
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          node scripts/python-release-cold-archive.mjs saved-run-history \
+            "$rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM" > "$rc/saved-run-history-result.json"
+      - name: Freeze the approved Python SQLite comparison
+        id: freeze-sqlite
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          node scripts/operation-performance.mjs --freeze-python-sqlite-profile "$rc/parity-stage/staging.json" \
+            --platform "$SELECTED_PLATFORM" --sqlite-controls "$rc/sqlite-controls" --output "$rc/sqlite-profile.json"
+          read -r profile_sha start_sha < <(node --input-type=module -e '
+            import {createHash} from "node:crypto";
+            import {readFileSync} from "node:fs";
+            console.log(process.argv.slice(1).map(file => createHash("sha256").update(readFileSync(file)).digest("hex")).join(" "));
+          ' "$rc/sqlite-profile.json" "$rc/sqlite-controls/collection-start.json")
+          node scripts/python-release-cold-archive.mjs freeze-controls \
+            "$rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM" "$profile_sha" "$start_sha"
+          printf 'profile-sha256=%s\n' "$profile_sha" >> "$GITHUB_OUTPUT"
+      - name: Collect and assess original Python release measurements
+        env:
+          SQLITE_PROFILE_SHA256: ${{ steps.freeze-sqlite.outputs.profile-sha256 }}
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          for name in reopen publication-reply-loss saved-continuation; do
+            if ! test -s "$rc/diagnostic-$name/diagnostics.json"; then
+              echo "Missing original Python diagnostic report: $name" >&2
+              exit 1
+            fi
+          done
+          collection_status=0
+          node scripts/python-release-cold-archive.mjs collect \
+            "$rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM" "$SQLITE_PROFILE_SHA256" \
+            > "$rc/collection-execution.json" || collection_status=$?
+          test -s "$rc/collection-execution.json"
+          for binding in cold-existing:reopen warm-select:publication-reply-loss warm-result:saved-continuation; do
+            destination="$rc/measurements/${binding%%:*}"
+            if test -d "$destination"; then
+              test ! -e "$destination/diagnostics.json"
+              cp "$rc/diagnostic-${binding#*:}/diagnostics.json" "$destination/diagnostics.json"
+            fi
+          done
+          node scripts/operation-performance.mjs --python-release "$rc/parity-stage/staging.json" \
+            --platform "$SELECTED_PLATFORM" --measurements "$rc/measurements" --sqlite-controls "$rc/sqlite-controls" \
+            --sqlite-profile "$rc/sqlite-profile.json" --sqlite-profile-sha256 "$SQLITE_PROFILE_SHA256" \
+            --saved-run-history "$rc/diagnostic-saved-run-history" --output "$rc/assessment.json"
+          test "$collection_status" -eq 0
+      - name: Seal the verified Python release originals
+        run: |
+          node scripts/python-release-cold-archive.mjs seal \
+            "$RUNNER_TEMP/python-rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM"
+      - name: Retain ordinary installation evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: python-release-install-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/python-rc/python-wheel-producers.json
+            ${{ runner.temp }}/python-rc/archive.json
+            ${{ runner.temp }}/python-rc/consumer.json
+            ${{ runner.temp }}/python-rc/consumer/pip-report.json
+            ${{ runner.temp }}/python-rc/packages/acceptance.json
+            ${{ runner.temp }}/python-rc/packages/pip-report.json
+            ${{ runner.temp }}/python-rc/packages/cohort/cohort.json
+            ${{ runner.temp }}/python-rc/packages/sync-cancellation-initial.stdout
+            ${{ runner.temp }}/python-rc/packages/sync-cancellation-resume.stdout
+            ${{ runner.temp }}/python-rc/packages/async-cancellation-initial.stdout
+            ${{ runner.temp }}/python-rc/packages/async-cancellation-resume.stdout
+            ${{ runner.temp }}/python-rc/public-short-result.json
+            ${{ runner.temp }}/python-rc/parity-stage-result.json
+            ${{ runner.temp }}/python-rc/public-parity/release-parity.json
+            ${{ runner.temp }}/python-rc/parity-stage/custody.json
+            ${{ runner.temp }}/python-rc/parity-stage/staging.json
+            ${{ runner.temp }}/python-rc/parity-stage/node/release.json
+            ${{ runner.temp }}/python-rc/parity-stage/native/release.json
+            ${{ runner.temp }}/python-rc/sqlite-control-start-result.json
+            ${{ runner.temp }}/python-rc/sqlite-status-control-result.json
+            ${{ runner.temp }}/python-rc/sqlite-warm-status-policy-result.json
+            ${{ runner.temp }}/python-rc/sqlite-warm-result-policy-result.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/collection-start.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/canonical-status-control.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/control-child.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/control.command.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/control.stdout
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/control.stderr
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/policy.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-result/policy.json
+            ${{ runner.temp }}/python-rc/*-boundary-result.json
+            ${{ runner.temp }}/python-rc/journal-row-transport-result.json
+            ${{ runner.temp }}/python-rc/public-saved-stream-result.json
+            ${{ runner.temp }}/python-rc/saved-run-history-result.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/history-attempt.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/history-observation.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.stderr
+            ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/observation.json
+            ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/journal-row-transport.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/journal-row-transport.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/journal-row-transport.stderr
+            ${{ runner.temp }}/python-rc/diagnostic-public-saved-stream/attempt.json
+            ${{ runner.temp }}/python-rc/diagnostic-public-saved-stream/observation.json
+            ${{ runner.temp }}/python-rc/diagnostic-public-saved-stream/public-saved-stream.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-public-saved-stream/public-saved-stream.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-public-saved-stream/public-saved-stream.stderr
+            ${{ runner.temp }}/python-rc/diagnostic-reopen/diagnostics.json
+            ${{ runner.temp }}/python-rc/diagnostic-reopen/measurements.json
+            ${{ runner.temp }}/python-rc/diagnostic-reopen/*-child.json
+            ${{ runner.temp }}/python-rc/diagnostic-reopen/*-config.json
+            ${{ runner.temp }}/python-rc/diagnostic-reopen/*.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-publication-reply-loss/diagnostics.json
+            ${{ runner.temp }}/python-rc/diagnostic-publication-reply-loss/publication-reply-loss.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-publication-reply-loss/publication-reply-loss.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-publication-reply-loss/publication-reply-loss.stderr
+            ${{ runner.temp }}/python-rc/diagnostic-saved-continuation/diagnostics.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-continuation/saved-continuation.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-continuation/saved-continuation.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-saved-continuation/saved-continuation.stderr
+            ${{ runner.temp }}/python-rc/sqlite-profile.json
+            ${{ runner.temp }}/python-rc/sqlite-profile-freeze.json
+            ${{ runner.temp }}/python-rc/collection-execution.json
+            ${{ runner.temp }}/python-rc/first-failed-operation.txt
+            ${{ runner.temp }}/python-rc/active-operation.txt
+            ${{ runner.temp }}/python-rc/assessment.json
+            ${{ runner.temp }}/python-rc/measurements/*/measurements.json
+            ${{ runner.temp }}/python-rc/measurements/*/diagnostics.json
+            ${{ runner.temp }}/python-rc/measurements/*/*-child.json
+            ${{ runner.temp }}/python-rc/measurements/*/*-config.json
+            ${{ runner.temp }}/python-rc/measurements/*/*.command.json
+            ${{ runner.temp }}/python-rc/measurements/*/0-samples.jsonl
+            ${{ runner.temp }}/python-rc/measurements/*/*.stdout
+            ${{ runner.temp }}/python-rc/measurements/*/*.stderr
+            ${{ runner.temp }}/python-rc/public-short/active-operation.txt
+            ${{ runner.temp }}/python-rc/public-short/*/measurements.json
+            ${{ runner.temp }}/python-rc/public-short/*/*-child.json
+            ${{ runner.temp }}/python-rc/public-short/*/*-config.json
+            ${{ runner.temp }}/python-rc/public-short/*/*.command.json
+            ${{ runner.temp }}/python-rc/public-short/*/*.stdout
+            ${{ runner.temp }}/python-rc/public-short/*/*.stderr
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original Python Gate B evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: python-release-rc-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/python-rc/cold-originals.json
+            ${{ runner.temp }}/python-rc/assessment.json
+            ${{ runner.temp }}/python-rc/python-wheel-producers.json
+            ${{ runner.temp }}/python-rc/archive.json
+            ${{ runner.temp }}/python-rc/consumer.json
+            ${{ runner.temp }}/python-rc/consumer/pip-report.json
+            ${{ runner.temp }}/python-rc/packages/acceptance.json
+            ${{ runner.temp }}/python-rc/packages/pip-report.json
+            ${{ runner.temp }}/python-rc/packages/cohort/cohort.json
+            ${{ runner.temp }}/python-rc/packages/*-cancellation-initial.stdout
+            ${{ runner.temp }}/python-rc/packages/*-cancellation-resume.stdout
+            ${{ runner.temp }}/python-rc/public-parity/release-parity.json
+            ${{ runner.temp }}/python-rc/parity-stage-result.json
+            ${{ runner.temp }}/python-rc/parity-stage/custody.json
+            ${{ runner.temp }}/python-rc/parity-stage/staging.json
+            ${{ runner.temp }}/python-rc/parity-stage/node/release.json
+            ${{ runner.temp }}/python-rc/parity-stage/native/release.json
+            ${{ runner.temp }}/python-rc/sqlite-profile.json
+            ${{ runner.temp }}/python-rc/sqlite-profile-freeze.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/collection-start.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/collection.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/*/physical-owner-replay.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/canonical-status-control.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/control-child.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/control.command.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/control.stdout
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/control.stderr
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-status/policy.json
+            ${{ runner.temp }}/python-rc/sqlite-controls/warm-result/policy.json
+            ${{ runner.temp }}/python-rc/measurements/*/measurements.json
+            ${{ runner.temp }}/python-rc/measurements/*/diagnostics.json
+            ${{ runner.temp }}/python-rc/measurements/*/*-child.json
+            ${{ runner.temp }}/python-rc/measurements/*/*-config.json
+            ${{ runner.temp }}/python-rc/measurements/*/*.command.json
+            ${{ runner.temp }}/python-rc/measurements/*/0-samples.jsonl
+            ${{ runner.temp }}/python-rc/diagnostic-reopen/measurements.json
+            ${{ runner.temp }}/python-rc/diagnostic-reopen/*-child.json
+            ${{ runner.temp }}/python-rc/diagnostic-reopen/*-config.json
+            ${{ runner.temp }}/python-rc/diagnostic-reopen/*.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-publication-reply-loss/publication-reply-loss.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-publication-reply-loss/publication-reply-loss.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-publication-reply-loss/publication-reply-loss.stderr
+            ${{ runner.temp }}/python-rc/diagnostic-saved-continuation/saved-continuation.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-continuation/saved-continuation.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-saved-continuation/saved-continuation.stderr
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/history-attempt.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/history-observation.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.stderr
+            ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/observation.json
+            ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/journal-row-transport.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/journal-row-transport.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/journal-row-transport.stderr
+            ${{ runner.temp }}/python-rc/diagnostic-public-saved-stream/attempt.json
+            ${{ runner.temp }}/python-rc/diagnostic-public-saved-stream/observation.json
+            ${{ runner.temp }}/python-rc/diagnostic-public-saved-stream/public-saved-stream.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-public-saved-stream/public-saved-stream.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-public-saved-stream/public-saved-stream.stderr
+          if-no-files-found: error
+          retention-days: 14
+
   release-check:
-    needs: [source, node-check, native-check]
-    if: ${{ always() && needs.source.result != 'skipped' }}
+    needs: [source, node-check, native-check, node-packages, native-packages, python-ordinary]
+    if: ${{ always() && needs.source.result != 'skipped' && (needs.source.result != 'success' || needs.source.outputs.mode != 'preparation') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -881,12 +1349,74 @@ jobs:
           SOURCE_RESULT: ${{ needs.source.result }}
           NODE_RESULT: ${{ needs.node-check.result }}
           NATIVE_RESULT: ${{ needs.native-check.result }}
+          NODE_PACKAGES_RESULT: ${{ needs.node-packages.result }}
+          NATIVE_PACKAGES_RESULT: ${{ needs.native-packages.result }}
+          PYTHON_RESULT: ${{ needs.python-ordinary.result }}
+          SELECTED_VERSION: ${{ needs.source.outputs.package-version }}
         run: |
           node -e '
-            for (const name of ["SOURCE_RESULT", "NODE_RESULT", "NATIVE_RESULT"]) {
+            const version = process.env.SELECTED_VERSION;
+            if (!/^0\.0\.(0|[1-9][0-9]*)$/.test(version || "")) {
+              console.error("Missing selected stable release version");
+              process.exitCode = 1;
+            }
+            const required = ["SOURCE_RESULT", "NODE_RESULT", "NATIVE_RESULT", "NODE_PACKAGES_RESULT", "NATIVE_PACKAGES_RESULT"];
+            if (version === "0.0.3") required.push("PYTHON_RESULT");
+            for (const name of required) {
               if (process.env[name] !== "success") {
                 console.error(`${name}=${process.env[name] || "missing"}`);
                 process.exitCode = 1;
               }
             }
           '
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: ${{ needs.source.outputs.package-version == '0.0.3' }}
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: ${{ needs.source.outputs.package-version == '0.0.3' }}
+        with:
+          node-version: '22.22.0'
+      - name: Retrieve original Linux Gate B evidence
+        if: ${{ needs.source.outputs.package-version == '0.0.3' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: python-release-rc-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-linux-x64
+          path: ${{ runner.temp }}/python-release-pair/linux-x64
+      - name: Retrieve original Darwin Gate B evidence
+        if: ${{ needs.source.outputs.package-version == '0.0.3' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: python-release-rc-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-darwin-arm64
+          path: ${{ runner.temp }}/python-release-pair/darwin-arm64
+      - name: Bind both original Gate B results and parity to the selected release
+        if: ${{ needs.source.outputs.package-version == '0.0.3' }}
+        env:
+          SELECTED_SOURCE: ${{ needs.source.outputs.sha }}
+          SELECTED_VERSION: ${{ needs.source.outputs.package-version }}
+          NODE_ARTIFACT_ID: ${{ needs.node-packages.outputs.artifact-id }}
+          NODE_ARTIFACT_DIGEST: ${{ needs.node-packages.outputs.artifact-digest }}
+          NODE_MANIFEST_SHA256: ${{ needs.node-packages.outputs.manifest-sha256 }}
+          NATIVE_ARTIFACT_ID: ${{ needs.native-packages.outputs.artifact-id }}
+          NATIVE_ARTIFACT_DIGEST: ${{ needs.native-packages.outputs.artifact-digest }}
+          NATIVE_MANIFEST_SHA256: ${{ needs.native-packages.outputs.manifest-sha256 }}
+          PRODUCERS_SHA256: ${{ needs.source.outputs.python-producers-sha256 }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SELECTED_SOURCE"
+          npm ci
+          node scripts/python-release-cold-archive.mjs verify-pair \
+            "$RUNNER_TEMP/python-release-pair" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" > "$RUNNER_TEMP/python-release-cold-originals.json"
+          node scripts/python-release-candidate.mjs verify-pair \
+            "$RUNNER_TEMP/python-release-pair" "$SELECTED_SOURCE" "$SELECTED_VERSION" \
+            "$PRODUCERS_SHA256" > "$RUNNER_TEMP/python-release-pair.json"
+      - name: Retain the verified cross-platform release evidence
+        if: ${{ needs.source.outputs.package-version == '0.0.3' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: python-release-pair-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/python-release-pair.json
+            ${{ runner.temp }}/python-release-cold-originals.json
+          if-no-files-found: error
+          retention-days: 14

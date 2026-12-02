@@ -73,14 +73,17 @@ import {acquireStoreOwnership} from './publication-store-ownership.mjs';
 import {beginPreparedStoreAdoption, releasePreparedOwnership, retainPreparedStoreAdoptionFailure}
   from './prepared-publication-store-ownership.mjs';
 import {indexKey, validateConfiguration, validateContractControl} from './publication-store-inputs.mjs';
-import {admitExistingStoreFormat, createOriginalStoreStorageBindings, createStoreContract} from './publication-store-format.mjs';
+import {admitExistingStoreFormat, createOriginalStoreStorageBindings, createStoreContract, publicationStoreContract} from './publication-store-format.mjs';
 import {createPrivatePublicationEvidence} from './publication-store-private-evidence.mjs';
+import {retainOriginalLocalPublisherDatabase} from './original-publication-database.mjs';
+export {observeOriginalLocalPublisherDatabase} from './original-publication-database.mjs';
 import {createPublicationStoreInterface} from './publication-store-interface.mjs';
 import type {StoredProgress} from './delivery-attempt-store.mjs';
 import type {ActivePhysicalRecordWriter} from './physical-holding-record-writer.mjs';
 import type {PublicationContract} from './publication-contract-store.mjs';
 import type {PublicationIndexEntry, SelectedIndex} from './publication-index-reader.mjs';
 import type {SemanticReader} from './publication-object-verifier.mjs';
+import type {PublicationCapacityFits} from '../host-common/runtime-result-delivery-control.mjs';
 
 type ContractControl = Parameters<typeof createPublicationContractStore<PublicationContract>>[1] &
   Parameters<typeof createDeliveryRecordStore<PublicationContract>>[3] &
@@ -89,12 +92,12 @@ type ContractControl = Parameters<typeof createPublicationContractStore<Publicat
   Parameters<typeof createPublicationEvidence<PublicationContract>>[1] &
   Parameters<typeof createPublicationIndexCommit<PublicationContract, Removal>>[2] &
   Parameters<typeof createOriginalStoreStorageBindings>[3] &
-  Readonly<{readIssuedDeliveryAttempt?: Parameters<typeof createDeliveryAttemptStore<PublicationContract>>[4]}>;
+  Readonly<{readIssuedDeliveryAttempt?: Parameters<typeof createDeliveryAttemptStore<PublicationContract>>[4];
+    publicationCapacityFits?: PublicationCapacityFits}>;
 
 type Removal = NonNullable<Awaited<ReturnType<ReturnType<typeof createPublicationPhysicalAccounting>['rememberPhysicalRemoval']>>>;
 type IndexOriginal = Parameters<ReturnType<typeof createPublicationIndexReader<PublicationContract>>['admitNativeIndexOriginal']>[0];
 type StoreIndex = Awaited<ReturnType<typeof openDeliveryAttemptIndex>>;
-
 type ReadSemanticOriginal = ReturnType<typeof createPublicationSemanticReader<PublicationContract>>['readSemanticOriginal'];
 type DeliveryRecordRead = ReturnType<typeof createDeliveryRecordStore<PublicationContract>>['readLatestDeliveryRecordContract'];
 type ReadPrivateEvidence = ReturnType<typeof createPrivatePublicationEvidence>['readPrivateEvidence'];
@@ -263,11 +266,7 @@ async function openOriginalLocalPublicationStore(
   const retentionExtensionsDirectory = resolve(root, 'retention-extensions');
   const deletionsDirectory = resolve(root, 'deletions');
   const clocksDirectory = resolve(root, 'clocks');
-  const storeContract = Object.freeze({
-    version: 'actql-local-publication-store/0.1',
-    isolation: 'execution-namespace',
-    store_authority_cid: configuration.storeAuthorityCid,
-  });
+  const storeContract = publicationStoreContract(configuration.storeAuthorityCid);
   const storeContractBytes = Buffer.from(JSON.stringify(storeContract), 'utf8');
   const storeContractPath = resolve(root, 'store.json');
   await admitExistingStoreFormat(root, storeContractPath, storeContract, storeContractBytes,
@@ -738,9 +737,9 @@ async function openOriginalLocalPublicationStore(
       pendingResultDeletions, pendingMetadataDeletions, pendingUncommittedMetadataCleanups, pendingPhysicalHoldingDeletions,
       activeResultReaders, activePhysicalHoldingReaders, activeSemanticReaders, activePhysicalRecordWriters,
     }, {active, currentDeliveryIndex, clearEffectCaptureCustodyObservation, readContract, readSemanticOriginal,
-      inspectEffectfulStoredEvidence},
+      inspectEffectfulStoredEvidence, publicationCapacityFits: contractControl.publicationCapacityFits},
   );
-  return Object.freeze({
+  const view = Object.freeze({
     storeAuthorityCid: configuration.storeAuthorityCid,
     observeOriginalInstallationPublicationStorageBinding: storageBindings.observeOriginalInstallationPublicationStorageBinding,
     originalInstallationPublicationStorageBindingEvidence: storageBindings.originalInstallationPublicationStorageBindingEvidence,
@@ -831,6 +830,14 @@ async function openOriginalLocalPublicationStore(
     status,
     close,
   });
+  const originalIndex = currentDeliveryIndex();
+  if (prepared !== undefined) {
+    retainOriginalLocalPublisherDatabase(view, prepared, configuration.storeAuthorityCid, active, () => {
+      if (originalIndex === undefined || deliveryIndex !== originalIndex) fail('PublicationStoreOwnershipLost');
+      return originalIndex.originalDatabaseIdentity();
+    });
+  }
+  return view;
   } catch (cause) {
     const primary = deliveryIndex === undefined ? cause : (deliveryIndex as StoreIndex).retainFailure(cause);
     throw await retainStoreOpeningFailure(primary, ownership,

@@ -93,3 +93,29 @@ pub fn delivery_attempt_lookup_matches_scope(
     contract_string(grant, "purpose") == Some(scope.purpose),
   )
 }
+
+///|
+/// Historical evidence ties the retained attempt to the admitted Result
+/// and to the three original grant preimages. It consumes no use and
+/// chooses neither a read clock nor a grant expiry.
+pub fn delivery_attempt_lookup_matches_evidence(
+  attempt : PublicationContract,
+  grant : PublicationContract,
+  manifest : PublicationContract,
+  scope : DeliveryAttemptLookupScope,
+  authorization_context_cid : String,
+  data_ceiling_cid : String,
+  egress_admission_cid : String,
+) -> Result[Bool, DeliveryIssuanceIssue] {
+  match delivery_result_definition_cid(manifest, attempt) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  delivery_attempt_lookup_matches_scope(attempt, grant, scope).map(matches => {
+    matches &&
+    contract_string(grant, "authorization_context_cid") ==
+    Some(authorization_context_cid) &&
+    contract_string(grant, "data_ceiling_cid") == Some(data_ceiling_cid) &&
+    contract_string(grant, "egress_admission_cid") == Some(egress_admission_cid)
+  })
+}

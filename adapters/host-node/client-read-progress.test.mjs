@@ -1,3 +1,4 @@
+import {bindNodeResultAccess} from './result-access.mjs';
 import assert from 'node:assert/strict';
 import test, {after} from 'node:test';
 import {execFileSync} from 'node:child_process';
@@ -59,7 +60,7 @@ async function installed(t, entrance, fixture, invalidRow, lookupReply) {
         maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 65536,
         maxRows: 256, maxBatchRows: 16, maxBatchRetainedValueBytes: 8192}}),
     attach: () => ({ref, durability: 'volatile', revision: 1}),
-    resultService: fixture.service, maxRowBytes: 1024,
+    ...bindNodeResultAccess(fixture.service), maxRowBytes: 1024,
   };
   let client, endpoint = 'actql:embedded';
   if (entrance === 'local') {

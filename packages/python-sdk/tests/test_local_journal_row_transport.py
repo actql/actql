@@ -383,7 +383,7 @@ class JournalRowTransportTests(unittest.TestCase):
                         self.assertIs(original.memory, memory)
                         self.assertEqual(original.body, b'payload')
                         self.assertEqual(original.generation, 9007199254740993)
-                        self.assertEqual(sys.getsizeof(original), sys.getsizeof((None,) * 11))
+                        self.assertEqual(sys.getsizeof(original), sys.getsizeof((None,) * 10))
                         self.assertEqual(self.copy(core, caller), -41)
                         self.assertEqual(self.header(core, caller), -41)
                         self.assertIs(callbacks.failure, first)
@@ -458,21 +458,28 @@ class JournalRowTransportTests(unittest.TestCase):
         from actql_sdk._local_host_binding import _InvocationObservation
         from test_local_host_current import LocalHostCurrentTests
         from test_local_journal_port import LocalJournalBridgeCustodyTests
-        transfer_bytes = (sys.getsizeof((None,) * 11) + 64 + 16
+        transfer_bytes = (sys.getsizeof((None,) * 10) + 64 + 40
             + 2 * sys.getsizeof(bytearray()) + sys.getsizeof(b'') + 2 * 16384
             + sys.getsizeof((None, None)) + 2 * sys.getsizeof((None, None, None)))
         self.assertEqual(LocalCore._journal_transfer_bytes(), transfer_bytes)
         fixture = LocalHostCurrentTests()
         self.addCleanup(fixture.doCleanups)
         core, source, loan, _, calls, _, _ = fixture.bridge()
-        callbacks = core._journal_callbacks(loan.ticket)
-        self.assertIsNone(callbacks.transfer)
-        self.assertIsNone(callbacks.row)
-        original = (2 * (source.length + 256) + 2 * 262144 + 4096
-            + sys.getsizeof(callbacks) + sys.getsizeof(core._inputs[loan.ticket])
-            + sys.getsizeof(object.__new__(_InvocationObservation))
-            + sys.getsizeof((None,) * 4) + 2 * 4096)
-        self.assertEqual(calls[0], ('current', 'reserve', (source.handle, loan.ticket, original + transfer_bytes)))
+        original = core._inputs[loan.ticket]
+        publication_ticket = original.publication_ticket
+        self.assertEqual(publication_ticket, loan.ticket + 1)
+        publication = core._inputs[publication_ticket]
+        self.assertIsNot(original.journal.store, publication.journal.store)
+        for physical in (original, publication):
+            self.assertIsNone(physical.journal.transfer)
+            self.assertIsNone(physical.journal.row)
+        row_quote = sum(2 * 262144 + transfer_bytes + sys.getsizeof(physical)
+                        + sys.getsizeof(physical.journal) for physical in (original, publication))
+        current_quote = (2 * (source.length + 256) + 3 * 4096 + 1024
+                         + sys.getsizeof(object.__new__(_InvocationObservation))
+                         + sys.getsizeof((None,) * 4))
+        self.assertEqual(calls[0], ('current', 'reserve',
+            (source.handle, loan.ticket, publication_ticket, current_quote + row_quote)))
         fixture = LocalJournalBridgeCustodyTests()
         self.addCleanup(fixture.doCleanups)
         core, material, calls, _ = fixture.bridge()
@@ -492,7 +499,7 @@ class JournalRowTransportTests(unittest.TestCase):
     def observe_real_wasmtime_and_sqlite_row_transport(self, parent=None):
         rows = []
         with TemporaryDirectory(dir=parent) as directory, LocalByteStore(Path(directory) / 'physical.sqlite',
-                max_records=4, max_record_bytes=262144, max_payload_bytes=524288) as store:
+                max_records=4, max_record_bytes=262144, max_payload_bytes=524288, ordinary=True) as store:
             original = bytes(range(256)) * 128 + b'\x00/\xf0\x9f\x98\x80/e\xcc\x81'
             block_sizes = (1024, 16384, 262144)
             payloads = (original, *(bytes(range(256)) * (size // 256) for size in block_sizes))
@@ -517,20 +524,19 @@ class JournalRowTransportTests(unittest.TestCase):
                     call $copy i32.eqz if else unreachable end
                     i32.const 7 call $current i32.eqz if else unreachable end
                     i32.const 136 i64.load))''')
-            imports_seen, blocks, scalars = [], [], []
+            imports_seen, blocks = [], []
             row_copy = _JournalCallbacks.row_copy.__code__
-            scalar_transfer = (_JournalCallbacks.byte.__code__, _JournalCallbacks.row_byte.__code__)
+            scalar_calls = [entry.name for entry in module.imports
+                            if entry.name in ('journal_byte', 'journal_row_byte')]
+            self.assertEqual(scalar_calls, [])
 
             def track_blocks(frame, event, returned):
-                if event != 'return' or frame.f_code not in (row_copy, *scalar_transfer):
+                if event != 'return' or frame.f_code is not row_copy:
                     return
                 args = frame.f_locals
                 if args.get('self') is not callbacks:
                     return
-                if frame.f_code is row_copy:
-                    blocks.append((args['field'], args['index'], len(returned) if type(returned) is bytes else None))
-                else:
-                    scalars.append(frame.f_code.co_name)
+                blocks.append((args['field'], args['index'], len(returned) if type(returned) is bytes else None))
 
             def track_import(callback):
                 def observed(*args):
@@ -574,11 +580,13 @@ class JournalRowTransportTests(unittest.TestCase):
                     if revision is None:
                         next_revision = 9007199254740993
                         with closing(sqlite3.connect(Path(directory) / 'physical.sqlite')) as physical, physical:
-                            physical.execute('UPDATE core_bytes SET generation=? WHERE key=?', (next_revision, key))
+                            changed = physical.execute(
+                                'UPDATE main.actql_records SET revision=? WHERE namespace=? AND record_key=?',
+                                (next_revision, 'ns', 'key')).rowcount
+                            self.assertEqual(changed, 1)
                     revision = next_revision
                     imports_seen.clear()
                     blocks.clear()
-                    scalars.clear()
                     body_sha256 = None
                     store.inspect_namespaces((ByteFence('epoch', 0, b'original'),),
                                              inspect=inspect, current=lambda: None)
@@ -589,13 +597,12 @@ class JournalRowTransportTests(unittest.TestCase):
                         (1, index, min(16384, len(payload) - index))
                         for index in range(0, len(payload), 16384)
                     )])
-                    self.assertEqual(scalars, [])
                     if len(payload) in block_sizes:
                         self.assertIsNotNone(body_sha256)
                         rows.append(dict(bytes=len(payload), bodySha256=body_sha256, revision=str(revision),
                                          bodyBlocks=[(start, count) for field, start, count in blocks if field == 1],
                                          keyBlocks=[(start, count) for field, start, count in blocks if field == 0],
-                                         imports=imports_seen.copy(), scalarCalls=scalars.copy()))
+                                         imports=imports_seen.copy(), scalarCalls=scalar_calls))
         return rows
 
 

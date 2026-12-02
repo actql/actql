@@ -23,6 +23,22 @@ SCALAR = {'Int': 'i32', 'Int64': 'i64'}
 # offsets. Scalar exports and every other import remain scalar-only. The source
 # annotations must keep each buffer alive through the whole foreign operation.
 BORROWED_IMPORTS = {
+    'journal_live_return_header': ('src/client_host_wasm/journal_observation.mbt',
+        'physical_journal_live_return_header', {'key': 'Bytes', 'header': 'FixedArray[Byte]'}),
+    'journal_read_scope': ('src/client_host_wasm/journal_observation.mbt',
+        'physical_journal_read_scope', {'stamp': 'FixedArray[Byte]'}),
+    'journal_offer_mutations': ('src/client_host_wasm/sdk_delivery_write_wire.mbt',
+        'physical_journal_offer_mutations', {'packet': 'FixedArray[Byte]'}),
+    'journal_observe_evidence_usage': ('src/client_host_wasm/sdk_delivery_write_wire.mbt',
+        'physical_journal_observe_evidence_usage', {'scope': 'Bytes', 'response': 'FixedArray[Byte]'}),
+    'journal_staged_mutations': ('src/client_host_wasm/sdk_delivery_write_wire.mbt',
+        'physical_journal_staged_mutations', {'response': 'FixedArray[Byte]'}),
+    'journal_read_body_batch': ('src/client_host_wasm/journal_observation.mbt',
+        'physical_journal_read_body_batch', {
+            'request_buffer': 'FixedArray[Byte]', 'response_buffer': 'FixedArray[Byte]',
+        }),
+    'journal_match_exact_rows': ('src/client_host_wasm/journal_observation.mbt',
+        'physical_journal_match_exact_rows', {'rows_buffer': 'FixedArray[Byte]'}),
     'journal_query_header': ('src/client_host_wasm/journal_observation.mbt',
         'physical_journal_query_header', {
             'namespace_buffer': 'Bytes', 'key_buffer': 'Bytes',
@@ -31,14 +47,6 @@ BORROWED_IMPORTS = {
     'journal_copy_row': ('src/client_host_wasm/journal_observation.mbt',
         'physical_journal_copy_row', {
             'key_buffer': 'FixedArray[Byte]', 'body_buffer': 'FixedArray[Byte]',
-        }),
-    'journal_saved_identity_header': ('src/client_host_wasm/journal_observation.mbt',
-        'physical_journal_saved_identity_header', {
-            'keys_buffer': 'Bytes', 'header_buffer': 'FixedArray[Byte]',
-        }),
-    'journal_task_material_header': ('src/client_host_wasm/journal_observation.mbt',
-        'physical_journal_task_material_header', {
-            'run_key_buffer': 'Bytes', 'header_buffer': 'FixedArray[Byte]',
         }),
 }
 PUBLIC = re.compile(r'^pub fn (\w+)\((.*?)\)\s*->\s*(\w+)\s*\{', re.S | re.M)
@@ -55,26 +63,102 @@ FAMILIES = (
 
 def unit(symbol: str, name: str) -> str:
     """Name the existing scalar domain, without copying Owner validation."""
-    if symbol == 'actql_host.journal_saved_identity_header':
-        if name == 'ordinal':
-            return 'zero-based Saved Submission then Run under one original physical Reader'
-        if name == 'keys_bytes':
-            return 'exactly 142 bytes for the original Submission and Run keys in ordinal order'
-        if name in ('submission_bytes', 'run_bytes'):
-            return 'exact admitted original row bytes, checked before physical body copy'
+    if symbol == 'actql_host.journal_offer_mutations':
+        if name == 'holder':
+            return 'same-instance original start or delivery holder in the active prewrite frame'
+        if name == 'packet_bytes':
+            return 'bounded extent of original ordered physical mutations and first-delivery reservation in bytes'
+    if symbol == 'actql_host.journal_observe_evidence_usage':
+        if name == 'holder':
+            return 'same original first-delivery holder under the active Publication Write'
+        if name == 'scope_bytes':
+            return 'fixed 71-byte original logical Request scope CID'
+        if name in ('max_entries', 'max_body_bytes'):
+            return 'Common inventory bound for this original logical Request scope'
+        if name == 'response':
+            return 'borrowed wasm32 offset of two signed i64 physical inventory counts'
+    if symbol == 'actql_publication_commit_export_prepare_sdk_read_delivery_storage' and name == 'maximum_scopes':
+        return 'positive scope count from the admitted physical Publication writer profile'
+    if (symbol in ('actql_publication_commit_export_prepare_sdk_read_delivery_storage',
+                   'actql_publication_commit_export_produce_sdk_delivery_lookup')
+            and name == 'observed_at_ms'):
+        return 'original Saved delivery clock sample in Unix milliseconds, zero on a live input with its own sample'
+    if symbol == 'actql_host.journal_staged_mutations':
+        if name == 'holder':
+            return 'same original offered mutation holder'
+        if name == 'write_serial':
+            return 'positive same Publication SQLite Write serial from the mutation offer'
+        if name == 'response_bytes':
+            return 'fixed 64-byte applied revision control'
+    if symbol == 'actql_host.journal_read_body_batch':
+        if name == 'mode':
+            return 'low two bits choose the original Store reader use, bit 2 selects a prepaid body pair'
+        if name in ('request_bytes', 'response_capacity'):
+            return 'bounded bytes for the same synchronous original-memory observation'
+        if name == 'row_count':
+            return 'one through ten ordered row targets'
+    if symbol == 'actql_host.journal_match_exact_rows' and name == 'row_count':
+        return '1 through 16 ordered exact raw rows in the original read'
     if symbol == 'actql_host.journal_query_header' and name == 'mode':
         return '0 scan, 1 point, 2 named key census, 3 selected epoch authenticator'
-    if symbol == 'actql_host.journal_task_material_header' and name == 'ordinal':
-        return 'next zero-based slot of the exact original Run; ordinal 3 is the absence sentinel'
-    if symbol == 'actql_host.journal_saved_reader' and name == 'ticket':
+    if symbol == 'actql_current_enter_read' and name == 'read_mode':
+        return 'bit 0 selects retained installation facts, bit 1 Journal DATA only, bit 2 includes the verified original Journal epoch point'
+    if symbol == 'actql_current_enter_read' and name == 'installation_input':
+        return 'same-instance checked installation input, zero for the nested Publication reader'
+    if symbol == 'actql_host.journal_read_scope' and name == 'ticket':
         return 'positive original current ticket; same uninterrupted physical reader observation only'
+    if symbol == 'actql_host.journal_read_scope' and name == 'mode':
+        return '0 Saved status, 1 live scope, 2 stamped live scope, 3 closed Saved phase'
+    if symbol == 'actql_host.journal_read_scope' and name == 'stamp':
+        return 'borrowed wasm32 byte-buffer offset; mode 2 writes a 40-byte stamp, mode 3 may lend its 48-byte Publication predecessor'
+    if symbol == 'actql_submission_advance_saved_read':
+        if name == 'handle':
+            return 'same-instance original Saved operation'
+        if name == 'current':
+            return 'same original active Read, or zero for immutable planning only'
+        if name == 'descriptor_ticket':
+            return 'positive original child callback ticket for payload acquisition or zero for metadata only'
+        if name == 'descriptor_copy_bytes':
+            return 'charged physical capacity for the descriptor and its returned original child handle'
+    if symbol == 'actql_publication_commit_export_acquire_reader_evidence':
+        if name in ('result', 'binding_index'):
+            return 'zero-based coordinate in the original Result and binding inventories'
+        if name == 'physical_ticket':
+            return 'next positive Host metadata callback ticket; zero checks binding on exhausted ticket allocation'
+        if name == 'physical_copy_bytes':
+            return 'charged Host allocation and copy extent for the fixed 237-byte original reader observation'
+    if symbol == 'actql_publication_commit_export_validate_sealed_reader_facts':
+        if name in ('result', 'binding_index'):
+            return 'zero-based coordinate in the original Result and binding inventories'
+        if name == 'observation':
+            return 'same-instance sealed physical observation input handle in the current original frame'
+    if symbol == 'actql_publication_commit_export_validate_live_reader_facts':
+        if name in ('result', 'binding_index'):
+            return 'zero-based coordinate in the same live Compute Result and binding inventories'
+        if name == 'observation':
+            return 'same-instance sealed physical observation input handle in the current live reader'
     if symbol == 'actql_publication_commit_export_validate_saved_reader_facts':
         if name in ('result', 'binding_index'):
             return 'zero-based coordinate 0..7 in the same original Saved Result and binding inventories'
         if name == 'observation':
             return 'same-instance sealed physical observation input handle; valid for the original reader only'
+    if symbol == 'actql_publication_commit_export_produce_sdk_payload_chunk' and name == 'source_extent':
+        return '0–65536 original source bytes owned by this output’s physical ticket'
+    if symbol in ('actql_current_enter_read', 'actql_current_leave_read'):
+        if name == 'physical_ticket':
+            return 'exact installed Journal or Publication physical Read ticket in the same current scope'
+        if name in ('reader', 'returned'):
+            return 'signed i64 original physical Read sequence'
+        if name in ('device_bits', 'inode_bits'):
+            return 'unsigned original file identity in the i64 bit representation'
+        if name == 'data_version':
+            return 'original signed SQLite data_version before normalizing'
+        if name == 'writer':
+            return 'nonnegative original local Write sequence'
     if name == 'nonce':
         return 'positive instance nonce; identity only, not authority'
+    if name == 'observed_at_ms':
+        return 'nonnegative physical Unix epoch milliseconds; the original Owner decides availability and expiry'
     if name.endswith('_bytes') or name in {
         'bytes', 'length', 'transferred', 'uncertain', 'reserved_transfer',
         'held', 'reserved_retention', 'reserved_execution', 'peak_retention',
@@ -97,7 +181,7 @@ def unit(symbol: str, name: str) -> str:
         return 'observed complete HTTP status 200..599, or 0 without response custody'
     if name in {'kind', 'ordinal', 'field', 'stage', 'binding_index', 'eof', 'mode'}:
         return 'closed selector/flag of ' + symbol + '; unknown refused by original Owner'
-    if name in {'ticket', 'physical_ticket', 'physical_input'} or (
+    if name in {'ticket', 'physical_ticket', 'publication_ticket', 'physical_input'} or (
             symbol.startswith('actql_host.') and name == 'input'):
         return 'original physical callback ticket; no authority or wire identity'
     if name in {

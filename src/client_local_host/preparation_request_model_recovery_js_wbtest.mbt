@@ -777,16 +777,28 @@ test "warm INFER material serializer uses its original Request capacity and reta
     f.prepared,
   ).unwrap()
   let capacity = f.parent.program_capacity.unwrap()
+  let compilation = f.parent.program_compilation.unwrap()
+  assert_true(
+    physical_equal(
+      request_program_compilation_original(f.parent, f.input).unwrap(),
+      compilation,
+    ),
+  )
+  assert_true(request_program_compilation_original(f.parent, []) is None)
   let before = @resources.preparation_capacity_working_extents(
     capacity,
     f.input,
   ).unwrap()
-  let wire = issue_request_model_run_materials(
+  let material = issue_request_model_run_materials(
     f.parent,
     f.input,
+    f.request,
     f.compiled,
     f.definition,
   ).unwrap()
+  let wire = @publication_host.client_captured_infer_run_materials_wire(
+    material,
+  )
   assert_true(wire.contains("normalization_journal_json"))
   assert_true(f.parent.phase == ModelPlanReserved)
   assert_true(physical_equal(capacity, f.parent.program_capacity.unwrap()))
@@ -797,16 +809,29 @@ test "warm INFER material serializer uses its original Request capacity and reta
     ),
   )
   let after = @resources.preparation_capacity_working_extents(capacity, f.input).unwrap()
+  assert_true(
+    physical_equal(
+      request_program_compilation_original(f.parent, f.input).unwrap(),
+      compilation,
+    ),
+  )
   assert_true(after.0 > before.0)
   assert_true(after.1 >= before.1)
   let unchanged = request_preparation_accounting(f.parent)
   assert_true(
-    issue_request_model_run_materials(f.parent, [], f.compiled, f.definition)
+    issue_request_model_run_materials(
+      f.parent,
+      [],
+      f.request,
+      f.compiled,
+      f.definition,
+    )
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(f.parent), unchanged)
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   abort_request_preparation_after_cleanup(f.parent).unwrap()
+  assert_true(request_program_compilation_original(f.parent, f.input) is None)
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
 
@@ -832,6 +857,7 @@ test "warm INFER material refusal preserves its original Request before codec en
     issue_request_model_run_materials(
       f.parent,
       f.input,
+      f.request,
       f.compiled,
       f.definition,
     )

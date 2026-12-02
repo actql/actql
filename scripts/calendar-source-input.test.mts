@@ -7,15 +7,7 @@ import {calendarSourceSuccesses, calendarSourceArtifact, calendarSourceSelection
 
 test('prepared Calendar controls preserve the original independent UTC rows and ordered full schema', async () => {
   const expected = JSON.parse(await readFile(new URL(
-    '../reviews/2026-10-15-calendar-host-installation/expected.json', import.meta.url), 'utf8'));
-  const historical = JSON.parse(await readFile(new URL(
-    '../reviews/2026-10-13-frontend-calendar-source/expected.json', import.meta.url), 'utf8'));
-  assert.deepEqual(expected.rows, historical.rows);
-  assert.deepEqual(expected.columns, historical.columns);
-  assert.deepEqual(expected.bucketed.rows, historical.bucketed.rows);
-  const priorContract = historical.bucketed.columns[2].contract;
-  assert.deepEqual(expected.bucketed.columns[2].contract,
-    {...priorContract, additional_properties: false});
+    './fixtures/calendar-source/expected.json', import.meta.url), 'utf8'));
   assert.equal(calendarSourceSuccesses.length, 6);
   for (const [index, item] of calendarSourceSuccesses.entries()) {
     const oracle = index < 3 ? expected : expected.bucketed;
@@ -42,7 +34,7 @@ test('prepared Calendar controls preserve the original independent UTC rows and 
 
 test('prepared Calendar selection retains exact original canonical artifact bytes and bounded admission', async () => {
   const original = await readFile(new URL(
-    '../reviews/2026-10-13-frontend-calendar-source/utc-table.json', import.meta.url), 'utf8');
+    './fixtures/calendar-source/utc-table.json', import.meta.url), 'utf8');
   assert.equal(calendarSourceArtifact, original);
   // Artifact admission hashes the canonical body without its file newline.
   const wire = calendarSourceArtifact.slice(0, -1);

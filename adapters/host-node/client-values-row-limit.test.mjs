@@ -80,6 +80,37 @@ for (const valuesMaxRows of [10001, 100000]) {
   });
 }
 
+test('public open runs a source-free Task and reads the same Run after reopening', async () => {
+  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-source-free-task-',
+    label: 'installed source-free Task'});
+  const digits = Array.from({length: 10}, (_, n) => `SELECT ${n} AS n`).join(' UNION ALL ');
+  const source = `WITH d AS (${digits}) SELECT 0 AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e WHERE a.n + 10*b.n + 100*c.n + 1000*e.n < 9999`;
+  const options = {stateDir: scratch.path, installation: {sourceFreeMaxWork: 30000000,
+    requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824}}};
+  const rows = Array.from({length: 9999}, () => ({n: 0}));
+  let client = await open(options);
+  let ref;
+  try {
+    const run = await client.startSource(source, {format: 'sql'});
+    const settled = await run.wait({signal: AbortSignal.timeout(20000)});
+    assert.equal(settled.status, 'succeeded');
+    assert.deepEqual(settled.next_action.results, ['main']);
+    assert.deepEqual(await run.result('main').all(), rows);
+    ref = run.ref;
+  } finally {
+    await client.close();
+  }
+  client = await open(options);
+  try {
+    const saved = await client.attach(ref);
+    assert.deepEqual(saved.ref, ref);
+    assert.deepEqual(await saved.result('main').all(), rows);
+  } finally {
+    await client.close();
+  }
+  scratch.passed();
+});
+
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: installed 121-row Run keeps a 120-row prefix distinct from its original Delivery receipt across process restart`,
     {timeout: 40000}, async () => {

@@ -289,6 +289,11 @@ pub fn publication_payload_material_identity(
 }
 
 ///|
+/// The durable payload row and its capacity reservation in the same Store
+/// use this namespace and the exact material identity as their key.
+pub const PUBLICATION_PAYLOAD_NAMESPACE : String = "publication_payload"
+
+///|
 pub fn publication_payload_request_max_bytes(
   request : PublicationPayloadRequest,
 ) -> Int64 {
@@ -441,7 +446,7 @@ pub fn prepare_observed_publication_payload_reserved(
   reserved_objects : Int64,
 ) -> Result[PublicationPayloadTransition, PublicationPayloadIssue] {
   if store_authority != record.request.store_authority_cid ||
-    capacity_namespace != "publication_payload" ||
+    capacity_namespace != PUBLICATION_PAYLOAD_NAMESPACE ||
     material_identity != record.request.material_generation_cid ||
     reserved_bytes != record.request.max_bytes ||
     reserved_objects != 1L {
@@ -770,6 +775,15 @@ pub fn confirm_committed_publication_payload_transition(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  confirm_applied_payload_transition(transition, physical_revision, durable)
+}
+
+///|
+fn confirm_applied_payload_transition(
+  transition : PublicationPayloadTransition,
+  physical_revision : Int64,
+  durable : DurablePublicationPayloadRecord,
+) -> Result[PublicationPayloadRecord, PublicationPayloadIssue] {
   let record = transition.record
   if record.revision.to_int64() != physical_revision {
     return Err(StateCollision)
@@ -777,6 +791,61 @@ pub fn confirm_committed_publication_payload_transition(
   match publication_payload_record_durable_json(record) {
     Ok(body) if body == durable.body => Ok(record)
     _ => Err(StateCollision)
+  }
+}
+
+///|
+/// An acknowledgement from the original physical write or an exact readback.
+/// Unknown and scoped return failure remain with their original Host owner.
+pub(all) enum PublicationPayloadTransitionAcknowledgement {
+  WriteReturned
+  // The same-Store point read matched the original write's offered bytes and
+  // revision exactly. The acknowledgement retains the readback origin.
+  ExactWriteSuccessorObserved
+  ReconciliationObserved(DurablePublicationPayloadRecord)
+  ConfirmedSuccessorObserved(DurablePublicationPayloadRecord)
+}
+
+///|
+/// Advance the same original at most once. A known write reply must match
+/// the original Store, material and next revision. Readback additionally
+/// proves exact canonical bytes, and can confirm a previously applied state.
+pub fn acknowledge_publication_payload_transition(
+  transition : PublicationPayloadTransition,
+  store_authority : String,
+  material_identity : String,
+  physical_revision : Int64,
+  acknowledgement : PublicationPayloadTransitionAcknowledgement,
+) -> Result[PublicationPayloadRecord, PublicationPayloadIssue] {
+  match acknowledgement {
+    WriteReturned | ExactWriteSuccessorObserved => {
+      if store_authority != transition.record.request.store_authority_cid ||
+        material_identity != transition.record.request.material_generation_cid ||
+        physical_revision != transition.expected_revision.to_int64() + 1L {
+        return Err(StateCollision)
+      }
+      commit_publication_payload_transition(transition, true)
+    }
+    ReconciliationObserved(durable) => {
+      match
+        validate_observed_payload_transition(
+          transition, store_authority, material_identity, physical_revision, durable,
+        ) {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
+      }
+      if transition.record.revision == transition.expected_revision {
+        commit_publication_payload_transition(transition, true)
+      } else {
+        confirm_applied_payload_transition(
+          transition, physical_revision, durable,
+        )
+      }
+    }
+    ConfirmedSuccessorObserved(durable) =>
+      confirm_committed_publication_payload_transition(
+        transition, store_authority, material_identity, physical_revision, durable,
+      )
   }
 }
 
@@ -1049,6 +1118,13 @@ pub fn publication_payload_transition_material_identity(
   transition : PublicationPayloadTransition,
 ) -> String {
   transition.record.request.material_generation_cid
+}
+
+///|
+pub fn publication_payload_transition_store_authority(
+  transition : PublicationPayloadTransition,
+) -> String {
+  transition.record.request.store_authority_cid
 }
 
 ///|
@@ -1335,6 +1411,24 @@ pub fn admit_durable_publication_payload_record(
   } catch {
     PayloadStop => Err(InvalidRecord)
   }
+}
+
+///|
+/// Admit stored bytes at their exact material key and physical revision.
+/// This binds the observed row without granting a transition or file access.
+pub fn admit_observed_publication_payload_record(
+  material_key : String,
+  physical_revision : Int64,
+  body : Bytes,
+) -> Result[DurablePublicationPayloadRecord, PublicationPayloadIssue] {
+  admit_durable_publication_payload_record(body).bind(record => {
+    if record.request.material_generation_cid != material_key ||
+      record.revision.to_int64() != physical_revision {
+      Err(StateCollision)
+    } else {
+      Ok(record)
+    }
+  })
 }
 
 ///|

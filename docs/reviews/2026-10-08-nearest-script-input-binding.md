@@ -42,7 +42,7 @@ Undeclared/forward candidates retain `UnknownRelation`.
 
 ## Separate CTE handoff for D
 
-The [saved query-text reproduction](../../scripts/fixtures/nearest-cte-candidate-repro.aql)
+The saved query-text reproduction
 uses the same input and expected two
 rows as `spec/frontend/fixtures/nearest-keep/expected-rows.json`, with the same
 column contracts and declared order. It currently returns `UnsupportedCte`.

@@ -32,7 +32,7 @@ type SqliteReceipt = ComponentReceipt & {source_sha: unknown; compile: unknown; 
   system_dependencies: string[]};
 type CryptoReceipt = ComponentReceipt & {source: unknown; providers: unknown; license: Identity;
   dependencies: string[]};
-type ComponentRecipe = {local: Record<string, Identity>; provider_inputs?: Record<string, Identity>;
+type ComponentRecipe = {local: string[]; provider_inputs?: string[];
   source_builds: Record<string, unknown>; source_targets: Record<string, {license: Identity}>; license_sha256: unknown};
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -133,6 +133,9 @@ export function assembleNativeLocalRecipe({sourceSha, platform, sqliteDirectory,
     assert.deepEqual(recorded[0][1], expected, `Contradictory source input: ${relative}`);
   };
   const recipes = {} as Record<'sqlite' | 'crypto', ComponentRecipe>;
+  // Repository sources are named by the recipe and observed here. The same
+  // clean source SHA, not a committed digest, selects their bytes.
+  const localSources = {sqlite: {}, crypto: {}} as Record<'sqlite' | 'crypto', Record<string, Identity>>;
   for (const [role, receipt] of [['sqlite', sqlite], ['crypto', crypto]] as const) {
     const relative = `${componentRoot}/${role}-component/source.json`;
     const raw = capture(join(sourceRoot, relative), 65536);
@@ -150,21 +153,21 @@ export function assembleNativeLocalRecipe({sourceSha, platform, sqliteDirectory,
         assert.deepEqual(receipt.compiled_inputs?.[sourcePath(input)], expected);
       } else recordedInput(receipt, input, expected);
     }
-    for (const [name, expected] of Object.entries(recipe.local)) {
-      assert(!name.split('/').some(part => part === '..' || !part) && !name.startsWith('/'));
+    assert(Array.isArray(recipe.local) && new Set(recipe.local).size === recipe.local.length);
+    for (const name of recipe.local) {
       const input = `${componentRoot}/${role}-component/${name}`;
-      const bytes = capture(sourcePath(input), 16 * 1024 * 1024, expected);
+      const bytes = capture(sourcePath(input), 16 * 1024 * 1024);
+      localSources[role][name] = identity(bytes);
       if (role === 'crypto') recordedInput(receipt, input, identity(bytes));
       else assert.deepEqual(receipt.stage?.outputs?.[name], identity(bytes), `Contradictory staged SQLite input: ${name}`);
     }
     if (role === 'sqlite') {
-      assert(recipe.provider_inputs && typeof recipe.provider_inputs === 'object');
-      assert.deepEqual(receipt.stage?.provider_inputs, recipe.provider_inputs);
-      // These pins are recorded by SQLite's source stage, not generally by
-      // the outer producer inputs map. Do not invent extra receipt fields.
-      for (const [input, expected] of Object.entries(recipe.provider_inputs)) {
-        capture(sourcePath(input), 16 * 1024 * 1024, expected);
-      }
+      assert(Array.isArray(recipe.provider_inputs) && recipe.provider_inputs.length > 0 &&
+        new Set(recipe.provider_inputs).size === recipe.provider_inputs.length);
+      // These identities are recorded by SQLite's source stage, not generally
+      // by the outer producer inputs map. Do not invent extra receipt fields.
+      assert.deepEqual(receipt.stage?.provider_inputs, Object.fromEntries(recipe.provider_inputs.map(input =>
+        [input, identity(capture(sourcePath(input), 16 * 1024 * 1024))])));
       if (linux) {
         const selected = {...recipe, target, deployment_target: null, original_recipe_sha256: localRuntimeHash(raw),
           process_format: 'ELF64-little-x86-64-shared', provider_binding: 'same original process namespace',
@@ -184,8 +187,9 @@ export function assembleNativeLocalRecipe({sourceSha, platform, sqliteDirectory,
   }
   assert(sqlite.notice && typeof sqlite.notice === 'object', 'Original SQLite notice identity required');
   const sqliteNotice = capture(join(sqliteDirectory, 'SQLITE-NOTICE'), 1024 * 1024, sqlite.notice);
-  assert.deepEqual(identity(sqliteNotice), recipes.sqlite.local.NOTICE);
-  const cryptoNotice = capture(join(cryptoDirectory, 'CRYPTO-NOTICE'), 1024 * 1024, recipes.crypto.local.NOTICE);
+  assert(localSources.sqlite.NOTICE && localSources.crypto.NOTICE, 'Component notices are required repository sources');
+  assert.deepEqual(identity(sqliteNotice), localSources.sqlite.NOTICE);
+  const cryptoNotice = capture(join(cryptoDirectory, 'CRYPTO-NOTICE'), 1024 * 1024, localSources.crypto.NOTICE);
   const copyright = capture(join(cryptoDirectory, linux ? 'OPENSSL-COPYRIGHT' : 'OPENSSL-LICENSE.txt'), 1024 * 1024,
     linux ? recipes.crypto.source_targets[target].license : crypto.license);
   if (!linux) assert.equal(identity(copyright).sha256, recipes.crypto.license_sha256, 'Original OpenSSL license pin mismatch');

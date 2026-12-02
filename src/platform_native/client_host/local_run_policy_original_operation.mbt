@@ -122,6 +122,55 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
 }
 
 ///|
+/// Bind the installed SDK metadata only after the retained adoption has been
+/// verified by the same Journal Read. The current CLI caller and Grant are
+/// checked independently before a Result is delivered.
+pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
+  self : NativeLocalJournalCapture,
+) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  self.with_current_adoption_material_in_original_read((
+    host,
+    _material,
+    operations,
+  ) => {
+    host
+    .bind_adopted_sdk_run_policy(self, operations.reads)
+    .map_err(issue => Journal(issue))
+  })
+}
+
+///|
+fn NativeLocalHostConnection::bind_adopted_sdk_run_policy(
+  self : NativeLocalHostConnection,
+  capture : NativeLocalJournalCapture,
+  reads : NativeClientJournalReadAccess,
+) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue] {
+  let roles = @host.client_local_product_sdk_settings()
+  let (principal, connection) = @host.client_local_product_default_control()
+  let expected_files = roles.file_names()
+  guard self.session.canonical_journal is Some(_) &&
+    self.session.settings.files.length() == expected_files.length() &&
+    expected_files.all(name => {
+      self.session.settings.files.any(file => file.name == name)
+    }) else {
+    return Err(CustodyLost)
+  }
+  self.bind_run_policy_profile_with_capture(
+    capture.crypto,
+    principal,
+    connection,
+    roles.profile,
+    roles.sdk_read,
+    roles.compute,
+    roles.retention,
+    roles.store,
+    capture=Some(capture),
+    reads=Some(reads),
+    sdk_roles=Some(roles),
+  )
+}
+
+///|
 /// Reuse the existing lookup/first-issuance transaction with its actual
 /// original Read/SQL exchange. Accepted lifetimes are never resampled.
 pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(
@@ -242,6 +291,24 @@ pub fn NativeLocalJournalCapture::lookup_run_policy_in_original_read(
   request : @host.ClientRequestIdentity,
   now : Double,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeLocalAdoptionIssue] {
+  self.lookup_run_policy_in_original_read_for_sink(
+    binding,
+    reference,
+    request,
+    now,
+    None,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::lookup_run_policy_in_original_read_for_sink(
+  self : NativeLocalJournalCapture,
+  binding : NativeLocalRunPolicyBinding,
+  reference : NativeClientSubmissionReference,
+  request : @host.ClientRequestIdentity,
+  now : Double,
+  sink : NativeLocalReadSink?,
+) -> Result[@host.ClientLocalRunPolicyOriginal, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
     _material,
@@ -257,6 +324,7 @@ pub fn NativeLocalJournalCapture::lookup_run_policy_in_original_read(
       now,
       () => binding.current_in_original_read(self, Some(request), false),
       operations=Some(operations),
+      stdout_restore=if sink is Some(Stdout) { Some(self) } else { None },
     )
     .map_err(issue => Journal(issue))
   })

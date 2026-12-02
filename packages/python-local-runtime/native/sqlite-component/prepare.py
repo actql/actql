@@ -14,14 +14,16 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 
 
-def _read(path: Path, expected: dict, maximum: int = 12 * 1024 * 1024) -> bytes:
+def _read(path: Path, expected: dict | None = None, maximum: int = 12 * 1024 * 1024) -> bytes:
+    """Read one regular file. Repository sources carry no committed identity."""
     for ancestor in (path, *path.parents):
         if ancestor.is_symlink():
             raise ValueError('Symlink SQLite source input')
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         before = os.fstat(fd)
-        if (not stat.S_ISREG(before.st_mode) or before.st_size != expected['bytes']
+        if (not stat.S_ISREG(before.st_mode)
+                or (expected is not None and before.st_size != expected['bytes'])
                 or not 0 < before.st_size <= maximum):
             raise ValueError('SQLite source size mismatch')
         raw = bytearray()
@@ -33,11 +35,16 @@ def _read(path: Path, expected: dict, maximum: int = 12 * 1024 * 1024) -> bytes:
         after = os.fstat(fd)
         identity = lambda s: (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
         if (identity(before) != identity(after) or len(raw) != before.st_size
-                or hashlib.sha256(raw).hexdigest() != expected['sha256']):
+                or (expected is not None
+                    and hashlib.sha256(raw).hexdigest() != expected['sha256'])):
             raise ValueError('SQLite source digest mismatch')
         return bytes(raw)
     finally:
         os.close(fd)
+
+
+def _identity(data: bytes) -> dict:
+    return {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
 
 
 def process_recipe(original: bytes, target: str | None) -> tuple[dict, bytes]:
@@ -76,8 +83,14 @@ def prepare(archive: Path, destination: Path, *, source: Path = HERE,
     if destination.resolve().is_relative_to(source.resolve()):
         raise ValueError('SQLite stage cannot overwrite its source')
     upstream = recipe['upstream']
-    for name, expected in recipe['provider_inputs'].items():
-        _read(ROOT / name, expected)
+    names = recipe['provider_inputs']
+    if (type(names) is not list or not names or len(set(names)) != len(names)
+            or any(type(name) is not str or Path(name).is_absolute() or '..' in Path(name).parts
+                   for name in names)
+            or sorted(recipe['local']) != ['NOTICE', 'api.h', 'component.c', 'component.h']):
+        raise ValueError('Invalid SQLite repository input selection')
+    # Record the actual repository inputs of this stage. They are not pinned.
+    provider_inputs = {name: _identity(_read(ROOT / name)) for name in names}
     raw = _read(archive, upstream, 5 * 1024 * 1024)
     outputs = {}
     with zipfile.ZipFile(io.BytesIO(raw)) as selected:
@@ -94,14 +107,13 @@ def prepare(archive: Path, destination: Path, *, source: Path = HERE,
             outputs[name] = data
     # Fixed literal output names. No path from a zip entry is extracted.
     for name in ('component.c', 'component.h', 'api.h', 'NOTICE'):
-        outputs[name] = _read(source / name, recipe['local'][name])
+        outputs[name] = _read(source / name)
     record = {'status': recipe['status'], 'recipe_sha256': hashlib.sha256(selected_raw).hexdigest(),
               'upstream': upstream, 'target': recipe['target'],
               'deployment_target': recipe['deployment_target'], 'defines': recipe['defines'],
               'optimization': recipe['optimization'],
-              'provider_inputs': recipe['provider_inputs'], 'memory': recipe['memory'],
-              'outputs': {name: {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
-                          for name, data in outputs.items()},
+              'provider_inputs': provider_inputs, 'memory': recipe['memory'],
+              'outputs': {name: _identity(data) for name, data in outputs.items()},
               'compiled': 0, 'loaded': 0, 'installed_supplier': False, 'normal_profile': None}
     if process_target is not None:
         record['selected_process_recipe'] = recipe

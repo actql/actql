@@ -1,4 +1,4 @@
-"""Verify the exact private Native bootstrap source closure without compiling.
+"""Verify the private Native bootstrap source closure without compiling.
 
 This is a build-input check, not installed supplier adoption or physical funding.
 The selected compiler, SDK, MoonBit runtime and final artifact remain separately
@@ -7,7 +7,6 @@ an installed component or infer a completed numerical Host profile from it.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -60,16 +59,6 @@ INPUTS = (
     'src/platform_native/host_bootstrap/working_origin_fixture.c',
     'scripts/test_native_working_origin.py',
 )
-MANIFEST = 'packages/python-local-runtime/native/pre-root/host-bootstrap-source.json'
-
-
-def _closed_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError('Duplicate bootstrap source field')
-        result[key] = value
-    return result
 
 
 def _verify_checkout(root: Path, source: str) -> None:
@@ -83,42 +72,24 @@ def _verify_checkout(root: Path, source: str) -> None:
 
 
 def verify_source(root: Path, source: str) -> dict[str, object]:
-    """Require committed exact inputs, same selected target and no symlink paths."""
+    """Require the committed inputs of the selected checkout and no symlink paths."""
     if re.fullmatch('[0-9a-f]{40}', source) is None:
         raise ValueError('Full source SHA is required')
     _verify_checkout(root, source)
-    raw = subprocess.check_output(['git', 'show', f'{source}:{MANIFEST}'], cwd=root)
-    manifest = json.loads(raw, object_pairs_hook=_closed_object)
-    if (type(manifest) is not dict or set(manifest) != {'status', 'target', 'inputs'}
-            or manifest['status'] != 'source-preparation-only'
-            or manifest['target'] != 'aarch64-apple-darwin'
-            or type(manifest['inputs']) is not list
-            or len(manifest['inputs']) != len(INPUTS)):
-        raise ValueError('Invalid private bootstrap source manifest')
-    manifest_path = root / MANIFEST
-    if manifest_path.is_symlink() or manifest_path.read_bytes() != raw:
-        raise ValueError('Private bootstrap manifest mismatch')
-    for path, entry in zip(INPUTS, manifest['inputs'], strict=True):
-        if (type(entry) is not dict or set(entry) != {'path', 'bytes', 'sha256'}
-                or entry['path'] != path or type(entry['bytes']) is not int
-                or entry['bytes'] <= 0
-                or type(entry['sha256']) is not str
-                or re.fullmatch('[0-9a-f]{64}', entry['sha256']) is None):
-            raise ValueError('Invalid private bootstrap input')
+    for path in INPUTS:
         current = root
         for part in Path(path).parts:
             current = current / part
             if current.is_symlink():
                 raise ValueError('Symlink bootstrap input is unavailable')
-        data = current.read_bytes()
+        if not current.is_file():
+            raise ValueError('Missing private bootstrap input: ' + path)
         blob = subprocess.check_output(['git', 'show', f'{source}:{path}'], cwd=root)
-        if (data != blob or len(data) != entry['bytes']
-                or hashlib.sha256(data).hexdigest() != entry['sha256']):
+        if current.read_bytes() != blob:
             raise ValueError('Private bootstrap source mismatch')
     _verify_checkout(root, source)
-    return {'source': source, 'target': manifest['target'],
+    return {'source': source, 'target': 'aarch64-apple-darwin',
             'verified_inputs': len(INPUTS),
-            'manifest_sha256': hashlib.sha256(raw).hexdigest(),
             'native_execution': 0, 'installed_capability': False}
 
 

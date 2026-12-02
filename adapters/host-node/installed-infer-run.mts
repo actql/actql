@@ -6,6 +6,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {publishCompletedEffectFreeRun} from '../host-common/completed-run-publication.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
 import {inferTaskPublicationPlan} from './local-values-plan.mjs';
+import {borrowNodeModelFirstWriteRetention} from './client-values-first-write.mjs';
 import {inferPublicationExecution} from './infer-result-publication.mjs';
 import {openNodeInferCaptureCustody} from './infer-capture-custody.mjs';
 import {runInstalledComposedInfers} from './installed-composed-infer-run.mjs';
@@ -191,7 +192,7 @@ type InstallOptions = Pick<Composed, 'registry' | 'values' | 'fragment' | 'order
   computeConfigurations?: Composed['computeConfigurations'];
 }>;
 type RunInput = Pick<Composed, 'principalId' | 'signal' |
-  'replay' | 'submission' | 'existingModel' | 'modelClaim'> & Readonly<{
+  'replay' | 'submission' | 'existingModel' | 'modelClaim' | 'selectModelJournal'> & Readonly<{
   preparedProgram: Generate['preparedProgram']; store: Store;
   retainExecution(owner: Releasable): void;
   plan: Plan; acquiredInfer?: Acquired; acquiredContent?: Content; beginPhysicalWork?(): void;
@@ -221,11 +222,14 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
   const control = core.publicationControl;
   const run = async ({preparedProgram, plan, store, principalId, signal,
     retainExecution, acquiredInfer, acquiredContent, replay = false, beginPhysicalWork = () => {},
-    submission, existingModel, modelClaim, assertCurrent, originalPreparation, preparationHolder}: RunInput): RunResult => {
+    submission, existingModel, modelClaim, selectModelJournal, assertCurrent, originalPreparation, preparationHolder}: RunInput): RunResult => {
     const selected = selections.get(preparedProgram);
     if (selected === undefined || selected.graph !== plan.inferGraph) {
       throw new Error('InstalledInferSelectionMissing');
     }
+    const journalSelection = selectModelJournal === undefined ? {} : {selectModelJournal};
+    const borrowRetention = (owner: PublicationInputs['managedPublication']) =>
+      borrowNodeModelFirstWriteRetention(plan, owner?.value, preparedProgram, owner?.request);
     let computeSuffix = selected.computeSuffix;
     if (selected.restoredRun === undefined && selected.components !== undefined) {
       if (typeof prepareOriginalModelRun !== 'function') {
@@ -238,11 +242,11 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       const model = prepareOriginalModelRun(preparedProgram, plan, selected);
       const original = sourceFreeModelsPreparation(moon, control, preparedProgram, plan, selected, model as ModelGroup & SourceLedgers, acquiredInfer, preparationHolder);
       return runInstalledComposedInfers({moon, control, preparedProgram, plan, selected,
-        store, principalId, signal, retainExecution, acquiredInfer, replay, beginPhysicalWork, submission,
+        store, principalId, signal, retainExecution, acquiredInfer, replay, beginPhysicalWork, submission, ...journalSelection,
         existingModel, modelClaim, assertCurrent, modelController, inferEvidence, checkpoints,
         prepareAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid, storeAuthorityCid,
         now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
-        originalPreparation: original, managedPublication: model.managed});
+        originalPreparation: original, managedPublication: model.managed, acceptedRetention: borrowRetention(model.managed)});
     }
     let directRequestModel: PreparedModelView | undefined, restoredRequestModel: ModelRecovery | undefined,
       managedPublication: PublicationInputs['managedPublication'];
@@ -290,10 +294,11 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       } else {
         return runInstalledComposedInfers({moon, control, preparedProgram, plan,
           selected: {components: [selected as ModelSelection]}, store, principalId, signal, retainExecution,
-          acquiredInfer, replay, beginPhysicalWork, submission, existingModel, modelClaim, assertCurrent,
+          acquiredInfer, replay, beginPhysicalWork, submission, existingModel, modelClaim, assertCurrent, ...journalSelection,
           modelController, inferEvidence, checkpoints, prepareAcquisition, sourceAccessFor, sourceAdapterFor,
           namespaceId, authorityScopeCid, storeAuthorityCid, now, faultInjection,
-          registry, values, fragment, ordered, computeConfigurations, originalPreparation: originalPreparation as Original, managedPublication});
+          registry, values, fragment, ordered, computeConfigurations, originalPreparation: originalPreparation as Original,
+          managedPublication, acceptedRetention: borrowRetention(managedPublication)});
       }
     }
     if (selected.restoredRun !== undefined) {
@@ -317,7 +322,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         return runInstalledComposedInfers({moon, control, preparedProgram, plan,
           selected: selected.components === undefined ? {...selected, components: [selected]} : selected,
           store, principalId, signal, retainExecution, acquiredInfer, replay, beginPhysicalWork, submission,
-          existingModel, modelClaim, assertCurrent, modelController, inferEvidence, checkpoints,
+          existingModel, modelClaim, assertCurrent, modelController, inferEvidence, checkpoints, ...journalSelection,
           prepareAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid, storeAuthorityCid,
           now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
           originalPreparation: restoredRequestModel});
@@ -898,11 +903,11 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         retainExecution(value) {
           if (composedExecution !== undefined) throw new TypeError('InstalledComposedInferAlreadyRetained');
           composedExecution = value;
-        }, acquiredInfer, replay, beginPhysicalWork, submission, existingModel, modelClaim,
+        }, acquiredInfer, replay, beginPhysicalWork, submission, existingModel, modelClaim, ...journalSelection,
         assertCurrent: () => {assertCurrent?.(); assertOriginalRuntime();}, modelController,
         inferEvidence, checkpoints, prepareAcquisition, sourceAccessFor, sourceAdapterFor,
         namespaceId, authorityScopeCid, storeAuthorityCid, now, faultInjection,
-        registry, values, fragment, ordered, computeConfigurations, originalPreparation: original, managedPublication: model.managed});
+        registry, values, fragment, ordered, computeConfigurations, originalPreparation: original, managedPublication: model.managed, acceptedRetention: borrowRetention(model.managed)});
     }
     if (restoredInput?.capturedContent !== undefined) {
       if (typeof prepareKeyedRecovery !== 'function' || typeof runContent?.recoverKeyed !== 'function') {
@@ -986,13 +991,14 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       ioNotification: (composedInput === undefined || directRequestModel !== undefined || restoredRequestModel !== undefined) &&
         selected.entryPersistence === 'async' ? createInferIoNotification() : undefined,
       retainOperation(value) { operation = value; }});
+    const acceptedRetention = borrowRetention(managedPublication);
     captureOwner = openNodeInferCaptureCustody({moon, control, operation: operation!,
       plan, store, storeAuthorityCid, replay: false, durableCalls: true, faultInjection,
       sourceEvidence: sources,
       publicationFor: ({issuance, modelEvidence}) => inferTaskPublicationPlan({
         moon, control, preparedProgram, admitted: plan, operation: operation! as Operation & PublicationInputs['operation'], issuance,
         modelEvidence, namespaceId, sourceEvidence: sources,
-        authorityScopeCid, storeAuthorityCid, now, managedPublication,
+        authorityScopeCid, storeAuthorityCid, now, managedPublication, acceptedRetention,
         assertCurrent() {
           assertCurrent?.(); assertOriginalRuntime();
           if (directRequestModel !== undefined) {
@@ -1023,6 +1029,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
             continuation = await modelController.open({operation: operation!, preparedCallSet: boundary.preparedCallSet!,
               plan, selected: selected as Parameters<ModelBase['open']>[0]['selected'], principalId, declaredResults, submission, signal,
               existing: existingModel, inputToken: token, claim: modelClaim,
+              ...journalSelection,
               originalPreparation: originalPreparation as (OfferedOriginal & OpenModel['originalPreparation']) | undefined,
               ...(sourceContinuation === undefined || restoredInput !== undefined ? {}
                 : {sourceContinuation: await sourceContinuation.retainAll()})});

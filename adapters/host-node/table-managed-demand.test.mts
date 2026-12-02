@@ -7,7 +7,6 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createInstalledTableEffect} from './installed-table-effect.mjs';
 import {createIcebergPhysicalBridge} from '../connectors/local/host/iceberg-process.mjs';
-// @ts-expect-error TS7016: the shared Connector manifest fixture is authored in JavaScript.
 import {withFixtureConnector} from '../host-common/connector-manifest.fixture.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {checked} from '../host-common/runtime-result.mjs';

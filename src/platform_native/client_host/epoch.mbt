@@ -9,8 +9,7 @@ struct NativeClientEpochAuthority {
   mut fenced : Bool
   // Authentication facts belong only to the existing closed command. They
   // carry no Account decision, physical lifetime or cleanup acknowledgement.
-  mut operation_active : Bool
-  mut operation_issue : NativeClientEpochIssue?
+  mut operation : @host.ClientJournalEpochOperation[NativeClientEpochIssue]
   mut observed_custody : (Bytes, Double, Int64)?
   authenticated_epochs : Map[String, (Bytes, Bool)]
 }
@@ -98,32 +97,8 @@ fn epoch_hex_bytes(text : String) -> Bytes? {
 }
 
 ///|
-fn epoch_cursor(wire : String) -> @decode.Cursor? {
-  let value = @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-    max_input_bytes: 4096,
-    max_nodes: 32,
-    max_depth: 4,
-  }).to_option()
-  value.bind(value => {
-    @decode.admit(value, {
-      max_nodes: 32,
-      max_depth: 4,
-      max_string_bytes: 1024,
-      max_total_string_bytes: 4096,
-    }).to_option()
-  })
-}
-
-///|
 fn epoch_text(object : @decode.ObjectView, key : String) -> String? {
   @decode.lookup(object, key).bind(value => @decode.text(value).to_option())
-}
-
-///|
-fn epoch_number(object : @decode.ObjectView, key : String) -> Double? {
-  @decode.lookup(object, key).bind(value => {
-    @decode.finite_number(value).to_option()
-  })
 }
 
 ///|
@@ -131,20 +106,12 @@ fn epoch_custody_body(
   key : Bytes,
   now : Double,
 ) -> Result[Bytes, NativeClientEpochIssue] {
-  let writer = @encode.writer(4096, 16, 4) catch { _ => return Err(Encoding) }
-  try {
-    @encode.begin_object(writer)
-    @encode.key(writer, "authentication_key")
-    @encode.string_value(writer, @base64.encode(key))
-    @encode.key(writer, "observed_at")
-    @encode.number_value(writer, now)
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-native-submission-epoch-custody/0.1")
-    @encode.end_object(writer)
-    Ok(@utf8.encode(@encode.finish(writer)))
-  } catch {
-    _ => Err(Encoding)
+  if !valid_epoch_clock(now) {
+    return Err(Encoding)
   }
+  @host.encode_client_submission_epoch_custody(key, now.to_int64()).map_err(_ => {
+    Encoding
+  })
 }
 
 ///|
@@ -174,30 +141,16 @@ fn read_epoch_custody(
     Err(@sqlite.NotFound) => return Err(CustodyLost)
     Err(issue) => return Err(Physical(issue))
   }
-  let wire = @utf8.decode(row.body) catch { _ => return Err(CustodyLost) }
-  guard epoch_cursor(wire) is Some(cursor) &&
-    @decode.closed_object(cursor, [
-      "authentication_key", "observed_at", "version",
-    ])
-    is Ok(object) &&
-    epoch_text(object, "version") ==
-    Some("actql-native-submission-epoch-custody/0.1") &&
-    epoch_text(object, "authentication_key") is Some(encoded) &&
-    epoch_number(object, "observed_at") is Some(now) &&
-    valid_epoch_clock(now) else {
-    return Err(CustodyLost)
+  match @host.admit_client_submission_epoch_custody(row.body) {
+    Ok(original) => {
+      let (key, observed_at) = @host.client_submission_epoch_custody_originals(
+        original,
+      )
+      Ok((key, observed_at.to_double(), row.revision))
+    }
+    Err(@host.CustodyLost) => Err(CustodyLost)
+    Err(@host.Encoding) => Err(Encoding)
   }
-  let key = @base64.decode(encoded) catch { _ => return Err(CustodyLost) }
-  let expected = match epoch_custody_body(key, now) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if key.length() != 32 ||
-    @base64.encode(key) != encoded ||
-    expected != row.body {
-    return Err(CustodyLost)
-  }
-  Ok((key, now, row.revision))
 }
 
 ///|
@@ -271,11 +224,15 @@ fn initialize_native_client_epoch_in_transaction(
       match crypto.random_bytes(32) {
         Err(issue) => Err(Crypto(issue))
         Ok(key) =>
-          match epoch_custody_body(key, 0.0) {
-            Err(issue) => Err(issue)
-            Ok(body) =>
+          match @host.client_journal_genesis_epoch_write(key) {
+            Err(_) => Err(Encoding)
+            Ok(write) =>
               insert_bootstrap_journal_value(
-                database, "client_submission_epoch", "authority", body, bootstrap,
+                database,
+                write.target.namespace_name,
+                write.target.key,
+                write.body,
+                bootstrap,
               )
               .map(_ => ())
               .map_err(issue => Physical(issue))
@@ -314,8 +271,7 @@ fn open_native_client_epoch_authority_with_reads(
         crypto,
         ttl_ms,
         fenced: false,
-        operation_active: false,
-        operation_issue: None,
+        operation: @host.EpochOutside,
         observed_custody: Some(custody),
         authenticated_epochs: {},
       })
@@ -332,20 +288,19 @@ fn NativeClientEpochAuthority::begin_operation(
   self : NativeClientEpochAuthority,
   opened_here : Bool,
 ) -> Unit {
-  self.operation_active = true
-  self.operation_issue = None
+  self.operation = @host.EpochCurrent
   self.authenticated_epochs.clear()
-  if !opened_here {
-    self.observed_custody = None
-  }
+  self.observed_custody = @host.client_journal_epoch_opening_observation(
+    opened_here,
+    self.observed_custody,
+  )
 }
 
 ///|
 fn NativeClientEpochAuthority::end_operation(
   self : NativeClientEpochAuthority,
 ) -> Unit {
-  self.operation_active = false
-  self.operation_issue = None
+  self.operation = @host.EpochOutside
   self.observed_custody = None
   self.authenticated_epochs.clear()
 }
@@ -367,13 +322,10 @@ fn NativeClientEpochAuthority::fail_operation(
 ) -> NativeClientEpochIssue {
   self.observed_custody = None
   self.authenticated_epochs.clear()
-  if self.operation_active {
-    if self.operation_issue is None {
-      self.operation_issue = Some(issue)
-    }
-    self.operation_issue.unwrap_or(issue)
-  } else {
-    issue
+  self.operation = self.operation.latch_failure(issue)
+  match self.operation {
+    @host.EpochFailed(first) => first
+    _ => issue
   }
 }
 
@@ -382,7 +334,7 @@ fn NativeClientEpochAuthority::require_operation_current(
   self : NativeClientEpochAuthority,
   reads : NativeClientJournalReadAccess?,
 ) -> Result[Unit, NativeClientEpochIssue] {
-  if self.operation_active && self.operation_issue is Some(issue) {
+  if self.operation is @host.EpochFailed(issue) {
     return Err(issue)
   }
   // This observes the actual original SQL scope/Library, not durable row or
@@ -398,13 +350,13 @@ fn NativeClientEpochAuthority::custody(
   self : NativeClientEpochAuthority,
   reads : NativeClientJournalReadAccess?,
 ) -> Result[(Bytes, Double, Int64), NativeClientEpochIssue] {
-  if self.operation_active && self.observed_custody is Some(original) {
+  if self.operation.may_reuse() && self.observed_custody is Some(original) {
     return Ok(original)
   }
   match read_epoch_custody(self.database, reads~) {
     Err(issue) => Err(self.fail_operation(issue))
     Ok(original) => {
-      if self.operation_active {
+      if self.operation.may_reuse() {
         self.observed_custody = Some(original)
       }
       Ok(original)
@@ -422,7 +374,9 @@ fn NativeClientEpochAuthority::verify_control_payload_in_operation(
   tag : Bytes,
   reads? : NativeClientJournalReadAccess? = None,
 ) -> Result[Bool, NativeClientEpochIssue] {
-  if !self.operation_active || payload.length() > 2048 || tag.length() != 32 {
+  if !self.operation.is_entered() ||
+    payload.length() > 2048 ||
+    tag.length() != 32 {
     return Err(ScopeMismatch)
   }
   match self.require_operation_current(reads) {
@@ -449,7 +403,7 @@ fn NativeClientEpochAuthority::clock(
   operations? : NativeClientJournalOperationAccess? = None,
 ) -> Result[(Bytes, Double), NativeClientEpochIssue] {
   let reads = operations.map(original => original.reads)
-  if !self.operation_active {
+  if !self.operation.is_entered() {
     self.observed_custody = None
   }
   match self.require_operation_current(reads) {
@@ -459,9 +413,8 @@ fn NativeClientEpochAuthority::clock(
   if !valid_epoch_clock(now) {
     return Err(InvalidInput)
   }
-  if self.operation_active &&
-    self.observed_custody is Some((key, clock, _)) &&
-    now <= clock {
+  if self.operation.retained_watermark(self.observed_custody, now)
+    is Some((key, clock, _)) {
     return Ok((key, clock))
   }
   match
@@ -487,7 +440,7 @@ fn NativeClientEpochAuthority::clock(
         Ok(_) => {
           // The mutation hook has dropped the old row. Publish this observed
           // successor only after its actual COMMIT acknowledgement.
-          if self.operation_active {
+          if self.operation.may_reuse() {
             self.observed_custody = Some((key, clock, revision))
           }
           Ok((key, clock))
@@ -680,11 +633,14 @@ fn NativeClientEpochAuthority::issue_epoch_with_operations(
       tag,
       wire: @encode.finish(writer),
     }
-    if self.operation_active {
-      // This exact token was just authenticated by the successful original
-      // signing call. Its later pure identity lookup needs no second MAC.
-      self.authenticated_epochs.set(epoch.wire, (key, true))
-    }
+    // This exact token was just authenticated by the successful original
+    // signing call. Its later pure identity lookup needs no second MAC.
+    self.operation.remember_authentication(
+      self.authenticated_epochs,
+      epoch.wire,
+      key,
+      true,
+    )
     Ok(epoch)
   } catch {
     _ => Err(Encoding)
@@ -796,9 +752,12 @@ fn NativeClientEpochAuthority::verify_epoch_with_custody(
   if self.fenced {
     return Err(Fenced)
   }
-  let authenticated = if self.operation_active &&
-    self.authenticated_epochs.get(epoch.wire) is Some((original_key, valid)) &&
-    original_key == key {
+  let authenticated = if self.operation.retained_authentication(
+      self.authenticated_epochs,
+      epoch.wire,
+      key,
+    )
+    is Some((_, valid)) {
     // A cached MAC cannot outlive the actual Library/component/read original,
     // including a close requested while a child context still owns cleanup.
     match self.crypto.require_current() {
@@ -818,9 +777,12 @@ fn NativeClientEpochAuthority::verify_epoch_with_custody(
       Ok(valid) => valid
       Err(issue) => return Err(self.fail_operation(Crypto(issue)))
     }
-    if self.operation_active {
-      self.authenticated_epochs.set(epoch.wire, (key, valid))
-    }
+    self.operation.remember_authentication(
+      self.authenticated_epochs,
+      epoch.wire,
+      key,
+      valid,
+    )
     valid
   }
   if !authenticated {

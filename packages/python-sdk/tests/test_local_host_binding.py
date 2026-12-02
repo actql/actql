@@ -3,6 +3,7 @@ import copy
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from struct import unpack_from
 from threading import RLock
 import unittest
 from unittest.mock import patch
@@ -11,8 +12,10 @@ from actql_sdk._local_core import LocalCore, LocalCoreError, _Output, _PhysicalI
 from actql_sdk._local_files import LocalFileRoot, LocalFileError
 from actql_sdk._local_host_binding import OriginalHostBinding, LocalHostBindingCleanupPending
 from actql_sdk._local_host_files import LocalHostFiles
-from actql_sdk._local_storage import ByteWrite, LocalByteStore, LocalStorageError
-from actql_sdk._local_submission import LocalSubmissionAuthority, LocalSubmissionIdentityError
+from actql_sdk._local_storage import ByteFence, ByteWrite, LocalByteStore, LocalStorageError
+from actql_sdk._local_submission import LocalSubmissionIdentityError
+from actql_sdk._local_sqlite_format_generated import PUBLICATION_DATABASE_FILE, PUBLICATION_RESULTS_DIRECTORY
+from test_local_submission import EPOCH_KEY, epoch_authority, epoch_body
 
 
 class OriginalHostBindingTests(unittest.TestCase):
@@ -48,8 +51,8 @@ class OriginalHostBindingTests(unittest.TestCase):
         self.assertEqual(counts['direct'], 10)
         self.assertEqual(store._connection.total_changes, changes)
         self.assertFalse(store._connection.in_transaction)
-        self.assertEqual([name for family, name, _ in calls if family == 'current'][-2:],
-                         ['bind', 'validate'])
+        self.assertEqual([name for family, name, _ in calls if family == 'current'][-4:],
+                         ['enter_read', 'bind', 'validate', 'leave_read'])
         with self.assertRaises(ValueError):
             readers[0].query_current(readers[0], 0, 'client_local_adoption', '',
                                      binding._current_observer)
@@ -61,7 +64,7 @@ class OriginalHostBindingTests(unittest.TestCase):
         for mutation in ('file', 'temp-schema'):
             with self.subTest(mutation=mutation):
                 path, store, core, _, _, _, _, calls, _, _, binding = self.fixture()
-                raw = type(store._physical).scan_range
+                raw = type(store._physical).exact_ordered_inventory
                 queries = []
                 def changed(database, *args, **kwargs):
                     result = raw(database, *args, **kwargs)
@@ -69,17 +72,17 @@ class OriginalHostBindingTests(unittest.TestCase):
                     if mutation == 'file':
                         (path / 'source' / 'account.json').write_bytes(b'changed-original')
                     else:
-                        store._connection.execute('CREATE TEMP TABLE core_bytes(key, generation, payload)')
+                        store._connection.execute('CREATE TEMP TABLE actql_records(namespace, record_key, revision, body)')
                     return result
                 before = len(calls)
                 error = LocalFileError if mutation == 'file' else LocalStorageError
                 original = binding._current
-                with patch.object(type(store._physical), 'scan_range', changed):
+                with patch.object(type(store._physical), 'exact_ordered_inventory', changed):
                     with self.assertRaises(error):
                         binding.inspect(lambda _: self.fail('Changed original inventory reached Core'))
-                # The closed singleton comparison may read its EOF before the
-                # final file fence. No row or Core decision escapes the batch.
-                self.assertEqual(len(queries), 2 if mutation == 'file' else 1)
+                # The singleton SQL includes EOF. Its return still reaches
+                # the physical fence before any Core decision or row escapes.
+                self.assertEqual(len(queries), 1)
                 self.assertEqual(len(calls), before)
                 self.assertIs(core._loans[original.ticket], original)
                 self.assertIsNone(core._journal_callbacks(original.ticket).reader)
@@ -92,7 +95,8 @@ class OriginalHostBindingTests(unittest.TestCase):
         failure = sqlite3.OperationalError('original owned inventory read failure')
         original = binding._current
         before = len(calls)
-        with patch.object(type(store._physical), 'scan_range', side_effect=failure) as read:
+        with patch.object(type(store._physical), 'exact_ordered_inventory', side_effect=failure) as read, patch.object(
+                type(store._physical), 'scan_range', side_effect=AssertionError('Unexpected fallback')):
             with self.assertRaises(sqlite3.OperationalError) as caught:
                 binding.inspect(lambda _: self.fail('Failed inventory reached Core'))
         self.assertIs(caught.exception, failure)
@@ -141,8 +145,11 @@ class OriginalHostBindingTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         path = Path(directory.name)
         source_path, state_path = path / 'source', path / 'state'
-        source_path.mkdir(mode=0o700)
-        state_path.mkdir(mode=0o700)
+        results_path = path / PUBLICATION_RESULTS_DIRECTORY
+        for original in (source_path, state_path, results_path):
+            original.mkdir(mode=0o700)
+        parent_root = LocalFileRoot(path, max_files=8, max_chunk_bytes=16)
+        self.addCleanup(parent_root.close)
         account = b'{"original":"e\xcc\x81\\r\\n","absent":null}'
         policy = b'{"original":"policy"}'
         # Independent opaque inputs to the neutral scalar projection. They do
@@ -162,7 +169,19 @@ class OriginalHostBindingTests(unittest.TestCase):
         store = LocalByteStore(state_path / 'client.sqlite3', max_records=64,
                                max_record_bytes=65536, max_payload_bytes=262144)
         self.addCleanup(store.close)
-        epoch = LocalSubmissionAuthority(store, lambda *args: (_ for _ in ()).throw(
+        results_root = LocalFileRoot(results_path, max_files=8, max_chunk_bytes=16)
+        self.addCleanup(results_root.close)
+        original = results_root.create_writer(PUBLICATION_DATABASE_FILE, 0)
+        try:
+            publication = LocalByteStore.initialize_owned_file(
+                results_path / PUBLICATION_DATABASE_FILE, results_root, original,
+                max_records=16, max_record_bytes=4096, max_payload_bytes=65536,
+                ordinary=True, publication=True)
+        finally:
+            self.assertTrue(results_root.close_writer(original))
+        self.addCleanup(publication.close)
+        self.assertEqual(store.compare_exchange(EPOCH_KEY, None, epoch_body()), 0)
+        epoch = epoch_authority(store, lambda *args: (_ for _ in ()).throw(
             AssertionError('Unexpected epoch issuance/projection')), now=lambda: 10)
         store.compare_exchange_many(tuple(ByteWrite(store.namespaced_key(namespace, key), None, body)
             for namespace, key, body in (
@@ -208,7 +227,7 @@ class OriginalHostBindingTests(unittest.TestCase):
                 return 200 + (args[0] if family != 'current' else args[1])
             if family == 'buffer' and name in ('fill', 'seal'):
                 return 0
-            if family == 'current' and name in ('bind', 'validate'):
+            if family == 'current' and name in ('bind', 'validate', 'enter_read', 'leave_read'):
                 ticket = args[0] - 200
                 self.assertIsNotNone(core._journal_callbacks(ticket).reader)
                 return 0
@@ -220,23 +239,93 @@ class OriginalHostBindingTests(unittest.TestCase):
         def factory():
             value = OriginalHostBinding(core, source, state, source_account, staged,
                 *originals, (selected,), tuple(expected), epoch,
+                publication=publication, parent_root=parent_root, results_root=results_root,
                 principal='local-cli', connection='local')
             self.addCleanup(value.close)
             return value
         binding = factory() if create else None
         return path, store, core, epoch, source, state, tuple(expected), calls, codes, factory, binding
 
+    def test_publication_reader_keeps_its_physical_scope_and_returns_both_tickets(self):
+        _, journal, core, _, _, _, _, _, _, _, binding = self.fixture()
+        publication = binding._publication
+        key = journal.namespaced_key('probe', 'same-key')
+        journal.compare_exchange(key, None, b'journal')
+        publication.compare_exchange(key, None, b'publication')
+        before = (journal._connection.total_changes, publication._connection.total_changes)
+        parent = binding._current
+        first = core._journal_callbacks(parent.ticket)
+        second_ticket = core._inputs[parent.ticket].publication_ticket
+        second = core._journal_callbacks(second_ticket)
+        observed = []
+
+        def consume(current, reader):
+            self.assertIs(current, parent)
+            self.assertIs(first.reader.owner, journal)
+            self.assertIs(second.reader, reader)
+            self.assertIs(reader.owner, publication)
+            self.assertTrue(journal._connection.in_transaction)
+            self.assertTrue(publication._connection.in_transaction)
+            first.reader.read('probe', 'same-key', lambda row: observed.append(row[1].payload))
+            reader.read('probe', 'same-key', lambda row: observed.append(row[1].payload))
+
+        binding.inspect_publication(consume)
+        self.assertEqual(observed, [b'journal', b'publication'])
+        self.assertEqual(before, (journal._connection.total_changes, publication._connection.total_changes))
+        self.assertFalse(journal._connection.in_transaction)
+        self.assertFalse(publication._connection.in_transaction)
+        self.assertIsNone(first.reader)
+        self.assertIsNone(second.reader)
+        self.assertTrue(binding.close())
+        self.assertNotIn(second_ticket, core._inputs)
+
+    def test_publication_writer_retains_the_raw_reservation_key_and_exact_record(self):
+        _, journal, _, _, _, _, _, _, _, _, binding = self.fixture()
+        publication = binding._publication
+        material = 'sha256:' + 'b' * 64
+        namespace = 'publication_payload'
+        record = publication.namespaced_key(namespace, material)
+        journal_changes = journal._connection.total_changes
+        self.assertTrue(publication.reserve_capacity(namespace, material, 6, 1, 64, 8))
+        original = publication.read_capacity(namespace, material)
+        self.assertIsNotNone(original)
+        self.assertIsNone(publication.read_capacity(namespace, record))
+        self.assertEqual(publication.compare_exchange_reserved(ByteWrite(record, None, b'sealed'), original), 0)
+        allocation = publication.namespaced_key('publication_payload_allocation', material)
+        exact = ByteFence(record, 0, b'sealed')
+        self.assertEqual(publication.compare_exchange_attached(
+            ByteWrite(allocation, None, b'actual allocation'), exact, original), 0)
+        wrong = ByteFence(record, 0, b'changed')
+        self.assertIsNone(publication.compare_exchange_attached(
+            ByteWrite(allocation, 0, b'not installed'), wrong, original))
+        self.assertEqual(publication.read(allocation).payload, b'actual allocation')
+        self.assertEqual(publication.read(record).payload, b'sealed')
+        self.assertEqual(publication.read_capacity(namespace, material), original)
+        self.assertEqual(journal._connection.total_changes, journal_changes)
+        self.assertTrue(binding.close())
+
     def test_original_current_input_is_completed_before_acquisition(self):
-        _, _, _, _, _, _, _, calls, _, _, binding = self.fixture()
+        path, store, core, _, _, _, expected, calls, _, _, binding = self.fixture()
         original = binding._input
         assert original is not None
+        raw = core._inputs[original.ticket].payload
+        first, settings, account, adoption, principal, connection, *identities = unpack_from('<6I8Q', raw)
+        self.assertEqual((first, settings), (expected[0].handle, expected[3].handle))
+        self.assertEqual(account + adoption + principal + connection + 88, len(raw))
+        self.assertEqual(tuple(identities[:2]), store.observe_generation())
+        root = path.stat()
+        results = (path / PUBLICATION_RESULTS_DIRECTORY).stat()
+        publication = (path / PUBLICATION_RESULTS_DIRECTORY / PUBLICATION_DATABASE_FILE).stat()
+        self.assertEqual(identities[2:],
+                         [root.st_dev, root.st_ino, results.st_dev, results.st_ino,
+                          publication.st_dev, publication.st_ino])
+        self.assertEqual(raw[88 + account + adoption:], b'local-clilocal')
         transfers = [(name, args) for family, name, args in calls
                      if family == 'buffer' and name in ('fill', 'seal')]
-        self.assertEqual(transfers, [('fill', (original.handle, 0, original.length)),
-                                     ('seal', (original.handle,))])
-        sealed = next(i for i, call in enumerate(calls) if call[:2] == ('buffer', 'seal'))
+        self.assertEqual(transfers, [('fill', (original.handle, 0, original.length))])
+        filled = next(i for i, call in enumerate(calls) if call[:2] == ('buffer', 'fill'))
         acquired = next(i for i, call in enumerate(calls) if call[:2] == ('current', 'reserve'))
-        self.assertLess(sealed, acquired)
+        self.assertLess(filled, acquired)
 
     def test_incomplete_original_transfer_retains_same_input_without_current_acquisition(self):
         _, _, core, _, _, _, _, calls, codes, factory, _ = self.fixture(create=False)
@@ -259,8 +348,9 @@ class OriginalHostBindingTests(unittest.TestCase):
             frames.append(callbacks.reader)
             self.assertIs(callbacks.reader.owner, store)
             self.assertIsNone(source.current())
-            self.assertEqual(json.loads(core._inputs[binding._input.ticket].payload)['account'],
-                             '{"original":"e\u0301\\r\\n","absent":null}')
+            raw = core._inputs[binding._input.ticket].payload
+            account_bytes, = unpack_from('<I', raw, 8)
+            self.assertEqual(raw[88:88 + account_bytes], source.original_bytes(binding._account))
         binding.inspect(consume)
         self.assertEqual(store._connection.total_changes, changes)
         self.assertIsNone(core._journal_callbacks(binding._current.ticket).reader)
@@ -295,7 +385,8 @@ class OriginalHostBindingTests(unittest.TestCase):
                 _, store, _, _, _, _, _, calls, _, _, binding = self.fixture()
                 key = store.namespaced_key('client_local_settings', 'file:policy.json')
                 if mutation == 'missing':
-                    store._connection.execute('DELETE FROM core_bytes WHERE key=?', (key,))
+                    store._connection.execute('DELETE FROM actql_records WHERE namespace=? AND record_key=?',
+                                              ('client_local_settings', 'file:policy.json'))
                 elif mutation == 'changed':
                     store.compare_exchange(key, 0, b'changed')
                 else:
@@ -314,10 +405,8 @@ class OriginalHostBindingTests(unittest.TestCase):
                     (path / 'source' / 'account.json').write_bytes(b'changed')
                     expected_error = LocalFileError
                 else:
-                    row = store.read('submission-epoch-authority')
-                    value = json.loads(row.payload)
-                    value['authentication_key'] = '0' * 64 if value['authentication_key'] != '0' * 64 else '1' * 64
-                    store.compare_exchange('submission-epoch-authority', row.generation, json.dumps(value).encode())
+                    row = store.read(EPOCH_KEY)
+                    store.compare_exchange(EPOCH_KEY, row.generation, epoch_body(key=bytes(32)))
                     expected_error = LocalSubmissionIdentityError
                 before = len(calls)
                 with self.assertRaises(expected_error):

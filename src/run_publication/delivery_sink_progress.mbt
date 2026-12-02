@@ -21,6 +21,13 @@ pub(all) struct DeliverySinkSummary {
 } derive(Eq, Debug)
 
 ///|
+pub(all) enum DeliverySinkFailureObservation {
+  NoOffer
+  OfferNotInvoked
+  InvokedOfferFailed(Int, Int?)
+}
+
+///|
 struct DeliverySinkProgress {
   max_bytes : Int64
   hash : @sha.Hasher
@@ -168,6 +175,30 @@ pub fn DeliverySinkProgress::fail(
   }
   self.failed = true
   Ok(self.confirmed_bytes)
+}
+
+///|
+/// Preserve only the bytes confirmed by the actual sink. An offered chunk
+/// never passed to that sink has zero additional exposure.
+pub fn DeliverySinkProgress::observe_failure(
+  self : DeliverySinkProgress,
+  observation : DeliverySinkFailureObservation,
+) -> Result[(Int64, Int?), DeliverySinkProgressIssue] {
+  match observation {
+    NoOffer => self.fail().map(confirmed => (confirmed, None))
+    OfferNotInvoked => self.fail_chunk(0).map(confirmed => (confirmed, None))
+    InvokedOfferFailed(prefix, maximum) => {
+      if prefix < 0 ||
+        prefix > self.outstanding.length() ||
+        (
+          maximum is Some(tail) &&
+          (tail < 0 || tail > self.outstanding.length() - prefix)
+        ) {
+        return Err(DeliverySinkConfirmationMismatch)
+      }
+      self.fail_chunk(prefix).map(confirmed => (confirmed, maximum))
+    }
+  }
 }
 
 ///|

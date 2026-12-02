@@ -91,8 +91,8 @@ class LocalInventoryTransactionTests(unittest.TestCase):
         for key, body in [('epoch', b'original-epoch'), ('config', b'original-config'),
                           ('count', b'1')]:
             self.assertEqual(self.store.compare_exchange(key, None, body), 0)
-        self.old_key = self.store.namespaced_key('client_runs', 'run-old')
-        self.new_key = self.store.namespaced_key('client_runs', 'run-new')
+        self.old_key = self.store.namespaced_key('sample_runs', 'run-old')
+        self.new_key = self.store.namespaced_key('sample_runs', 'run-new')
         self.raw = b'{"e\xcc\x81/~":null,"s":"a\\r\\nb","n":1.25}'
         self.assertEqual(self.store.compare_exchange(self.old_key, None, self.raw), 0)
         self.fences = (ByteFence('epoch', 0, b'original-epoch'),
@@ -108,9 +108,9 @@ class LocalInventoryTransactionTests(unittest.TestCase):
 
     def original_inventory(self, read: _NamespaceReader) -> None:
         # This is a fixed transport oracle, not a product state machine.
-        read.scan_after('client_runs', '',
+        read.scan_after('sample_runs', '',
              lambda row: self.assertEqual(row, ('run-old', StoredBytes(0, self.raw))))
-        read.scan_after('client_runs', 'run-old', lambda row: self.assertIsNone(row))
+        read.scan_after('sample_runs', 'run-old', lambda row: self.assertIsNone(row))
 
     def assert_unwritten(self) -> None:
         self.assertEqual(self.store.read('count'), StoredBytes(0, b'1'))
@@ -128,11 +128,11 @@ class LocalInventoryTransactionTests(unittest.TestCase):
         observations: list[object] = []
 
         def inspect(reader: _NamespaceReader) -> None:
-            reader.read('client_runs', 'run-old', observations.append)
-            reader.read('client_runs', 'run-missing', observations.append)
-            reader.read('client_runs', 'run-new', observations.append)
-            reader.scan_after('client_runs', '', observations.append)
-            reader.scan_after('client_runs', 'run-old', observations.append)
+            reader.read('sample_runs', 'run-old', observations.append)
+            reader.read('sample_runs', 'run-missing', observations.append)
+            reader.read('sample_runs', 'run-new', observations.append)
+            reader.scan_after('sample_runs', '', observations.append)
+            reader.scan_after('sample_runs', 'run-old', observations.append)
 
         self.assertEqual(self.store.compare_exchange_many_inspected(
             self.writes, self.fences, inspect=inspect, current=lambda: None), (1, 0))
@@ -183,13 +183,13 @@ class LocalInventoryTransactionTests(unittest.TestCase):
 
         def inspect(reader: _NamespaceReader) -> None:
             readers.append(reader)
-            reader.read('client_runs', 'run-old', lambda row: self.assertEqual(
+            reader.read('sample_runs', 'run-old', lambda row: self.assertEqual(
                 row, ('run-old', StoredBytes(0, self.raw))))
 
         self.assertEqual(self.store.compare_exchange_many_inspected(
             self.writes, self.fences, inspect=inspect, current=lambda: None), (1, 0))
         with self.assertRaises(ValueError):
-            readers[0].read('client_runs', 'run-old', lambda row: None)
+            readers[0].read('sample_runs', 'run-old', lambda row: None)
         # Select the independently fixed successor as the next transaction fence.
         self.writes = (ByteWrite('count', 1, b'3'),)
         self.fences = (ByteFence('epoch', 0, b'original-epoch'),
@@ -198,8 +198,8 @@ class LocalInventoryTransactionTests(unittest.TestCase):
 
         def recursive(reader: _NamespaceReader) -> None:
             try:
-                reader.read('client_runs', 'run-old', lambda row:
-                            reader.scan_after('client_runs', '', lambda nested: None))
+                reader.read('sample_runs', 'run-old', lambda row:
+                            reader.scan_after('sample_runs', '', lambda nested: None))
             except ValueError:
                 pass
 
@@ -209,7 +209,7 @@ class LocalInventoryTransactionTests(unittest.TestCase):
         self.assertEqual(self.store.read('count'), StoredBytes(1, b'2'))
 
     def test_unknown_extra_row_is_observed_despite_unchanged_count(self) -> None:
-        extra = self.store.namespaced_key('client_runs', 'run-unknown')
+        extra = self.store.namespaced_key('sample_runs', 'run-unknown')
         self.assertEqual(self.store.compare_exchange(extra, None, b'unknown-row'), 0)
         # The expected physical end is now false. Do not replace the independent
         # inventory oracle with the product's actual count or filtered rows.
@@ -251,8 +251,8 @@ class LocalInventoryTransactionTests(unittest.TestCase):
             def inspect(read: _NamespaceReader) -> None:
                 self.original_inventory(read)
                 with self.assertRaises(sqlite3.OperationalError):
-                    foreign.execute('INSERT INTO core_bytes VALUES (?, ?, ?)',
-                                    ('interleaved', 0, b'foreign'))
+                    foreign.execute('INSERT INTO actql_records VALUES (?, ?, ?, ?)',
+                                    ('', 'interleaved', 0, b'foreign'))
 
             self.assertEqual(self.store.compare_exchange_many_inspected(
                 self.writes, self.fences, inspect=inspect, current=lambda: None), (1, 0))
@@ -263,7 +263,7 @@ class LocalInventoryTransactionTests(unittest.TestCase):
             fail = False
 
             def execute(self, sql: str, *args: object, **kwargs: object) -> sqlite3.Cursor:
-                if self.fail and 'ORDER BY key COLLATE BINARY LIMIT 1' in sql:
+                if self.fail and 'ORDER BY record_key COLLATE BINARY LIMIT 1' in sql:
                     raise sqlite3.OperationalError('original query failed')
                 return super().execute(sql, *args, **kwargs)
 
@@ -280,9 +280,9 @@ class LocalInventoryTransactionTests(unittest.TestCase):
             def inspect(read: _NamespaceReader) -> None:
                 try:
                     if lookup:
-                        read.read('client_runs', 'run-old', consumed.append)
+                        read.read('sample_runs', 'run-old', consumed.append)
                     else:
-                        read.scan_after('client_runs', '', consumed.append)
+                        read.scan_after('sample_runs', '', consumed.append)
                 except sqlite3.OperationalError:
                     pass
 
@@ -296,7 +296,7 @@ class LocalInventoryTransactionTests(unittest.TestCase):
         for inspect, current in [
                 (lambda read: None, lambda: None),
                 (self.original_inventory, lambda: True),
-                (lambda read: read.scan_after('client_runs', '', lambda row: True), lambda: None),
+                (lambda read: read.scan_after('sample_runs', '', lambda row: True), lambda: None),
                 (lambda read: True, lambda: None)]:
             with self.assertRaises(ValueError):
                 self.store.compare_exchange_many_inspected(
@@ -313,13 +313,13 @@ class LocalInventoryTransactionTests(unittest.TestCase):
         self.assertEqual(self.store.compare_exchange_many_inspected(
             self.writes, self.fences, inspect=inspect, current=lambda: None), (1, 0))
         with self.assertRaises(ValueError):
-            readers[0].scan_after('client_runs', '', lambda row: None)
+            readers[0].scan_after('sample_runs', '', lambda row: None)
 
     def test_recursive_or_foreign_thread_reader_failure_cannot_be_swallowed(self) -> None:
         def recursive(read: _NamespaceReader) -> None:
             try:
-                read.scan_after('client_runs', '',
-                     lambda row: read.scan_after('client_runs', '', lambda nested: None))
+                read.scan_after('sample_runs', '',
+                     lambda row: read.scan_after('sample_runs', '', lambda nested: None))
             except ValueError:
                 pass
 
@@ -328,7 +328,7 @@ class LocalInventoryTransactionTests(unittest.TestCase):
 
             def worker() -> None:
                 try:
-                    read.scan_after('client_runs', '', lambda row: None)
+                    read.scan_after('sample_runs', '', lambda row: None)
                 except BaseException as error:
                     errors.append(error)
 
@@ -365,18 +365,19 @@ class LocalInventoryTransactionTests(unittest.TestCase):
             self.assert_unwritten()
 
     def test_foreign_oversized_row_and_empty_key_are_refused_not_omitted(self) -> None:
-        prefix = 'namespace:11:client_runs:'
+        prefix = 'namespace:11:sample_runs:'
         for key, raw in [(prefix + 'oversized', b'x' * 129), (prefix, b'empty-key')]:
             with sqlite3.connect(self.path) as foreign:
-                foreign.execute('INSERT INTO core_bytes VALUES (?, ?, ?)', (key, 0, raw))
+                foreign.execute('INSERT INTO actql_records VALUES (?, ?, ?, ?)', ('sample_runs', key.removeprefix(prefix), 0, raw))
             with self.assertRaises((LocalStorageError, ValueError)):
                 self.store.compare_exchange_many_inspected(
                     self.writes, self.fences,
-                    inspect=lambda read: read.scan_after('client_runs', '', lambda row: None),
+                    inspect=lambda read: read.scan_after('sample_runs', '', lambda row: None),
                     current=lambda: None)
             self.assert_unwritten()
             with sqlite3.connect(self.path) as foreign:
-                foreign.execute('DELETE FROM core_bytes WHERE key = ?', (key,))
+                foreign.execute('DELETE FROM actql_records WHERE namespace=? AND record_key=?',
+                                ('sample_runs', key.removeprefix(prefix)))
 
     def test_current_revocation_during_consumption_rolls_back_without_write(self) -> None:
         revoked = False
@@ -391,7 +392,7 @@ class LocalInventoryTransactionTests(unittest.TestCase):
                 self.assertEqual(row, ('run-old', StoredBytes(0, self.raw)))
                 revoked = True
 
-            read.scan_after('client_runs', '', consume)
+            read.scan_after('sample_runs', '', consume)
 
         with self.assertRaises(PermissionError):
             self.store.compare_exchange_many_inspected(
@@ -428,11 +429,11 @@ class LocalInventoryTransactionTests(unittest.TestCase):
         self.assertEqual(self.store._connection.inserts, 1)
 
         def saved(read: _NamespaceReader) -> None:
-            read.scan_after('client_runs', '', lambda row: self.assertEqual(
+            read.scan_after('sample_runs', '', lambda row: self.assertEqual(
                 row, ('run-new', StoredBytes(0, b'original-new-row'))))
-            read.scan_after('client_runs', 'run-new', lambda row: self.assertEqual(
+            read.scan_after('sample_runs', 'run-new', lambda row: self.assertEqual(
                 row, ('run-old', StoredBytes(0, self.raw))))
-            read.scan_after('client_runs', 'run-old', lambda row: self.assertIsNone(row))
+            read.scan_after('sample_runs', 'run-old', lambda row: self.assertIsNone(row))
 
         self.assertEqual(self.store.read_exchange_many_inspected(
             self.writes, self.fences, inspect=saved, current=lambda: None),

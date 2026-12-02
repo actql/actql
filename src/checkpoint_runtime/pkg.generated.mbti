@@ -83,6 +83,8 @@ pub fn prepare_effect_approval_proof(SealedCheckpoint, String, String, WireLimit
 
 pub fn prepare_resolution_proof(SealedCheckpoint, String, WireLimits) -> Result[PreparedResolutionProof, ResolutionIssue]
 
+pub fn prepare_waiting_run_state_body(SealedCheckpoint, String, Array[String], WireLimits) -> Result[String, RunStateWireIssue]
+
 pub fn resolution_effect(SealedCheckpoint, ResolutionDecision, unknown_effects? : Array[String]) -> ResolutionEffect
 
 pub fn resolution_proof_preimage(String, WireLimits) -> Result[String, ResolutionIssue]

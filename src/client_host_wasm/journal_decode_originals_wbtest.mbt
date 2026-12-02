@@ -897,6 +897,304 @@ test "journal same-frame index probes distinct rows without re-decoding on exact
 }
 
 ///|
+/// Physical adapter for one admitted SQLite connection. Common owns
+/// point facts and their validity across source reads and writes.
+priv struct SDKJournalFacts {
+  connection : @host.ClientJournalPhysicalConnection
+  facts : @host.ClientJournalFactGeneration
+}
+
+///|
+priv struct SDKJournalWrite {
+  transaction : Int64
+  physical : @host.ClientJournalPhysicalReadStamp
+  write : @host.ClientJournalStampedWrite
+}
+
+///|
+fn sdk_journal_bind_facts(
+  database : @host.ClientJournalPhysicalDatabaseIdentity,
+) -> SDKJournalFacts {
+  let connection = @host.bind_client_journal_physical_connection(database)
+  { connection, facts: @host.bind_client_journal_fact_generation(connection), }
+}
+
+///|
+fn SDKJournalFacts::physical_stamp(
+  self : SDKJournalFacts,
+  wire : Bytes,
+) -> @host.ClientJournalPhysicalReadStamp? {
+  guard wire.length() == 24 else { return None }
+  let raw = reader_evidence_word(wire, 16).reinterpret_as_int64()
+  guard @host.client_journal_physical_data_version(raw) is Some(version) else {
+    return None
+  }
+  self.connection.observe_read_stamp(
+    {
+      device: reader_evidence_word(wire, 0),
+      inode: reader_evidence_word(wire, 8),
+    },
+    version,
+  )
+}
+
+///|
+/// The serial comes from the original physical Read. The caller still owns
+/// the final scope return and may retain a point only after that return.
+fn SDKJournalFacts::admit_read(
+  self : SDKJournalFacts,
+  reader_serial : Int64,
+  wire : Bytes,
+) -> @host.ClientJournalOriginalDataStamp? {
+  guard reader_serial > 0L && self.physical_stamp(wire) is Some(physical) else {
+    self.facts.invalidate()
+    return None
+  }
+  self.facts.admit_read(physical)
+}
+
+///|
+/// Accept the original pre-mutation mark and its physical Write sequence.
+fn SDKJournalFacts::begin_write(
+  self : SDKJournalFacts,
+  transaction : Int64,
+  wire : Bytes,
+) -> SDKJournalWrite? {
+  guard transaction > 0L && self.physical_stamp(wire) is Some(physical) else {
+    self.facts.invalidate()
+    return None
+  }
+  self.facts
+  .begin_write(physical)
+  .map(write => { transaction, physical, write, })
+}
+
+///|
+/// A cancelled, replaced or unavailable return cannot acknowledge a Write.
+/// Common rejects replayed and foreign Write tokens even if the packet agrees.
+fn SDKJournalFacts::finish_write(
+  self : SDKJournalFacts,
+  write : SDKJournalWrite,
+  returned_transaction : Int64,
+  returned_stamp : Bytes,
+  step : @host.ClientJournalPhysicalTransactionStep,
+  returned : @host.ClientJournalTransactionScopeResult,
+  active : @host.ClientJournalPhysicalTransactionState?,
+) -> @host.ClientJournalOriginalDataStamp? {
+  let disposition = if returned_transaction == write.transaction &&
+    self.physical_stamp(returned_stamp) is Some(physical) &&
+    write.physical.same_physical_mark(physical) {
+    @host.client_journal_transaction_disposition(step, returned, active)
+  } else {
+    @host.TransactionRequiresReconciliation
+  }
+  self.facts.finish_write(write.write, step, disposition)
+}
+
+///|
+// The independently specified 24-byte ABI fixture has device 2, an inode
+// above the signed 64-bit range and SQLite's signed representation of u32 max.
+fn sdk_journal_test_stamp() -> Bytes {
+  b"\x02\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x80\xff\xff\xff\xff\xff\xff\xff\xff"
+}
+
+///|
+fn sdk_journal_test_other_mark() -> Bytes {
+  b"\x02\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x80\xfe\xff\xff\xff\xff\xff\xff\xff"
+}
+
+///|
+fn sdk_journal_test_database() -> @host.ClientJournalPhysicalDatabaseIdentity {
+  { device: 2UL, inode: 9223372036854775809UL, }
+}
+
+///|
+test "SQLite stamp wire binds the exact device and inode to the original reader" {
+  let state = sdk_journal_bind_facts(sdk_journal_test_database())
+  let wire = sdk_journal_test_stamp()
+  assert_eq(state.physical_stamp(wire).unwrap().data_version(), 4294967295U)
+  let initial = state.admit_read(4L, wire).unwrap()
+  let later = state.admit_read(7L, wire).unwrap()
+  assert_true(initial.same_original_data(later))
+  assert_true(state.admit_read(0L, wire) is None)
+  let after_missing = state.admit_read(8L, wire).unwrap()
+  assert_false(initial.same_original_data(after_missing))
+  assert_true(state.admit_read(9L, b"short") is None)
+  let other = sdk_journal_bind_facts({
+    device: 3UL,
+    inode: 9223372036854775809UL,
+  })
+  assert_true(other.admit_read(9L, wire) is None)
+  let reopened = sdk_journal_bind_facts(sdk_journal_test_database())
+  assert_false(
+    after_missing.same_original_data(reopened.admit_read(8L, wire).unwrap()),
+  )
+  let out_of_range = b"\x02\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x80\x00\x00\x00\x80\x00\x00\x00\x00"
+  assert_true(state.admit_read(10L, out_of_range) is None)
+}
+
+///|
+test "SQLite write return changes facts only after the exact committed scope returns" {
+  let state = sdk_journal_bind_facts(sdk_journal_test_database())
+  let wire = sdk_journal_test_stamp()
+  let before = state.admit_read(10L, wire).unwrap()
+  let absent : Result[@host.ClientJournalPhysicalRow?, Int] = Ok(None)
+  let key : @host.ClientJournalPhysicalKey = {
+    namespace_name: "client_runs",
+    key: "original",
+  }
+  let prior = @host.retain_client_journal_point_fact(
+    before,
+    @host.ReadKey(key),
+    absent,
+  ).unwrap()
+  let rollback = state.begin_write(11L, wire).unwrap()
+  assert_true(state.admit_read(11L, wire) is None)
+  assert_true(
+    state.finish_write(
+      rollback,
+      11L,
+      wire,
+      @host.Rollback,
+      @host.ReturnedSuccess,
+      Some(@host.NoActiveTransaction),
+    )
+    is None,
+  )
+  let after_rollback = state.admit_read(12L, wire).unwrap()
+  assert_true(
+    prior.lookup(after_rollback, key, _ => Err(-1))
+    is Ok(@host.PointObserved(None)),
+  )
+  let committed = state.begin_write(13L, wire).unwrap()
+  let successor = state
+    .finish_write(
+      committed,
+      13L,
+      wire,
+      @host.Commit,
+      @host.ReturnedSuccess,
+      Some(@host.NoActiveTransaction),
+    )
+    .unwrap()
+  assert_true(
+    prior.lookup(successor, key, _ => Err(-1)) is Ok(@host.PointUnobserved),
+  )
+  assert_true(
+    successor.same_original_data(state.admit_read(14L, wire).unwrap()),
+  )
+  let peer = state.admit_read(15L, sdk_journal_test_other_mark()).unwrap()
+  assert_false(successor.same_original_data(peer))
+}
+
+///|
+test "an unconfirmed SQLite write return cannot make a mark reusable" {
+  let wire = sdk_journal_test_stamp()
+  let cases : Array[
+    (
+      Int64,
+      Bytes,
+      @host.ClientJournalTransactionScopeResult,
+      @host.ClientJournalPhysicalTransactionState?,
+    ),
+  ] = [
+    (
+      11L,
+      wire,
+      @host.ReturnedFailure(@host.StepReplyLost),
+      Some(@host.NoActiveTransaction),
+    ),
+    (
+      11L,
+      wire,
+      @host.ReturnedFailure(@host.StepConfirmed),
+      Some(@host.NoActiveTransaction),
+    ),
+    (11L, wire, @host.ReturnedSuccess, Some(@host.ActiveTransaction)),
+    (11L, wire, @host.ReturnedSuccess, None),
+    (12L, wire, @host.ReturnedSuccess, Some(@host.NoActiveTransaction)),
+    (
+      11L,
+      sdk_journal_test_other_mark(),
+      @host.ReturnedSuccess,
+      Some(@host.NoActiveTransaction),
+    ),
+  ]
+  for (sequence, returned_stamp, returned, active) in cases {
+    let state = sdk_journal_bind_facts(sdk_journal_test_database())
+    let before = state.admit_read(10L, wire).unwrap()
+    let write = state.begin_write(11L, wire).unwrap()
+    assert_true(
+      state.finish_write(
+        write,
+        sequence,
+        returned_stamp,
+        @host.Commit,
+        returned,
+        active,
+      )
+      is None,
+    )
+    assert_true(state.admit_read(12L, wire) is None)
+    assert_false(before.same_original_data(before))
+  }
+}
+
+///|
+test "a replay or foreign SQLite Write token cannot finish a new transaction" {
+  let wire = sdk_journal_test_stamp()
+  let state = sdk_journal_bind_facts(sdk_journal_test_database())
+  let owner = sdk_journal_bind_facts(sdk_journal_test_database())
+  let old = state.begin_write(11L, wire).unwrap()
+  assert_true(
+    state.finish_write(
+      old,
+      11L,
+      wire,
+      @host.Commit,
+      @host.ReturnedSuccess,
+      Some(@host.NoActiveTransaction),
+    )
+    is Some(_),
+  )
+  let current = state.begin_write(12L, wire).unwrap()
+  assert_true(
+    state.finish_write(
+      old,
+      12L,
+      wire,
+      @host.Commit,
+      @host.ReturnedSuccess,
+      Some(@host.NoActiveTransaction),
+    )
+    is None,
+  )
+  let other = owner.begin_write(12L, wire).unwrap()
+  assert_true(
+    state.finish_write(
+      other,
+      12L,
+      wire,
+      @host.Commit,
+      @host.ReturnedSuccess,
+      Some(@host.NoActiveTransaction),
+    )
+    is None,
+  )
+  assert_true(
+    state.finish_write(
+      current,
+      12L,
+      wire,
+      @host.Commit,
+      @host.ReturnedSuccess,
+      Some(@host.NoActiveTransaction),
+    )
+    is Some(_),
+  )
+}
+
+///|
 test "journal same-frame index collision ceiling uses the complete decoder" {
   let (value, child, frame, parent) = journal_decode_fixture()
   let index = frame.index.unwrap()

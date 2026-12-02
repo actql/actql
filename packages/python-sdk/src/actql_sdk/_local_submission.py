@@ -1,5 +1,6 @@
 """Physical epoch authentication; identity and validity remain in Core."""
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 import hashlib
 import hmac
@@ -8,11 +9,10 @@ import secrets
 from typing import Any
 
 from . import _wire
-from ._local_storage import ByteFence, ByteWrite, LocalByteStore, LocalStorageError
+from ._local_storage import ByteFence, LocalByteStore, LocalStorageError, StoredBytes as _StoredBytes
 
-_KEY = 'submission-epoch-authority'
+_KEY = LocalByteStore.namespaced_key('client_submission_epoch', 'authority')
 _MAX_TTL = 7 * 24 * 60 * 60 * 1000
-_MAX_CLOCK = 2**53 - 1 - _MAX_TTL
 
 
 class LocalSubmissionIdentityError(RuntimeError):
@@ -64,10 +64,13 @@ class LocalSubmissionAuthority:
     """
 
     def __init__(self, store: LocalByteStore, project: Callable[[int, bytes], bytes], *,
-                 now: Callable[[], int], ttl_ms: int = _MAX_TTL,
-                 _initial_rows: tuple[ByteWrite, ...] = (),
-                 _initial_effect_key: bytes | None = None) -> None:
-        if (type(store) is not LocalByteStore or not callable(project) or not callable(now)
+                 now: Callable[[], int],
+                 transition: Callable[[bytes, tuple[bytes, int] | None, int | None],
+                                      tuple[bytes, int, bytes | None]],
+                 core_lock: AbstractContextManager[object],
+                 ttl_ms: int = _MAX_TTL) -> None:
+        if (type(store) is not LocalByteStore or not callable(project)
+                or not callable(now) or not callable(transition)
                 or type(ttl_ms) is not int or not 1 <= ttl_ms <= _MAX_TTL):
             raise ValueError('Invalid Local Submission epoch interval')
         self._original = self
@@ -76,82 +79,61 @@ class LocalSubmissionAuthority:
         self._custody_fence: ByteFence | None = None
         self._store = store
         self._project = project
+        self._transition = transition
+        self._core_lock = core_lock
         self._now = now
         self._ttl = ttl_ms
-        row = store.read(_KEY)
-        fresh = store.claim_creation()
-        if (type(_initial_rows) is not tuple or any(type(write) is not ByteWrite
-                or write.expected_generation is not None or write.key == _KEY for write in _initial_rows)
-                or _initial_rows and (row is not None or not fresh)):
-            raise LocalSubmissionIdentityError('Original Local initial custody cannot be replaced')
-        if _initial_effect_key is not None and (
-                not _initial_rows or not fresh or type(_initial_effect_key) is not bytes
-                or not 0 < len(_initial_effect_key) <= _EFFECT_KEY_MAXIMUM
-                or any(write.key == store.namespaced_key(_EFFECT_KEY_TABLE, _EFFECT_KEY_ROW)
-                       for write in _initial_rows)):
-            raise LocalSubmissionIdentityError('Invalid original first Host attestation')
-        if row is None:
-            if not fresh:
-                raise LocalSubmissionIdentityError('Local Submission authentication custody is missing')
-            key = secrets.token_bytes(32)
-            payload = json.dumps({'authentication_key': key.hex(),
-                                  'observed_at': 0}, separators=(',', ':')).encode()
-            if _initial_effect_key is not None:
-                authenticated = hmac.digest(key, _EFFECT_KEY_DOMAIN + _initial_effect_key, 'sha256')
-                _initial_rows += (ByteWrite(store.namespaced_key(_EFFECT_KEY_TABLE, _EFFECT_KEY_ROW),
-                                            None, _initial_effect_key + authenticated),)
-            try:
-                if _initial_rows:
-                    writes = (ByteWrite(_KEY, None, payload), *_initial_rows)
-                    created = store.compare_exchange_many(writes) == (0,) * len(writes)
-                else:
-                    created = store.compare_exchange(_KEY, None, payload) == 0
-                if not created:
-                    raise LocalSubmissionIdentityError('Local Submission authority creation is unknown')
-            except LocalStorageError as original:
-                raise LocalSubmissionIdentityError('Local Submission authority creation is unknown') from original
-        # Validate retained custody before exposing any issued epoch.
-        self._retained_key, self._observed_clock = self._clock(advance=False)
+        self._clock(advance=False)
 
     def _clock(self, *, advance: bool = True) -> tuple[bytes, int]:
         if self._original is not self:
             raise LocalSubmissionIdentityError('Copied Local Submission authentication custody')
-        # Serialize only physical read/CAS and its retained observation. Core
-        # projection runs after this lock is released, keeping Core -> Store
-        # order and avoiding a separate authority/Run state machine.
-        with self._store._lock:
+        # A changed row or a clock advance can invoke Common. Keep the same
+        # Core -> Store order as the remaining physical Host operations.
+        with self._core_lock, self._store._lock:
             return self._clock_locked(advance=advance)
 
     def _clock_locked(self, *, advance: bool) -> tuple[bytes, int]:
         if self._original is not self:
             raise LocalSubmissionIdentityError('Copied Local Submission authentication custody')
-        row = self._store.read(_KEY)
+        return self._observe_clock_row(self._store.read(_KEY), advance=advance)
+
+    def _observe_clock_row(self, row: _StoredBytes | None, *, advance: bool) -> tuple[bytes, int]:
+        if self._original is not self:
+            raise LocalSubmissionIdentityError('Copied Local Submission authentication custody')
         if row is None:
             raise LocalSubmissionIdentityError('Local Submission authentication custody is missing')
-        body = _json(row.payload)
-        if (set(body) != {'authentication_key', 'observed_at'} or
-                not _hex(body['authentication_key']) or
-                type(body['observed_at']) is not int or not 0 <= body['observed_at'] <= _MAX_CLOCK):
-            raise LocalSubmissionIdentityError('Local Submission authentication custody is corrupt')
-        clock = body['observed_at']
-        key = bytes.fromhex(body['authentication_key'])
-        if ((self._retained_key is not None and key != self._retained_key)
-                or clock < self._observed_clock):
-            raise LocalSubmissionIdentityError('Original Local Submission authentication custody changed')
-        self._custody_fence = ByteFence(_KEY, row.generation, row.payload)
+        prior, key = self._custody_fence, self._retained_key
+        same_row = prior is not None and (row.generation, row.payload) == (prior.generation, prior.payload)
+        previous = None if key is None else (key, self._observed_clock)
+        if same_row:
+            if not advance:
+                assert key is not None
+                return key, self._observed_clock
+        else:
+            # Determine the original row's refusal before acquiring a new clock sample.
+            key, clock, _ = self._transition(row.payload, previous, None)
+            previous = (key, clock)
         if advance:
-            now = self._now()
-            if type(now) is not int or not 0 <= now <= _MAX_CLOCK:
+            sample = self._now()
+            if type(sample) is not int:
                 raise LocalSubmissionIdentityError('Local Submission clock is invalid')
-            clock = max(now, clock)
-            if clock != body['observed_at']:
-                body['observed_at'] = clock
-                payload = json.dumps(body, separators=(',', ':')).encode()
-                try:
-                    if self._store.compare_exchange(_KEY, row.generation, payload) is None:
-                        raise LocalSubmissionIdentityError('Local Submission clock persistence is unknown')
-                except LocalStorageError as original:
-                    raise LocalSubmissionIdentityError('Local Submission clock persistence is unknown') from original
+            key, clock, replacement = self._transition(row.payload, previous, sample)
+        else:
+            assert previous is not None
+            key, clock = previous
+            replacement = None
+        if replacement is not None:
+            try:
+                successor = self._store.compare_exchange(_KEY, row.generation, replacement)
+                if successor is None or successor != row.generation + 1:
+                    raise LocalSubmissionIdentityError('Local Submission clock persistence is unknown')
+            except LocalStorageError as original:
+                raise LocalSubmissionIdentityError('Local Submission clock persistence is unknown') from original
+            self._custody_fence = ByteFence(_KEY, successor, replacement)
+        else:
+            self._custody_fence = ByteFence(_KEY, row.generation, row.payload)
+        self._retained_key = key
         self._observed_clock = clock
         return key, clock
 
@@ -169,10 +151,22 @@ class LocalSubmissionAuthority:
         A later explicit epoch issuance can advance the clock; its next frame
         observes a new fence. This is not a reference-validity or Allow proof.
         """
-        with self._store._lock:
-            self.observe_custody()
+        with self._core_lock, self._store._lock:
+            self._clock_locked(advance=False)
             assert self._custody_fence is not None
             return self._custody_fence
+
+    def _custody_fence_from_read(self, row: _StoredBytes | None) -> ByteFence:
+        """Validate the owner-supplied epoch row in the original SQLite Read."""
+        self._observe_clock_row(row, advance=False)
+        assert self._custody_fence is not None
+        return self._custody_fence
+
+    def _lend_custody_fence(self, store: LocalByteStore) -> ByteFence | None:
+        """Borrow already held epoch material after the caller proves the current Read."""
+        if self._original is not self or self._store is not store:
+            raise LocalSubmissionIdentityError('Foreign Local Submission authentication custody')
+        return self._custody_fence
 
     def _model_evidence_key(self, fence: ByteFence, preimage: bytes) -> bytes:
         """Derive a domain-separated key only for the original snapshot."""

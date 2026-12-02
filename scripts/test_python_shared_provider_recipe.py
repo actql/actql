@@ -46,7 +46,7 @@ class SharedProviderRecipeTests(unittest.TestCase):
 
     def test_second_c_provider_copy_and_duplicate_rust_copy_are_refused(self):
         self.record['copy_before_patch'].append({
-            'source': 'owned_capacity.c', 'target': 'crates/c-api/owned_capacity.c', 'sha256': '0' * 64,
+            'source': 'owned_capacity.c', 'target': 'crates/c-api/owned_capacity.c',
         })
         with self.assertRaisesRegex(ValueError, 'Only original Rust'):
             VERIFY.verify_provider_recipe(self.record, CANDIDATE)
@@ -54,9 +54,11 @@ class SharedProviderRecipeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Only original Rust'):
             VERIFY.verify_provider_recipe(self.record, CANDIDATE)
 
-    def test_changed_provider_digest_and_foreign_runtime_lookup_are_refused(self):
-        self.record['provider_source_inputs'][0]['sha256'] = '0' * 64
-        with self.assertRaisesRegex(ValueError, 'source digest mismatch'):
+    def test_missing_provider_source_and_foreign_runtime_lookup_are_refused(self):
+        with self.assertRaisesRegex(ValueError, 'Missing original provider'):
+            VERIFY.verify_provider_recipe(self.record, self.root)
+        self.record['provider_source_inputs'].pop()
+        with self.assertRaisesRegex(ValueError, 'same-provider source closure'):
             VERIFY.verify_provider_recipe(self.record, CANDIDATE)
         self.record = json.loads((CANDIDATE / 'workspace-build-inputs.json').read_text())
         self.record['native_provider_link']['runtime_resolution'] = '/opt/homebrew/lib'
@@ -108,10 +110,10 @@ class ThreadPreparationTests(unittest.TestCase):
             'upstream_git_commit': 'original', 'target': 'aarch64-apple-darwin',
             'feature': 'actql-owned-capacity',
             'inputs': [dict(path=name, **self.digest(body)) for name, body in self.originals.items()],
-            'outputs': {name: self.digest(b'derived\n') for name in paths},
+            'outputs': list(paths),
             'copy': dict(source='owned_handler_thread.rs',
-                         target=VERIFY.RUST_COPIES['owned_handler_thread.rs'], **self.digest(wrapper)),
-            'patch': dict(path='wasmtime-owned-thread-review.patch', **self.digest(patch)),
+                         target=VERIFY.RUST_COPIES['owned_handler_thread.rs']),
+            'patch': dict(path='wasmtime-owned-thread-review.patch'),
         }
         for name, body in self.originals.items():
             path = self.root / name
@@ -129,7 +131,7 @@ class ThreadPreparationTests(unittest.TestCase):
         (self.candidate / 'thread-source.json').write_bytes(raw)
         (self.candidate / 'workspace-build-inputs.json').write_text(json.dumps({
             'upstream_git_commit': 'original', 'target': 'aarch64-apple-darwin',
-            'thread_preparation': dict(source='thread-source.json', sha256=hashlib.sha256(raw).hexdigest()),
+            'thread_preparation': dict(source='thread-source.json'),
         }))
         VERIFY.verify_thread_patch(self.root, self.originals, self.candidate)
 
@@ -157,14 +159,18 @@ class ThreadPreparationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Changed original thread wrapper'):
             self.verify()
 
-    def test_changed_patch_and_derived_output_refuse(self):
-        self.record['patch']['sha256'] = '0' * 64
-        with self.assertRaisesRegex(ValueError, 'patch digest'):
+    def test_inapplicable_patch_and_unpatched_selected_input_refuse(self):
+        path = self.candidate / 'wasmtime-owned-thread-review.patch'
+        patch = path.read_bytes()
+        path.write_bytes(patch.replace(b'-original', b'-foreign'))
+        with self.assertRaisesRegex(ValueError, 'does not apply'):
             self.verify()
-        patch = (self.candidate / 'wasmtime-owned-thread-review.patch').read_bytes()
-        self.record['patch'].update(self.digest(patch))
-        self.record['outputs'][next(iter(self.originals))]['sha256'] = '0' * 64
-        with self.assertRaisesRegex(ValueError, 'Derived original thread digest'):
+        name = next(iter(self.originals))
+        hunk = (f'diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n'
+                '@@ -1 +1 @@\n-original\n+derived\n').encode()
+        self.assertIn(hunk, patch)
+        path.write_bytes(patch.replace(hunk, b''))
+        with self.assertRaisesRegex(ValueError, 'left a selected input unchanged'):
             self.verify()
 
 
@@ -174,8 +180,6 @@ class PinnedThreadPatchTests(unittest.TestCase):
     def test_pinned_patch_parses_strictly_and_names_only_original_three_inputs(self):
         record = json.loads((CANDIDATE / 'thread-source.json').read_bytes())
         patch = (CANDIDATE / record['patch']['path']).read_bytes()
-        self.assertEqual(ThreadPreparationTests.digest(patch), {
-            'bytes': record['patch']['bytes'], 'sha256': record['patch']['sha256']})
         result = subprocess.run(['git', 'apply', '--no-index', '--numstat', '-'],
                                 input=patch, capture_output=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr.decode())

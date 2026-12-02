@@ -22,23 +22,52 @@ fn original_sdk_payload_codecs(
   value : Instance,
   record : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
-  clock : @buffers.BufferBorrow,
+  observed_at_ms : Int64,
 ) -> Result[@local_run.LocalSDKPayloadEncoding, Int] {
-  guard record.sdk_delivery_first is Some(first) &&
-    record.state_borrow is Some(original_input) &&
-    input_cursor(value, original_input.slot) is Some(request_cursor) &&
-    @decode.closed_object(request_cursor, [
-      "result_name", "format", "attempt_id", "observed_at",
-    ])
-    is Ok(request) &&
-    required_text(request, "result_name") == Some(context.result_name) &&
-    required_text(request, "format") == Some(context.format) &&
-    required_text(request, "attempt_id") is Some(attempt_id) &&
-    input_cursor(value, clock.slot) is Some(clock_cursor) &&
-    @decode.closed_object(clock_cursor, ["observed_at"]) is Ok(clock_object) &&
-    required_text(clock_object, "observed_at") is Some(observed_at) else {
+  guard sdk_first_delivery(record) is Some(first) else { return Err(-30) }
+  with_sdk_delivery_read_phase(value, record, context, first, read => {
+    sdk_payload_codecs_from_rows(
+      value, record, context, first, observed_at_ms, read,
+    )
+  })
+}
+
+///|
+fn saved_sdk_delivery_read(
+  value : Instance,
+  configuration : StoredRunConfiguration,
+) -> @local_run.LocalSDKSavedRead? {
+  guard configuration_host_current(value, configuration)
+    is Some(
+      { installed_read: Some(journal), publication_read: Some(publication), .. }
+    ) else {
+    return None
+  }
+  Some({ journal, publication, })
+}
+
+///|
+fn sdk_payload_codecs_from_rows(
+  value : Instance,
+  record : StoredPublicationCommitExport,
+  context : OriginalSDKReadContext,
+  first : @local_run.LocalSDKReadDeliveryPreparation,
+  observed_at_ms : Int64,
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
+  saved_payload? : (StoredPayloadRecord, Int, Int)? = None,
+) -> Result[@local_run.LocalSDKPayloadEncoding, Int] {
+  guard retained_sdk_read_request(value, record) is Some(request) &&
+    request.result_name == context.result_name &&
+    request.format == context.format &&
+    sdk_payload_observed_at(observed_at_ms) is Some(observed_at) else {
     return Err(-30)
   }
+  let saved_read = if saved_payload is Some(_) && context.closed_saved_read {
+    saved_sdk_delivery_read(value, context.current)
+  } else {
+    None
+  }
+  let mut checked_binding = false
   @local_run.prepare_local_sdk_payload_encoding_for_source(
     context.source,
     context.current.account,
@@ -50,15 +79,38 @@ fn original_sdk_payload_codecs(
     first,
     context.result_name,
     context.format,
-    attempt_id,
+    request.attempt_id,
     observed_at,
     8,
     65536,
     65536,
-    (table, key) => sdk_run_journal_port(value, context.current, 1, table, key),
+    (table, key) => {
+      // Preserve logical admission order inside the single physical response.
+      // The codec admits the schema before it can use any payload row.
+      if table != "result_schema" && !checked_binding {
+        if saved_payload is Some((payload, configuration, binding_index)) {
+          match
+            sdk_saved_payload_selected_binding(
+              value,
+              payload,
+              context,
+              configuration,
+              binding_index,
+              read_sealed=Some(read),
+            ) {
+            Ok(_) => ()
+            Err(code) => return Err(code)
+          }
+        }
+        checked_binding = true
+      }
+      read(table, key)
+    },
     context.check_current,
+    saved_read~,
   ).map_err(issue => {
     match issue {
+      FirstDeliveryUnconfirmed => -33
       Codecs(issue) => sdk_payload_codec_issue(issue)
       Encoding(CapacityExceeded) => -4
       Encoding(_) => -32
@@ -67,63 +119,79 @@ fn original_sdk_payload_codecs(
 }
 
 ///|
-/// Connect the existing codecs to the genuine retained first preparation.
+fn finish_sdk_payload_selection(
+  value : Instance,
+  record : StoredPublicationCommitExport,
+  context : OriginalSDKReadContext,
+  encoding : @local_run.LocalSDKPayloadEncoding,
+) -> Int {
+  record.pending = true
+  let current = (context.check_current)()
+  record.pending = false
+  match current {
+    Err(code) => return code
+    Ok(_) => ()
+  }
+  // The admitted view supplies both coordinates without another physical read.
+  let selected = match value.publications.get(record.publication) {
+    Some(parent) =>
+      encoding.original_payload_ordinals(
+        context.owner,
+        context.view,
+        parent.publications,
+        context.result_name,
+        8,
+      )
+    None =>
+      encoding.stored_payload_ordinals(
+        context.owner,
+        context.view,
+        context.result_name,
+        8,
+        256,
+      )
+  }
+  match selected {
+    Ok((result, binding)) if result >= 0 &&
+      result < 8 &&
+      binding >= 0 &&
+      binding < 8 => result * 8 + binding
+    _ => -32
+  }
+}
+
+///|
+/// Prepare the codecs and return the exact Result and binding coordinates.
 /// The Host supplies one fresh physical clock snapshot under its same-Store
 /// read frame. No payload opens, source re-execution, sink confirmation or
 /// Store/Run ACK occurs. Caller workspace is funded before first preparation.
-pub fn prepare_publication_sdk_payload_codecs(
+pub fn prepare_publication_sdk_payload_selection(
   nonce : Int64,
   handle : Int,
-  clock_input : Int,
+  observed_at_ms : Int64,
   current_configuration : Int,
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) &&
-    record.sdk_delivery_first is Some(_) &&
-    record.projection is Some(SDKReadDeliveryStorage(_, run)) &&
-    value.copies.get(clock_input) is Some((clock_slot, physical)) else {
+    record.sdk_saved_driver is None &&
+    sdk_first_delivery(record) is Some(_) &&
+    record.projection is Some(SDKReadDeliveryStorage(_, run)) else {
     return -2
   }
   if !record.output_closed || !record.produced || record.pending {
     return -33
   }
   let context = match
-    original_sdk_read_context(
-      value,
-      record,
-      run,
-      current_configuration,
-      same_reader_census=true,
-      read_only_saved_control=true,
-    ) {
+    original_sdk_read_context(value, record, run, current_configuration) {
     Ok(context) => context
     Err(code) => return code
-  }
-  if record.sdk_payload_tick_borrow is Some(original_borrow) {
-    if record.sdk_payload_clock_input != Some(clock_input) {
-      return -33
-    }
-    // Retry only the original stop/return. No Store requery, new clock loan,
-    // codec reset or renewed preparation occurs.
-    record.pending = true
-    let stopped = status(
-      @buffers.return_buffer_borrow(value.pool, original_borrow),
-    )
-    record.pending = false
-    if stopped != 0 {
-      return stopped
-    }
-    record.sdk_payload_tick_borrow = None
-    match (context.check_current)() {
-      Err(code) => return code
-      Ok(_) => ()
-    }
   }
   if record.sdk_payload_outcome is Some(outcome) {
     // A cached constructor retains the same codecs; it never restarts rows,
     // rewrites the original grant or resets sink progress.
     return match outcome {
-      Ok(_) => 0
+      Ok(encoding) =>
+        finish_sdk_payload_selection(value, record, context, encoding)
       Err(code) => code
     }
   }
@@ -131,34 +199,102 @@ pub fn prepare_publication_sdk_payload_codecs(
     return -33
   }
   record.sdk_payload_invoked = true
-  let borrow = match
-    @buffers.borrow_buffer(value.pool, clock_slot, () => {
-      physical_reader_stop(physical, handle) == 0
-    }) {
-    Ok(borrow) => borrow
-    Err(issue) => return issue_code(issue)
-  }
-  record.sdk_payload_tick_borrow = Some(borrow)
-  record.sdk_payload_clock_input = Some(clock_input)
-  // Reentry close cannot return these loans while current/Store callbacks
-  // or the physical stop callback are executing under the original Owner.
+  // Reentrant close cannot retire this output during the physical checks.
   record.pending = true
-  let prepared = original_sdk_payload_codecs(value, record, context, borrow)
+  let prepared = original_sdk_payload_codecs(
+    value, record, context, observed_at_ms,
+  ).bind(encoding => {
+    match
+      retain_sdk_live_return(
+        value,
+        record,
+        run,
+        current_configuration,
+        context.finite,
+      ) {
+      Ok(_) => Ok(encoding)
+      Err(code) => {
+        encoding.cancel_frames()
+        Err(code)
+      }
+    }
+  })
   record.sdk_payload_outcome = Some(prepared)
-  let stopped = status(@buffers.return_buffer_borrow(value.pool, borrow))
-  if stopped == 0 {
-    record.sdk_payload_tick_borrow = None
-  }
   record.pending = false
-  if stopped != 0 {
-    return stopped
-  }
   match prepared {
     Err(code) => code
-    Ok(_) =>
-      match (context.check_current)() {
-        Err(code) => code
-        Ok(_) => 0
-      }
+    Ok(encoding) =>
+      finish_sdk_payload_selection(value, record, context, encoding)
   }
+}
+
+///|
+/// Admit the first Saved descriptor against one retained Result and clock.
+/// Only the physical host opens the descriptor after this phase succeeds.
+pub fn prepare_publication_sdk_saved_payload(
+  nonce : Int64,
+  first_handle : Int,
+  payload_record : Int,
+  observed_at_ms : Int64,
+  current_configuration : Int,
+  result : Int,
+  binding_index : Int,
+) -> Int {
+  guard selected(nonce) is Some(value) &&
+    value.commit_exports.get(first_handle) is Some(first) &&
+    first.sdk_saved_driver is Some(driver) &&
+    sdk_first_delivery(first) is Some(delivery) &&
+    first.projection is Some(SDKReadDeliveryStorage(_, run)) &&
+    saved_result_export_parent(value, first.publication)
+    is Some((parent, saved)) &&
+    value.payload_records.get(payload_record) is Some(payload) &&
+    payload.source is SavedResult(expected_parent, expected_source) &&
+    physical_equal(parent, expected_parent) &&
+    physical_equal(saved, expected_source) else {
+    return -2
+  }
+  if !first.produced || !first.output_closed || first.pending {
+    return -33
+  }
+  if first.sdk_payload_record != Some((payload_record, result, binding_index)) {
+    return -32
+  }
+  guard driver.begin_encoding() else { return -33 }
+  first.pending = true
+  let prepared = with_saved_sdk_delivery_body(
+    value,
+    first,
+    first,
+    run,
+    current_configuration,
+    @local_run.sdk_read_delivery_phase_rows(delivery),
+    CodecDeliveryPayload(@local_run.sdk_read_delivery_schema_target(delivery)),
+    (context, read) => {
+      sdk_payload_codecs_from_rows(
+        value,
+        first,
+        context,
+        delivery,
+        observed_at_ms,
+        read,
+        saved_payload=Some((payload, current_configuration, binding_index)),
+      )
+    },
+    mode=ExactRead,
+  )
+  let result_code = match prepared {
+    Ok(encoding) =>
+      if !driver.retain_encoding(encoding) {
+        encoding.cancel_frames()
+        -33
+      } else {
+        match encoding.prepare_input() {
+          Ok(_) => 0
+          Err(issue) => sdk_payload_encoding_issue(issue)
+        }
+      }
+    Err(code) => code
+  }
+  first.pending = false
+  result_code
 }

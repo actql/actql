@@ -1,3 +1,4 @@
+import {bindNodeResultDelivery} from './result-access.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mkdtemp, writeFile, rm} from 'node:fs/promises';
@@ -301,7 +302,7 @@ test('actual in-process Result decoder uses the SAME selected row policy beyond 
     frameLimits: {maxRowBytes: policy.maxRowWireBytes, maxDepth: 64, maxFrameBytes: 65536},
     maxBytes: policy.maxReadWireBytes, readWorkspace: o.workspace});
   const received = [];
-  for await (const frame of authorizedLocalResultFrames(f.service, {
+  for await (const frame of authorizedLocalResultFrames(bindNodeResultDelivery(f.service), {
     indexKey: {namespaceId: 'namespace', authorityScopeCid: `sha256:${'a'.repeat(64)}`,
       runDefinitionCid: `sha256:${'9'.repeat(64)}`}, principalId: 'principal',
     purpose: 'download', resultName: 'answer', attemptId: 'same-logical-attempt',

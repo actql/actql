@@ -370,9 +370,7 @@ export function inventory({workflowText, packageText, localRunnerText = '', loca
   const runnerLines = localRunnerText.split('\n');
   return {schema: 'actql-verification-scheduling-report/0.1', reportOnly: true, eligibleForReuse: false,
     scope: 'Declared workflow occurrences and callable local package definitions; no executions observed',
-    actionIdentity: {status: 'unavailable', reason: 'No complete action-input evidence is supplied',
-      owner: 'proofs/bounded-session/action-inputs.mjs (#195 / #214)',
-      integration: 'Use that module to compare two explicit bounded-session manifests after integration; equal observed inputs never permit reuse'},
+    actionIdentity: {status: 'unavailable', reason: 'No complete action-input evidence is supplied'},
     localRunner: {source: {path: localRunnerPath}, status: 'unknown',
       workflowReferenceLines: runnerLines.flatMap((line, i) => line.includes('.github/workflows/ci.yml') ? [i + 1] : []),
       reason: 'Inspected as text only. No JavaScript executed; local command filtering and substitutions are not certified'},

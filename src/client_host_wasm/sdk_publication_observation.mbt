@@ -27,16 +27,23 @@ fn sdk_publication_observation(
   guard configuration.sdk is Some(sdk) &&
     configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) &&
-    current.generation is Some((device, inode)) &&
-    @host.client_publication_store_binding_body(
-      configuration.run_namespace,
-      sdk.store_authority_cid,
-      device,
-      inode,
-    )
-    is Ok(binding) else {
+    current.publication_physical is Some(physical) &&
+    current.publication_authority_cid is Some(authority) &&
+    current.installation_handle is Some(installation_handle) &&
+    value.original_metadata.get(installation_handle)
+    is Some(
+      {
+        produced: true,
+        output_closed: false,
+        installation: Some(installation),
+        ..
+      }
+    ) else {
     return Err(-32)
   }
+  let binding = @host.client_local_publication_store_binding(
+    sdk.publication_store,
+  )
   let run = retained.run
   // A genuinely unstarted row may precede publication binding. It still uses
   // this SAME adopted physical Store and scoped publication read. Once bound,
@@ -55,7 +62,7 @@ fn sdk_publication_observation(
     if retained.fences.length() >= contract_limit + 1 {
       return Err(-34)
     }
-    physical_journal_row(current.physical, check, 1, table, key).bind(row => {
+    read_sdk_publication_observation_row(current, check, table, key).bind(row => {
       if row is Some(row) && row.key != key {
         return Err(-41)
       }
@@ -110,6 +117,17 @@ fn sdk_publication_observation(
   guard owner.view_contract(view, 5) is Ok(request) &&
     owner.view_contract(view, 6) is Ok(attempt) &&
     owner.view_contract(view, 7) is Ok(index) &&
+    @publication.project_public_index_read(index) is Ok(projected) &&
+    run.publication_binding is Some(original_binding) &&
+    @host.client_local_publication_store_matches_run(
+      sdk.publication_store,
+      installation.original,
+      request,
+      projected.publication_request_cid,
+      original_binding,
+      authority,
+      physical,
+    ) &&
     owner.begin_observed_commit(view, request, attempt, index) is Ok(_) else {
     return Err(-31)
   }
@@ -138,6 +156,31 @@ fn sdk_publication_observation(
 }
 
 ///|
+fn read_sdk_publication_observation_row(
+  current : StoredHostCurrent,
+  check : () -> Result[Unit, Int],
+  table : String,
+  key : String,
+) -> Result[@host.ClientJournalPhysicalRow?, Int] {
+  // The original Publication ticket requires its actual borrowed reader.
+  // An unresolved writer disables reuse, while this caller still reads every
+  // original row from the newly sampled SQLite snapshot.
+  let index_extent = if table == @publication.PUBLICATION_STORE_INDEX_NAMESPACE {
+    Some(@publication.PUBLICATION_STORE_CONTRACT_POINTER_BYTES)
+  } else {
+    None
+  }
+  physical_journal_row(
+    current.publication_ticket,
+    check,
+    1,
+    table,
+    key,
+    expected_body_length=index_extent,
+  )
+}
+
+///|
 fn validate_sdk_publication_observation(
   value : Instance,
   record : StoredSubmissionProjection,
@@ -150,7 +193,7 @@ fn validate_sdk_publication_observation(
   }
   let check = () => submission_lookup_current(value, record, configuration)
   for (table, key, before) in retained.fences {
-    match physical_journal_row(current.physical, check, 1, table, key) {
+    match read_sdk_publication_observation_row(current, check, table, key) {
       Err(code) => return code
       Ok(after) =>
         match (before, after) {

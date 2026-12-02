@@ -3,10 +3,65 @@
 let sdk_payload_expected_delivery_hash = "cedf74272c9fc8db5448283a93277e7e7eb7534b71df3bd8ab35fd9b1b73404c"
 
 ///|
+fn sdk_payload_first_for_source(
+  fixture : SDKReadFixture,
+  source : LocalSDKReadSource,
+) -> LocalSDKReadDeliveryPreparation {
+  let (key, packet) = sdk_delivery_evidence(fixture)
+  let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String] = (
+    table,
+    wanted,
+  ) => {
+    if table == "client_local_read_evidence" && wanted == key {
+      Ok(Some({ key, revision: 0L, body: packet, }))
+    } else {
+      Ok(None)
+    }
+  }
+  prepare_local_sdk_read_delivery_group_for_source(
+    source,
+    fixture.account,
+    fixture.original,
+    fixture.selection,
+    "sha256:" + "a".repeat(64),
+    fixture.owner,
+    fixture.view,
+    "answer",
+    "jsonl",
+    "sdk-read-original",
+    "2026-10-13T00:00:04.000Z",
+    16,
+    read,
+    () => Ok(()),
+  ).unwrap()
+}
+
+///|
+fn sdk_payload_committed_first_fixture(
+  fixture : SDKReadFixture,
+  source : LocalSDKReadSource,
+) -> LocalSDKReadDeliveryPreparation {
+  let first = sdk_payload_first_for_source(fixture, source)
+  let rows = sdk_payload_codec_rows(fixture)
+  let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String] = (
+    table,
+    key,
+  ) => Ok(rows.get(table + "|" + key))
+  first.validate_first_commit(read, () => Ok(())).unwrap()
+  guard first.observe_first_commit(FirstCommitConfirmed) else {
+    abort("Expected the validated original first commit")
+  }
+  first
+}
+
+///|
 fn sdk_payload_encoding_fixture(
   fixture : SDKReadFixture,
 ) -> LocalSDKPayloadEncoding {
-  let first = sdk_payload_codec_first(fixture)
+  let first = sdk_payload_committed_first_fixture(
+    fixture,
+    live_sdk_read_source(fixture.preflight, selection=fixture.selection),
+  )
   let rows = sdk_payload_codec_rows(fixture)
   let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String] = (
     table,
@@ -89,6 +144,53 @@ test "SDK payload encoding rejects changed content without a sink success" {
 }
 
 ///|
+test "SDK payload cannot advance an unconfirmed or Unknown first commit" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let source = live_sdk_read_source(
+    fixture.preflight,
+    selection=fixture.selection,
+  )
+  let first = sdk_payload_first_for_source(fixture, source)
+  let rows = sdk_payload_codec_rows(fixture)
+  let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String] = (
+    table,
+    key,
+  ) => Ok(rows.get(table + "|" + key))
+  fn prepare() -> Result[
+    LocalSDKPayloadEncoding,
+    LocalSDKPayloadPreparationIssue[String],
+  ] {
+    prepare_local_sdk_payload_encoding_for_source(
+      source,
+      fixture.account,
+      fixture.original,
+      fixture.selection,
+      "sha256:" + "a".repeat(64),
+      fixture.owner,
+      fixture.view,
+      first,
+      "answer",
+      "jsonl",
+      "sdk-read-original",
+      "2026-10-13T00:00:05.000Z",
+      16,
+      65536,
+      65536,
+      read,
+      () => Ok(()),
+    )
+  }
+  assert_false(first.observe_first_commit(FirstCommitConfirmed))
+  assert_true(prepare() is Err(FirstDeliveryUnconfirmed))
+  assert_true(first.validate_first_commit(read, () => Ok(())) is Ok(_))
+  assert_true(prepare() is Err(FirstDeliveryUnconfirmed))
+  assert_true(first.observe_first_commit(FirstCommitUnknown))
+  assert_false(first.observe_first_commit(FirstCommitConfirmed))
+  assert_true(prepare() is Err(FirstDeliveryUnconfirmed))
+}
+
+///|
 test "SDK payload encoding preserves outstanding sink progress before next input" {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()
@@ -113,7 +215,10 @@ test "SDK payload encoding preserves outstanding sink progress before next input
 test "SDK payload encoder cannot substitute a different serialization for the original attempt" {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()
-  let first = sdk_payload_codec_first(fixture)
+  let first = sdk_payload_committed_first_fixture(
+    fixture,
+    live_sdk_read_source(fixture.preflight, selection=fixture.selection),
+  )
   let reads = Ref(0)
   let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String] = (
     _,
@@ -172,4 +277,25 @@ test "SDK payload empty outputs retain cumulative progress through independent 4
   assert_true(
     encoding.observe_empty_output() is Err(Frames(DurableRowFrameClosed)),
   )
+}
+
+///|
+test "SDK staged payload retains the original lexical row until encoding" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let encoding = sdk_payload_encoding_fixture(fixture)
+  let first = encoding.stage_chunk(b"[{\"n\":", false).unwrap()
+  assert_true(first.rows().is_empty())
+  assert_true(
+    encoding.stage_chunk(b"1}]", true)
+    is Err(Sink(DeliverySinkChunkOutstanding)),
+  )
+  assert_eq(first.encode(), Ok(b""))
+  assert_eq(encoding.observe_empty_output(), Ok(0L))
+  let last = encoding.stage_chunk(b"1}]", true).unwrap()
+  assert_eq(last.rows(), ["{\"n\":1}"])
+  assert_true(first.encode() is Err(Sink(DeliverySinkChunkOutstanding)))
+  assert_eq(last.encode(), Ok(b"{\"n\":1}\n"))
+  assert_eq(encoding.confirm_chunk(), Ok(8L))
+  assert_true(encoding.confirm_finished() is Ok(_))
 }

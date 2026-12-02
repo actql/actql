@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
-import {snapshotDirectories, snapshotFiles} from '../proofs/relation-pipeline/inventory.mjs';
 
 type TrackedSource = {mode: string; object: string; path: string};
 type GitCommand = (args: string[]) => string;
@@ -55,9 +54,8 @@ export const nonMoonInputOwners = Object.freeze([
 export function nonMoonRequirements(paths: readonly string[]): JobOwner[] {
   const owners = nonMoonInputOwners.filter(owner => paths.some(path => owner.pattern.test(path)))
     .map(({name, jobs}) => ({name, jobs:[...jobs]}));
-  if (paths.some(path => snapshotFiles.includes(path) || snapshotDirectories.some(root =>
-    path === root || path.startsWith(root + '/')))) owners.push({name:'proof snapshot',
-    jobs:['session-evidence', 'session-controls', 'pipeline-evidence']});
+  if (paths.some(path => /^(?:src|vendor|proofs)\//u.test(path))) owners.push({name:'proof inputs',
+    jobs:['pipeline-differential']});
   return owners;
 }
 
@@ -167,7 +165,7 @@ export function validateMoonTestPlan(plan: MoonTestPlan): MoonTestPlan {
   assert(plan.files.join('\0').length <= 128 * 1024);
   assert.deepEqual(plan.portableTargets, ['js', 'wasm']);
   assert.equal(plan.native, 'compiler-owned-existing-profiles');
-  assert.deepEqual(plan.supplemental, [{name:'proof snapshot', jobs:['session-evidence', 'session-controls', 'pipeline-evidence']}]);
+  assert.deepEqual(plan.supplemental, [{name:'proof inputs', jobs:['pipeline-differential']}]);
   return plan;
 }
 

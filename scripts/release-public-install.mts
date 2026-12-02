@@ -150,7 +150,14 @@ export function releaseInstallSelection(args: string[]): InstallSelection {
 
 export async function verifyPublicNodeReleaseBinding(selection: PublicSelection) {
   assert.equal(selection.kind, 'public-npm');
-  if (!selection.releaseSet) return null; // Historical child-only scope remains explicit.
+  if (!selection.releaseSet) {
+    const original = await readFile(join(selection.directory, 'release.json'));
+    assert.equal(createHash('sha256').update(original).digest('hex'), selection.manifestSha256,
+      'Original Node child digest differs from the selected cohort');
+    const {version} = releaseVersion(JSON.parse(original.toString('utf8')).cohort.packageVersion);
+    assert.notEqual(version, '0.0.3', 'Published v0.0.3 Node verification requires the exact fixed release set and target');
+    return null;
+  }
   const supplied = selection.releaseSet, fixed = await verifyReleaseSet(supplied.directory,
     {expectedSha256: supplied.manifestSha256});
   const target = fixed.manifest.request.targets.find(value => value.id === supplied.targetId);

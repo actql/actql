@@ -42,7 +42,8 @@ PROVIDER = 'libactql_native_control.dylib'
 NOTICE = 'SQLITE-NOTICE'
 EXPORTS = frozenset('_actql_sqlite_component_' + name for name in (
     'source_id', 'bind', 'free', 'close', 'allocate', 'resize', 'size',
-    'heap_wal', 'readonly_heap_wal', 'descriptor_ack', 'borrow_api', 'release_api'))
+    'heap_wal', 'readonly_heap_wal', 'descriptor_ack', 'bind_shared_wal',
+    'retire_shared_wal', 'borrow_api', 'release_api'))
 
 
 def require(condition: bool, message: str) -> None:

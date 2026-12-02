@@ -1,5 +1,5 @@
 ///|
-/// The existing Local read evidence envelope and original egress key. The
+/// The existing Local read evidence envelope at the original attempt point. The
 /// physical Host reserves storage/workspace before copying or installing it.
 /// Emitting this packet neither persists it nor authorizes a Result delivery.
 pub fn local_sdk_read_evidence_packet(
@@ -10,27 +10,14 @@ pub fn local_sdk_read_evidence_packet(
     Ok(wire) => wire
     Err(_) => return Err(InvalidOriginal)
   }
-  try {
-    // Identical to the existing Native Local read evidence envelope. Distinct
-    // Python domains/purpose/sink are in the original three admitted bodies.
-    let writer = @encode.writer(65536, 16, 4)
-    @encode.begin_object(writer)
-    for
-      (name, body) in [
-        ("authorization_context", original.authorization.0),
-        ("data_ceiling", original.ceiling.0),
-        ("egress_admission", original.egress.0),
-        ("request", request),
-      ] {
-      @encode.key(writer, name)
-      @encode.string_value(writer, body)
-    }
-    @encode.end_object(writer)
-    Ok((original.egress.1, @utf8.encode(@encode.finish(writer))))
-  } catch {
-    @encode.OutputLimit => Err(Codec(CapacityExceeded))
-    _ => Err(Codec(Encoding))
-  }
+  @host.encode_client_local_read_evidence_body(
+    request,
+    original.authorization.0,
+    original.ceiling.0,
+    original.egress.0,
+  )
+  .map(body => (original.attempt_key, body))
+  .map_err(issue => Codec(issue))
 }
 
 ///|
@@ -84,7 +71,8 @@ fn[E] sdk_read_store_observation(
     Ok(pair) => pair
     Err(issue) => return Err(Preparation(issue))
   }
-  let row = match read("client_local_read_evidence", key) {
+  let row = match
+    read(@publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE, key) {
     Err(issue) => return Err(Observation(issue))
     Ok(row) => row
   }
@@ -302,7 +290,10 @@ pub fn local_sdk_read_evidence_decision_wire(
     @encode.key(writer, "revision")
     @encode.decimal_number_value(writer, row.revision.to_string())
     @encode.key(writer, "table")
-    @encode.string_value(writer, "client_local_read_evidence")
+    @encode.string_value(
+      writer,
+      @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
+    )
     @encode.end_object(writer)
     Ok(@encode.finish(writer))
   } catch {

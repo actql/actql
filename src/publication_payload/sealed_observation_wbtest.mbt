@@ -45,7 +45,25 @@ test "original Sealed preparation needs owned generation and exact durable succe
   let wire = publication_payload_transition_durable_json(transition).unwrap()
   assert_eq(publication_payload_record_state(record), Writing)
   assert_eq(publication_payload_record_revision(record), 3)
-  let durable = admit_durable_publication_payload_record(@utf8.encode(wire)).unwrap()
+  let bytes = @utf8.encode(wire)
+  let material_key = publication_payload_material_identity(
+    publication_payload_record_request(record),
+  )
+  let durable = admit_observed_publication_payload_record(
+    material_key, 4L, bytes,
+  ).unwrap()
+  assert_true(
+    admit_observed_publication_payload_record(material_key, 3L, bytes)
+    is Err(StateCollision),
+  )
+  assert_true(
+    admit_observed_publication_payload_record(payload_cid("b"), 4L, bytes)
+    is Err(StateCollision),
+  )
+  assert_true(
+    admit_observed_publication_payload_record(material_key, 4L, b"{}")
+    is Err(InvalidRecord),
+  )
   assert_true(
     commit_observed_publication_payload_transition(
       transition,

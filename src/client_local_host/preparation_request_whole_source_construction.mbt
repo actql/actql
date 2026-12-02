@@ -344,6 +344,10 @@ pub fn[I, E] prepare_request_whole_file_first_journal_rows(
     @publication_host.ClientJournalPhysicalRow?,
     E,
   ],
+  read_locator : (@publication_host.ClientJournalPhysicalBodyTarget) -> Result[
+    @publication_host.ClientJournalPhysicalRow?,
+    E,
+  ],
   validate_run : (@publication_host.ClientJournalPhysicalRow) -> Result[
     @publication_host.ClientRunJournalInspection,
     E,
@@ -404,6 +408,7 @@ pub fn[I, E] prepare_request_whole_file_first_journal_rows(
       max_records,
       scan,
       read,
+      read_locator,
       validate_run,
       confirm_cancellation,
       custody_lost,

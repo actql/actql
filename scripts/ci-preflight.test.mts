@@ -71,7 +71,7 @@ test('read-only ref lookup verifies exact ref/type and never follows token-beari
 test('preflight remains mandatory at the final gate without delaying independent jobs', () => {
   const heavy = ['core-js', 'core-common', 'core-darwin', 'host', 'client-packages', 'client-supported-versions', 'client-distribution', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce', 'client-readme-packed', 'client-direct-model',
-    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native-workloads', 'native-http', 'session-evidence', 'session-controls', 'pipeline-mutations', 'pipeline-mutations-rest', 'pipeline-capacity', 'pipeline-capacity-mutants', 'pipeline-validation', 'native-macos-workloads',
+    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native-workloads', 'native-http', 'proof-checks', 'pipeline-differential', 'proof-mutations', 'native-macos-workloads',
     'native-separated-network', 'workers', 'connector-addition', 'duckdb-node'];
   for (const name of [...heavy, 'lint', 'spec']) {
     assert(!jobs[name].needs.includes('preflight'), name);
@@ -172,7 +172,7 @@ test('operation evidence consistency is mandatory admission without changing the
   assert(scripts['check:aoa'].includes('scripts/pure-operation-inventory.test.mjs'));
   assert(commands('spec').includes('npm run check:spec-after-preflight'));
   const selection = selectTargets([
-    'docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json',
+    'scripts/fixtures/graph-profile-classification.json',
     'src/program_check/check.mbt',
   ]);
   assert.equal(selection.profile, 'full');

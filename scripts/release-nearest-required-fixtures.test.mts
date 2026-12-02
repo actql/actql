@@ -15,7 +15,7 @@ import {createNearestCarrierPageDriver, nearestCarrierReadOperations}
 import {selectReleaseNearestRequiredCases} from './release-nearest-required-query-cases.mjs';
 import {releaseNearestRequiredFixturePaths} from './release-nearest-required-fixtures.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
-import {auditNearestRequiredTransport} from '../reviews/2026-10-14-nearest-required-release-matrix/public-audit.mjs';
+import {auditNearestRequiredTransport} from './release-nearest-required-public-audit.mjs';
 const variants = ['successes', 'refusals'] as const;
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -121,9 +121,7 @@ test('normal delivery preserves its ten-module closure, two original files and s
     'spec/frontend/fixtures/nearest-keep/expected-schema.json']) {
     assert.ok(releaseNearestRequiredFixturePaths.includes(path));
   }
-  for (const path of ['scripts/test-package-release-nearest-required.mjs', 'scripts/fixtures/packed-nearest-required.mjs',
-    'reviews/2026-10-14-nearest-required-release-matrix/prepared-checks.mjs',
-    'reviews/2026-10-14-nearest-required-release-matrix/prepared-release-public.mjs']) {
+  for (const path of ['scripts/test-package-release-nearest-required.mjs', 'scripts/fixtures/packed-nearest-required.mjs']) {
     const file = resolve(root, path);
     for (const match of readFileSync(file, 'utf8').matchAll(
       /^\s*(?:import\b[^;\n]*?\bfrom\s*|from\s*|import\s*)(['"])(\.[^'"\n]+\.mjs)\1/gmu)) {

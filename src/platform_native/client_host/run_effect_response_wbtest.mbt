@@ -359,9 +359,7 @@ test "Native response custody rejects unattached rows and cannot bootstrap over 
   assert_eq(saved_bytes.body, body.body)
   assert_eq(saved_bytes.revision, 0L)
   assert_true(
-    journal.transaction(() => {
-      initialize_native_client_run_journal_rows(database)
-    })
+    journal.transaction(() => reject_nonempty_test_journal(database))
     is Err(CustodyLost),
   )
   let after_meta = database.read("client_effect_response_meta", cid).unwrap()

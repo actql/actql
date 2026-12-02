@@ -5,12 +5,14 @@ import hashlib
 import io
 import json
 import runpy
+import sqlite3
 from pathlib import Path
 import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 import venv
 import zipfile
@@ -89,9 +91,15 @@ def open(*,state_dir):
  ref={'namespaceId':'synthetic','authorityScopeCid':'sha256:'+'b'*64,'runDefinitionCid':'sha256:'+'c'*64}
  class Result:
   def all(self):event('result');return [{'id':1}]
+ status_reads=0
  class Execution:
   def __init__(self):self.ref=ref
-  def status(self):event('status');return SimpleNamespace(status='succeeded')
+  def status(self):
+   nonlocal status_reads
+   status_reads+=1
+   event('status')
+   revision=24 if status_reads==3 and (state.parent.parent/'status-revision-change').exists() else 23
+   return SimpleNamespace(status='succeeded',revision=revision)
   def result(self,name):assert name=='main';return Result()
  class Query:
   def __init__(self):self.execution=Execution()
@@ -119,12 +127,13 @@ def open(*,state_dir):
   def __init__(self,value):
    self.value=value
    self.ref={'namespaceId':'synthetic','authorityScopeCid':'sha256:'+'b'*64,'runDefinitionCid':'sha256:'+hashlib.sha256(str(value).encode()).hexdigest()}
-  def result(self,name):assert name=='main';return Result(self.value)
+  def result(self,name):assert name=='answer';return Result(self.value)
  class Query:
   def __init__(self,value):self.value=value;self.execution=Execution(value)
   def all(self):event('submit',self.value);return [{'id':self.value}]
  class Client:
-  def sql(self,text):
+  def sql(self,text,*,result):
+   assert result=='answer'
    match=re.fullmatch(r'SELECT ([0-9]+) AS id',text);assert match,text
    value=int(match[1])
    if value==FAIL_QUERY:event('failed-submit',value);raise RuntimeError('Synthetic Unknown; no resend')
@@ -176,8 +185,9 @@ class CollectorTests(unittest.TestCase):
 
     def python(self, fail_close=False, alter_on_close=False, priority=False, fail_query=None,
                repeat_reference=False, slow_query=None, failure_chain=False, small_queries=False,
-               slow_first_result=False, slow_first_query=False, fail_result_at=None):
-        root=self.root
+               slow_first_result=False, slow_first_query=False, fail_result_at=None, runtime_image=False,
+               new_cold_run=False, fresh_warm=False):
+        root=self.root.resolve()
         environment=root/'venv'
         venv.EnvBuilder(with_pip=False, symlinks=True).create(environment)
         paths=json.loads(subprocess.check_output([str(environment/'bin/python'),'-I','-c',
@@ -187,6 +197,24 @@ class CollectorTests(unittest.TestCase):
         key='darwin-arm64' if sys.platform=='darwin' else 'linux-x64'
         cohort=dict(source_sha=SOURCE,platform=key,wheels=[])
         code = PRIORITY_PYTHON if priority else PYTHON
+        if new_cold_run:
+            signature = "def sql(self,text):assert text=='SELECT 1 AS id';return Query()"
+            self.assertEqual(code.count(signature), 1)
+            code = code.replace(signature, "def sql(self,text,*,result=None):"
+                                "assert text=='SELECT 1 AS id' and result in (None,'answer');return Query()")
+            code = code.replace("'namespaceId':'synthetic'", "'namespaceId':'local'")
+            if not repeat_reference:
+                code = code.replace("'sha256:'+'c'*64", "'sha256:'+format(os.getpid(),'064x')")
+        if runtime_image and not new_cold_run and not priority and not small_queries:
+            code = code.replace("def sql(self,text):assert text=='SELECT 1 AS id';return Query()",
+                "def sql(self,text,*,result=None):assert text=='SELECT 1 AS id' and result in (None,'answer');return Query()")
+            code = code.replace("assert name=='main';return Result()", "assert name in ('main','answer');return Result()")
+            code = code.replace("'namespaceId':'synthetic'", "'namespaceId':'local'")
+        if fresh_warm:
+            code = code.replace(' class Execution:', ' query_identity=0\n class Execution:', 1)
+            code = code.replace('  def __init__(self):self.ref=ref', "  def __init__(self):\n"
+                "   nonlocal query_identity\n   query_identity+=1\n"
+                "   self.ref={**ref,'runDefinitionCid':'sha256:'+format(query_identity,'064x')}", 1)
         if slow_first_result or slow_first_query:
             # This clock is confined to the synthetic SDK child. The actual
             # parent wait and subprocess deadlines keep their real clocks.
@@ -267,9 +295,20 @@ def chain_failure():
             code = code.replace("if (state.parent/'fail-close').exists():", 'if True:')
         if alter_on_close:
             code = code.replace("event('close')", "event('close');Path(__file__).write_text(Path(__file__).read_text()+'\\n# altered on close\\n')")
+        runtime_members = {'actql_local_runtime/__init__.py': b'# No real runtime\n'}
+        if runtime_image:
+            module, image = b'synthetic wasm fixture', b'synthetic platform AOT fixture'
+            cohort.update(package_version='0.0.3', core_abi=1, module_sha256=sha(module), image_sha256=sha(image))
+            embedded = json.dumps(dict(source_sha=SOURCE, platform=key, package_version='0.0.3', core_abi=1,
+                module=dict(file='client.wasm', bytes=len(module), sha256=sha(module)),
+                compiled_image=dict(source_sha=SOURCE, platform=key, package_version='0.0.3', core_abi=1,
+                    module_sha256=sha(module), file='client.cwasm', bytes=len(image), sha256=sha(image)))).encode()
+            cohort['artifact_sha256'] = sha(embedded)
+            runtime_members.update({'actql_local_runtime/artifact.json':embedded,
+                'actql_local_runtime/client.wasm':module,'actql_local_runtime/client.cwasm':image})
         for distribution,members in [('actql',{'actql/__init__.py':code.encode()}),
                 ('actql-sdk',{'actql_sdk/__init__.py':b'# Explicit synthetic SDK fixture\n'}),
-                ('actql-local-runtime',{'actql_local_runtime/__init__.py':b'# No real runtime\n'})]:
+                ('actql-local-runtime',runtime_members)]:
             filename=distribution+'.whl';record=distribution.replace('-','_')+'.dist-info/RECORD'
             rows=[]
             with zipfile.ZipFile(packages/'wheels'/filename,'w') as archive:
@@ -313,6 +352,182 @@ def chain_failure():
                 self.assertEqual([row['wallNs'] for row in child['samples']], [row['wallNs'] for row in rows])
                 events = [json.loads(line)['event'] for line in (output/'existing-state/events').read_text().splitlines()]
                 self.assertEqual(events, ['open', 'submit', *[event] * count, 'close'])
+
+    def test_boundary_diagnostics_use_original_wheel_interpreter_and_retain_wait(self):
+        manifest, consumer, environment = self.python(runtime_image=True)
+        module = self.root/'source'/'benchmark-ordinary-processes.py'
+        fixtures = module.parent/'fixtures'
+        fixtures.mkdir(parents=True)
+        module.write_bytes(SCRIPT.read_bytes())
+        selected = json.loads(manifest.read_bytes())
+        executable = environment.resolve()/'bin/python'
+        routes = (
+            ('warm-select','publication-reply-loss','python-local-public-success-abi.py',
+             lambda state: [SOURCE,str(state),'installed-commit-unknown']),
+            ('warm-result','saved-continuation','python-local-saved-continuation.py',
+             lambda state: [str(state),'--installed-continuation',SOURCE]),
+        )
+        for operation, name, fixture, route_args in routes:
+            with self.subTest(operation=operation):
+                output = self.root.resolve()/('diagnostic-'+name)
+                expected = route_args(output/'state')
+                (fixtures/fixture).write_text(
+                    'import json, os, sys\n'
+                    f'assert sys.argv[1:] == {expected!r}\n'
+                    'assert sys.flags.isolated and sys.dont_write_bytecode\n'
+                    f'print(json.dumps(dict(pid=os.getpid(),source={SOURCE!r},'
+                    f'module={selected["module_sha256"]!r},image={selected["image_sha256"]!r},'
+                    'boundary=dict(protocol=dict(testCase=True)))))\n')
+                argv = ['-I','-B',str(module),'--adapter','python','--manifest',str(manifest),
+                        '--consumer',str(consumer),'--venv',str(environment),'--source',SOURCE,
+                        '--operation',operation,'--load','isolated','--boundary-diagnostic','--output',str(output)]
+                denied = subprocess.run([sys.executable,*argv],capture_output=True,text=True)
+                self.assertNotEqual(denied.returncode,0)
+                self.assertIn('require the exact ordinary',denied.stderr)
+                self.assertFalse(output.exists())
+                accepted = subprocess.run([str(executable),*argv],capture_output=True,text=True)
+                self.assertEqual(accepted.returncode,0,accepted.stderr)
+                raw = (output/(name+'.stdout')).read_bytes()
+                self.assertEqual((output/(name+'.stderr')).read_bytes(),b'')
+                wait = json.loads((output/(name+'.command.json')).read_bytes())
+                section = json.loads((output/'diagnostics.json').read_bytes())['boundaries']
+                self.assertEqual(wait['args'],['-I','-B',str((fixtures/fixture).resolve()),*expected])
+                self.assertEqual(wait['executable'],str(executable))
+                self.assertEqual(wait['pid'],section['processPid'])
+                self.assertEqual(section['cohortSha256'],sha(manifest.read_bytes()))
+                self.assertEqual(section['observed'],json.loads(raw))
+                self.assertFalse((output/'measurements.json').exists())
+                repeated = subprocess.run([str(executable),*argv],capture_output=True,text=True)
+                self.assertNotEqual(repeated.returncode,0)
+                self.assertEqual((output/(name+'.stdout')).read_bytes(),raw)
+
+    def test_transport_diagnostics_preserve_actual_child_output_and_failed_stream_prefix(self):
+        manifest, consumer, environment = self.python(runtime_image=True)
+        source_root = self.root.resolve()/'source'
+        module = source_root/'scripts/benchmark-ordinary-processes.py'
+        module.parent.mkdir(parents=True)
+        module.write_bytes(SCRIPT.read_bytes())
+        selected = json.loads(manifest.read_bytes())
+        executable = environment.resolve()/'bin/python'
+        routes = (
+            ('journal-row-transport','packages/python-sdk/tests/test_local_journal_row_transport.py'),
+            ('public-saved-stream','scripts/fixtures/python-local-saved-continuation.py'),
+        )
+        common = dict(source=SOURCE,module=selected['module_sha256'],image=selected['image_sha256'])
+        for name, script in routes:
+            with self.subTest(name=name):
+                output = self.root.resolve()/('diagnostic-'+name)
+                fixture = source_root/script
+                fixture.parent.mkdir(parents=True)
+                saved = name == 'public-saved-stream'
+                args = [str(output/'state'),'--observe-public-stream',SOURCE] if saved else ['--installed-diagnostic',SOURCE]
+                report = (dict(phase='installed',scope='public-saved-jsonl-stream',operation='warm-result',sizes=[1024,16384,262144])
+                          if saved else dict(scope='installed-journal-row-transport-component',sqliteClosed=True))
+                fixture.write_text(
+                    'import json,os,sys\n'
+                    f'assert sys.argv[1:] == {args!r}\n'
+                    f'print(json.dumps(dict(pid=os.getpid(),**{dict(common,**report)!r})),flush=True)\n'
+                    + ('sys.exit(1)\n' if saved else ''))
+                result = subprocess.run([str(executable),'-I','-B',str(module),'--adapter','python',
+                    '--manifest',str(manifest),'--consumer',str(consumer),'--venv',str(environment),'--source',SOURCE,
+                    '--operation','warm-result','--load','isolated','--transport-diagnostic',name,'--output',str(output)],
+                    capture_output=True,text=True)
+                self.assertEqual(result.returncode,1 if saved else 0,result.stderr)
+                wait = json.loads((output/(name+'.command.json')).read_bytes())
+                self.assertEqual(wait['args'],['-I','-B',str(fixture),*args])
+                self.assertEqual(wait['executable'],str(executable))
+                self.assertEqual(wait['code'],result.returncode)
+                raw = (output/(name+'.stdout')).read_bytes()
+                self.assertEqual(wait['pid'],json.loads(raw)['pid'])
+                self.assertEqual(wait['stdout'].encode(),raw)
+                receipt = output/'observation.json'
+                if saved:
+                    self.assertFalse(receipt.exists())
+                    attempt = json.loads((output/'attempt.json').read_bytes())
+                    self.assertEqual((attempt['operation'],attempt['interpreter']),('warm-result',str(executable)))
+                else:
+                    self.assertEqual(json.loads(receipt.read_bytes())['observed'],json.loads(raw))
+                self.assertFalse((output/'measurements.json').exists())
+
+    def test_final_runtime_image_is_bound_into_original_raw_protocol(self):
+        fixture = self.python(runtime_image=True, fresh_warm=True)
+        manifest = json.loads(fixture[0].read_text())
+        result, report, _ = self.collect('python', fixture, 'warm-select', extra=['--mode', 'final'])
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(report['warmPairInventory']['status'],'invalid')
+        self.assertTrue(report['cleanup']['closed'])
+        self.assertEqual(report['protocol']['resultName'],'answer')
+        self.assertTrue(all(row['verified'] for row in report['latency'][0]['samples']))
+        expected = {'moduleSha256':manifest['module_sha256'], 'imageSha256':manifest['image_sha256']}
+        self.assertEqual(report['runtime'], expected)
+        self.assertEqual(report['protocol']['runtime'], expected)
+        samples = report['latency'][0]['samples']
+        seed = report['observations'][0]['originalRun']
+        self.assertEqual(len(samples),100)
+        definitions = [row['originalRun']['runDefinitionCid'] for row in samples]
+        self.assertEqual(len(set(definitions)),100)
+        self.assertNotIn(seed['runDefinitionCid'],definitions)
+        for row in samples:
+            self.assertEqual(row['historyProtocolSha256'], report['historyProtocolSha256'])
+            self.assertEqual(row['originalRun']['authorityScopeCid'],seed['authorityScopeCid'])
+            timing = row['publicTiming']
+            self.assertLessEqual(timing['startNs'], timing['publicReturnNs'])
+            self.assertLessEqual(timing['publicReturnNs'], timing['endNs'])
+        manifest['image_sha256'] = 'f' * 64
+        fixture[0].write_text(json.dumps(manifest))
+        result, report, _ = self.collect('python', fixture, 'warm-select', self.root/'foreign-image', extra=['--mode', 'final'])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Installed Python runtime image differs from selected wheel', result.stderr)
+        self.assertIsNone(report)
+
+    def test_release_warm_retains_original_samples_before_the_child_closes(self):
+        fixture = self.python(runtime_image=True, fail_result_at=4)
+        result, report, output = self.collect('python', fixture, 'warm-result', extra=['--mode','final'])
+        self.assertNotEqual(result.returncode, 0)
+        child = json.loads((output/'0-child.json').read_bytes())
+        tape = (output/'0-samples.jsonl').read_bytes()
+        self.assertTrue(tape.endswith(b'\n'))
+        originals = [json.loads(line) for line in tape.splitlines()]
+        self.assertEqual(len(originals), 4)
+        self.assertEqual([row['verified'] for row in originals], [True,True,True,False])
+        self.assertTrue(child['cleanup']['closed'])
+        config = json.loads((output/'0-config.json').read_bytes())
+        binding = config['warmStreamBinding']
+        self.assertEqual(binding['sourceSha'], report['sourceSha'])
+        self.assertEqual(binding['mode'], 'final')
+        self.assertEqual(binding['operation'], 'warm-result')
+        self.assertEqual(originals, [{**binding, **row} for row in child['samples']])
+        diagnostic, _, diagnostic_path = self.collect(
+            'python', fixture, 'warm-result', self.root/'diagnostic-stream'
+        )
+        self.assertEqual(diagnostic.returncode, 0, diagnostic.stderr)
+        self.assertFalse((diagnostic_path/'0-samples.jsonl').exists())
+
+    def test_release_warm_status_binds_the_original_run_and_actual_revision(self):
+        fixture = self.python(runtime_image=True)
+        for changed in (False,True):
+            with self.subTest(changed=changed):
+                if changed:
+                    (self.root/'status-revision-change').touch()
+                result, report, output = self.collect('python',fixture,'warm-status',
+                    self.root/('changed-status' if changed else 'original-status'),extra=['--mode','final'])
+                self.assertEqual(result.returncode,1,result.stderr)
+                child = json.loads((output/'0-child.json').read_bytes())
+                self.assertTrue(child['cleanup']['closed'])
+                self.assertEqual(child['seedStatusRevision'],23)
+                samples = report['latency'][0]['samples']
+                self.assertTrue(all(row['originalRun']==child['originalRun'] for row in samples))
+                self.assertEqual([row['statusRevision'] for row in samples],[23,24] if changed else [23]*100)
+                events = [json.loads(line)['event'] for line in (output/'existing-state/events').read_text().splitlines()]
+                self.assertEqual(events.count('status'),len(samples)+1)
+                self.assertEqual(events.count('submit'),1)
+                if not changed:
+                    self.assertEqual(report['warmPairInventory']['status'],'invalid')
+                    self.assertTrue(all(row['verified'] for row in samples))
+                if changed:
+                    self.assertNotIn('warmPairInventory',report)
+                    self.assertFalse(samples[-1]['verified'])
+                    self.assertIn('changed the original Status revision',samples[-1]['error']['message'])
 
     def test_final_retains_slow_result_success_while_diagnostic_stops(self):
         self.check_slow_success_population('warm-result', self.python(slow_first_result=True),
@@ -435,6 +650,56 @@ def chain_failure():
                     row['publicTiming']['startNs']<=row['publicTiming']['observedNs']<=row['publicTiming']['endNs']
                     and row['peakRssBytes']>0 for row in rows))
 
+    def test_closed_run_inventory_reads_canonical_rows_and_refuses_noncanonical_release_store(self):
+        bench = runpy.run_path(str(SCRIPT))
+        snapshot = bench['closed_run_snapshot']
+        physical = bench['current_sqlite_format']()
+        folder = self.root/'state'
+        folder.mkdir()
+        db = folder/'client.sqlite3'
+        with sqlite3.connect(db) as writer:
+            writer.execute('PRAGMA application_id = ' + str(physical['APPLICATION_ID']))
+            self.assertEqual(writer.execute('PRAGMA journal_mode=WAL').fetchone(), ('wal',))
+            for _, _, _, ddl in physical['CATALOG']:
+                writer.execute(ddl)
+            accepted_id = 'a'*64
+            writer.executemany('INSERT INTO actql_records VALUES (?, ?, ?, ?)', (
+                ('publication_contract', accepted_id, 0, b'held contract'),
+                ('foreign', accepted_id, 0, b'foreign contract'),
+            ))
+        writer.close()
+        original = db.read_bytes()
+        with snapshot(self.root, require_current=True) as (_, rows):
+            self.assertEqual(bench['retained_delivery_row'](rows, 'publication_contract', accepted_id),
+                             (0, b'held contract'))
+            self.assertEqual(bench['selected_run_rows'](rows, ('publication_contract',), 1),
+                             {'publication_contract':[('namespace:20:publication_contract:' + accepted_id,
+                                                       0, b'held contract')]})
+            with self.assertRaisesRegex(ValueError, 'original byte bound'):
+                bench['selected_run_rows'](rows, ('publication_contract',), 1, total_byte_limit=1)
+        self.assertEqual(db.read_bytes(), original)
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ['client.sqlite3'])
+
+        with sqlite3.connect(db) as writer:
+            writer.execute('CREATE TABLE additional_record(receipt BLOB)')
+        writer.close()
+        with self.assertRaisesRegex(ValueError, 'SQLite catalog differs'):
+            with snapshot(self.root, require_current=True):
+                self.fail('foreign catalogue selected')
+
+        db.unlink()
+        with sqlite3.connect(db) as writer:
+            writer.execute('CREATE TABLE core_bytes(key TEXT PRIMARY KEY, generation INTEGER, payload BLOB)')
+            writer.execute('INSERT INTO core_bytes VALUES (?, ?, ?)',
+                           ('namespace:20:publication_contract:' + accepted_id, 0, b'held contract'))
+        writer.close()
+        with self.assertRaisesRegex(ValueError, 'Expected the canonical closed SQLite'):
+            with snapshot(self.root, require_current=True):
+                self.fail('legacy formal release Store selected')
+        with snapshot(self.root, require_current=False) as (_, rows):
+            self.assertEqual(bench['retained_delivery_row'](rows, 'publication_contract', accepted_id),
+                             (0, b'held contract'))
+
     def test_python_cold_retains_reference_without_another_submission(self):
         result,report,output=self.collect('python',self.python(),'cold-existing')
         self.assertEqual(result.returncode,0,result.stderr)
@@ -444,6 +709,215 @@ def chain_failure():
         self.assertEqual(sum(x['event']=='attach' for x in events),3)
         self.assertEqual(sum(x['event']=='result' for x in events),3)
         self.assertEqual(sum(x['event']=='close' for x in events),4)
+
+    def test_cold_new_run_uses_one_seed_and_distinct_closed_processes(self):
+        fixture = self.python(runtime_image=True, new_cold_run=True)
+        result, report, output = self.collect('python', fixture, 'cold-new-run')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        seed = report['seed']
+        rows = report['latency'][0]['samples']
+        observed = report['observations']
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(len({item['pid'] for item in [seed, *rows]}), 4)
+        self.assertEqual(len({item['originalRun']['runDefinitionCid'] for item in [seed, *rows]}), 4)
+        self.assertEqual(len({row['stateId'] for row in rows}), 1)
+        for row, original in zip(rows, observed, strict=True):
+            command, timing = original['command'], original['publicTiming']
+            self.assertEqual(row['wallNs'], command['processEndedNs'] - command['processStartedNs'])
+            self.assertEqual(original['seedRun'], seed['originalRun'])
+            self.assertEqual(row['originalRun'], original['originalRun'])
+            self.assertTrue(command['processStartedNs'] <= timing['observedNs'] <= timing['closeStartNs']
+                            <= timing['closeEndNs'] <= command['processEndedNs'] <= command['endedNs'])
+            self.assertTrue(original['cleanup']['closed'])
+            self.assertEqual([(phase['phase'], phase['event']) for phase in original['phases']],
+                             [(name, step) for name in ('import','open','new-result','close')
+                              for step in ('entered','returned')])
+            self.assertEqual(original['phases'][-2]['monotonicNs'], timing['closeStartNs'])
+            self.assertEqual(original['phases'][-1]['monotonicNs'], timing['closeEndNs'])
+            self.assertEqual(original['route']['resultName'], 'answer')
+            self.assertEqual(original['route']['stateId'], row['stateId'])
+        self.assertEqual([phase['phase'] for phase in seed['phases']][4:6], ['seed-result','seed-result'])
+        events = [json.loads(line)['event'] for line in (output/'existing-state/events').read_text().splitlines()]
+        self.assertEqual(events, ['open','submit','close'] * 4)
+        self.assertIn('closed SQLite custody', ' '.join(report['missing']))
+        self.assertFalse(report['fullAcceptance'])
+        self.assertEqual(report['protocol']['resultName'], 'answer')
+        self.assertEqual(report['coldNewRunInventory']['status'], 'seed-store-refused')
+
+    def test_final_cold_new_run_refuses_missing_original_seed_store(self):
+        fixture = self.python(runtime_image=True, new_cold_run=True)
+        timing_options = ['--mode', 'final', '--load', 'isolated', '--after-sqlite-freeze-ns']
+        future = self.root/'future-profile'
+        refused, absent, _ = self.collect('python', fixture, 'cold-new-run', future,
+            extra=[*timing_options, str(time.perf_counter_ns() + 60_000_000_000)])
+        self.assertNotEqual(refused.returncode,0)
+        self.assertIn('Public timing did not follow the original SQLite profile freeze',refused.stderr)
+        self.assertIsNone(absent)
+        self.assertFalse(future.exists())
+        result, report, output = self.collect('python', fixture, 'cold-new-run',
+            extra=[*timing_options, str(time.perf_counter_ns())])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(report['coldNewRunInventory']['status'], 'seed-store-refused')
+        self.assertEqual(report['firstFailure']['name'], 'FileNotFoundError')
+        self.assertTrue(report['seed']['cleanup']['closed'])
+        self.assertEqual(report['latency'][0]['samples'], [])
+        self.assertFalse((output/'0-child.json').exists())
+        self.assertFalse(report['fullAcceptance'])
+        # Compare the original files from this actual fixture subprocess
+        # through the TypeScript reader used for release evidence.
+        self.assertTrue((output/'seed.command.json').is_file())
+        self.assertFalse((output/'seed-command.json').exists())
+        checker = SCRIPT.with_name('operation-performance-python-seeded-cold.mjs').as_uri()
+        checked = subprocess.run(['node','--input-type=module','-e',r'''
+            import assert from 'node:assert/strict';
+            import {readFile} from 'node:fs/promises';
+            import {join} from 'node:path';
+            const [entry, root] = process.argv.slice(1);
+            const {verifySeededPythonColdChild} = await import(entry);
+            const read = async name => JSON.parse(await readFile(join(root,name),'utf8'));
+            const report = await read('measurements.json');
+            const checked = await verifySeededPythonColdChild(report.seed, 'seed', 'first-init', read);
+            assert.equal(checked.child.pid, report.seed.pid);
+            assert.deepEqual(checked.ref, report.seed.originalRun);
+        ''',checker,str(output)],capture_output=True,text=True)
+        self.assertEqual(checked.returncode,0,checked.stderr)
+
+    def test_v003_cold_saved_requires_seed_custody_before_reopen(self):
+        fixture = self.python(runtime_image=True, new_cold_run=True)
+        result, report, output = self.collect('python', fixture, 'cold-existing', extra=['--mode', 'final'])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(report['protocol']['resultName'], 'answer')
+        self.assertEqual(report['coldExistingInventory']['status'], 'seed-store-refused')
+        self.assertEqual(report['firstFailure']['name'], 'FileNotFoundError')
+        self.assertTrue(report['seed']['cleanup']['closed'])
+        self.assertEqual(report['latency'][0]['samples'], [])
+        self.assertFalse((output/'0-child.json').exists())
+        self.assertFalse(report['fullAcceptance'])
+        manifest, consumer, venv = fixture
+        diagnostic = self.root/'diagnostic-reopen'
+        original = subprocess.run([str(venv.resolve()/'bin/python'),'-I','-B',str(SCRIPT),
+            '--adapter','python','--manifest',str(manifest),'--consumer',str(consumer),'--venv',str(venv),
+            '--source',SOURCE,'--operation','cold-existing','--load','isolated','--observe-reopen',
+            '--output',str(diagnostic)],capture_output=True,text=True)
+        self.assertNotEqual(original.returncode,0,original.stderr)
+        measured = json.loads((diagnostic/'measurements.json').read_bytes())
+        self.assertEqual(measured['coldExistingInventory']['status'],'seed-store-refused')
+        self.assertEqual(measured['latency'][0]['mode'],'diagnostic')
+        self.assertTrue(measured['seed']['cleanup']['closed'])
+        self.assertFalse((diagnostic/'0-child.json').exists())
+        self.assertFalse((diagnostic/'diagnostics.json').exists())
+
+    def test_older_cold_new_run_remains_diagnostic_and_refuses_reused_reference(self):
+        fixture = self.python(new_cold_run=True, repeat_reference=True)
+        blocked, report, _ = self.collect('python', fixture, 'cold-new-run', self.root/'final', extra=['--mode','final'])
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn('requires the v0.0.3 ordinary Python cohort', blocked.stderr)
+        self.assertIsNone(report)
+        result, report, output = self.collect('python', fixture, 'cold-new-run')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('distinct Run', report['failedObservation']['failure']['message'])
+        self.assertTrue(report['failedObservation']['cleanup']['closed'])
+        self.assertFalse(report['latency'][0]['samples'][0]['verified'])
+        self.assertFalse((output/'1-child.json').exists())
+
+    def test_release_short_preflight_keeps_three_successes_past_the_diagnostic_stop(self):
+        fixture = self.python(runtime_image=True, slow_first_result=True)
+        first, diagnostic, _ = self.collect('python', fixture, 'warm-result', self.root/'diagnostic')
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertTrue(diagnostic['latency'][0]['stoppedEarly'])
+        self.assertEqual(len(diagnostic['latency'][0]['samples']), 1)
+        result, report, output = self.collect('python', fixture, 'warm-result', self.root/'public-short',
+            extra=['--mode','diagnostic','--load','isolated','--release-preflight'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        series, = report['latency']
+        self.assertTrue(report['protocol']['releasePreflight'])
+        self.assertEqual(report['protocol']['resultName'], 'answer')
+        config = json.loads((output/'0-config.json').read_bytes())
+        self.assertEqual(config['resultName'], 'answer')
+        self.assertIsNone(config['originalRun'])
+        self.assertEqual(series['mode'], 'diagnostic')
+        self.assertFalse(series['stoppedEarly'])
+        self.assertEqual(len(series['samples']), 3)
+        self.assertGreaterEqual(series['samples'][0]['wallNs'], SLOW_RESULT_NS)
+        self.assertFalse(report['fullAcceptance'])
+        child = json.loads((output/'0-child.json').read_text())
+        self.assertTrue(child['cleanup']['closed'])
+        self.assertEqual([row['pid'] for row in series['samples']], [child['pid']] * 3)
+
+    def test_release_short_preflight_keeps_the_named_cold_seed_and_reader(self):
+        result, report, output = self.collect('python', self.python(runtime_image=True), 'cold-existing',
+            extra=['--mode','diagnostic','--load','isolated','--release-preflight'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(report['protocol']['resultName'], 'answer')
+        self.assertEqual(len(report['latency'][0]['samples']), 3)
+        self.assertFalse(report['fullAcceptance'])
+        seed = report['seed']
+        labels = ('seed', '0', '1', '2')
+        children = (seed, *report['observations'])
+        self.assertEqual(len({child['pid'] for child in children}), len(labels))
+        for position, (label, child) in enumerate(zip(labels, children, strict=True)):
+            config = json.loads((output/f'{label}-config.json').read_bytes())
+            self.assertEqual(config['resultName'], 'answer')
+            self.assertEqual(config['originalRun'], seed['originalRun'] if position else None)
+            self.assertEqual(child['originalRun'], seed['originalRun'])
+            self.assertTrue(child['cleanup']['closed'])
+
+    def test_release_short_preflight_refuses_wrong_version_mode_and_operation(self):
+        fixture = self.python(runtime_image=True)
+        for name, operation, mode in [('final','warm-result','final'),('foreign','warm-status','diagnostic')]:
+            result, report, output = self.collect('python', fixture, operation, self.root/name,
+                extra=['--mode',mode,'--load','isolated','--release-preflight'])
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('original 0.0.3 Python diagnostic operation',result.stderr)
+            self.assertIsNone(report)
+            self.assertFalse(output.exists())
+        manifest = json.loads(fixture[0].read_bytes())
+        manifest['package_version'] = '0.0.2'
+        fixture[0].write_text(json.dumps(manifest))
+        result, report, output = self.collect('python', fixture, 'warm-result', self.root/'old',
+            extra=['--mode','diagnostic','--load','isolated','--release-preflight'])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('original 0.0.3 Python diagnostic operation',result.stderr)
+        self.assertIsNone(report)
+        self.assertFalse(output.exists())
+
+    def test_release_initialization_uses_original_child_spawn_to_wait(self):
+        frozen = time.perf_counter_ns()
+        result, report, output = self.collect('python', self.python(runtime_image=True), 'first-init',
+            extra=['--mode', 'final', '--load', 'isolated', '--after-sqlite-freeze-ns', str(frozen)])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = report['latency'][0]['samples']
+        self.assertEqual(len(rows), 30)
+        self.assertEqual(len({row['pid'] for row in rows}), 30)
+        self.assertEqual(len({row['stateId'] for row in rows}), 30)
+        for row, original in zip(rows, report['observations'], strict=True):
+            index = row['iteration']
+            wait = json.loads((output / f'{index}.command.json').read_bytes())
+            child = json.loads((output / f'{index}-child.json').read_bytes())
+            self.assertEqual(wait, original['command'])
+            self.assertEqual(row['pid'], wait['pid'])
+            self.assertEqual(row['wallNs'], wait['processEndedNs'] - wait['processStartedNs'])
+            timing = child['publicTiming']
+            self.assertEqual(row['publicTiming'], timing)
+            clocks = [frozen, wait['startedNs'], wait['processStartedNs'], timing['startNs'],
+                      timing['observedNs'], timing['closeStartNs'], timing['closeEndNs'],
+                      timing['endNs'], wait['processEndedNs'], wait['endedNs']]
+            self.assertEqual(clocks, sorted(clocks))
+            self.assertTrue(row['verified'] and child['cleanup']['closed'] and wait['code'] == 0)
+        self.assertEqual(report['protocol']['processClock'],
+                         'Immediately before process spawn through actual wait4 exit')
+
+    def test_release_initialization_failed_first_close_keeps_original_process_duration(self):
+        result, report, _ = self.collect('python', self.python(runtime_image=True, fail_close=True),
+            'first-init', extra=['--mode', 'final', '--load', 'isolated'])
+        self.assertNotEqual(result.returncode, 0)
+        row, = report['latency'][0]['samples']
+        observation = report['failedObservation']
+        wait = observation['command']
+        self.assertEqual(row['pid'], wait['pid'])
+        self.assertEqual(row['wallNs'], wait['processEndedNs'] - wait['processStartedNs'])
+        self.assertFalse(row['verified'])
+        self.assertFalse(observation['cleanup']['closed'])
 
     def test_python_initialization_has_no_extra_saved_result_operation(self):
         result,report,output=self.collect('python',self.python(),'first-init')
@@ -572,6 +1046,20 @@ def chain_failure():
         self.assertEqual(sum(row['event']=='submit' for row in events),101)
         self.assertEqual(sum(row['event']=='result' for row in events),100)
         self.assertFalse(report['fullAcceptance'])
+        raw = [json.loads(line) for line in (output/'priority-samples.jsonl').read_text().splitlines()]
+        child_bytes = (output/'priority-child.json').read_bytes()
+        child = json.loads(child_bytes)
+        expected = [dict(operation='first-query', **child['firstQuery'])] + [
+            dict(operation=entry['operation'], **row) for entry in child['latency'] for row in entry['samples']]
+        self.assertEqual(len(raw), 201)
+        self.assertEqual(raw, expected)
+        command, timing = report['command'], child['priorityTiming']
+        self.assertLessEqual(command['startedNs'], timing['openStartNs'])
+        self.assertLessEqual(timing['closedNs'], command['endedNs'])
+        durable = json.loads((output/'priority-durable-originals.json').read_bytes())
+        self.assertEqual(durable, report['durableOriginals'])
+        self.assertEqual(durable['childSha256'], sha(child_bytes))
+        self.assertEqual(durable['status'], 'missing')
 
     def test_python_priority_unknown_stops_without_inheriting_prior_identity(self):
         result,report,output=self.collect('python',self.python(priority=True,fail_query=2),'warm-select',
@@ -733,8 +1221,20 @@ def chain_failure():
         assessed=subprocess.run(['node',str(assessor),'--native-operations',str(output/'measurements.json')],capture_output=True,text=True)
         self.assertEqual(assessed.returncode,1,assessed.stderr)
         verdict=json.loads(assessed.stdout)
-        self.assertEqual(verdict['status'],'incomplete');self.assertFalse(verdict['fullPerformanceAccepted'])
-        self.assertIsNone(verdict['checks']['cold-new-run']['summary']['p95Ms'])
+        # The fixture measures real process exits. A slow host can exceed the
+        # diagnostic maximum without changing any functional or population fact.
+        slow = any(row['wallNs'] > 200_000_000 for row in rows)
+        self.assertEqual(verdict['status'], 'failed' if slow else 'incomplete')
+        self.assertFalse(verdict['fullPerformanceAccepted'])
+        for original in report['latency']:
+            check = verdict['checks'][original['operation']]
+            maximum = max(row['wallNs'] for row in original['samples'])
+            self.assertEqual(check['summary']['maxMs'], maximum / 1_000_000)
+            self.assertIsNone(check['summary']['p95Ms'])
+            self.assertIn('100 successful raw samples', check['missing'])
+            expected_failures = (['public E2E observed max exceeds 200ms', 'maximum latency exceeds target']
+                                 if maximum > 200_000_000 else [])
+            self.assertEqual(check['failures'], expected_failures)
 
     def native_operations_fixture_in_subdirectory(self,**options):
         original=self.root;self.root=original/'native-fixture';self.root.mkdir()

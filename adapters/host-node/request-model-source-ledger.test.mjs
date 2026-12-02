@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
 import {installNodeInferRun} from './installed-infer-run.mjs';
 import {sourceFreeModelPreparation} from './installed-infer-model-preparation.mjs';
+import {borrowNodeModelFirstWriteRetention} from './client-values-first-write.mjs';
 
 test('composed Model refuses missing original Request preparation before Source or publication allocation', async () => {
   const prepared = {}, graph = {}, plan = {inferGraph: graph};
@@ -468,7 +469,8 @@ function directCapturedModelFixture({taskCount = 1, retireBeforeRead = false, re
     clientProgramSelectSingleKeyedAcquisition: () => ({$tag: 1, _0: undefined}),
     clientProgramInferPlanBoundary: g => {assert.strictEqual(g, graph); return {_0: 0};}};
   managed.runtime = moon;
-  const ports = {sourceFreeModelPreparation, runtimeField: (v, i) => v[`_${i}`], checked: v => {assert.equal(v.$tag, 1);return v._0;},
+  const ports = {sourceFreeModelPreparation, borrowNodeModelFirstWriteRetention,
+    runtimeField: (v, i) => v[`_${i}`], checked: v => {assert.equal(v.$tag, 1);return v._0;},
     runInstalledComposedInfers: () => {throw wrong;},
     // Same explicit Source-continuation ports as the fresh singleton caller
     // fixture. They qualify identity/order, not a physical Checkpoint or grant.

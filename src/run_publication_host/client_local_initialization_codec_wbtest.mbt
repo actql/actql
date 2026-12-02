@@ -38,6 +38,10 @@ test "original initialization chain preserves independently fixed Native preimag
     @sha.hex(init),
     "d7b077fa3a803302e5a5374ca5dc71ea879876760af126b7e1c0eaf16d9cf46b",
   )
+  assert_eq(
+    client_local_initialization_record_nonce(init).unwrap(),
+    initialization_fixture_physical().nonce,
+  )
   let custody = client_local_configuration_custody_body(init, (9UL, 10UL, 270L)).unwrap()
   assert_eq(
     custody, b"{\"device\":\"9\",\"inode\":\"10\",\"intent_cid\":\"sha256:d7b077fa3a803302e5a5374ca5dc71ea879876760af126b7e1c0eaf16d9cf46b\",\"size\":\"270\",\"version\":\"actql-native-local-configuration-custody/0.1\"}",
@@ -67,11 +71,19 @@ test "original record CID inputs preserve Native physical crypto issuance bounda
   ]).unwrap()
   assert_eq(fields[2], "sha256:" + "a".repeat(64))
   assert_true(
-    client_local_initialization_record_body([]) is Err(InvalidOriginal),
+    client_local_initialization_record_nonce(custody) is Err(InvalidOriginal),
   )
+  let keys = client_local_initialization_record_keys()
+  let fields = client_local_original_record_fields(
+    initialization_fixture_body(),
+    keys,
+  ).unwrap()
+  fields[3] = "G".repeat(64)
+  let malformed = client_local_original_record_body(
+    keys.mapi((i, key) => (key, fields[i])),
+  ).unwrap()
   assert_true(
-    client_local_initialization_record_body(Array::make(17, "x"))
-    is Err(InvalidOriginal),
+    client_local_initialization_record_nonce(malformed) is Err(InvalidOriginal),
   )
 }
 
@@ -136,4 +148,88 @@ test "initialization original bytes and decomposed path are not normalized or de
     { ..physical, nonce: "02".repeat(32), },
   ).unwrap()
   assert_true(first != changed_nonce)
+}
+
+///|
+test "shared initialization accepts equivalent Account syntax under a fresh original content digest" {
+  let account = local_scope_test_account()
+  let original = initialization_fixture_account()
+  let alternate = @utf8.encode(@utf8.decode(original) + "\n")
+  assert_true(account.retains_original_bytes(original))
+  assert_false(account.retains_original_bytes(alternate))
+  let physical = initialization_fixture_physical()
+  let generation = physical.source_generation
+  let alternate_physical = {
+    ..physical,
+    source_generation: (generation.0, generation.1, generation.2 + 1L),
+  }
+  let expected = client_local_initialization_body(
+    account, original, b"{}", physical,
+  ).unwrap()
+  let changed = client_local_initialization_body(
+    account, alternate, b"{}", alternate_physical,
+  ).unwrap()
+  assert_true(changed != expected)
+}
+
+///|
+test "installation accepts oversized Account only with its exact prepared original" {
+  let size_limit = @authorization.MAX_CONFIG_INPUT_BYTES
+  let padding = " ".repeat(size_limit)
+  let wire = @utf8.decode(initialization_fixture_account())
+  let body = @utf8.encode(padding + wire)
+  let equivalent = @utf8.encode("\t" + " ".repeat(size_limit - 1) + wire)
+  let prepared = @authorization.admit_account_configuration_json_prepared(
+      padding + wire,
+      _ => true,
+    )
+    .unwrap()
+    .unwrap()
+  let unprepared = @authorization.admit_account_configuration_json(
+    padding + wire,
+  ).unwrap()
+  let settings = b"{}"
+  let physical = {
+    ..initialization_fixture_physical(),
+    source_generation: (1UL, 2UL, body.length().to_int64()),
+  }
+  let marker = client_local_initialization_record_body(
+    prepared,
+    physical,
+    content_cid="sha256:" + @sha.hex(body),
+    settings_cid="sha256:" + @sha.hex(settings),
+  ).unwrap()
+  assert_true(
+    select_client_local_journal_installation(
+      prepared, body, settings, physical, marker,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    select_client_local_journal_installation(
+      unprepared, body, settings, physical, marker,
+    )
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    select_client_local_journal_installation(
+      prepared, equivalent, settings, physical, marker,
+    )
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    select_client_local_journal_installation(
+      prepared,
+      body,
+      settings,
+      physical,
+      marker,
+      selected_state_name="foreign",
+    )
+    is Err(ForeignState),
+  )
+  assert_true(
+    client_local_initialization_body(prepared, body, settings, physical)
+    is Err(InvalidOriginal),
+  )
 }

@@ -87,7 +87,7 @@ fn[Store, E] local_publication_store_current(
     Err(issue) => return Err(Current(issue))
   }
   let scope = match
-    @host.client_local_adopted_authority_scope_body(
+    @host.client_local_adopted_authority_scope_cid(
       material,
       store,
       origin.principal,
@@ -96,8 +96,7 @@ fn[Store, E] local_publication_store_current(
     Ok(value) => value
     Err(issue) => return Err(Current(issue))
   }
-  if "sha256:" + @sha.hex(scope) !=
-    @host.client_request_authority_scope_cid(request) {
+  if scope != @host.client_request_authority_scope_cid(request) {
     return Err(ForeignScope)
   }
   Ok(())

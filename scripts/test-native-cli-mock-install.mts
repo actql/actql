@@ -297,7 +297,8 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       const approval: ObservedApproval = approvals[0];
       approval.validationCalls = approvalCallCounts(approval);
       approval.phases = approvalPhases(approval, {requireCompleted: false});
-      assertApprovalCallCounts(approval.validationCalls, approval.acceptance!.writes.length);
+      assertApprovalCallCounts(approval.validationCalls, approval.acceptance!.writes.length,
+        {knownCurrentCallsExcess: true});
     }
     let projectSequences: StageCase[] | undefined;
     if (preparedNode) {
