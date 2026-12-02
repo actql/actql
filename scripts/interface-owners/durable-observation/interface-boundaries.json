@@ -2075,7 +2075,7 @@
     {
       "module": "adapters/host-common/sqlite-transaction.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "eb89c67ca7859c024e4ad4ea5716a3df2cf96287f75130f860b4d0e7a1af964a",
+      "sha256": "35a5053a9555c70b262c85bedb65028142f6bfd4666091689729d4d78055f049",
       "exports": [
         "createSqliteTransaction",
         "throwSqliteInitializationFailure"
@@ -2097,7 +2097,8 @@
         {
           "name": "createSqliteTransaction/createSqliteTransaction",
           "parameters": [
-            "body"
+            "body",
+            "observeRollback"
           ],
           "async": false
         },
@@ -2212,6 +2213,10 @@
               {
                 "path": "adapters/host-common/sqlite-transaction.mts",
                 "anchor": "errors: Object.freeze(first === latest ? [first] : [first, latest])"
+              },
+              {
+                "path": "adapters/host-common/sqlite-transaction.mts",
+                "anchor": "rollbackCause === undefined && state.stateCause === undefined"
               }
             ],
             "cancellation": [

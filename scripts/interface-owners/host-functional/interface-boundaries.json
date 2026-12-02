@@ -9970,12 +9970,15 @@
     {
       "module": "adapters/host-common/result-delivery.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "84e845569567b08520e03d0bf53cac5870475458f2d493a3044e39f9f65b9126",
+      "sha256": "055eb3cbd5747ec0740dd5f43d28c27e11e10056b8968c244a6f6053d6421934",
       "role": "physical-io",
       "owner": "Existing Result access/delivery/publication Owners and physical read/sink adapter",
       "exports": [
         "ResultDeliveryError",
-        "deliverPublishedResult"
+        "SinkWriteFailure",
+        "deliverPublishedResult",
+        "finishResultDeliverySink",
+        "writeResultDeliverySink"
       ],
       "operations": [
         {
@@ -10031,9 +10034,10 @@
           "async": true
         },
         {
-          "name": "deliverPublishedResult/write/write",
+          "name": "finishResultDeliverySink",
           "parameters": [
-            "text"
+            "sink",
+            "signal"
           ],
           "async": true
         },
@@ -10109,18 +10113,25 @@
             "name"
           ],
           "async": false
+        },
+        {
+          "name": "writeResultDeliverySink",
+          "parameters": [
+            "sink",
+            "bytes",
+            "signal"
+          ],
+          "async": true
         }
       ],
       "contracts": [
         {
           "operations": [
             "ResultDeliveryError/constructor:constructor/constructor:constructor",
-            "SinkWriteFailure/constructor:constructor/constructor:constructor",
             "deliverPublishedResult",
             "deliverPublishedResult/deliverPublishedResult",
             "deliverPublishedResult/deliverPublishedResult#2",
             "deliverPublishedResult/deliverPublishedResult/deliverPublishedResult",
-            "deliverPublishedResult/write/write",
             "pendingRecordFailure/init:retry/init:retry",
             "pendingRecordFailure/init:retry/init:retry/init:retry",
             "pendingRecordFailure/init:retry/init:retry/init:retry#2",
@@ -10858,6 +10869,177 @@
               {
                 "path": "adapters/store-local/publication-store.test.mjs",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "writeResultDeliverySink",
+            "SinkWriteFailure/constructor:constructor/constructor:constructor"
+          ],
+          "exports": [
+            "SinkWriteFailure",
+            "writeResultDeliverySink"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "export async function writeResultDeliverySink"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "sink.write(bytes, signal)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "exactKeys(result, ['confirmedBytes']) && count === bytes.byteLength"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "Keep the original physical rejection when its optional progress is unreadable."
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "this.cause = cause;"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "try { await writeResultDeliverySink(sink, bytes, signal); }"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "result = await sink.write(bytes, signal)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "new ResultDeliveryError('InvalidResultDeliverySinkResult', observationFailure)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "return new SinkWriteFailure(reason, 0, 'unknown_additional', length);"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "signal?: AbortSignal"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "possibleUnconfirmedMaxBytes <= length - confirmedBytes"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "bytes.byteLength - confirmedPrefix"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "Pick<Sink, 'write'>"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-common/result-delivery.test.mjs",
+                "anchor": "for (const [entry, api] of [['source', source], ['packaged', packaged]])"
+              },
+              {
+                "path": "scripts/fixtures/result-delivery-acceptance.mjs",
+                "anchor": "A bounded physical Store/CAS and sink fixture"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "finishResultDeliverySink"
+          ],
+          "exports": [
+            "finishResultDeliverySink"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "export async function finishResultDeliverySink"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "result = await sink.finish(signal)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "exactKeys(result, ['confirmed']) && result!.confirmed === true"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "await finishResultDeliverySink(sink, signal);"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "Pick<Sink, 'finish'>"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "try { result = await sink.finish(signal)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "fail('ResultDeliverySinkCompletionFailed', cause)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "fail('ResultDeliverySinkCompletionUnknown', cause)"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "sink.finish(signal)"
+              }
+            ],
+            "resources": {
+              "notApplicable": "The completion acknowledgement carries one Boolean and allocates no payload bytes."
+            },
+            "extension": [
+              {
+                "path": "scripts/build-run-host-core-package.mts",
+                "anchor": "!readFileSync(deliveryFile).equals(delivery)"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-common/result-delivery.test.mjs",
+                "anchor": "Object.entries(deliveryAcceptanceCases)"
+              },
+              {
+                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "anchor": "actual delivery caller retains joint END originals through partial ACK cleanup without resend"
               }
             ]
           }
@@ -14520,14 +14702,22 @@
     {
       "module": "adapters/host-common/sqlite-format-inspection.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "da47b2da51eda2dee628cf74ff39b57f2b0da802bc343057014869d300809891",
+      "sha256": "4abad29b239f19c2335c22ea58599e8d924f3ac6009c475dbe1577ddc90b97b8",
       "role": "physical-io",
       "owner": "Existing Checkpoint/Resolution/Run Owners and same SQLite physical journal",
       "exports": [
+        "closeOriginalSqliteFile",
         "inspectJournalDirectory",
         "inspectSqliteSnapshot"
       ],
       "operations": [
+        {
+          "name": "closeOriginalSqliteFile",
+          "parameters": [
+            "original"
+          ],
+          "async": false
+        },
         {
           "name": "inspectJournalDirectory",
           "parameters": [
@@ -14566,6 +14756,7 @@
             "schemaSqlSupport",
             "assertCurrent",
             "assertExclusiveSource",
+            "requireWalHeader",
             "temporaryDirectory"
           ],
           "async": false
@@ -14889,9 +15080,12 @@
         },
         {
           "operations": [
-            "<module>"
+            "<module>",
+            "closeOriginalSqliteFile"
           ],
-          "exports": [],
+          "exports": [
+            "closeOriginalSqliteFile"
+          ],
           "attributes": {
             "responsibility": [
               {
@@ -14983,6 +15177,10 @@
               {
                 "path": "adapters/host-common/sqlite-format-inspection.mts",
                 "anchor": "// The original wrapper and cleanup are retained before native open can"
+              },
+              {
+                "path": "adapters/host-common/sqlite-format-inspection.mts",
+                "anchor": "Retry observes the same Unknown, never another close of that number."
               }
             ],
             "synchronization": [
@@ -15035,6 +15233,10 @@
               {
                 "path": "adapters/host-common/sqlite-format-inspection.mts",
                 "anchor": "primaryFailure = typeof (cause as CodedCause)?.code === 'string'"
+              },
+              {
+                "path": "adapters/host-common/sqlite-format-inspection.mts",
+                "anchor": "SqliteInspectionFileCloseUnknown"
               }
             ],
             "cancellation": [
@@ -24506,7 +24708,7 @@
     {
       "module": "adapters/host-node/client-http.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "37fc1b75612cf5c33386f914a6568ed81d2a3d081bbdeafd0d115f32fba7d372",
+      "sha256": "135de74c9d36d8bcaeb89671c214ad6b115e2f5619735e2290e22f3d221e7dcc",
       "role": "physical-io",
       "owner": "Existing Client Host admission/read services and physical Node ingress",
       "exports": [
@@ -24524,6 +24726,7 @@
             "stateService",
             "runStateObservation",
             "resultService",
+            "deliverResult",
             "negotiate",
             "submit",
             "submitIntent",
@@ -24689,18 +24892,6 @@
         {
           "name": "createClientHttpHandler/createClientHttpHandler/createClientHttpHandler#5",
           "parameters": [
-            "bytes"
-          ],
-          "async": false
-        },
-        {
-          "name": "createClientHttpHandler/createClientHttpHandler/createClientHttpHandler#6",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "createClientHttpHandler/createClientHttpHandler/createClientHttpHandler#7",
-          "parameters": [
             "resolve",
             "reject"
           ],
@@ -24726,6 +24917,18 @@
           "parameters": [
             "key"
           ],
+          "async": false
+        },
+        {
+          "name": "createClientHttpHandler/createClientHttpHandler/sink/sink",
+          "parameters": [
+            "bytes"
+          ],
+          "async": false
+        },
+        {
+          "name": "createClientHttpHandler/createClientHttpHandler/sink/sink#2",
+          "parameters": [],
           "async": false
         },
         {
@@ -24848,7 +25051,9 @@
             "write/write/write",
             "createClientHttpHandler/createClientHttpHandler/originalRequest/originalRequest",
             "createClientHttpHandler/createClientHttpHandler/createClientHttpHandler/disconnected/disconnected",
-            "createClientHttpHandler/createClientHttpHandler/createClientHttpHandler/failed/failed"
+            "createClientHttpHandler/createClientHttpHandler/createClientHttpHandler/failed/failed",
+            "createClientHttpHandler/createClientHttpHandler/sink/sink",
+            "createClientHttpHandler/createClientHttpHandler/sink/sink#2"
           ],
           "exports": [
             "createClientHttpHandler",
@@ -24890,12 +25095,16 @@
               {
                 "path": "spec/contracts/actql-client-host.json",
                 "anchor": "\"run_wait\": {"
+              },
+              {
+                "path": "adapters/host-node/client-http.mts",
+                "anchor": "const sink: Delivery[2] = {"
               }
             ],
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -24944,6 +25153,10 @@
               {
                 "path": "adapters/host-node/embedded-local.mts",
                 "anchor": "const observeStep = async <Value,>(promise: PromiseLike<Value>) => {"
+              },
+              {
+                "path": "adapters/host-node/client-http.mts",
+                "anchor": "return authorizes HTTP EOF; failure destroys the partial response."
               }
             ],
             "failure": [
@@ -25087,7 +25300,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -25238,7 +25451,6 @@
           "operations": [
             "createClientHttpHandler/createClientHttpHandler/createClientHttpHandler/createClientHttpHandler#2",
             "createClientHttpHandler/createClientHttpHandler/createClientHttpHandler#5",
-            "createClientHttpHandler/createClientHttpHandler/createClientHttpHandler#6",
             "createClientHttpHandler/createClientHttpHandler/methods/methods",
             "preparedJson/preparedJson",
             "preparedJson/preparedJson/closed/closed",
@@ -25394,7 +25606,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -25586,7 +25798,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -25778,7 +25990,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -25970,7 +26182,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -26162,7 +26374,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -26311,7 +26523,6 @@
         },
         {
           "operations": [
-            "createClientHttpHandler/createClientHttpHandler/createClientHttpHandler#7",
             "createClientHttpHandler/createClientHttpHandler/deliverStaticPlan"
           ],
           "exports": [],
@@ -33918,7 +34129,7 @@
     {
       "module": "adapters/host-node/client-request-journal-submission-originals.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "4e01719e3caeeeff40291d6b016cc32f92f55b33308e06140f4ad37e1cd3882a",
+      "sha256": "a8ef7470980d2f5e8f4f9b44d049506ca6ea907c1079516b4179a5b00b0c60f4",
       "role": "physical-io",
       "owner": "Existing Client request/Run/submission Owners and same physical journal",
       "exports": [
@@ -33946,14 +34157,6 @@
             "epoch",
             "code",
             "canonical"
-          ],
-          "async": false
-        },
-        {
-          "name": "createJournalSubmissionOriginals/authenticateEpoch/authenticateEpoch",
-          "parameters": [
-            "key",
-            "wire"
           ],
           "async": false
         },
@@ -34273,7 +34476,6 @@
             "<module>",
             "createJournalSubmissionOriginals",
             "createJournalSubmissionOriginals/admitIntentOriginal/admitIntentOriginal",
-            "createJournalSubmissionOriginals/authenticateEpoch/authenticateEpoch",
             "createJournalSubmissionOriginals/authenticateOriginalEpoch/authenticateOriginalEpoch",
             "createJournalSubmissionOriginals/epochClock/epochClock",
             "createJournalSubmissionOriginals/epochHandle/epochHandle",
@@ -41820,7 +42022,7 @@
     {
       "module": "adapters/host-node/client-request-journal-sql.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "666a272ea0fdc830c09de93422939b2074611932d31ffd9805409fd4b6be6f15",
+      "sha256": "59bbbbceee75ec3bdffc176855c1dfb72c1cc4414ebb0998a0f7e8b7009d883b",
       "role": "physical-io",
       "owner": "Existing Client request/Run/submission Owners and same physical journal",
       "exports": [
@@ -41916,7 +42118,8 @@
             "limits",
             "executionLimits",
             "assertCurrent",
-            "walFrames"
+            "walFrames",
+            "publication"
           ],
           "async": false
         },
@@ -41929,6 +42132,13 @@
           "name": "boundedPrimarySql/init:exec/init:exec",
           "parameters": [
             "sql"
+          ],
+          "async": false
+        },
+        {
+          "name": "boundedPrimarySql/init:isRunDefinitionConflict/init:isRunDefinitionConflict",
+          "parameters": [
+            "error"
           ],
           "async": false
         },
@@ -41989,6 +42199,20 @@
           "name": "boundedPrimarySql/wrap/wrap/init:run/init:run",
           "parameters": [
             "values"
+          ],
+          "async": false
+        },
+        {
+          "name": "boundedPrimarySql/wrap/wrap/init:setReadBigInts/init:setReadBigInts",
+          "parameters": [
+            "enabled"
+          ],
+          "async": false
+        },
+        {
+          "name": "boundedPrimarySql/wrap/wrap/init:setReturnArrays/init:setReturnArrays",
+          "parameters": [
+            "enabled"
           ],
           "async": false
         },
@@ -42054,6 +42278,11 @@
           "async": false
         },
         {
+          "name": "createJournalPrimaryConnection/closeFreshFile/closeFreshFile",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "createJournalPrimaryConnection/createJournalPrimaryConnection",
           "parameters": [],
           "async": false
@@ -42073,8 +42302,57 @@
           "parameters": [
             "primarySqlLimits",
             "primaryExecutionLimits",
-            "walFrames"
+            "walFrames",
+            "selectedFile"
           ],
+          "async": false
+        },
+        {
+          "name": "createJournalPrimaryConnection/init:openStore/init:openStore",
+          "parameters": [
+            "options"
+          ],
+          "async": false
+        },
+        {
+          "name": "createJournalPrimaryConnection/init:openStore/init:openStore/bind/bind/bind",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createJournalPrimaryConnection/init:openStore/init:openStore/init:assertCurrent/init:assertCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createJournalPrimaryConnection/init:openStore/init:openStore/init:openStore",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createJournalPrimaryConnection/init:openStore/init:openStore/init:validateSource/init:validateSource",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createJournalPrimaryConnection/init:selectFreshFile/init:selectFreshFile",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createJournalPrimaryConnection/open",
+          "parameters": [
+            "primarySqlLimits",
+            "primaryExecutionLimits",
+            "walFrames",
+            "selectedFile",
+            "publication"
+          ],
+          "async": false
+        },
+        {
+          "name": "createJournalPrimaryConnection/open/original/init:assertCurrent/init:assertCurrent",
+          "parameters": [],
           "async": false
         },
         {
@@ -42190,7 +42468,19 @@
             "createJournalPrimaryConnection/createJournalPrimaryConnection",
             "createJournalPrimaryConnection/createJournalPrimaryConnection#2",
             "createJournalPrimaryConnection/init:close/init:close",
-            "createJournalPrimaryConnection/init:open/init:open"
+            "createJournalPrimaryConnection/init:open/init:open",
+            "boundedPrimarySql/init:isRunDefinitionConflict/init:isRunDefinitionConflict",
+            "boundedPrimarySql/wrap/wrap/init:setReadBigInts/init:setReadBigInts",
+            "boundedPrimarySql/wrap/wrap/init:setReturnArrays/init:setReturnArrays",
+            "createJournalPrimaryConnection/closeFreshFile/closeFreshFile",
+            "createJournalPrimaryConnection/init:openStore/init:openStore",
+            "createJournalPrimaryConnection/init:openStore/init:openStore/bind/bind/bind",
+            "createJournalPrimaryConnection/init:openStore/init:openStore/init:assertCurrent/init:assertCurrent",
+            "createJournalPrimaryConnection/init:openStore/init:openStore/init:openStore",
+            "createJournalPrimaryConnection/init:openStore/init:openStore/init:validateSource/init:validateSource",
+            "createJournalPrimaryConnection/init:selectFreshFile/init:selectFreshFile",
+            "createJournalPrimaryConnection/open",
+            "createJournalPrimaryConnection/open/original/init:assertCurrent/init:assertCurrent"
           ],
           "exports": [
             "applyOriginal",
@@ -42257,6 +42547,10 @@
               {
                 "path": "adapters/host-node/node-public-initial-control-bootstrap.cts",
                 "anchor": "const iteratorPrototype = field(iteratorOriginal, 'prototype');"
+              },
+              {
+                "path": "adapters/host-node/client-request-journal-sql.mts",
+                "anchor": "const originalFile = Object.freeze({device: file.device, inode: file.inode});"
               }
             ],
             "synchronization": [
@@ -42275,6 +42569,10 @@
               {
                 "path": "adapters/host-node/client-request-journal-facility.mts",
                 "anchor": "['iteratorGlobal',globalThis],['iteratorConstructor',facilityIteratorConstructor],"
+              },
+              {
+                "path": "adapters/host-node/client-request-journal-sql.mts",
+                "anchor": "assertExistingLocalSqliteFormat(path, {...inspection, ...format,"
               }
             ],
             "failure": [
@@ -42317,6 +42615,10 @@
               {
                 "path": "docs/design/reference-host.md",
                 "anchor": "The retained descriptors, constructor/prototype aliases"
+              },
+              {
+                "path": "adapters/host-node/client-request-journal-sql.mts",
+                "anchor": "boundJournalDatabaseExtent(selected, maxDatabaseBytes, executionLimits, walFrames, true, retainedGeometry)"
               }
             ],
             "extension": [
@@ -42361,6 +42663,10 @@
               {
                 "path": "adapters/host-node/client-request-journal-open-custody.test.mts",
                 "anchor": "post-open failure keeps the same captured close and never reopens on cleanup"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-store.test.mts",
+                "anchor": "existing selected authority refuses before writable open and admits the same exact original on both reads"
               }
             ]
           }
@@ -42589,13 +42895,31 @@
     {
       "module": "adapters/host-node/client-request-lookup.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "3b0e0758593318d1616228007ab3d26f87824889ab7622f057fc63e18b893f83",
+      "sha256": "97ffd82b1d153129818a7f175d26576e398c16b9c796087715b3ffb8775e6861",
       "role": "physical-io",
       "owner": "Existing Client request/Run/submission Owners and same physical journal",
       "exports": [
+        "installAuthorizedClientRequestLookup",
         "installNodeClientRequestLookup"
       ],
       "operations": [
+        {
+          "name": "installAuthorizedClientRequestLookup",
+          "parameters": [
+            "lookup",
+            "authorizedScope"
+          ],
+          "async": false
+        },
+        {
+          "name": "installAuthorizedClientRequestLookup/installAuthorizedClientRequestLookup",
+          "parameters": [
+            "principalId",
+            "connection",
+            "requestId"
+          ],
+          "async": true
+        },
         {
           "name": "installNodeClientRequestLookup",
           "parameters": [
@@ -42608,21 +42932,22 @@
         {
           "name": "installNodeClientRequestLookup/installNodeClientRequestLookup",
           "parameters": [
-            "principalId",
-            "connection",
-            "requestId"
+            "key"
           ],
-          "async": true
+          "async": false
         }
       ],
       "contracts": [
         {
           "operations": [
             "installNodeClientRequestLookup",
-            "installNodeClientRequestLookup/installNodeClientRequestLookup"
+            "installNodeClientRequestLookup/installNodeClientRequestLookup",
+            "installAuthorizedClientRequestLookup",
+            "installAuthorizedClientRequestLookup/installAuthorizedClientRequestLookup"
           ],
           "exports": [
-            "installNodeClientRequestLookup"
+            "installNodeClientRequestLookup",
+            "installAuthorizedClientRequestLookup"
           ],
           "attributes": {
             "responsibility": [
@@ -42665,6 +42990,10 @@
               {
                 "path": "src/run_publication_host/pkg.generated.mbti",
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
+              },
+              {
+                "path": "adapters/host-node/client-request-lookup.mts",
+                "anchor": "copied before physical lookup so an async caller cannot retarget it."
               }
             ],
             "ownership": [
@@ -42916,11 +43245,12 @@
     {
       "module": "adapters/host-node/client-run-attach.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "b57554dcad2920e84a4058edc428d7361acd93bf909a2124174829ae4446251e",
+      "sha256": "bb0f20b39a24a0a1d177818c340659ce71ae08f173b6649adeba15d785b98ebe",
       "role": "physical-io",
       "owner": "Existing Client request/Run/submission Owners and same physical journal",
       "exports": [
-        "installNodeClientRunAttach"
+        "installNodeClientRunAttach",
+        "installNodeValuesRunAttach"
       ],
       "operations": [
         {
@@ -42937,6 +43267,44 @@
         {
           "name": "installNodeClientRunAttach/installNodeClientRunAttach",
           "parameters": [
+            "ref"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesRunAttach",
+          "parameters": [
+            "moon",
+            "journal",
+            "fund",
+            "current",
+            "authorizedScope",
+            "authorizeRun"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesRunAttach/installNodeValuesRunAttach",
+          "parameters": [
+            "input"
+          ],
+          "async": true
+        },
+        {
+          "name": "installNodeValuesRunAttach/installNodeValuesRunAttach/installNodeValuesRunAttach",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesRunAttach/installNodeValuesRunAttach#2",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "installRunAttach/installRunAttach",
+          "parameters": [
             "principalId",
             "connection",
             "ref"
@@ -42948,10 +43316,16 @@
         {
           "operations": [
             "installNodeClientRunAttach",
-            "installNodeClientRunAttach/installNodeClientRunAttach"
+            "installNodeClientRunAttach/installNodeClientRunAttach",
+            "installNodeValuesRunAttach",
+            "installNodeValuesRunAttach/installNodeValuesRunAttach",
+            "installNodeValuesRunAttach/installNodeValuesRunAttach/installNodeValuesRunAttach",
+            "installNodeValuesRunAttach/installNodeValuesRunAttach#2",
+            "installRunAttach/installRunAttach"
           ],
           "exports": [
-            "installNodeClientRunAttach"
+            "installNodeClientRunAttach",
+            "installNodeValuesRunAttach"
           ],
           "attributes": {
             "responsibility": [
@@ -43008,6 +43382,10 @@
               {
                 "path": "docs/design/oss-host-authorization.md",
                 "anchor": "# OSS Host authorization behavior"
+              },
+              {
+                "path": "adapters/host-node/client-run-attach.mts",
+                "anchor": "const read = installNodeValuesAttachOriginal(moon, journal);"
               }
             ],
             "synchronization": [
@@ -43022,6 +43400,10 @@
               {
                 "path": "src/run_publication_host/pkg.generated.mbti",
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
+              },
+              {
+                "path": "adapters/host-node/client-run-attach.mts",
+                "anchor": "await authorizeRun(input) === true && current(input) === true"
               }
             ],
             "failure": [
@@ -45516,11 +45898,12 @@
     {
       "module": "adapters/host-node/client-submission.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "60a76ef2c522e9876be2a278d33736c0bb885fc84f2bdd76210889846df0aad0",
+      "sha256": "49a838b4d6a6fdeb486c6e08d98df4d02f70d8ddb56da026c8b8aab193e76c86",
       "role": "physical-io",
       "owner": "Existing Client request/Run/submission Owners and same physical journal",
       "exports": [
         "installNodeClientSubmission",
+        "installNodeValuesSubmissionLookup",
         "issueNodeClientSubmissionEpoch"
       ],
       "operations": [
@@ -45532,54 +45915,35 @@
           "async": false
         },
         {
-          "name": "installNodeClientSubmission",
-          "parameters": [
-            "journal",
-            "moon",
-            "authorizedScope",
-            "prepareSubmit",
-            "submit",
-            "lookupRequest",
-            "checkSubmissionInput",
-            "observeOriginalPreparationFailure",
-            "bindOwnedRequest",
-            "admitPreparedSubmission",
-            "preparationCustody",
-            "submittedIntentOriginal",
-            "retainedModelReplay"
-          ],
-          "async": false
-        },
-        {
-          "name": "installNodeClientSubmission/discloseOutcome/discloseOutcome/discloseOutcome",
+          "name": "installJournalSubmission/discloseOutcome/discloseOutcome/discloseOutcome",
           "parameters": [
             "limit"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/init:issueEpoch/init:issueEpoch",
+          "name": "installJournalSubmission/init:issueEpoch/init:issueEpoch",
           "parameters": [
             "request"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/installNodeClientSubmission",
+          "name": "installJournalSubmission/installJournalSubmission",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/lookupSubmission/lookupSubmission",
+          "name": "installJournalSubmission/lookupSubmission/lookupSubmission",
           "parameters": [
             "request"
           ],
           "async": true
         },
         {
-          "name": "installNodeClientSubmission/operation/operation",
+          "name": "installJournalSubmission/operation/operation",
           "parameters": [
             "action",
             "bind"
@@ -45587,66 +45951,52 @@
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/operation/operation/operation",
+          "name": "installJournalSubmission/operation/operation/operation",
           "parameters": [
             "request"
           ],
           "async": true
         },
         {
-          "name": "installNodeClientSubmission/prepareOwned/prepareOwned/prepareOwned",
-          "parameters": [
-            "original"
-          ],
-          "async": false
-        },
-        {
-          "name": "installNodeClientSubmission/prepareOwned/prepareOwned/prepareOwned#2",
-          "parameters": [
-            "original"
-          ],
-          "async": false
-        },
-        {
-          "name": "installNodeClientSubmission/refresh/refresh/refresh",
+          "name": "installJournalSubmission/refresh/refresh/refresh",
           "parameters": [
             "key"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/replayReady/replayReady/flight/flight",
+          "name": "installJournalSubmission/replayReady/replayReady/flight/flight",
           "parameters": [],
           "async": true
         },
         {
-          "name": "installNodeClientSubmission/replayReady/replayReady/flight/flight/flight",
+          "name": "installJournalSubmission/replayReady/replayReady/flight/flight/flight",
           "parameters": [
             "key"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/replayReady/replayReady/flight/flight/flight#2",
+          "name": "installJournalSubmission/replayReady/replayReady/flight/flight/flight#2",
           "parameters": [
             "key"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/replayReady/replayReady/flight/flight#2",
+          "name": "installJournalSubmission/replayReady/replayReady/flight/flight#2",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/submitAttempt/submitAttempt",
+          "name": "installJournalSubmission/submitAttempt/submitAttempt",
           "parameters": [
             "request"
           ],
           "async": true
         },
         {
-          "name": "installNodeClientSubmission/submitAttempt/submitAttempt/outcome/init:check/init:check",
+          "name": "installJournalSubmission/submitAttempt/submitAttempt/outcome/init:check/init:check",
           "parameters": [
             "ref",
             "input",
@@ -45655,14 +46005,14 @@
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/submitAttempt/submitAttempt/outcome/init:observe/init:observe",
+          "name": "installJournalSubmission/submitAttempt/submitAttempt/outcome/init:observe/init:observe",
           "parameters": [
             "retained"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/submitAttempt/submitAttempt/outcome/init:record/init:record",
+          "name": "installJournalSubmission/submitAttempt/submitAttempt/outcome/init:record/init:record",
           "parameters": [
             "ref",
             "input",
@@ -45671,14 +46021,14 @@
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/submitAttempt/submitAttempt/outcome/init:rejectModelReplay/init:rejectModelReplay",
+          "name": "installJournalSubmission/submitAttempt/submitAttempt/outcome/init:rejectModelReplay/init:rejectModelReplay",
           "parameters": [
             "issue"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/submitIntent/submitIntent",
+          "name": "installJournalSubmission/submitIntent/submitIntent",
           "parameters": [
             "request",
             "attempt"
@@ -45686,28 +46036,203 @@
           "async": true
         },
         {
-          "name": "installNodeClientSubmission/submitIntent/submitIntent/flight/flight",
+          "name": "installJournalSubmission/submitIntent/submitIntent/flight/flight",
           "parameters": [],
           "async": true
         },
         {
-          "name": "installNodeClientSubmission/submitIntent/submitIntent/flight/flight#2",
+          "name": "installJournalSubmission/submitIntent/submitIntent/flight/flight#2",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientSubmission/submitNamedAttempt/submitNamedAttempt",
+          "name": "installJournalSubmission/submitNamedAttempt/submitNamedAttempt",
           "parameters": [
             "request"
           ],
           "async": true
         },
         {
-          "name": "installNodeClientSubmission/unresolved/unresolved",
+          "name": "installJournalSubmission/unresolved/unresolved",
           "parameters": [
             "submissionRef",
             "code"
           ],
+          "async": false
+        },
+        {
+          "name": "installNodeClientSubmission",
+          "parameters": [
+            "options"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmissionLookup",
+          "parameters": [
+            "options"
+          ],
+          "async": false
+        },
+        {
+          "name": "installOwnedSubmissionRequests/captureSnapshot/captureSnapshot",
+          "parameters": [
+            "value",
+            "bind"
+          ],
+          "async": false
+        },
+        {
+          "name": "installOwnedSubmissionRequests/copyRequest/copyRequest",
+          "parameters": [
+            "value",
+            "changes"
+          ],
+          "async": false
+        },
+        {
+          "name": "installOwnedSubmissionRequests/own/own",
+          "parameters": [
+            "parent",
+            "derived"
+          ],
+          "async": false
+        },
+        {
+          "name": "installOwnedSubmissionRequests/ownedSnapshot/ownedSnapshot",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "installOwnedSubmissionRequests/preparedSubmission/preparedSubmission",
+          "parameters": [
+            "value",
+            "prepared"
+          ],
+          "async": false
+        },
+        {
+          "name": "installOwnedSubmissionRequests/preparedValue/preparedValue",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "installOwnedSubmissionRequests/prepareOwned/prepareOwned",
+          "parameters": [
+            "value",
+            "requestId"
+          ],
+          "async": false
+        },
+        {
+          "name": "installOwnedSubmissionRequests/prepareOwned/prepareOwned/prepareOwned",
+          "parameters": [
+            "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "installOwnedSubmissionRequests/prepareOwned/prepareOwned/prepareOwned#2",
+          "parameters": [
+            "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "installValuesSubmission/init:issueEpoch/init:issueEpoch",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "installValuesSubmission/submitAttempt/submitAttempt",
+          "parameters": [
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "installValuesSubmission/submitAttempt/submitAttempt/flight/flight",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "installValuesSubmission/submitAttempt/submitAttempt/flight/flight/accepted/accepted",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installValuesSubmissionObservation/assertScope/assertScope",
+          "parameters": [
+            "value",
+            "scope"
+          ],
+          "async": true
+        },
+        {
+          "name": "installValuesSubmissionObservation/lookupRequest/init:lookup/init:lookup",
+          "parameters": [
+            "key",
+            "actor"
+          ],
+          "async": false
+        },
+        {
+          "name": "installValuesSubmissionObservation/lookupSubmission",
+          "parameters": [
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "installValuesSubmissionObservation/observation/observation",
+          "parameters": [
+            "value",
+            "scope"
+          ],
+          "async": false
+        },
+        {
+          "name": "installValuesSubmissionObservation/observeOutcome",
+          "parameters": [
+            "value",
+            "scope",
+            "retained"
+          ],
+          "async": true
+        },
+        {
+          "name": "installValuesSubmissionObservation/ready/ready",
+          "parameters": [
+            "value",
+            "intentCid",
+            "wire"
+          ],
+          "async": false
+        },
+        {
+          "name": "installValuesSubmissionObservation/reauthorize/reauthorize",
+          "parameters": [
+            "value",
+            "scope"
+          ],
+          "async": true
+        },
+        {
+          "name": "installValuesSubmissionObservation/retainRequestTime/retainRequestTime",
+          "parameters": [
+            "reference"
+          ],
+          "async": false
+        },
+        {
+          "name": "installValuesSubmissionObservation/retainRequestTime/retainRequestTime/retainRequestTime",
+          "parameters": [],
           "async": false
         },
         {
@@ -45719,6 +46244,13 @@
             "request"
           ],
           "async": true
+        },
+        {
+          "name": "snapshot/snapshot",
+          "parameters": [
+            "value"
+          ],
+          "async": false
         }
       ],
       "contracts": [
@@ -45726,32 +46258,55 @@
           "operations": [
             "classification/classification",
             "installNodeClientSubmission",
-            "installNodeClientSubmission/discloseOutcome/discloseOutcome/discloseOutcome",
-            "installNodeClientSubmission/init:issueEpoch/init:issueEpoch",
-            "installNodeClientSubmission/installNodeClientSubmission",
-            "installNodeClientSubmission/lookupSubmission/lookupSubmission",
-            "installNodeClientSubmission/operation/operation",
-            "installNodeClientSubmission/operation/operation/operation",
-            "installNodeClientSubmission/prepareOwned/prepareOwned/prepareOwned",
-            "installNodeClientSubmission/refresh/refresh/refresh",
-            "installNodeClientSubmission/replayReady/replayReady/flight/flight",
-            "installNodeClientSubmission/replayReady/replayReady/flight/flight#2",
-            "installNodeClientSubmission/replayReady/replayReady/flight/flight/flight",
-            "installNodeClientSubmission/replayReady/replayReady/flight/flight/flight#2",
-            "installNodeClientSubmission/submitAttempt/submitAttempt",
-            "installNodeClientSubmission/submitAttempt/submitAttempt/outcome/init:check/init:check",
-            "installNodeClientSubmission/submitAttempt/submitAttempt/outcome/init:observe/init:observe",
-            "installNodeClientSubmission/submitAttempt/submitAttempt/outcome/init:record/init:record",
-            "installNodeClientSubmission/submitIntent/submitIntent",
-            "installNodeClientSubmission/submitIntent/submitIntent/flight/flight",
-            "installNodeClientSubmission/submitIntent/submitIntent/flight/flight#2",
-            "installNodeClientSubmission/unresolved/unresolved",
+            "installJournalSubmission/discloseOutcome/discloseOutcome/discloseOutcome",
+            "installJournalSubmission/init:issueEpoch/init:issueEpoch",
+            "installJournalSubmission/lookupSubmission/lookupSubmission",
+            "installJournalSubmission/operation/operation",
+            "installJournalSubmission/operation/operation/operation",
+            "installOwnedSubmissionRequests/prepareOwned/prepareOwned/prepareOwned",
+            "installJournalSubmission/refresh/refresh/refresh",
+            "installJournalSubmission/replayReady/replayReady/flight/flight",
+            "installJournalSubmission/replayReady/replayReady/flight/flight#2",
+            "installJournalSubmission/replayReady/replayReady/flight/flight/flight",
+            "installJournalSubmission/replayReady/replayReady/flight/flight/flight#2",
+            "installJournalSubmission/submitAttempt/submitAttempt",
+            "installJournalSubmission/submitAttempt/submitAttempt/outcome/init:check/init:check",
+            "installJournalSubmission/submitAttempt/submitAttempt/outcome/init:observe/init:observe",
+            "installJournalSubmission/submitAttempt/submitAttempt/outcome/init:record/init:record",
+            "installJournalSubmission/submitIntent/submitIntent",
+            "installJournalSubmission/submitIntent/submitIntent/flight/flight",
+            "installJournalSubmission/submitIntent/submitIntent/flight/flight#2",
+            "installJournalSubmission/unresolved/unresolved",
             "issueNodeClientSubmissionEpoch",
-            "installNodeClientSubmission/submitAttempt/submitAttempt/outcome/init:rejectModelReplay/init:rejectModelReplay"
+            "installJournalSubmission/submitAttempt/submitAttempt/outcome/init:rejectModelReplay/init:rejectModelReplay",
+            "installJournalSubmission/installJournalSubmission",
+            "installNodeValuesSubmissionLookup",
+            "installOwnedSubmissionRequests/captureSnapshot/captureSnapshot",
+            "installOwnedSubmissionRequests/copyRequest/copyRequest",
+            "installOwnedSubmissionRequests/own/own",
+            "installOwnedSubmissionRequests/ownedSnapshot/ownedSnapshot",
+            "installOwnedSubmissionRequests/preparedSubmission/preparedSubmission",
+            "installOwnedSubmissionRequests/preparedValue/preparedValue",
+            "installOwnedSubmissionRequests/prepareOwned/prepareOwned",
+            "installValuesSubmission/init:issueEpoch/init:issueEpoch",
+            "installValuesSubmission/submitAttempt/submitAttempt",
+            "installValuesSubmission/submitAttempt/submitAttempt/flight/flight",
+            "installValuesSubmission/submitAttempt/submitAttempt/flight/flight/accepted/accepted",
+            "installValuesSubmissionObservation/assertScope/assertScope",
+            "installValuesSubmissionObservation/lookupRequest/init:lookup/init:lookup",
+            "installValuesSubmissionObservation/lookupSubmission",
+            "installValuesSubmissionObservation/observation/observation",
+            "installValuesSubmissionObservation/observeOutcome",
+            "installValuesSubmissionObservation/ready/ready",
+            "installValuesSubmissionObservation/reauthorize/reauthorize",
+            "installValuesSubmissionObservation/retainRequestTime/retainRequestTime",
+            "installValuesSubmissionObservation/retainRequestTime/retainRequestTime/retainRequestTime",
+            "snapshot/snapshot"
           ],
           "exports": [
             "installNodeClientSubmission",
-            "issueNodeClientSubmissionEpoch"
+            "issueNodeClientSubmissionEpoch",
+            "installNodeValuesSubmissionLookup"
           ],
           "attributes": {
             "responsibility": [
@@ -45870,6 +46425,10 @@
               {
                 "path": "src/run_publication_host/client_submitted_intent.mbt",
                 "anchor": "if expected.wire != original.wire || expected.cid != original.cid {"
+              },
+              {
+                "path": "adapters/host-node/client-submission.mts",
+                "anchor": "canonicalJson(reference, {dataKeys: true})"
               }
             ],
             "ownership": [
@@ -45946,6 +46505,10 @@
               {
                 "path": "adapters/host-node/client-submission.mts",
                 "anchor": "Reflect.apply(originalPreparationRefusal, admitPreparedSubmission,"
+              },
+              {
+                "path": "adapters/host-node/client-submission.mts",
+                "anchor": "const retainRequestTime = (reference: WireSubmissionRef)"
               }
             ],
             "failure": [
@@ -46098,6 +46661,10 @@
               {
                 "path": "adapters/host-node/client-submission.mts",
                 "anchor": "const originalPreparationRefusal = refusalProperty !== undefined &&"
+              },
+              {
+                "path": "adapters/host-node/client-submission.mts",
+                "anchor": "return 'values' in options ? installValuesSubmission(options) : installJournalSubmission(options);"
               }
             ],
             "verification": [
@@ -46174,7 +46741,7 @@
         },
         {
           "operations": [
-            "installNodeClientSubmission/submitNamedAttempt/submitNamedAttempt"
+            "installJournalSubmission/submitNamedAttempt/submitNamedAttempt"
           ],
           "exports": [],
           "attributes": {
@@ -46326,7 +46893,7 @@
         },
         {
           "operations": [
-            "installNodeClientSubmission/prepareOwned/prepareOwned/prepareOwned#2"
+            "installOwnedSubmissionRequests/prepareOwned/prepareOwned/prepareOwned#2"
           ],
           "exports": [],
           "attributes": {
@@ -58463,7 +59030,7 @@
     {
       "module": "adapters/host-node/in-process-client.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "a1bb8f7f559ced9e799338b71ef85bb21fb11637552c8a2a8eb9ba400153be8e",
+      "sha256": "77061d64b3274dd56a675993f74ff6de5dfd49651e74c5c97964bf5934c3a4b7",
       "role": "physical-io",
       "owner": "Existing Client Host admission/read services and physical Node ingress",
       "exports": [
@@ -58488,9 +59055,11 @@
             "stateService",
             "runStateObservation",
             "resultService",
+            "deliverResult",
             "observeRun",
             "observeOwners",
             "wait",
+            "deliveryAttempt",
             "cancel",
             "lookupCancellation",
             "cancelRequest",
@@ -60299,7 +60868,7 @@
     {
       "module": "adapters/host-node/in-process-result.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "ef3b50ef5c894269f81846f5057ec540e4768a53558618b747a5166faf3c8b1f",
+      "sha256": "33e90b44691af3cdcb2a6ba0393c714bb903f49aa5af0ac3d1c628d2e8daba8d",
       "role": "physical-io",
       "owner": "Existing Client Host admission/read services and physical Node ingress",
       "exports": [
@@ -60312,7 +60881,17 @@
             "service",
             "request",
             "signal",
-            "maxRowBytes"
+            "maxRowBytes",
+            "deliver"
+          ],
+          "async": false
+        },
+        {
+          "name": "authorizedLocalResultFrames/authorizedLocalResultFrames",
+          "parameters": [
+            "input",
+            "sink",
+            "cancellation"
           ],
           "async": false
         },
@@ -60353,24 +60932,29 @@
           "async": false
         },
         {
-          "name": "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/init:finish/init:finish",
+          "name": "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome",
           "parameters": [],
           "async": true
         },
         {
-          "name": "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/init:write/init:write",
+          "name": "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome/init:finish/init:finish",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome/init:write/init:write",
           "parameters": [
             "bytes"
           ],
           "async": true
         },
         {
-          "name": "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome",
+          "name": "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome#2",
           "parameters": [],
           "async": false
         },
         {
-          "name": "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome#2",
+          "name": "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome#3",
           "parameters": [
             "error"
           ],
@@ -60387,10 +60971,12 @@
             "authorizedLocalResultFrames/init:<computed>/init:<computed>/channel/channel#2",
             "authorizedLocalResultFrames/init:<computed>/init:<computed>/channel/init:start/init:start",
             "authorizedLocalResultFrames/init:<computed>/init:<computed>/channel/init:start/init:start/init:start",
-            "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/init:finish/init:finish",
-            "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/init:write/init:write",
             "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome",
-            "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome#2"
+            "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome#2",
+            "authorizedLocalResultFrames/authorizedLocalResultFrames",
+            "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome/init:finish/init:finish",
+            "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome/init:write/init:write",
+            "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome#3"
           ],
           "exports": [
             "authorizedLocalResultFrames"
@@ -60422,6 +61008,10 @@
               {
                 "path": "docs/spec/protocols/run.md",
                 "anchor": "### Logical request and dispatch evidence"
+              },
+              {
+                "path": "adapters/host-node/in-process-result.mts",
+                "anchor": "return {confirmedBytes: bytes.byteLength};"
               }
             ],
             "identity": [
@@ -60464,6 +61054,10 @@
               {
                 "path": "src/run_publication_host/pkg.generated.mbti",
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
+              },
+              {
+                "path": "adapters/host-node/in-process-result.mts",
+                "anchor": "await writer.close()"
               }
             ],
             "failure": [
@@ -60530,6 +61124,10 @@
               {
                 "path": "src/run_publication_host/pkg.generated.mbti",
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
+              },
+              {
+                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "anchor": "partial or failed rows never fabricate quiescent usage and observation errors preserve rows"
               }
             ]
           }
@@ -101725,7 +102323,7 @@
     {
       "module": "adapters/host-node/result-access.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "ed25761fcf7cb487877ae93c9feb4c290f813f743586dad040246ad4b38cf607",
+      "sha256": "5c31ad82007063872fd7396964795702f1cc87c21d00d47ea865bfc03c4f8924",
       "role": "physical-io",
       "owner": "Existing Result access/delivery/publication Owners and physical read/sink adapter",
       "exports": [
@@ -101733,6 +102331,8 @@
         "describeAuthorizedResult",
         "inspectAuthorizedDeliveryAttempt",
         "installNodeResultAccessService",
+        "installNodeValuesDeliveryAttempt",
+        "installNodeValuesResultDelivery",
         "installResultAccessAuthority"
       ],
       "operations": [
@@ -101759,6 +102359,75 @@
           "name": "installNodeResultAccessService/init:createDigest/init:createDigest/init:createDigest#2",
           "parameters": [],
           "async": false
+        },
+        {
+          "name": "installNodeValuesDeliveryAttempt",
+          "parameters": [
+            "read",
+            "authorization",
+            "fund",
+            "maxResults"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesDeliveryAttempt/installNodeValuesDeliveryAttempt",
+          "parameters": [
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "installNodeValuesDeliveryAttempt/installNodeValuesDeliveryAttempt/current/current",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDelivery",
+          "parameters": [
+            "publication",
+            "moon",
+            "authorization",
+            "account",
+            "now",
+            "prepareReader",
+            "prepare"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery",
+          "parameters": [
+            "input",
+            "sink",
+            "signal"
+          ],
+          "async": true
+        },
+        {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/authorize/authorize",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/current/current",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:finish/init:finish",
+          "parameters": [
+            "cancellation"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:write/init:write",
+          "parameters": [
+            "bytes",
+            "cancellation"
+          ],
+          "async": false
         }
       ],
       "contracts": [
@@ -101767,14 +102436,25 @@
             "installNodeResultAccessService",
             "installNodeResultAccessService/init:createDigest/init:createDigest",
             "installNodeResultAccessService/init:createDigest/init:createDigest/init:createDigest",
-            "installNodeResultAccessService/init:createDigest/init:createDigest/init:createDigest#2"
+            "installNodeResultAccessService/init:createDigest/init:createDigest/init:createDigest#2",
+            "installNodeValuesDeliveryAttempt",
+            "installNodeValuesDeliveryAttempt/installNodeValuesDeliveryAttempt",
+            "installNodeValuesDeliveryAttempt/installNodeValuesDeliveryAttempt/current/current",
+            "installNodeValuesResultDelivery",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/authorize/authorize",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/current/current",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:finish/init:finish",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:write/init:write"
           ],
           "exports": [
             "deliverAuthorizedResult",
             "describeAuthorizedResult",
             "inspectAuthorizedDeliveryAttempt",
             "installNodeResultAccessService",
-            "installResultAccessAuthority"
+            "installResultAccessAuthority",
+            "installNodeValuesDeliveryAttempt",
+            "installNodeValuesResultDelivery"
           ],
           "attributes": {
             "responsibility": [
@@ -101803,6 +102483,10 @@
               {
                 "path": "docs/spec/protocols/artifacts.md",
                 "anchor": "### Result delivery"
+              },
+              {
+                "path": "adapters/host-node/result-access.mts",
+                "anchor": "export function installNodeValuesResultDelivery"
               }
             ],
             "identity": [
@@ -101817,6 +102501,10 @@
               {
                 "path": "src/run_publication/pkg.generated.mbti",
                 "anchor": "pub fn admit_captured_effect_dependency_body(String, String?, String, Int, Int, Int) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]"
+              },
+              {
+                "path": "adapters/host-node/result-access.mts",
+                "anchor": "export function installNodeValuesDeliveryAttempt"
               }
             ],
             "ownership": [
@@ -101845,6 +102533,10 @@
               {
                 "path": "src/run_publication/pkg.generated.mbti",
                 "anchor": "pub fn admit_captured_effect_dependency_body(String, String?, String, Int, Int, Int) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]"
+              },
+              {
+                "path": "adapters/host-node/result-access.mts",
+                "anchor": "authorization.resultCurrent(facts, facts) === true"
               }
             ],
             "failure": [
@@ -120803,7 +121495,7 @@
     },
     {
       "module": "adapters/host-node/ordinary-host-journal.mjs",
-      "sha256": "0b08fb9db605c48512421d51f35fab877743eaef07d9b3cfeb579be9972f34b9",
+      "sha256": "3ee6b25ca22b76b513213d7690f3b557a34802b9bb6acee088b79ee890104de2",
       "exports": [
         "ordinaryHostJournalInstallation",
         "prepareOrdinaryHostJournal"
@@ -120834,12 +121526,37 @@
           "async": true
         },
         {
+          "name": "prepareOrdinaryHostJournal/closeInstalledValuesJournal",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/closePhysicalJournal",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/closePhysicalJournal/pending/pending",
+          "parameters": [],
+          "async": true
+        },
+        {
           "name": "prepareOrdinaryHostJournal/current/current",
           "parameters": [],
           "async": false
         },
         {
           "name": "prepareOrdinaryHostJournal/dependency/init:status/init:status",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/openOne/work/work",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/physicalStatus/physicalStatus",
           "parameters": [],
           "async": false
         },
@@ -120876,6 +121593,11 @@
           "async": false
         },
         {
+          "name": "prepareOrdinaryHostJournal/view/init:closeValuesJournal/init:closeValuesJournal",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "prepareOrdinaryHostJournal/view/init:openRequestJournal/init:openRequestJournal",
           "parameters": [
             "directory",
@@ -120884,9 +121606,47 @@
           "async": false
         },
         {
-          "name": "prepareOrdinaryHostJournal/view/init:openRequestJournal/init:openRequestJournal/work/work",
+          "name": "prepareOrdinaryHostJournal/view/init:openRequestJournal/init:openRequestJournal/init:openRequestJournal",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openValuesJournal/init:openValuesJournal",
+          "parameters": [
+            "moon",
+            "publisher",
+            "account",
+            "submissionEpochNow",
+            "submissionEpochTtlMs"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openValuesJournal/init:openValuesJournal/init:openValuesJournal",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openValuesPublisher/init:openValuesPublisher",
+          "parameters": [
+            "account",
+            "options",
+            "authorityCid",
+            "source"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
           "parameters": [],
           "async": true
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openValuesState/init:openValuesState",
+          "parameters": [
+            "account"
+          ],
+          "async": false
         },
         {
           "name": "prepareOrdinaryHostJournal/view/init:privateEvidenceInitializationOwnership/init:privateEvidenceInitializationOwnership",
@@ -120933,8 +121693,19 @@
             "prepareOrdinaryHostJournal/view/init:admitRootFormat/init:admitRootFormat",
             "prepareOrdinaryHostJournal/view/init:assertInitializationCurrent/init:assertInitializationCurrent",
             "prepareOrdinaryHostJournal/view/init:openRequestJournal/init:openRequestJournal",
-            "prepareOrdinaryHostJournal/view/init:openRequestJournal/init:openRequestJournal/work/work",
-            "prepareOrdinaryHostJournal/view/init:publicationOwnership/init:publicationOwnership"
+            "prepareOrdinaryHostJournal/view/init:publicationOwnership/init:publicationOwnership",
+            "prepareOrdinaryHostJournal/closeInstalledValuesJournal",
+            "prepareOrdinaryHostJournal/closePhysicalJournal",
+            "prepareOrdinaryHostJournal/closePhysicalJournal/pending/pending",
+            "prepareOrdinaryHostJournal/openOne/work/work",
+            "prepareOrdinaryHostJournal/physicalStatus/physicalStatus",
+            "prepareOrdinaryHostJournal/view/init:closeValuesJournal/init:closeValuesJournal",
+            "prepareOrdinaryHostJournal/view/init:openRequestJournal/init:openRequestJournal/init:openRequestJournal",
+            "prepareOrdinaryHostJournal/view/init:openValuesJournal/init:openValuesJournal",
+            "prepareOrdinaryHostJournal/view/init:openValuesJournal/init:openValuesJournal/init:openValuesJournal",
+            "prepareOrdinaryHostJournal/view/init:openValuesPublisher/init:openValuesPublisher",
+            "prepareOrdinaryHostJournal/view/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
+            "prepareOrdinaryHostJournal/view/init:openValuesState/init:openValuesState"
           ],
           "exports": [
             "ordinaryHostJournalInstallation",
@@ -120963,12 +121734,20 @@
               {
                 "path": "adapters/host-node/ordinary-host-journal.mts",
                 "anchor": "journal = openClientRequestJournal("
+              },
+              {
+                "path": "adapters/host-node/ordinary-host-journal.mts",
+                "anchor": "function closeInstalledValuesJournal(): undefined"
               }
             ],
             "synchronization": [
               {
                 "path": "adapters/host-node/ordinary-host-journal.mts",
                 "anchor": "if (openingFlight !== undefined)"
+              },
+              {
+                "path": "adapters/host-node/ordinary-host-journal.mts",
+                "anchor": "const state = view.openValuesState(account);"
               }
             ],
             "failure": [
@@ -121007,6 +121786,10 @@
               {
                 "path": "adapters/host-node/installed-host-cleanup.test.mjs",
                 "anchor": "test(`installed Host recovers request journal ${phase} failure through its wrapper`"
+              },
+              {
+                "path": "adapters/host-node/host-journal-writer-exclusion.test.mts",
+                "anchor": "Host close retries the original secondary ACK before returning the shared exclusion"
               }
             ]
           }
@@ -133604,7 +134387,7 @@
     {
       "module": "adapters/host-node/local-result-authorization.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "837ad8d02a2a9cece879eb6d83123e02712fae2fdff215094995fea7c5766f9f",
+      "sha256": "6985e34c33b8f21f4bdee24747b2e1e5f7a98bd12188ff9c0ceb908ba34d4085",
       "role": "physical-io",
       "owner": "Existing installed Local Host Result access and Common execution-authorization Owners",
       "exports": [
@@ -133647,6 +134430,14 @@
         },
         {
           "name": "createLocalReadAuthorizations/init:result/init:result",
+          "parameters": [
+            "facts",
+            "operation"
+          ],
+          "async": false
+        },
+        {
+          "name": "createLocalReadAuthorizations/init:resultCurrent/init:resultCurrent",
           "parameters": [
             "facts",
             "operation"
@@ -133822,7 +134613,8 @@
             "createLocalReadAuthorizations/init:run/init:run",
             "createLocalReadAuthorizations/init:runCurrent/init:runCurrent",
             "createLocalReadConnectionAuthorization",
-            "createLocalReadConnectionAuthorization/createLocalReadConnectionAuthorization"
+            "createLocalReadConnectionAuthorization/createLocalReadConnectionAuthorization",
+            "createLocalReadAuthorizations/init:resultCurrent/init:resultCurrent"
           ],
           "exports": [
             "createLocalReadAuthorizations",
@@ -133873,6 +134665,10 @@
               {
                 "path": "adapters/host-node/local-result-authorization.mts",
                 "anchor": "return authorizeLocalRun({principalId: value.principalId,"
+              },
+              {
+                "path": "adapters/host-node/local-result-authorization.mts",
+                "anchor": "resultCurrent(facts: ReadFacts, operation?: Operation)"
               }
             ],
             "failure": [
@@ -134389,13 +135185,31 @@
     {
       "module": "adapters/host-node/ordinary-local-account.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "ef884e4911a1114ec84bc9d58adb7973c280f1e6b3d187576cd0c8814ebf0821",
+      "sha256": "15659a3ecf493132338dc7f654eafb88c6f9cb9c19491fb8e6cb321b49d2adc7",
       "role": "physical-io",
       "owner": "Existing ordinary Local Host/Account initialization and Store exclusion Owners",
       "exports": [
+        "observeOrdinaryJournalAccount",
+        "observeOrdinaryJournalStartup",
         "prepareOrdinaryLocalAccount"
       ],
       "operations": [
+        {
+          "name": "observeOrdinaryJournalAccount",
+          "parameters": [
+            "preparation",
+            "publisher"
+          ],
+          "async": false
+        },
+        {
+          "name": "observeOrdinaryJournalStartup",
+          "parameters": [
+            "preparation",
+            "owner"
+          ],
+          "async": false
+        },
         {
           "name": "prepareOrdinaryLocalAccount",
           "parameters": [
@@ -134419,18 +135233,11 @@
           "async": true
         },
         {
-          "name": "prepareOrdinaryLocalAccountOriginal/init:adopt/init:adopt",
+          "name": "prepareOrdinaryLocalAccountOriginal/init:startupKind/init:startupKind",
           "parameters": [
-            "moon",
-            "subjects",
-            "store"
+            "owner"
           ],
           "async": false
-        },
-        {
-          "name": "prepareOrdinaryLocalAccountOriginal/init:adopt/init:adopt/init:adopt",
-          "parameters": [],
-          "async": true
         },
         {
           "name": "prepareOrdinaryLocalAccountOriginal/parse/parse",
@@ -134438,6 +135245,11 @@
             "wire"
           ],
           "async": false
+        },
+        {
+          "name": "prepareOrdinaryLocalAccountOriginal/prepareInstallation/prepareInstallation",
+          "parameters": [],
+          "async": true
         },
         {
           "name": "prepareOrdinaryLocalAccountOriginal/prepareOrdinaryLocalAccountOriginal",
@@ -134457,6 +135269,35 @@
           "name": "prepareOrdinaryLocalAccountOriginal/syncDirectory/syncDirectory/syncDirectory#2",
           "parameters": [
             "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryLocalAccountOriginal/view/init:adopt/init:adopt",
+          "parameters": [
+            "moon",
+            "subjects",
+            "store"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryLocalAccountOriginal/view/init:adopt/init:adopt/result/result",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "prepareOrdinaryLocalAccountOriginal/view/init:installationOriginals/init:installationOriginals",
+          "parameters": [
+            "moon",
+            "subjects"
+          ],
+          "async": true
+        },
+        {
+          "name": "prepareOrdinaryLocalAccountOriginal/view/init:journalInstallationOriginals/init:journalInstallationOriginals",
+          "parameters": [
+            "store"
           ],
           "async": false
         }
@@ -134481,15 +135322,23 @@
             "prepareOrdinaryLocalAccount",
             "prepareOrdinaryLocalAccountOriginal/createOriginal/createOriginal",
             "prepareOrdinaryLocalAccountOriginal/createOriginal/createOriginal#2",
-            "prepareOrdinaryLocalAccountOriginal/init:adopt/init:adopt",
-            "prepareOrdinaryLocalAccountOriginal/init:adopt/init:adopt/init:adopt",
             "prepareOrdinaryLocalAccountOriginal/parse/parse",
             "prepareOrdinaryLocalAccountOriginal/prepareOrdinaryLocalAccountOriginal",
             "prepareOrdinaryLocalAccountOriginal/syncDirectory/syncDirectory/syncDirectory",
-            "prepareOrdinaryLocalAccountOriginal/syncDirectory/syncDirectory/syncDirectory#2"
+            "prepareOrdinaryLocalAccountOriginal/syncDirectory/syncDirectory/syncDirectory#2",
+            "observeOrdinaryJournalAccount",
+            "observeOrdinaryJournalStartup",
+            "prepareOrdinaryLocalAccountOriginal/init:startupKind/init:startupKind",
+            "prepareOrdinaryLocalAccountOriginal/prepareInstallation/prepareInstallation",
+            "prepareOrdinaryLocalAccountOriginal/view/init:adopt/init:adopt",
+            "prepareOrdinaryLocalAccountOriginal/view/init:adopt/init:adopt/result/result",
+            "prepareOrdinaryLocalAccountOriginal/view/init:installationOriginals/init:installationOriginals",
+            "prepareOrdinaryLocalAccountOriginal/view/init:journalInstallationOriginals/init:journalInstallationOriginals"
           ],
           "exports": [
-            "prepareOrdinaryLocalAccount"
+            "prepareOrdinaryLocalAccount",
+            "observeOrdinaryJournalAccount",
+            "observeOrdinaryJournalStartup"
           ],
           "attributes": {
             "responsibility": [
@@ -134508,18 +135357,30 @@
               {
                 "path": "adapters/host-node/ordinary-local-account.mts",
                 "anchor": "adopted.initialization_cid !== initializationCid"
+              },
+              {
+                "path": "adapters/host-node/ordinary-local-account.mts",
+                "anchor": "const originalJournalAccounts = new WeakMap"
               }
             ],
             "ownership": [
               {
                 "path": "adapters/host-node/ordinary-local-account.mts",
                 "anchor": "const current = () => assertOriginalPreparedLocalPublicationStoreOwnership("
+              },
+              {
+                "path": "adapters/host-node/ordinary-local-account.mts",
+                "anchor": "return select.account(publisher);"
               }
             ],
             "synchronization": [
               {
                 "path": "adapters/host-node/ordinary-local-account.mts",
                 "anchor": "await adoptHostRootAccount(root, preparedOriginal, record);"
+              },
+              {
+                "path": "adapters/host-node/ordinary-local-account.mts",
+                "anchor": "return original.startupKind(owner);"
               }
             ],
             "failure": [
@@ -153483,6 +154344,2782 @@
               {
                 "path": "adapters/host-node/client-original-submitted-intent.test.mts",
                 "anchor": "cold Relation Sample read checks current access, bound evidence and the original receipt"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/host-node/client-submission-epoch-store.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "c0e0ecbe972c7045c0867761c41339e61fa189c88df8d16e4fe40f4f7eabe1d3",
+      "exports": [
+        "bindNodeSubmissionEpochCustody",
+        "installNodeSubmissionEpochIssuer"
+      ],
+      "operations": [
+        {
+          "name": "bindNodeSubmissionEpochCustody",
+          "parameters": [
+            "moon"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSubmissionEpochCustody/bindNodeSubmissionEpochCustody",
+          "parameters": [
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSubmissionEpochCustody/init:encode/init:encode",
+          "parameters": [
+            "key",
+            "observedAt"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSubmissionEpochCustody/init:selectClock/init:selectClock",
+          "parameters": [
+            "original",
+            "epochWire",
+            "authorityScopeCid",
+            "now",
+            "previous"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSubmissionEpochCustody/init:withOriginal/init:withOriginal",
+          "parameters": [
+            "rows",
+            "fundBody",
+            "use"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSubmissionEpochCustody/init:withOriginal/init:withOriginal/ready/ready",
+          "parameters": [
+            "custody",
+            "authenticationKey",
+            "low",
+            "high"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSubmissionEpochCustody/init:withOriginal/init:withOriginal/ready/ready/digest/digest",
+          "parameters": [
+            "payload"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSubmissionEpochCustody/init:withOriginal/init:withOriginal/ready/ready/original/init:authenticate/init:authenticate",
+          "parameters": [
+            "payload",
+            "tag"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSubmissionEpochCustody/init:withOriginal/init:withOriginal/ready/ready/original/init:seal/init:seal",
+          "parameters": [
+            "payload"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeSubmissionEpochIssuer",
+          "parameters": [
+            "moon",
+            "journal",
+            "issuer"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeSubmissionEpochIssuer/init:issueSubmissionEpoch/init:issueSubmissionEpoch",
+          "parameters": [
+            "authorityScopeCid",
+            "currentAuthorization"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeSubmissionEpochIssuer/init:issueSubmissionEpoch/init:issueSubmissionEpoch/init:issueSubmissionEpoch",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeSubmissionEpochIssuer/init:issueSubmissionEpoch/init:issueSubmissionEpoch/init:issueSubmissionEpoch/init:issueSubmissionEpoch",
+          "parameters": [
+            "authority"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../host-common/compiler-binding.generated.mjs",
+        "../host-common/runtime-result-delivery-control.mjs",
+        "../host-common/runtime-result.mjs",
+        "./client-request-journal-format.mjs",
+        "node:crypto"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Local Node adapter for the funded Common epoch custody and original Host authentication",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "bindNodeSubmissionEpochCustody",
+            "bindNodeSubmissionEpochCustody/bindNodeSubmissionEpochCustody",
+            "bindNodeSubmissionEpochCustody/init:encode/init:encode",
+            "bindNodeSubmissionEpochCustody/init:selectClock/init:selectClock",
+            "bindNodeSubmissionEpochCustody/init:withOriginal/init:withOriginal",
+            "bindNodeSubmissionEpochCustody/init:withOriginal/init:withOriginal/ready/ready",
+            "bindNodeSubmissionEpochCustody/init:withOriginal/init:withOriginal/ready/ready/digest/digest",
+            "bindNodeSubmissionEpochCustody/init:withOriginal/init:withOriginal/ready/ready/original/init:authenticate/init:authenticate",
+            "bindNodeSubmissionEpochCustody/init:withOriginal/init:withOriginal/ready/ready/original/init:seal/init:seal",
+            "installNodeSubmissionEpochIssuer",
+            "installNodeSubmissionEpochIssuer/init:issueSubmissionEpoch/init:issueSubmissionEpoch",
+            "installNodeSubmissionEpochIssuer/init:issueSubmissionEpoch/init:issueSubmissionEpoch/init:issueSubmissionEpoch",
+            "installNodeSubmissionEpochIssuer/init:issueSubmissionEpoch/init:issueSubmissionEpoch/init:issueSubmissionEpoch/init:issueSubmissionEpoch"
+          ],
+          "exports": [
+            "bindNodeSubmissionEpochCustody",
+            "installNodeSubmissionEpochIssuer"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "export function bindNodeSubmissionEpochCustody"
+              },
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "export function installNodeSubmissionEpochIssuer"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "const read = bindDeliveryStorageRead(rows, fundBody, 'singleton')"
+              },
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "return selected.value;"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "bindDeliveryStorageRead(rows, fundBody"
+              },
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "timingSafeEqual(digest(payload), tag)"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "const activeOriginals = new WeakSet<Original>()"
+              },
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "activeOriginals.delete(original)"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "return journal.store.write(rows => journal.epoch.withOriginal(rows, fundBody, authority =>"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "ClientSubmissionEpochOriginalUnavailable"
+              },
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "ClientSubmissionEpochUnauthorized"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "The original epoch row is a synchronous loan and retains no separate operation handle."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "runtime.clientSubmissionEpochCustodyBodyLimit()"
+              },
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "authenticationKey.byteLength !== 32"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-node/client-submission-epoch-store.mts",
+                "anchor": "runtime.clientSelectAuthenticatedNodeSubmissionEpochClock("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_node_submission_epoch_clock_wbtest.mbt",
+                "anchor": "Node epoch keeps the original admitted floor until the validity interval changes"
+              },
+              {
+                "path": "adapters/host-node/client-submission-bootstrap-epoch.test.mts",
+                "anchor": "bootstrap epoch uses the original immutable authenticated request and same Journal receiver"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/host-node/client-values-journal-adoption.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "03eea3c3a896ce997cf68e08a4f8c8e2eda3d982098f78c371a6bea3822fce9e",
+      "exports": [
+        "installNodeJournalAdoption",
+        "originalNodeJournalAdoption",
+        "projectNodeLocalSettings",
+        "selectNodeValuesInstalledPolicy"
+      ],
+      "operations": [
+        {
+          "name": "installNodeJournalAdoption",
+          "parameters": [
+            "moon"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeJournalAdoption/init:adoption/init:adoption",
+          "parameters": [
+            "installation",
+            "kind",
+            "state",
+            "configuration",
+            "database",
+            "observe"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeJournalAdoption/init:adoption/init:adoption/outcome/outcome",
+          "parameters": [
+            "config",
+            "journal"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeJournalAdoption/init:adoption/init:adoption/outcome/outcome#2",
+          "parameters": [
+            "initialize",
+            "namespace",
+            "key",
+            "low",
+            "high",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeJournalAdoption/init:installation/init:installation",
+          "parameters": [
+            "input",
+            "observe"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeJournalAdoption/init:installation/init:installation/selected/selected",
+          "parameters": [
+            "expected"
+          ],
+          "async": false
+        },
+        {
+          "name": "originalNodeJournalAdoption",
+          "parameters": [
+            "selected",
+            "kind",
+            "state",
+            "database",
+            "runtime"
+          ],
+          "async": false
+        },
+        {
+          "name": "projectNodeLocalSettings",
+          "parameters": [
+            "moon",
+            "files",
+            "results"
+          ],
+          "async": false
+        },
+        {
+          "name": "projectNodeLocalSettings/projected/projected",
+          "parameters": [
+            "namespace",
+            "key",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "projectNodeLocalSettings/selected/selected",
+          "parameters": [
+            "file"
+          ],
+          "async": false
+        },
+        {
+          "name": "selectNodeValuesInstalledPolicy",
+          "parameters": [
+            "moon",
+            "installation",
+            "files",
+            "adoption"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../host-common/compiler-binding.generated.mjs",
+        "../host-common/runtime-result-delivery-control.mjs",
+        "../host-common/runtime-result.mjs"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Local Node projection of exact Common installed Journal adoption and settings evidence",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "installNodeJournalAdoption",
+            "installNodeJournalAdoption/init:adoption/init:adoption",
+            "installNodeJournalAdoption/init:adoption/init:adoption/outcome/outcome",
+            "installNodeJournalAdoption/init:adoption/init:adoption/outcome/outcome#2",
+            "installNodeJournalAdoption/init:installation/init:installation",
+            "installNodeJournalAdoption/init:installation/init:installation/selected/selected",
+            "originalNodeJournalAdoption",
+            "projectNodeLocalSettings",
+            "projectNodeLocalSettings/projected/projected",
+            "projectNodeLocalSettings/selected/selected",
+            "selectNodeValuesInstalledPolicy"
+          ],
+          "exports": [
+            "installNodeJournalAdoption",
+            "originalNodeJournalAdoption",
+            "projectNodeLocalSettings",
+            "selectNodeValuesInstalledPolicy"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/client-values-journal-adoption.mts",
+                "anchor": "export function installNodeJournalAdoption"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/client-values-journal-adoption.mts",
+                "anchor": "export function projectNodeLocalSettings"
+              },
+              {
+                "path": "adapters/host-node/client-values-journal-adoption.mts",
+                "anchor": "export function selectNodeValuesInstalledPolicy"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/client-values-journal-adoption.mts",
+                "anchor": "!sameIdentity(actual.state, state) || !sameIdentity(actual.database, database)"
+              },
+              {
+                "path": "adapters/host-node/client-values-journal-adoption.mts",
+                "anchor": "BigInt(file.body.byteLength) !== file.identity.size"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-journal-adoption.mts",
+                "anchor": "if (!installations.has(installation)) return fail();"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/client-values-journal-adoption.mts",
+                "anchor": "if (original.kind !== 'unknown' && !kindMatches) return fail();"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/client-values-journal-adoption.mts",
+                "anchor": "ClientNodeValuesJournalAdoptionUnavailable"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "It consumes synchronous installation evidence held by the existing caller."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-node/client-values-journal-adoption.mts",
+                "anchor": "rows.length !== files.length + 1"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-node/client-values-journal-adoption.mts",
+                "anchor": "runtime?.clientSelectNodeValuesInstalledPolicy"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_journal_adoption_wbtest.mbt",
+                "anchor": "canonical Journal adoption distinguishes the same exclusive first file from retained evidence"
+              },
+              {
+                "path": "src/run_publication_host/client_local_journal_adoption_wbtest.mbt",
+                "anchor": "retained product settings are selected by the original manifest and adoption row"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/host-node/client-values-journal-bootstrap.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "5a9b92ab37a4aa318d6b08db46e528161a74b38287496e5c77f9569217943839",
+      "exports": [
+        "bindNodeValuesJournalBootstrap",
+        "openNodeValuesJournal"
+      ],
+      "operations": [
+        {
+          "name": "bindNodeValuesJournalBootstrap",
+          "parameters": [
+            "moon",
+            "maxRecords",
+            "journalAdoption",
+            "installationRows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesJournalBootstrap/seed/seed",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesJournalBootstrap/seed/seed/seed",
+          "parameters": [
+            "_guard",
+            "mutation"
+          ],
+          "async": false
+        },
+        {
+          "name": "canonicalSchema/canonicalSchema",
+          "parameters": [
+            "entry"
+          ],
+          "async": false
+        },
+        {
+          "name": "openNodeValuesJournal",
+          "parameters": [
+            "original",
+            "recipe",
+            "publicationOwner",
+            "moon"
+          ],
+          "async": false
+        },
+        {
+          "name": "openNodeValuesJournal/adoption/adoption",
+          "parameters": [
+            "files"
+          ],
+          "async": false
+        },
+        {
+          "name": "openNodeValuesJournal/close",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openNodeValuesJournal/current/current",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openNodeValuesJournal/epochIssuer/epochIssuer",
+          "parameters": [
+            "extent"
+          ],
+          "async": false
+        },
+        {
+          "name": "openNodeValuesJournal/exclusive/exclusive",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openNodeValuesJournal/init:issueSubmissionEpoch/init:issueSubmissionEpoch",
+          "parameters": [
+            "scope",
+            "runtime"
+          ],
+          "async": false
+        },
+        {
+          "name": "openNodeValuesJournal/init:withPublisherInstallation/init:withPublisherInstallation",
+          "parameters": [
+            "runtime",
+            "use"
+          ],
+          "async": false
+        },
+        {
+          "name": "openNodeValuesJournal/openNodeValuesJournal",
+          "parameters": [
+            "name"
+          ],
+          "async": false
+        },
+        {
+          "name": "openNodeValuesJournal/store/init:validateSource/init:validateSource",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openNodeValuesJournal/store/init:validateSource/init:validateSource/init:validateSource",
+          "parameters": [
+            "name",
+            "index"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../host-common/runtime-result-delivery-control.mjs",
+        "../host-common/sqlite-transaction.mjs",
+        "../store-local/local-sqlite-format.generated.mjs",
+        "../store-local/local-sqlite-state-directory.mjs",
+        "../store-local/prepared-publication-store-ownership.mjs",
+        "./client-request-journal-format.mjs",
+        "./client-request-journal-sql.mjs",
+        "./client-submission-epoch-store.mjs",
+        "./client-values-journal-adoption.mjs",
+        "node:crypto",
+        "node:fs",
+        "node:path"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Local Node acquisition and close of the selected canonical Journal under the existing state owner",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "bindNodeValuesJournalBootstrap",
+            "bindNodeValuesJournalBootstrap/seed/seed",
+            "bindNodeValuesJournalBootstrap/seed/seed/seed",
+            "canonicalSchema/canonicalSchema",
+            "openNodeValuesJournal",
+            "openNodeValuesJournal/adoption/adoption",
+            "openNodeValuesJournal/close",
+            "openNodeValuesJournal/current/current",
+            "openNodeValuesJournal/epochIssuer/epochIssuer",
+            "openNodeValuesJournal/exclusive/exclusive",
+            "openNodeValuesJournal/init:issueSubmissionEpoch/init:issueSubmissionEpoch",
+            "openNodeValuesJournal/init:withPublisherInstallation/init:withPublisherInstallation",
+            "openNodeValuesJournal/openNodeValuesJournal",
+            "openNodeValuesJournal/store/init:validateSource/init:validateSource",
+            "openNodeValuesJournal/store/init:validateSource/init:validateSource/init:validateSource"
+          ],
+          "exports": [
+            "bindNodeValuesJournalBootstrap",
+            "openNodeValuesJournal"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "export function bindNodeValuesJournalBootstrap"
+              },
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "export function openNodeValuesJournal"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "This operation borrows exactly one bounded authority record"
+              },
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "withPublisherInstallation"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "physical.assertCurrent()"
+              },
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "ForeignClientNodeValuesJournalRuntime"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "Closing this original"
+              },
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "does not release the lease shared with the Publisher."
+              },
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "primary.close()"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "state.assertCurrent()"
+              },
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "ClientNodeValuesJournalInstallationScopeMustBeSynchronous"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "UnknownClientRequestJournalFormat"
+              },
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "LocalSqlitePhysicalConnectionUnavailable"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "primary.close()"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "maxRecords"
+              },
+              {
+                "path": "adapters/host-node/client-values-journal-bootstrap.mts",
+                "anchor": "maxDatabaseBytes"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/store-local/local-sqlite-format.generated.mts",
+                "anchor": "export const localSqliteFormat"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/store-local/local-sqlite-store.test.mts",
+                "anchor": "the selected primary bootstraps and reopens the common Store at the same admitted file"
+              },
+              {
+                "path": "adapters/host-node/host-journal-writer-exclusion.test.mts",
+                "anchor": "Host close retries the original secondary ACK before returning the shared exclusion"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/host-node/client-values-payload-storage.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "070da915fb21d6e6fa1f6120ccac79fc0b1105c75dba66b916f4d657f31a1834",
+      "exports": [
+        "bindNodeValuesPayloadStorage"
+      ],
+      "operations": [
+        {
+          "name": "bindNodeValuesPayloadStorage",
+          "parameters": [
+            "moon",
+            "database",
+            "capacity",
+            "requireCurrent",
+            "fundBody",
+            "prepareArea"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage",
+          "parameters": [
+            "original",
+            "initial"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile",
+          "parameters": [
+            "area",
+            "ownedArea"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/acquireFile",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/init:copyNext/init:copyNext",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/init:copyNext/init:copyNext/init:copyNext",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/init:seal/init:seal",
+          "parameters": [
+            "limits"
+          ],
+          "async": true
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/names/names",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/names/names/names",
+          "parameters": [
+            "stage",
+            "object"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/advance/exact/exact",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/advance/exact/exact/result/result",
+          "parameters": [
+            "revision",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/advance/exact/exact#2",
+          "parameters": [
+            "rows",
+            "staged"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/commit/commit",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/commit/commit#2",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/identityWords/identityWords",
+          "parameters": [
+            "selected"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/identityWords/identityWords/identityWords",
+          "parameters": [
+            "word"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:allocate/init:allocate",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:allocate/init:allocate/init:allocate",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:reserveCapacity/init:reserveCapacity",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:reserveCapacity/init:reserveCapacity/init:reserveCapacity",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:reserveCapacity/init:reserveCapacity/init:reserveCapacity/result/result",
+          "parameters": [
+            "namespaceName",
+            "materialName",
+            "successor"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:reserveCapacity/init:reserveCapacity/init:reserveCapacity/words/words",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:reserveCapacity/init:reserveCapacity/init:reserveCapacity#2",
+          "parameters": [
+            "rows",
+            "staged"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:saveIntent/init:saveIntent",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:saveIntent/init:saveIntent/init:saveIntent",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:saveIntent/init:saveIntent/init:saveIntent#2",
+          "parameters": [
+            "rows",
+            "revision"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:saveReserved/init:saveReserved",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:startWriting/init:startWriting",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/read",
+          "parameters": [
+            "rows",
+            "point"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/saveAllocation/exact/exact",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/saveAllocation/exact/exact/result/result",
+          "parameters": [
+            "namespace",
+            "materialName",
+            "name",
+            "revision",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/saveAllocation/exact/exact/words/words",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/saveAllocation/exact/exact#2",
+          "parameters": [
+            "rows",
+            "staged"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPayloadStorage/current",
+          "parameters": [],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../host-common/runtime-result-delivery-control.mjs",
+        "../host-common/runtime-result.mjs"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Local Node physical implementation of Common payload reservation, allocation and sealing",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "bindNodeValuesPayloadStorage",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/acquireFile",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/init:copyNext/init:copyNext",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/init:copyNext/init:copyNext/init:copyNext",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/init:seal/init:seal",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/names/names",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/acquireFile/names/names/names",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/advance/exact/exact",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/advance/exact/exact/result/result",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/advance/exact/exact#2",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/commit/commit",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/commit/commit#2",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/identityWords/identityWords",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/identityWords/identityWords/identityWords",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:allocate/init:allocate",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:allocate/init:allocate/init:allocate",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:reserveCapacity/init:reserveCapacity",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:reserveCapacity/init:reserveCapacity/init:reserveCapacity",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:reserveCapacity/init:reserveCapacity/init:reserveCapacity/result/result",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:reserveCapacity/init:reserveCapacity/init:reserveCapacity/words/words",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:reserveCapacity/init:reserveCapacity/init:reserveCapacity#2",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:saveIntent/init:saveIntent",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:saveIntent/init:saveIntent/init:saveIntent",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:saveIntent/init:saveIntent/init:saveIntent#2",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:saveReserved/init:saveReserved",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/init:startWriting/init:startWriting",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/read",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/saveAllocation/exact/exact",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/saveAllocation/exact/exact/result/result",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/saveAllocation/exact/exact/words/words",
+            "bindNodeValuesPayloadStorage/bindNodeValuesPayloadStorage/saveAllocation/exact/exact#2",
+            "bindNodeValuesPayloadStorage/current"
+          ],
+          "exports": [
+            "bindNodeValuesPayloadStorage"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "export function bindNodeValuesPayloadStorage"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "runtime.clientBindNodeValuesResultPayload"
+              },
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "rows.matchExact([{key: allocation, ...ownedArea}])"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "database.observePhysical() !== physical"
+              },
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "file.current().size !== BigInt(bytes)"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "The Common handle owns each transition."
+              },
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "if (attempted.has(operation)) return fail();"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "!observesCommitLoss(primary) || staged === undefined"
+              },
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "rows.matchExact([{key, ...owned}, {key: allocation, ...ownedArea}])"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "LocalPublicationPayloadOriginalChanged"
+              },
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "if (physicalError !== undefined) throw physicalError.cause;"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "if (!done || failed || finalizing) return fail();"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "fundBody(header.bodyBytes) !== true"
+              },
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "observed?.bytes !== BigInt(bytes) || observed.objects !== 1n"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "export function prepareLocalPayloadArea"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "anchor": "opens one confined payload file and preserves its owned bytes across close"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "anchor": "losing the final-name reply keeps the same physical carrier without linking again"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/host-node/client-values-publication-bootstrap.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "d10021512e154a47e78a210fe64fe9279beaeb0b091f2dee1c1835221ed58705",
+      "exports": [
+        "prepareNodeValuesPublicationDatabase"
+      ],
+      "operations": [
+        {
+          "name": "catalog/catalog",
+          "parameters": [
+            "entry"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareNodeValuesPublicationDatabase",
+          "parameters": [
+            "root",
+            "kind",
+            "readInstallationRoot",
+            "assertOriginal",
+            "readSelectedResults"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareNodeValuesPublicationDatabase/closePhysical",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareNodeValuesPublicationDatabase/init:resumeFailedClose/init:resumeFailedClose",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareNodeValuesPublicationDatabase/open",
+          "parameters": [
+            "support"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareNodeValuesPublicationDatabase/open/current/current",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareNodeValuesPublicationDatabase/open/directoryMatches/directoryMatches",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareNodeValuesPublicationDatabase/open/init:observePhysical/init:observePhysical",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareNodeValuesPublicationDatabase/open/store/init:seed/init:seed",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareNodeValuesPublicationDatabase/prepareNodeValuesPublicationDatabase",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareNodeValuesPublicationDatabase/prepareNodeValuesPublicationDatabase#2",
+          "parameters": [],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../host-common/sqlite-transaction.mjs",
+        "../store-local/local-sqlite-format.generated.mjs",
+        "./client-request-journal-format.mjs",
+        "./client-request-journal-sql.mjs",
+        "node:fs",
+        "node:path"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Local Node original canonical Publication database open, role admission and failed-open custody",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "catalog/catalog",
+            "prepareNodeValuesPublicationDatabase",
+            "prepareNodeValuesPublicationDatabase/closePhysical",
+            "prepareNodeValuesPublicationDatabase/init:resumeFailedClose/init:resumeFailedClose",
+            "prepareNodeValuesPublicationDatabase/open",
+            "prepareNodeValuesPublicationDatabase/open/current/current",
+            "prepareNodeValuesPublicationDatabase/open/directoryMatches/directoryMatches",
+            "prepareNodeValuesPublicationDatabase/open/init:observePhysical/init:observePhysical",
+            "prepareNodeValuesPublicationDatabase/open/store/init:seed/init:seed",
+            "prepareNodeValuesPublicationDatabase/prepareNodeValuesPublicationDatabase",
+            "prepareNodeValuesPublicationDatabase/prepareNodeValuesPublicationDatabase#2"
+          ],
+          "exports": [
+            "prepareNodeValuesPublicationDatabase"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "export function prepareNodeValuesPublicationDatabase"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "selection: {role: 'publication', kind: 'fresh'"
+              },
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "selection: {role: 'publication', kind: 'existing'"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "physical.identity !== store.physicalIdentity"
+              },
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "originalDirectory.dev !== selectedResults.device"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "The actual Publisher takes its close duty only after acquisition returns."
+              },
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "primary.close();"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "if (attempted) return fail"
+              },
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "syncDirectory(directory);"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "UnknownPublicationStoreFormat"
+              },
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "failedOpen?.cleanupHandle?.retry().pending !== false"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "throwSqliteInitializationFailure({close: closePhysical}"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "Math.min(maxSourceBytes, maxDatabaseBytes)"
+              },
+              {
+                "path": "adapters/host-node/client-values-publication-bootstrap.mts",
+                "anchor": "boundedJournalWalFrames(maxWalFrames"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/store-local/local-sqlite-format.generated.mts",
+                "anchor": "export const localSqlitePublicationFormat"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.test.mts",
+                "anchor": "Publication and Journal require their own catalog before lending a Store"
+              },
+              {
+                "path": "adapters/store-local/local-sqlite-format-inspection.test.mts",
+                "anchor": "a fresh Publication uses the selected catalog and reservation-only profile"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/host-node/client-values-saved-original.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "67bd1400ef445dabe66d55d94a5c95f1f4756f673f390b58dbc46eae777e6127",
+      "exports": [
+        "bindNodeValuesSavedRead",
+        "installNodeValuesAttachOriginal",
+        "installNodeValuesSavedOriginal"
+      ],
+      "operations": [
+        {
+          "name": "bindNodeValuesSavedRead",
+          "parameters": [
+            "moon"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesSavedRead/bindNodeValuesSavedRead",
+          "parameters": [
+            "ref",
+            "rows",
+            "current",
+            "fund",
+            "installedPolicy"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesAttachOriginal",
+          "parameters": [
+            "moon",
+            "journal"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
+          "parameters": [
+            "ref",
+            "current",
+            "fund"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
+          "parameters": [
+            "_",
+            "policy"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSavedOriginal",
+          "parameters": [
+            "moon",
+            "journal"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
+          "parameters": [
+            "ref",
+            "current",
+            "fund"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
+          "parameters": [
+            "_",
+            "policy"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
+          "parameters": [
+            "rows",
+            "stamp"
+          ],
+          "async": false
+        },
+        {
+          "name": "readOriginal/readOriginal",
+          "parameters": [
+            "namespace",
+            "key",
+            "low",
+            "high",
+            "found",
+            "missing"
+          ],
+          "async": false
+        },
+        {
+          "name": "readOriginal/readOriginal#2",
+          "parameters": [],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../host-common/compiler-binding.generated.mjs",
+        "../host-common/runtime-result-delivery-control.mjs",
+        "../host-common/runtime-result.mjs"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Local Node funded scoped Saved or Attach projection from the original Common rows",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "bindNodeValuesSavedRead",
+            "bindNodeValuesSavedRead/bindNodeValuesSavedRead",
+            "installNodeValuesAttachOriginal",
+            "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
+            "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
+            "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
+            "installNodeValuesSavedOriginal",
+            "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
+            "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
+            "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
+            "readOriginal/readOriginal",
+            "readOriginal/readOriginal#2"
+          ],
+          "exports": [
+            "bindNodeValuesSavedRead",
+            "installNodeValuesAttachOriginal",
+            "installNodeValuesSavedOriginal"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "export function bindNodeValuesSavedRead"
+              },
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "export function installNodeValuesAttachOriginal"
+              },
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "export function installNodeValuesSavedOriginal"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "const read = bindDeliveryStorageRead(rows, fund.body);"
+              },
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "Object.freeze({snapshot, policy, observation, original})"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, installedPolicy.original"
+              },
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "rows.matchExact([]);"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "journal.withPublisherInstallation(moon"
+              },
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "journal.store.readStamped"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "if (current() !== true)"
+              },
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "return current() === true;"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "ClientRequestJournalCorrupt"
+              },
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "ClientRequestLookupUnknown"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "The Saved selector performs only a synchronous Read during the caller’s operation."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "fund.submission, fund.run"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "runtime.clientReadNodeValuesSavedOriginal"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_saved_wbtest.mbt",
+                "anchor": "fn verify_node_values_saved_originals"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/host-node/client-values-submission.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "51c550a4cda00eb18b4a6914a49aab0d0272b5a6f2923674861748773ae80f38",
+      "exports": [
+        "installNodeValuesPreparing",
+        "installNodeValuesSubmission"
+      ],
+      "operations": [
+        {
+          "name": "currentLoan/currentLoan",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing",
+          "parameters": [
+            "moon",
+            "journal"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/installNodeValuesPreparing",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/record/record/confirmed/confirmed",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/record/record/confirmed/confirmed/reply/reply",
+          "parameters": [
+            "use"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/record/record/confirmed/confirmed/reply/reply/reply",
+          "parameters": [
+            "authority"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/record/record/record",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/record/record/record/record",
+          "parameters": [
+            "authority"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/record/record/record/record/record",
+          "parameters": [
+            "guard",
+            "mutate"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/record/record/record#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/recordAttempt/recordAttempt",
+          "parameters": [
+            "input",
+            "attemptRef",
+            "intentCid"
+          ],
+          "async": true
+        },
+        {
+          "name": "installNodeValuesPreparing/recordAttempt/recordAttempt/original/original",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/recordAttempt/recordAttempt/preparation/preparation",
+          "parameters": [
+            "error",
+            "decision"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission",
+          "parameters": [
+            "moon",
+            "journal"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/admissionWire/admissionWire",
+          "parameters": [
+            "snapshot"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/current/current",
+          "parameters": [
+            "rows",
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/current/current/current",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:checkAttempt/init:checkAttempt",
+          "parameters": [
+            "input",
+            "attemptRef",
+            "intentCid"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:checkAttempt/init:checkAttempt/init:checkAttempt",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:checkAttempt/init:checkAttempt/init:checkAttempt/init:checkAttempt",
+          "parameters": [
+            "guard",
+            "mutate"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:checkAttempt/init:checkAttempt/init:checkAttempt#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:checkAttempt/init:checkAttempt/original/original",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:lookup/init:lookup",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:lookup/init:lookup/init:lookup",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:lookup/init:lookup/init:lookup/init:lookup",
+          "parameters": [
+            "guard",
+            "mutate"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:lookup/init:lookup/init:lookup#2",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:lookup/init:lookup/lookup/lookup",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:lookupRequest/init:lookupRequest",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:lookupRequest/init:lookupRequest/init:lookupRequest",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:observe/init:observe",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:observe/init:observe/init:observe",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:ready/init:ready",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:ready/init:ready/confirmed/confirmed",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:ready/init:ready/init:ready",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:ready/init:ready/init:ready/init:ready",
+          "parameters": [
+            "guard",
+            "mutate"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:ready/init:ready/init:ready#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/read/read",
+          "parameters": [
+            "rows",
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/readArguments/readArguments/readArguments",
+          "parameters": [
+            "use"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/readArguments/readArguments/readArguments/readArguments",
+          "parameters": [
+            "retained"
+          ],
+          "async": false
+        },
+        {
+          "name": "original",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "revision",
+          "parameters": [
+            "value",
+            "lowAt",
+            "highAt"
+          ],
+          "async": false
+        },
+        {
+          "name": "submissionPhysicalRead/submissionPhysicalRead",
+          "parameters": [
+            "namespace",
+            "key",
+            "low",
+            "high",
+            "present",
+            "absent"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../../packages/client-wire/index.mjs",
+        "../host-common/compiler-binding.generated.mjs",
+        "../host-common/runtime-result-delivery-control.mjs",
+        "../host-common/runtime-result.mjs",
+        "./client-request-journal-format.mjs"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Local Node original Common Preparing and outer Ready submission custody with read-only ACK recovery",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "currentLoan/currentLoan",
+            "installNodeValuesPreparing",
+            "installNodeValuesPreparing/installNodeValuesPreparing",
+            "installNodeValuesPreparing/record/record/confirmed/confirmed",
+            "installNodeValuesPreparing/record/record/confirmed/confirmed/reply/reply",
+            "installNodeValuesPreparing/record/record/confirmed/confirmed/reply/reply/reply",
+            "installNodeValuesPreparing/record/record/record",
+            "installNodeValuesPreparing/record/record/record/record",
+            "installNodeValuesPreparing/record/record/record/record/record",
+            "installNodeValuesPreparing/record/record/record#2",
+            "installNodeValuesPreparing/recordAttempt/recordAttempt",
+            "installNodeValuesPreparing/recordAttempt/recordAttempt/original/original",
+            "installNodeValuesPreparing/recordAttempt/recordAttempt/preparation/preparation",
+            "installNodeValuesSubmission",
+            "installNodeValuesSubmission/admissionWire/admissionWire",
+            "installNodeValuesSubmission/current/current",
+            "installNodeValuesSubmission/current/current/current",
+            "installNodeValuesSubmission/init:checkAttempt/init:checkAttempt",
+            "installNodeValuesSubmission/init:checkAttempt/init:checkAttempt/init:checkAttempt",
+            "installNodeValuesSubmission/init:checkAttempt/init:checkAttempt/init:checkAttempt/init:checkAttempt",
+            "installNodeValuesSubmission/init:checkAttempt/init:checkAttempt/init:checkAttempt#2",
+            "installNodeValuesSubmission/init:checkAttempt/init:checkAttempt/original/original",
+            "installNodeValuesSubmission/init:lookup/init:lookup",
+            "installNodeValuesSubmission/init:lookup/init:lookup/init:lookup",
+            "installNodeValuesSubmission/init:lookup/init:lookup/init:lookup/init:lookup",
+            "installNodeValuesSubmission/init:lookup/init:lookup/init:lookup#2",
+            "installNodeValuesSubmission/init:lookup/init:lookup/lookup/lookup",
+            "installNodeValuesSubmission/init:lookupRequest/init:lookupRequest",
+            "installNodeValuesSubmission/init:lookupRequest/init:lookupRequest/init:lookupRequest",
+            "installNodeValuesSubmission/init:observe/init:observe",
+            "installNodeValuesSubmission/init:observe/init:observe/init:observe",
+            "installNodeValuesSubmission/init:ready/init:ready",
+            "installNodeValuesSubmission/init:ready/init:ready/confirmed/confirmed",
+            "installNodeValuesSubmission/init:ready/init:ready/init:ready",
+            "installNodeValuesSubmission/init:ready/init:ready/init:ready/init:ready",
+            "installNodeValuesSubmission/init:ready/init:ready/init:ready#2",
+            "installNodeValuesSubmission/read/read",
+            "installNodeValuesSubmission/readArguments/readArguments/readArguments",
+            "installNodeValuesSubmission/readArguments/readArguments/readArguments/readArguments",
+            "original",
+            "revision",
+            "submissionPhysicalRead/submissionPhysicalRead"
+          ],
+          "exports": [
+            "installNodeValuesPreparing",
+            "installNodeValuesSubmission"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "export function installNodeValuesPreparing"
+              },
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "export function installNodeValuesSubmission"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "InvalidClientNodeValuesPreparingOriginal"
+              },
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "InvalidClientNodeValuesReadyAdmission"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "runtime.clientNodeValuesReadyMatchesReference(plan, input.referenceWire) !== true"
+              },
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "ClientSubmittedIntentCustodyLost"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "This operation acknowledges Preparing only, before Run admission."
+              },
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "if (plan === undefined || acknowledgedRollback) throw primary;"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "if (await reauthorize() !== true) throw primary;"
+              },
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "if (!current(rows, input)()) throw issue"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "InvalidClientNodeValuesSubmissionOriginal"
+              },
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "if (!confirmed) throw primary;"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "if (!authorized()) throw issue('ClientSubmissionEpochUnauthorized')"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "maxRetainedIntentBytes < 0n"
+              },
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "ClientSubmittedIntentCapacity"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_submission_wbtest.mbt",
+                "anchor": "fn verify_node_values_submission_completion"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-node/client-submission-attempt.test.mjs",
+                "anchor": "expired fresh Submission is refused without negating already retained acceptance"
+              },
+              {
+                "path": "adapters/host-node/client-submission-attempt.test.mjs",
+                "anchor": "lost Submission custody is unknown rather than an initial Refused certificate"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/host-node/ordinary-values-journal-adoption.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "0be0c5e3f596582fa2bd675d13c7d8548c6bc15f65f8b3c795ee809bb3cf3859",
+      "exports": [
+        "openAdoptedOrdinaryValuesJournal",
+        "openOrdinaryValuesState",
+        "selectOrdinaryValuesJournalAdoption"
+      ],
+      "operations": [
+        {
+          "name": "openAdoptedOrdinaryValuesJournal",
+          "parameters": [
+            "moon",
+            "root",
+            "state",
+            "publisher",
+            "publicationOwner",
+            "account",
+            "recipe"
+          ],
+          "async": false
+        },
+        {
+          "name": "openAdoptedOrdinaryValuesJournal/openAdoptedOrdinaryValuesJournal",
+          "parameters": [
+            "file",
+            "scope"
+          ],
+          "async": false
+        },
+        {
+          "name": "openAdoptedOrdinaryValuesJournal/openAdoptedOrdinaryValuesJournal#2",
+          "parameters": [
+            "file",
+            "scope"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState",
+          "parameters": [
+            "root",
+            "native",
+            "publicationOwner",
+            "account"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/init:close/init:close",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/init:retainedAdoption/init:retainedAdoption",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/openOrdinaryValuesState",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/publication/publication",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/publication/publication#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/publisher/init:openDatabase/init:openDatabase",
+          "parameters": [
+            "support"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/publisher/init:preparePayloadArea/init:preparePayloadArea",
+          "parameters": [
+            "name",
+            "managed",
+            "assertCurrent"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader",
+          "parameters": [
+            "assertCurrent"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader/init:preparePayloadReader",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource",
+          "parameters": [
+            "moon",
+            "original",
+            "principal",
+            "connection",
+            "observedAt"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource/init:prepareProjectSource",
+          "parameters": [
+            "files"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource/init:prepareProjectSource#2",
+          "parameters": [
+            "files"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/readInstallationRoot/readInstallationRoot",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesState/readInstallationRoot/readInstallationRoot/readInstallationRoot",
+          "parameters": [
+            "files"
+          ],
+          "async": false
+        },
+        {
+          "name": "selectOrdinaryValuesJournalAdoption",
+          "parameters": [
+            "moon",
+            "original",
+            "kind",
+            "file",
+            "scope",
+            "project"
+          ],
+          "async": false
+        },
+        {
+          "name": "selectOrdinaryValuesJournalAdoption/installation/installation",
+          "parameters": [
+            "expected"
+          ],
+          "async": false
+        },
+        {
+          "name": "selectOrdinaryValuesJournalAdoption/selectOrdinaryValuesJournalAdoption",
+          "parameters": [
+            "expectedConfiguration",
+            "expectedJournal"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../connectors/local/site/root-payload-area.mjs",
+        "../connectors/local/site/root-payload-reader.mjs",
+        "../store-local/local-sqlite-format.generated.mjs",
+        "../store-local/local-sqlite-state-directory.mjs",
+        "../store-local/publication-store.mjs",
+        "./client-values-journal-adoption.mjs",
+        "./client-values-journal-bootstrap.mjs",
+        "./client-values-publication-bootstrap.mjs",
+        "./ordinary-local-account.mjs",
+        "./ordinary-values-project-source.mjs",
+        "node:crypto",
+        "node:fs",
+        "node:path"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Local Node state directory claim and canonical paired Journal or Publisher acquisition",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "openAdoptedOrdinaryValuesJournal",
+            "openAdoptedOrdinaryValuesJournal/openAdoptedOrdinaryValuesJournal",
+            "openAdoptedOrdinaryValuesJournal/openAdoptedOrdinaryValuesJournal#2",
+            "openOrdinaryValuesState",
+            "openOrdinaryValuesState/init:close/init:close",
+            "openOrdinaryValuesState/init:retainedAdoption/init:retainedAdoption",
+            "openOrdinaryValuesState/openOrdinaryValuesState",
+            "openOrdinaryValuesState/publication/publication",
+            "openOrdinaryValuesState/publication/publication#2",
+            "openOrdinaryValuesState/publisher/init:openDatabase/init:openDatabase",
+            "openOrdinaryValuesState/publisher/init:preparePayloadArea/init:preparePayloadArea",
+            "openOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader",
+            "openOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader/init:preparePayloadReader",
+            "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource",
+            "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource/init:prepareProjectSource",
+            "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource/init:prepareProjectSource#2",
+            "openOrdinaryValuesState/readInstallationRoot/readInstallationRoot",
+            "openOrdinaryValuesState/readInstallationRoot/readInstallationRoot/readInstallationRoot",
+            "selectOrdinaryValuesJournalAdoption",
+            "selectOrdinaryValuesJournalAdoption/installation/installation",
+            "selectOrdinaryValuesJournalAdoption/selectOrdinaryValuesJournalAdoption"
+          ],
+          "exports": [
+            "openAdoptedOrdinaryValuesJournal",
+            "openOrdinaryValuesState",
+            "selectOrdinaryValuesJournalAdoption"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "export function openOrdinaryValuesState"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "export function openAdoptedOrdinaryValuesJournal"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "export function selectOrdinaryValuesJournalAdoption"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "const lease = openLocalSqliteStateDirectory("
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "state.account !== account || state.kind !== kind || state.publisher.root !== root"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "database.observePhysical() !== physical"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "if (publication.pending()) return false;"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "return lease.close();"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "if (this !== publisher || publicationDatabase === undefined) return fail();"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "if (project !== undefined && state.retainedAdoption() === undefined) return fail();"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "LocalAccountJournalOriginalChanged"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "if (retained?.isFile() !== true) return fail();"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "close() {"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "size > accountBytes"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "account.body.equals(accountBody)"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/store-local/local-sqlite-state-directory.mts",
+                "anchor": "export function openLocalSqliteStateDirectory"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-node/host-journal-writer-exclusion.test.mts",
+                "anchor": "ordinary Host adopts its exact pre-Journal owner and retains it through independent close failure"
+              },
+              {
+                "path": "src/run_publication_host/client_local_journal_adoption_wbtest.mbt",
+                "anchor": "canonical Journal adoption distinguishes the same exclusive first file from retained evidence"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/host-node/ordinary-values-project-source.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "e5f338ecf9d2690d8369960e5ecf344bcba060a56c37e2a708a25fa19003f55e",
+      "exports": [
+        "prepareOrdinaryValuesProjectSource",
+        "readOrdinaryValuesProjectSource"
+      ],
+      "operations": [
+        {
+          "name": "prepareOrdinaryValuesProjectSource",
+          "parameters": [
+            "moon",
+            "root",
+            "observedAt",
+            "account",
+            "original",
+            "principal",
+            "connection"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryValuesProjectSource/init:write/init:write",
+          "parameters": [
+            "files"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryValuesProjectSource/init:write/init:write/init:read/init:read",
+          "parameters": [
+            "name"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryValuesProjectSource/prepareOrdinaryValuesProjectSource",
+          "parameters": [
+            "name",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryValuesProjectSource/prepareOrdinaryValuesProjectSource/key/key",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "readOrdinaryValuesProjectSource",
+          "parameters": [
+            "moon",
+            "installationRoot",
+            "files",
+            "accountOriginal",
+            "principal",
+            "connection"
+          ],
+          "async": false
+        },
+        {
+          "name": "readOrdinaryValuesProjectSource/requireSetting/requireSetting/requireSetting",
+          "parameters": [
+            "file"
+          ],
+          "async": false
+        },
+        {
+          "name": "readOrdinaryValuesProjectSource/settings/settings",
+          "parameters": [
+            "name"
+          ],
+          "async": false
+        },
+        {
+          "name": "readOrdinaryValuesProjectSource/store/store",
+          "parameters": [
+            "file"
+          ],
+          "async": false
+        },
+        {
+          "name": "selected/selected",
+          "parameters": [
+            "name"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../host-common/runtime-result.mjs",
+        "../store-local/local-sqlite-format.generated.mjs",
+        "../store-local/local-sqlite-state-directory.mjs",
+        "./client-values-journal-adoption.mjs",
+        "node:path"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Local Node preparation and readback of the Common-selected original Project Source files",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "prepareOrdinaryValuesProjectSource",
+            "prepareOrdinaryValuesProjectSource/init:write/init:write",
+            "prepareOrdinaryValuesProjectSource/init:write/init:write/init:read/init:read",
+            "prepareOrdinaryValuesProjectSource/prepareOrdinaryValuesProjectSource",
+            "prepareOrdinaryValuesProjectSource/prepareOrdinaryValuesProjectSource/key/key",
+            "readOrdinaryValuesProjectSource",
+            "readOrdinaryValuesProjectSource/requireSetting/requireSetting/requireSetting",
+            "readOrdinaryValuesProjectSource/settings/settings",
+            "readOrdinaryValuesProjectSource/store/store",
+            "selected/selected"
+          ],
+          "exports": [
+            "prepareOrdinaryValuesProjectSource",
+            "readOrdinaryValuesProjectSource"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "export function prepareOrdinaryValuesProjectSource"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "export function readOrdinaryValuesProjectSource"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "clientVisitNodeLocalStandardSource(join(root"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "files.create(file, expected)"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "bodies.get('account.json')?.equals(original) !== true"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "account.body.equals(accountOriginal)"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "files.identity()"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "files.resultsIdentity()"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "if (!observed.body.equals(expected)) return fail();"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "readOrdinaryValuesProjectSource(moon, root,"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "LocalAccountJournalOriginalChanged"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "Project Source evidence is read and projected within the caller’s synchronous directory scope."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "body.length > limit(key)"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "files.read('account.json', 65536)"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "projectNodeLocalSettings(moon, settings, results)"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_journal_adoption_wbtest.mbt",
+                "anchor": "retained product settings are selected by the original manifest and adoption row"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/host-node/ordinary-values-publication-owner.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "50168a0c8f450a3146f18484999207a315c26d95a086932d46948eec414ddb6c",
+      "exports": [
+        "openOrdinaryValuesPublisher"
+      ],
+      "operations": [
+        {
+          "name": "openOrdinaryValuesPublisher",
+          "parameters": [
+            "state",
+            "owner",
+            "supplied",
+            "authorityCid",
+            "support",
+            "assertHostCurrent"
+          ],
+          "async": true
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/assertOwnerCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/closeDatabase",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/init:bindPayloadStorage/init:bindPayloadStorage",
+          "parameters": [
+            "moon",
+            "requireCurrent",
+            "fundBody"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/init:bindPayloadStorage/init:bindPayloadStorage/init:bindPayloadStorage",
+          "parameters": [
+            "name"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/init:bindPayloadStorage/init:bindPayloadStorage/init:bindPayloadStorage/child/child",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/init:bindPayloadStorage/init:bindPayloadStorage/publisherCurrent/publisherCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader",
+          "parameters": [
+            "requireCurrent"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/child/child",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/close/close",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/openOrdinaryValuesPublisher",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/readMarker/readMarker",
+          "parameters": [
+            "path"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/view/init:close/init:close",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/view/init:close/init:close/init:close",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/view/init:close/init:close/init:close#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/view/view",
+          "parameters": [],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../host-common/sqlite-transaction.mjs",
+        "../store-local/local-sqlite-format.generated.mjs",
+        "../store-local/original-publication-database.mjs",
+        "../store-local/prepared-publication-store-ownership.mjs",
+        "../store-local/publication-store-format.mjs",
+        "../store-local/publication-store-inputs.mjs",
+        "../store-local/publication-store-io.mjs",
+        "./client-values-payload-storage.mjs",
+        "node:fs",
+        "node:fs/promises",
+        "node:path"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Local Node adopted Publication owner from original database and marker through payload and close",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "openOrdinaryValuesPublisher",
+            "openOrdinaryValuesPublisher/assertOwnerCurrent",
+            "openOrdinaryValuesPublisher/closeDatabase",
+            "openOrdinaryValuesPublisher/init:bindPayloadStorage/init:bindPayloadStorage",
+            "openOrdinaryValuesPublisher/init:bindPayloadStorage/init:bindPayloadStorage/init:bindPayloadStorage",
+            "openOrdinaryValuesPublisher/init:bindPayloadStorage/init:bindPayloadStorage/init:bindPayloadStorage/child/child",
+            "openOrdinaryValuesPublisher/init:bindPayloadStorage/init:bindPayloadStorage/publisherCurrent/publisherCurrent",
+            "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader",
+            "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/child/child",
+            "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/close/close",
+            "openOrdinaryValuesPublisher/openOrdinaryValuesPublisher",
+            "openOrdinaryValuesPublisher/readMarker/readMarker",
+            "openOrdinaryValuesPublisher/view/init:close/init:close",
+            "openOrdinaryValuesPublisher/view/init:close/init:close/init:close",
+            "openOrdinaryValuesPublisher/view/init:close/init:close/init:close#2",
+            "openOrdinaryValuesPublisher/view/view"
+          ],
+          "exports": [
+            "openOrdinaryValuesPublisher"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "export async function openOrdinaryValuesPublisher"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "preparePayloadReader(requireCurrent"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "bindPayloadStorage(moon"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "return original.observePhysical().database"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "assertMarkerCurrent()"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "const payloadChildren = new Set"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "retainOriginalLocalPublisherDatabase(view, prepared"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "if (closingFlight !== undefined) return closingFlight;"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "closeDatabase();"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "releasePreparedOwnership(prepared)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "PublicationStoreAuthorityMismatch"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "PublicationStoreCleanupPending"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "if ((await child.close()).pending !== false) return false;"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "BigInt(configuration.capacityBytes)"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "localSqliteFormat.ordinaryReservationLimit"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-node/client-values-payload-storage.mts",
+                "anchor": "export function bindNodeValuesPayloadStorage"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-node/host-journal-writer-exclusion.test.mts",
+                "anchor": "Host close retries the original secondary ACK before returning the shared exclusion"
+              },
+              {
+                "path": "src/run_publication_host/client_local_node_values_publisher_wbtest.mbt",
+                "anchor": "fn verify_node_values_publisher"
               }
             ]
           }
