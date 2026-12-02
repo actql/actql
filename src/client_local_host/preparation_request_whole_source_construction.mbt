@@ -139,13 +139,12 @@ pub fn[I] prepare_request_file_source_inputs(
       guard bodies is Some((query, evidence)) else {
         return Ok(MissingQueryContracts)
       }
-      admit_request_query_acquisition_contracts_for_original(
+      let (contracts, occurrences) = admit_request_query_acquisition_contracts_for_original(
         owner, input, prepared, direct, query, evidence,
-      )
-      .map(value => {
-        ClientRequestFileSourceInputs::QuerySourceInputs(value.0, value.1)
-      })
-      .map_err(issue => FileQueryContracts(issue))
+      ) catch {
+        issue => return Err(FileQueryContracts(issue))
+      }
+      Ok(ClientRequestFileSourceInputs::QuerySourceInputs(contracts, occurrences))
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
@@ -993,13 +992,12 @@ pub fn[I] prepare_request_native_file_source_inputs(
       guard bodies is Some((query, evidence)) else {
         return Ok(MissingQueryContracts)
       }
-      admit_request_query_acquisition_contracts_for_original(
+      let (contracts, occurrences) = admit_request_query_acquisition_contracts_for_original(
         owner, input, prepared, direct, query, evidence,
-      )
-      .map(value => {
-        ClientRequestNativeFileSourceInputs::QuerySourceInputs(value.0, value.1)
-      })
-      .map_err(issue => NativeFileQueryContracts(issue))
+      ) catch {
+        issue => return Err(NativeFileQueryContracts(issue))
+      }
+      Ok(ClientRequestNativeFileSourceInputs::QuerySourceInputs(contracts, occurrences))
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )

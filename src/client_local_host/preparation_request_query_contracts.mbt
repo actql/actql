@@ -29,9 +29,13 @@ pub fn[I] admit_request_query_acquisition_contracts(
     Err(issue) => return Err(Installed(issue))
     Ok(value) => value
   }
-  admit_request_query_acquisition_contracts_for_original(
-    owner, input, prepared, direct, query, evidence,
-  )
+  Ok(
+    admit_request_query_acquisition_contracts_for_original(
+      owner, input, prepared, direct, query, evidence,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -42,13 +46,10 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
   query : String,
   evidence : String,
-) -> Result[
-  (
-    @planning.QueryEvidenceContracts,
-    @publication_host.ClientDirectAcquisitionOccurrences,
-  ),
-  ClientRequestProgramPlanIssue,
-] {
+) -> (
+  @planning.QueryEvidenceContracts,
+  @publication_host.ClientDirectAcquisitionOccurrences,
+) raise ClientRequestProgramPlanIssue {
   // Both checked callers already selected this inventory under the SAME
   // working Request. Query still requires one exact occurrence for each
   // capture task; the Quote below checks this mapping before construction.
@@ -56,7 +57,7 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
       prepared, direct, query, evidence,
     )
     is Some(bytes) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   owner.phase = Selecting
   let reserved = reserve_request_domain_graph_construction(
@@ -68,16 +69,16 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
     owner.phase = ProgramPlanReserved
   }
   match reserved {
-    Err(issue) => return Err(issue)
+    Err(issue) => raise issue
     Ok(_) => ()
   }
   let contracts = match
     @row_source_host.admit_row_acquisition_contracts(query, evidence) {
-    Err(issue) => return Err(ModelSource(issue))
+    Err(issue) => raise ModelSource(issue)
     Ok(value) => value
   }
   owner.program_domain_quote = None
-  Ok((contracts, direct))
+  (contracts, direct)
 }
 
 ///|
