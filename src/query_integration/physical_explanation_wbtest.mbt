@@ -25,7 +25,7 @@ test "explanation distinguishes deferred unknown search from an incomplete bound
       assert_true(decision is Ok(Deferred))
     }
     guard @json.parse(
-        @strategy.explain_captured_strategy(run, 20000, 2000).unwrap(),
+        @strategy.explain_captured_strategy(run, 20000, 2000),
       )
       is Object(report) else {
       fail("report")
@@ -87,7 +87,7 @@ test "strategy explanation snapshots disjoint work lines and preserves unknown a
   @resources.charge_transfer(ledger, reservation, 17L).unwrap()
   @resources.settle_reservation(ledger, reservation).unwrap()
   guard @json.parse(
-      @strategy.explain_captured_strategy(run, 20000, 2000).unwrap(),
+      @strategy.explain_captured_strategy(run, 20000, 2000),
     )
     is Object(report) else {
     fail("report")
@@ -118,7 +118,12 @@ test "strategy explanation snapshots disjoint work lines and preserves unknown a
     )
   }
   let usage = @resources.ledger_usage(ledger)
-  assert_true(@strategy.explain_captured_strategy(run, 1, 2000) is Err(_))
+  assert_true(try {
+    let _ = @strategy.explain_captured_strategy(run, 1, 2000)
+    false
+  } catch {
+    _ => true
+  })
   assert_eq(@resources.ledger_usage(ledger), usage)
   @strategy.close_captured_task_output(run, 0)
   assert_true(@strategy.captured_root_statistics(run) is None)

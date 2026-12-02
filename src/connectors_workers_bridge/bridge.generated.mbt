@@ -3718,15 +3718,13 @@ pub fn strategy_host_explain(
     Ok(value) => value
     Err(issue) => raise Diagnostics(issue)
   }
-  match
-    @strategy.explain_captured_strategy(
-      @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
-      max_bytes,
-      max_nodes,
-      excluded~,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise Encoding(issue)
+  @strategy.explain_captured_strategy(
+    @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
+    max_bytes,
+    max_nodes,
+    excluded~,
+  ) catch {
+    issue => raise Encoding(issue)
   }
 }
 

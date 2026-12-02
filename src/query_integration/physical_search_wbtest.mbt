@@ -152,7 +152,6 @@ test "bounded placement frontier keeps a late assignment without claiming optimu
   }
   assert_true(
     @strategy.explain_captured_strategy(run, 100000, 10000)
-    .unwrap()
     .contains("\"bounded_frontier\""),
   )
 }
@@ -196,7 +195,6 @@ test "bounded placement reports incomplete when sampled assignments all fail" {
   )
   assert_true(
     @strategy.explain_captured_strategy(run, 100000, 10000)
-    .unwrap()
     .contains("\"assessment_complete\":false"),
   )
 }
@@ -280,7 +278,6 @@ test "bounded placement retains a feasible fifth-offer endpoint" {
   }
   assert_true(
     @strategy.explain_captured_strategy(run, 100000, 10000)
-    .unwrap()
     .contains("\"assessment_complete\":false"),
   )
 }
@@ -335,7 +332,6 @@ test "bounded placement scales across a segmented seven-task carrier graph" {
   assert_eq(diagnostics.peak_index_cells, 2624)
   assert_true(
     @strategy.explain_captured_strategy(run, 100000, 10000)
-    .unwrap()
     .contains("\"assessment_complete\":false"),
   )
 }

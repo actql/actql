@@ -713,11 +713,16 @@ fn execute_timed_native_strategy_run(
         // Preserve the owner's rejected assessments as well as feasible
         // policy candidates. Unknown estimates and capacity refusals stay
         // distinguishable from an executed physical provider.
+        let explanation = try {
+          Ok(@strategy.explain_captured_strategy(captured, 65536, 10000))
+        } catch {
+          issue => Err(issue)
+        }
         println(
           "compute-explanation:" +
           next_task.to_string() +
           ":" +
-          @strategy.explain_captured_strategy(captured, 65536, 10000).unwrap(),
+          explanation.unwrap(),
         )
         let revision = @strategy.strategy_history_at(
           captured,

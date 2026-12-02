@@ -208,7 +208,7 @@ test "adaptive policy waits for an explicit feasible placement" {
       native,
     ),
   )
-  let explanation = @strategy.explain_captured_strategy(run, 65536, 10000).unwrap()
+  let explanation = @strategy.explain_captured_strategy(run, 65536, 10000)
   assert_true(explanation.contains("\"reason\":\"external_policy\""))
   assert_true(explanation.contains("\"request_id\":\"plan-17\""))
   assert_true(explanation.contains("\"explanation\":\"prefer native\""))

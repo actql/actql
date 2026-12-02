@@ -68,7 +68,7 @@ test "standard Host prepares bounded placement for twenty real module tasks" {
     @strategy.strategy_selection_source(revision),
     @strategy.BoundedLatency,
   )
-  let explain = @strategy.explain_captured_strategy(run, 100000, 10000).unwrap()
+  let explain = @strategy.explain_captured_strategy(run, 100000, 10000)
   assert_true(explain.contains("\"bounded_frontier\""))
   assert_true(explain.contains("\"assessment_complete\":false"))
   @dbhost.stop_strategy_dispatch(host)
