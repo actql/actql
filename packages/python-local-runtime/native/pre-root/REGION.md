@@ -174,7 +174,7 @@ Darwin layout is not a substitute. This selection does not issue Core funding,
 authorize a read, acknowledge a child stop, or select an image, Rust or Engine
 profile. The existing original child/borrow/current and retirement duties remain.
 
-`linux-x64-process-source.json` binds the selected source and pinned toolchain.
+`linux-x64-process-source.json` describes the selected profile and pinned toolchain.
 `python3 scripts/test_native_linux_x64_owned_process.py` requires an actual
 Linux x64 host and retains the original physical-case binaries and controls.
 Its C results do not qualify Moon FFI or a normal installation. The existing

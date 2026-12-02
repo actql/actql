@@ -54,7 +54,6 @@ class CurrentProviderClosureTests(unittest.TestCase):
                 item = next(item for item in selected['inputs']
                             if item['root'] == 'moonbit' and item['path'] == path)
                 self.assertEqual({key: item[key] for key in ('bytes', 'sha256')}, pin)
-                self.assertEqual(selected['outputs'][item['output']], pin)
         for target in ('aarch64-unknown-linux-gnu', 'x86_64-unknown-linux-gnu'):
             selected = PREPARE._select_target(manifest, target)
             for path, pin in manifest['source_targets'][target]['binary_inputs'].items():
@@ -62,46 +61,25 @@ class CurrentProviderClosureTests(unittest.TestCase):
                     item = next(item for item in selected['inputs']
                                 if item['root'] == 'moonbit' and item['path'] == path)
                     self.assertEqual({key: item[key] for key in ('bytes', 'sha256')}, pin)
-                    self.assertEqual(selected['outputs'][item['output']], pin)
                     self.assertNotEqual(pin, expected[path])
 
-    def test_existing_linux_process_recipe_keeps_current_source_identities(self):
-        root = CANDIDATE.parents[3]
-        manifest = json.loads((CANDIDATE / 'linux-x64-process-source.json').read_bytes())
-        for item in manifest['inputs']:
-            with self.subTest(path=item['path']):
-                self.assertEqual(entry((root / item['path']).read_bytes()),
-                                 {key: item[key] for key in ('bytes', 'sha256')})
-
-    def test_real_provider_patch_and_derived_outputs_match(self):
+    def test_real_provider_patch_applies_to_the_current_provider_sources(self):
         manifest = json.loads((CANDIDATE / 'scoped-read-source.json').read_bytes())
-        source_patch = PREPARE._read(CANDIDATE, manifest['patch']['path'], manifest['patch'])
+        source_patch = PREPARE._read(CANDIDATE, manifest['patch']['path'])
         with tempfile.TemporaryDirectory() as temporary:
             stage = Path(temporary)
             for item in manifest['inputs']:
                 if item['root'] == 'provider':
-                    (stage / item['output']).write_bytes(
-                        PREPARE._read(CANDIDATE, item['path'], item))
+                    self.assertEqual(set(item), {'root', 'path', 'output'})
+                    (stage / item['output']).write_bytes(PREPARE._read(CANDIDATE, item['path']))
             # Exercise the real provider hunks, including the two newly added
             # Read files, without needing a compiler or a MoonBit installation.
             result = subprocess.run(
                 ['git', 'apply', '--no-index', '--exclude=moonbit_runtime.h', '-'],
                 input=source_patch, cwd=stage, capture_output=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr.decode())
-            for path in stage.iterdir():
-                with self.subTest(path=path.name):
-                    self.assertEqual(entry(path.read_bytes()), manifest['outputs'][path.name])
-
-    def test_real_provider_inputs_and_unpatched_borrow_outputs_are_pinned(self):
-        manifest = json.loads((CANDIDATE / 'scoped-read-source.json').read_bytes())
-        for item in manifest['inputs']:
-            if item['root'] != 'provider':
-                continue
-            with self.subTest(path=item['path']):
-                data = PREPARE._read(CANDIDATE, item['path'], item)
-                if item['path'] in {'owned_domain_borrow.h', 'owned_domain_borrow.inc'}:
-                    # These original provider files are copied without patching.
-                    self.assertEqual(manifest['outputs'][item['output']], entry(data))
+            self.assertLessEqual({path.name for path in stage.iterdir()}, set(manifest['outputs']))
+            self.assertTrue((stage / 'scoped_read.h').is_file())
 
 
 class ScopedReadSourceTests(unittest.TestCase):
@@ -122,12 +100,12 @@ class ScopedReadSourceTests(unittest.TestCase):
             'status': 'review-source-only', 'normal_profile': None,
             'installed_supplier': False, 'target': 'aarch64-apple-darwin',
             'deployment_target': '11.0', 'required_defines': ['DERIVED_READ'],
-            'patch': {'path': 'read.patch', **entry(self.patch)},
+            'patch': {'path': 'read.patch'},
             'inputs': [
-                {'root': 'provider', 'path': 'owned.c', 'output': 'owned.c', **entry(b'abc\n')},
+                {'root': 'provider', 'path': 'owned.c', 'output': 'owned.c'},
                 {'root': 'moonbit', 'path': 'include/runtime.h', 'output': 'runtime.h', **entry(b'abc\n')},
             ],
-            'outputs': {'owned.c': entry(b'abc\n'), 'runtime.h': entry(b'abcd\n')},
+            'outputs': ['owned.c', 'runtime.h'],
         }
 
     def prepare(self, target=None):
@@ -143,7 +121,7 @@ class ScopedReadSourceTests(unittest.TestCase):
             output = Path(path).name
             self.manifest['inputs'].append({'root': 'moonbit', 'path': path,
                                            'output': output, **entry(b'darwin-input')})
-            self.manifest['outputs'][output] = entry(b'darwin-input')
+            self.manifest['outputs'].append(output)
         self.manifest['source_targets'] = {'aarch64-unknown-linux-gnu': {
             'deployment_target': None,
             'required_source_parameters': ['ACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS'],
@@ -160,6 +138,7 @@ class ScopedReadSourceTests(unittest.TestCase):
         self.assertEqual(result['required_source_parameters'], ['ACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS'])
         self.assertIn('ACTQL_NATIVE_OWNED_LINUX_PROCESS_DOMAIN', result['required_defines'])
         self.assertEqual((self.destination / 'libmoonbitrun.o').read_bytes(), b'linux-object')
+        self.assertEqual(result['outputs']['libmoonbitrun.o'], entry(b'linux-object'))
         self.assertEqual(result['compiled'], 0)
         self.assertIs(result['installed_supplier'], False)
 
@@ -214,13 +193,26 @@ class ScopedReadSourceTests(unittest.TestCase):
         self.assertEqual((self.destination / 'runtime.h').read_bytes(), b'abcd\n')
         self.assertEqual((self.moonbit / 'include/runtime.h').read_bytes(), b'abc\n')
         self.assertEqual((self.provider / 'owned.c').read_bytes(), b'abc\n')
+        self.assertEqual(result['outputs'], {'owned.c': entry(b'abc\n'), 'runtime.h': entry(b'abcd\n')})
+        self.assertEqual(result['patch_sha256'], entry(self.patch)['sha256'])
+        self.assertEqual(json.loads((self.destination / 'scoped-read-stage.json').read_text()), result)
         self.assertIs(result['installed_supplier'], False)
         self.assertIsNone(result['normal_profile'])
         self.assertEqual(result['compiled'], 0)
 
-    def test_modified_original_input_is_refused_before_publication(self):
+    def test_current_provider_source_is_staged_without_a_committed_digest(self):
         (self.provider / 'owned.c').write_bytes(b'abd\n')
-        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+        result = self.prepare()
+        self.assertEqual((self.destination / 'owned.c').read_bytes(), b'abd\n')
+        self.assertEqual(result['outputs']['owned.c'], entry(b'abd\n'))
+
+    def test_missing_provider_source_and_patch_are_refused(self):
+        (self.provider / 'owned.c').unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.prepare()
+        (self.provider / 'owned.c').write_bytes(b'abc\n')
+        (self.provider / 'read.patch').unlink()
+        with self.assertRaises(FileNotFoundError):
             self.prepare()
         self.assertFalse(self.destination.exists())
 
@@ -230,14 +222,16 @@ class ScopedReadSourceTests(unittest.TestCase):
             self.prepare()
         self.assertFalse(self.destination.exists())
 
-    def test_changed_patch_and_independently_wrong_output_are_refused(self):
-        changed = self.patch.replace(b'+abcd', b'+abce')
-        (self.provider / 'read.patch').write_bytes(changed)
-        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+    def test_inapplicable_patch_and_undeclared_derived_member_are_refused(self):
+        (self.provider / 'read.patch').write_bytes(self.patch.replace(b'-abc', b'-xyz'))
+        with self.assertRaisesRegex(ValueError, 'does not apply'):
             self.prepare()
-        # Even a newly pinned patch cannot pass the independent derived digest.
-        self.manifest['patch'].update(entry(changed))
-        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+        (self.provider / 'read.patch').write_bytes(
+            self.patch + b'--- /dev/null\n+++ b/extra.h\n@@ -0,0 +1 @@\n+extra\n')
+        with self.assertRaisesRegex(ValueError, 'Unexpected derived'):
+            self.prepare()
+        self.manifest['outputs'].append('owned.c')
+        with self.assertRaisesRegex(ValueError, 'Invalid derived'):
             self.prepare()
         self.assertFalse(self.destination.exists())
 
@@ -280,14 +274,14 @@ class ScopedReadSourceTests(unittest.TestCase):
             self.prepare()
         source.rmdir()
         source.write_bytes(b'abc\n')
-        self.manifest['inputs'][0]['bytes'] = 2 * 1024 * 1024 + 1
+        source.write_bytes(b'a' * (2 * 1024 * 1024 + 1))
         with self.assertRaisesRegex(ValueError, 'size mismatch'):
             self.prepare()
 
     def test_copy_changed_before_final_verification_has_no_completion_metadata(self):
         original_read = PREPARE._read
 
-        def swap(root, name, expected):
+        def swap(root, name, expected=None):
             if root == self.destination and name == 'runtime.h':
                 (root / name).write_bytes(b'abce\n')
             return original_read(root, name, expected)

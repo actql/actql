@@ -57,13 +57,23 @@ def provider_original(record: object, source: str) -> tuple[Path, dict]:
             and type(record.get('commands_completed')) is int and record['commands_completed'] > 0,
             'A completed same-source original Local CLI provider is required')
     allocator = record.get('allocator')
-    recipe_raw = (ROOT / 'packages/python-local-runtime/native/pre-root/scoped-read-source.json').read_bytes()
+    allocator_source = ROOT / 'packages/python-local-runtime/native/pre-root'
+    recipe_raw = (allocator_source / 'scoped-read-source.json').read_bytes()
     recipe = json.loads(recipe_raw)
+    # The patch is a repository file of the same source: compare the receipt
+    # with its actual bytes. Unpatched toolchain binaries keep their pins.
+    patch = (allocator_source / Path(recipe['patch']['path']).name).read_bytes()
+    binaries = {item['output']: {'bytes': item['bytes'], 'sha256': item['sha256']}
+                for item in recipe['inputs'] if item['root'] == 'moonbit'
+                and item['path'] in ('lib/libmoonbitrun.o', 'lib/libbacktrace.a')}
     require(type(allocator) is dict and allocator.get('target') == recipe['target']
             and allocator.get('recipe_sha256') == hashlib.sha256(recipe_raw).hexdigest()
-            and allocator.get('patch_sha256') == recipe['patch']['sha256']
+            and allocator.get('patch_sha256') == hashlib.sha256(patch).hexdigest()
             and allocator.get('required_defines') == recipe['required_defines']
-            and allocator.get('outputs') == recipe['outputs'],
+            and type(allocator.get('outputs')) is dict
+            and sorted(allocator['outputs']) == sorted(recipe['outputs'])
+            and len(binaries) == 2
+            and all(allocator['outputs'][name] == pin for name, pin in binaries.items()),
             'Original CLI scoped allocation source differs from this component')
     item = record.get('executable')
     require(type(item) is dict and set(item) == {'path', 'bytes', 'sha256'}

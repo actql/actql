@@ -44,8 +44,8 @@ function fixture(t: TestContext, platform = 'linux-x64-gnu') {
     [capacityPath]: put(join(sourceRoot, capacityPath), Buffer.from('synthetic capacity header\n')),
     [providerPath]: put(join(sourceRoot, providerPath), Buffer.from('synthetic bootstrap source\n')),
   };
-  const sqliteRecipe = {provider_inputs: providerInputs, target: 'aarch64-apple-darwin', deployment_target: '11.0', local: {NOTICE: identity(notice)}};
-  const cryptoRecipe = {local: {NOTICE: identity(cryptoNotice)}, license_sha256: hash(copyright), source_targets: {[target]: {license: identity(copyright)}},
+  const sqliteRecipe = {provider_inputs: Object.keys(providerInputs), target: 'aarch64-apple-darwin', deployment_target: '11.0', local: ['NOTICE']};
+  const cryptoRecipe = {local: ['NOTICE'], license_sha256: hash(copyright), source_targets: {[target]: {license: identity(copyright)}},
     source_builds: {'darwin-arm64-macos11': {minimum_macos: '11.0', target: 'aarch64-apple-darwin'}}};
   const sqlitePath = join(sourceRoot, 'packages/python-local-runtime/native/sqlite-component/source.json');
   const cryptoPath = join(sourceRoot, 'packages/python-local-runtime/native/crypto-component/source.json');

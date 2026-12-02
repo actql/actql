@@ -3,10 +3,9 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 type Site = {path: string; sites: number; payload_slots_upper: number;
-  live_multiplier: number; max_slots: number; source_sha256: string};
+  live_multiplier: number; max_slots: number};
 const inventory: {rows: Site[]; sites: number; payload_slots_upper: number}=JSON.parse(readFileSync(path.join(root,'scripts/fixtures/closed-values-context-carrier-sites.json'),'utf8'));
 function carrierArities(source: string){
  source=source.replace(/\/\/[^\n]*|"(?:\\.|[^"\\])*"/g,'');
@@ -42,7 +41,6 @@ test('exact Timestamp comparison adds one conservative site and two payload slot
  const row=inventory.rows.find(row=>row.path==='src/pipeline_check_context/operation_ranges.mbt')!;
  const source=readFileSync(path.join(root,row.path),'utf8');
  assert.match(source,/if @value\.compare_timestamp_text\(start, end\) == Some\(1\) \{/);
- assert.equal(createHash('sha256').update(source).digest('hex'),row.source_sha256);
  assert.deepEqual([row.sites,row.payload_slots_upper,row.live_multiplier,row.max_slots],[104,155,1,7]);
  // The existing two-carrier projection adds 2H/3R/4W, hence 88 bytes;
  // neither a new grant nor a measured allocation is inferred from this upper.

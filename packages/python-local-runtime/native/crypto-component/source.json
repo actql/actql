@@ -23,36 +23,15 @@
     "header_count": 142,
     "header_census_sha256": "62a552d118f779a2a4f3d278a173ec8edf4c5e2594ddeb556317cedaab69df39"
   },
-  "local": {
-    "component.c": {
-      "bytes": 15261,
-      "sha256": "749adce3a52c6b465b39820b07cc35da2a04fb73d0550eb11e20a6147f1fdd22"
-    },
-    "component.h": {
-      "bytes": 2938,
-      "sha256": "e176c9ee8e9a39e2af3e452ea844a51acbcd1181a6112838b6748277f19d4f9c"
-    },
-    "NOTICE": {
-      "bytes": 368,
-      "sha256": "b9f30cf5ef0cfcd3fc60d7ce9bd7fe65ba8de925629a730df7b3ad2ae364f40a"
-    },
-    "fixtures/conformance.c": {
-      "bytes": 12544,
-      "sha256": "d25087145a1656ebe0be1a2b816d98a3df2925db71ca1799a92e4b8907245176"
-    },
-    "fixtures/library_conformance.c": {
-      "bytes": 9174,
-      "sha256": "6316b8b2083c269e1caaf4aebabf1f6edff0f2352589e70863e2891ee8886877"
-    },
-    "fixtures/allocator_conformance.c": {
-      "bytes": 19652,
-      "sha256": "9858b10fe8b47e1e3c2bfaac6e34023b9ca17c389867a5465980c3174c6e9342"
-    },
-    "component_arena.inc": {
-      "bytes": 5254,
-      "sha256": "bac152cde38087daa2c693502aaa4d4c6c1ffc758ba0a6b370417953148aaee5"
-    }
-  },
+  "local": [
+    "component.c",
+    "component.h",
+    "NOTICE",
+    "fixtures/conformance.c",
+    "fixtures/library_conformance.c",
+    "fixtures/allocator_conformance.c",
+    "component_arena.inc"
+  ],
   "isolation": [
     "hidden static symbols",
     "exported component entry points only",
@@ -130,20 +109,11 @@
   "portable": {
     "arena_bytes": 524288,
     "maximum_plaintext_bytes": 1048576,
-    "local": {
-      "portable_component.c": {
-        "bytes": 14351,
-        "sha256": "ec9367dbf39296950f148ef619686bff02cc99d914a4dcfab51c78af316044fa"
-      },
-      "portable_component.h": {
-        "bytes": 3242,
-        "sha256": "d820f80c53269793d607036a5b68165451aac9d34097dbf63c66e3e8d6d780f3"
-      },
-      "fixtures/portable_component.py": {
-        "bytes": 5177,
-        "sha256": "e495ce1fab2aa9d4be379542ee0310ec9d96057a1ae813d7522e91ed61b1fc62"
-      }
-    },
+    "local": [
+      "portable_component.c",
+      "portable_component.h",
+      "fixtures/portable_component.py"
+    ],
     "darwin-arm64": {
       "library": "libactql_portable_crypto.dylib",
       "minimum_macos": "11.0",

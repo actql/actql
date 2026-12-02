@@ -39,11 +39,14 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   };
   // Synthetic build metadata only. No compiler, binary, Host or component is
   // executed, and this fixture cannot establish ordinary package qualification.
-  const recipe = {target: 'aarch64-apple-darwin', patch: {sha256: 'b'.repeat(64)},
-    required_defines: ['SELECTED'], outputs: {allocator: 'c'.repeat(64)},
+  const darwinBinaries = {'libmoonbitrun.o': {bytes: 3, sha256: 'a'.repeat(64)},
+    'libbacktrace.a': {bytes: 4, sha256: 'f'.repeat(64)}};
+  const recipe = {target: 'aarch64-apple-darwin', patch: {path: 'scoped-read-review.patch'},
+    required_defines: ['SELECTED'], outputs: ['allocator', 'libmoonbitrun.o', 'libbacktrace.a'],
     inputs: [
-      {root: 'moonbit', path: 'lib/libmoonbitrun.o', output: 'libmoonbitrun.o'},
-      {root: 'moonbit', path: 'lib/libbacktrace.a', output: 'libbacktrace.a'},
+      {root: 'provider', path: 'allocator', output: 'allocator'},
+      {root: 'moonbit', path: 'lib/libmoonbitrun.o', output: 'libmoonbitrun.o', ...darwinBinaries['libmoonbitrun.o']},
+      {root: 'moonbit', path: 'lib/libbacktrace.a', output: 'libbacktrace.a', ...darwinBinaries['libbacktrace.a']},
     ],
     source_targets: {'x86_64-unknown-linux-gnu': {
       required_defines: ['SELECTED', '_GNU_SOURCE', 'ACTQL_NATIVE_OWNED_LINUX_PROCESS_DOMAIN', 'ACTQL_NATIVE_LINUX_X64_BUNDLE_ENTRY'],
@@ -59,6 +62,8 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
     inputs.push(await original(path, 'synthetic-not-executable\n'));
   }
   inputs.push(await original(recipePath, JSON.stringify(recipe)));
+  const patch = await original(join(dirname(recipePath), recipe.patch.path), 'synthetic-patch\n');
+  const outputs = {allocator: {bytes: 9, sha256: 'c'.repeat(64)}, ...darwinBinaries};
   const build = join(provider, 'emission/native/release/build/cmd/native_client');
   const binary = await original(join(build, 'native_client.exe'), 'synthetic-not-a-binary');
   const generated = await original(join(build, 'native_client.c'), 'synthetic-generated-C');
@@ -68,12 +73,12 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
     plan_only: false, moon_build_exit: 0, providers: 1, core_modules: 1,
     commands_completed: 1, completed_c_steps: 1, executable: binary, generated_c: generated,
     allocator: {target: recipe.target, recipe_sha256: sha(Buffer.from(JSON.stringify(recipe))),
-      patch_sha256: recipe.patch.sha256, required_defines: recipe.required_defines, outputs: recipe.outputs}};
+      patch_sha256: patch.sha256, required_defines: recipe.required_defines, outputs}};
   if (platform === 'linux-x64-gnu') {
     const selected = recipe.source_targets['x86_64-unknown-linux-gnu'];
     Object.assign(receipt.allocator, {target: 'x86_64-unknown-linux-gnu',
       required_defines: selected.required_defines, required_source_parameters: selected.required_source_parameters,
-      outputs: {...recipe.outputs, 'libmoonbitrun.o': selected.binary_inputs['lib/libmoonbitrun.o'],
+      outputs: {...outputs, 'libmoonbitrun.o': selected.binary_inputs['lib/libmoonbitrun.o'],
         'libbacktrace.a': selected.binary_inputs['lib/libbacktrace.a']}});
     const control = {kind: 'private-native-client-stock-file-control', target: 'linux-x64', stockFileControlBytes: 4096};
     const controlRecipe = await original(join(repository, 'src/cmd/native_client/stock_file_control.linux-x64.json'), JSON.stringify(control));

@@ -59,29 +59,24 @@
   "copy_before_patch": [
     {
       "source": "owned_heap.rs",
-      "target": "crates/c-api/artifact/src/actql_owned_heap.rs",
-      "sha256": "3ae5a364d27e85243612d626dc84d9aafbfe39428f97a6fa66fa7efb99149e36"
+      "target": "crates/c-api/artifact/src/actql_owned_heap.rs"
     },
     {
       "source": "owned_abi.rs",
-      "target": "crates/c-api/artifact/src/actql_owned_abi.rs",
-      "sha256": "85565e5b482b15c4c2f177b342db4d64d815b5ce767ae31f77b397326df9f325"
+      "target": "crates/c-api/artifact/src/actql_owned_abi.rs"
     },
     {
       "source": "owned_build.rs",
-      "target": "crates/c-api/artifact/actql_owned_build.rs",
-      "sha256": "a3d1aca92300578d7875b3a621a86055e82c5fc5e8d80843591e0d6d4d43a2dd"
+      "target": "crates/c-api/artifact/actql_owned_build.rs"
     },
     {
       "source": "owned_handler_thread.rs",
-      "target": "crates/wasmtime/src/runtime/vm/sys/unix/actql_owned_handler_thread.rs",
-      "sha256": "89e52a0f2ec2fb0f943306ccf810f6935304f41e1f89f816c2361418160e1309"
+      "target": "crates/wasmtime/src/runtime/vm/sys/unix/actql_owned_handler_thread.rs"
     }
   ],
   "upstream_minimum_rust_version": "1.88.0",
   "selected_rust_toolchain": {
-    "file": "builder-toolchain.json",
-    "sha256": "216e63ef2a39195f95ccd0c43778430cab8f34896851c256f88dcaf26b6bda77"
+    "file": "builder-toolchain.json"
   },
   "selected_macos_sdk": null,
   "proposed_features": [
@@ -143,50 +138,17 @@
   "original_default_feature_source_sha256": "bf42afe2a1cd512c7457ca36c75adb3394182bc0c13a08bb6b2c6b4638c138e6",
   "native_symbol_verification_executed": false,
   "provider_source_inputs": [
-    {
-      "source": "owned_capacity.c",
-      "sha256": "c27e32ed68d87bc9d660205a8f9b2923b5b934800d91779666d8b6065e1c7c9b"
-    },
-    {
-      "source": "owned_capacity.h",
-      "sha256": "0444df0c78d0fda6a23ffeb29f4b9e38f531cfc8fc758ea1e328b7819f85f149"
-    },
-    {
-      "source": "owned_image.c",
-      "sha256": "5dd1b8a7019f3a516ed881d0106c85bdccbbded3569b49dda6ec4280d21de979"
-    },
-    {
-      "source": "owned_region.h",
-      "sha256": "62a647e791f554801d05379d64ceaebc94af78b2ec2dc4cb368fa52447ce30e5"
-    },
-    {
-      "source": "owned_region.inc",
-      "sha256": "6900203c7d7ec0a9f7515d9cda8355b1edaad545417451f494f49ce94cfdbe70"
-    },
-    {
-      "source": "owned_domain_borrow.h",
-      "sha256": "51a183ccb9f9de945a608b5b9241ffa7ef3f62513e8ca8426e29188b29157480"
-    },
-    {
-      "source": "owned_domain_borrow.inc",
-      "sha256": "e3914075758a265d18c3a6b075053d2fe31a3f35ee8cc8aee0548493ab814373"
-    },
-    {
-      "source": "owned_domain_growth.inc",
-      "sha256": "c743974199c77ea78c91126ee8e63b69a81c0f0cb8beb0f3917e8a82929dcace"
-    },
-    {
-      "source": "owned_thread.h",
-      "sha256": "9cc6dfb81529954e07267e0ae0c14f89cc8a2648252b6ac498bf0f0ed6b37bdd"
-    },
-    {
-      "source": "owned_thread.inc",
-      "sha256": "77b12a17b88ce0a671f0b3caef673c93e5e2ad0bc404f890a7bdffdc001651b3"
-    },
-    {
-      "source": "owned_rust_heap.inc",
-      "sha256": "33327174bf97fa79e34f6a7c8d3a5a5db1aa37877d8e55965a9ca4921e584fcf"
-    }
+    "owned_capacity.c",
+    "owned_capacity.h",
+    "owned_image.c",
+    "owned_region.h",
+    "owned_region.inc",
+    "owned_domain_borrow.h",
+    "owned_domain_borrow.inc",
+    "owned_domain_growth.inc",
+    "owned_thread.h",
+    "owned_thread.inc",
+    "owned_rust_heap.inc"
   ],
   "native_provider_link": {
     "kind": "dynamic-original-provider",
@@ -198,7 +160,6 @@
     "installed_acceptance": false
   },
   "thread_preparation": {
-    "source": "thread-source.json",
-    "sha256": "767b0c4dc9db08c3b4f9d7453031a4c554d3c657e0efa0fb97adff49ee368b00"
+    "source": "thread-source.json"
   }
 }

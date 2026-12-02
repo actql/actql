@@ -8,9 +8,7 @@
   "Engine_executed": false,
   "runtime_build_executed": false,
   "patch": {
-    "path": "wasmtime-owned-thread-review.patch",
-    "bytes": 5444,
-    "sha256": "9837922c8e195d8bb51c4fe2f33f20ef655f54fab1306123d15a41ad411e3933"
+    "path": "wasmtime-owned-thread-review.patch"
   },
   "inputs": [
     {
@@ -31,23 +29,12 @@
   ],
   "copy": {
     "source": "owned_handler_thread.rs",
-    "target": "crates/wasmtime/src/runtime/vm/sys/unix/actql_owned_handler_thread.rs",
-    "bytes": 10194,
-    "sha256": "89e52a0f2ec2fb0f943306ccf810f6935304f41e1f89f816c2361418160e1309"
+    "target": "crates/wasmtime/src/runtime/vm/sys/unix/actql_owned_handler_thread.rs"
   },
-  "outputs": {
-    "crates/wasmtime/src/runtime/vm/sys/unix/machports.rs": {
-      "bytes": 23514,
-      "sha256": "98d8e845d5e8b701590cdf84b9bfcf29531beedc0f136ecb812ce1bfe27ff6aa"
-    },
-    "crates/wasmtime/src/runtime/vm/sys/unix/traphandlers.rs": {
-      "bytes": 2249,
-      "sha256": "41c799d8dac0390a17ff87b1b7ef36304511d784637ba1fe0c990c048d0f7dd9"
-    },
-    "crates/wasmtime/src/runtime/vm/traphandlers/signals.rs": {
-      "bytes": 2818,
-      "sha256": "6c0a284dd641f239d1ee3c4587f5bfae9153544cca4a46353ac754c61bf327f0"
-    }
-  },
+  "outputs": [
+    "crates/wasmtime/src/runtime/vm/sys/unix/machports.rs",
+    "crates/wasmtime/src/runtime/vm/sys/unix/traphandlers.rs",
+    "crates/wasmtime/src/runtime/vm/traphandlers/signals.rs"
+  ],
   "retirement": "Existing process/runtime handler lifetime only. Engine close cannot acknowledge global handler, Rust static mutex or holding retirement. Missing original process supplier stays refused."
 }

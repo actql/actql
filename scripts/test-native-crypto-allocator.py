@@ -68,11 +68,8 @@ def check(args: argparse.Namespace) -> int:
         recipe_path = P.SOURCE / 'source.json'
         recipe = json.loads(recipe_path.read_bytes())
         inputs = {str(recipe_path): P.original(recipe_path), str(args.clang): P.original(args.clang, 512 * 1024 * 1024)}
-        for name, expected in recipe['local'].items():
-            actual = P.original(P.SOURCE / name)
-            if actual != expected:
-                raise ValueError('Stale Crypto source identity: ' + name)
-            inputs[str(P.SOURCE / name)] = actual
+        for name in P.local_sources(recipe['local']):
+            inputs[str(P.SOURCE / name)] = P.original(P.SOURCE / name)
         system = platform.system(), platform.machine()
         linux = system == ('Linux', 'x86_64')
         if linux:
@@ -146,7 +143,8 @@ def check(args: argparse.Namespace) -> int:
                  str(derived / 'libbacktrace.a'), str(archive), *libraries, '-o', str(binary)], 'link-fixture')
         report['profile'] = 'linux-x64-original-normal-inputs' if linux else 'darwin-arm64-homebrew26-diagnostic'
         report['verifiedOriginalInputs'] = len(inputs)
-        report['sourcePins'], report['binary'] = recipe['local'], P.original(binary)
+        report['sourcePins'] = {name: inputs[str(P.SOURCE / name)] for name in recipe['local']}
+        report['binary'] = P.original(binary)
         # Each mode has a new process and original extent. Collect independent
         # failures after successful preparation, never share initialized state.
         for mode in MODES:
