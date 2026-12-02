@@ -5,7 +5,7 @@
 pub fn[E] prepare_local_node_values_sdk_success(
   delivery : LocalNodeValuesSDKDelivery,
   payload : LocalNodeValuesSDKPayload,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -20,13 +20,13 @@ pub fn[E] prepare_local_node_values_sdk_success(
   LocalSDKDeliveryTerminalIssue[E],
 ] {
   let encoder = payload.encoding
-  guard encoder.terminal is None && delivery.stopped is None else {
+  let first = delivery.progress.first
+  guard delivery.progress.can_prepare_payload_terminal() &&
+    encoder.terminal is None else {
     return Err(UnresolvedOriginal)
   }
   let head_namespace = @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE
-  let head_key = @publication.publication_contract_identity(
-    delivery.first.attempt,
-  )
+  let head_key = @publication.publication_contract_identity(first.attempt)
   let mut observed_head : @host.ClientJournalPhysicalRow? = None
   let read_current = (namespace_name, key, extent) => {
     let found = read(namespace_name, key, extent)
@@ -58,6 +58,9 @@ pub fn[E] prepare_local_node_values_sdk_success(
     record,
     Succeeded,
   )
+  guard delivery.progress.retain_payload_terminal(terminal) else {
+    return Err(ChangedOriginal)
+  }
   let mutations = terminal.storage_mutations_from_store(
     (namespace_name, key) => {
       if namespace_name == head_namespace && key == head_key {
@@ -80,7 +83,7 @@ pub fn[E] observe_local_node_values_sdk_terminal(
   delivery : LocalNodeValuesSDKDelivery,
   payload : LocalNodeValuesSDKPayload,
   terminal : LocalSDKDeliveryTerminal,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -90,8 +93,9 @@ pub fn[E] observe_local_node_values_sdk_terminal(
   current : () -> Result[Unit, E],
   custody_lost : E,
 ) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]] {
-  guard physical_equal(delivery.first, terminal.first) &&
-    payload.encoding.terminal is Some(original) &&
+  guard delivery.progress.payload_encoding() is Some(encoding) &&
+    physical_equal(encoding, payload.encoding) &&
+    delivery.progress.payload_terminal() is Some(original) &&
     physical_equal(terminal, original) else {
     return Err(ChangedOriginal)
   }
@@ -126,7 +130,7 @@ pub fn[E] observe_local_node_values_sdk_terminal(
 pub fn local_node_values_sdk_success_receipt(
   terminal : LocalSDKDeliveryTerminal,
 ) -> @publication.PublicationContract? {
-  terminal.receipt
+  terminal.proposal.receipt
 }
 
 ///|
@@ -146,13 +150,13 @@ pub fn[E] prepare_local_node_values_sdk_failure(
   (LocalSDKDeliveryTerminal, Array[@host.ClientJournalPhysicalMutation]),
   LocalSDKDeliveryTerminalIssue[E],
 ] {
-  let first = delivery.first
-  guard first.first_phase is CommittedFirstDelivery && delivery.stopped is None else {
+  let first = delivery.progress.first
+  guard delivery.progress.can_prepare_payload_terminal() else {
     return Err(UnresolvedOriginal)
   }
-  let encoder = match (delivery.payload_origin, payload) {
+  let encoder = match (delivery.progress.payload_encoding(), payload) {
     (None, None) if observation is @publication.NoOffer => None
-    (Some(expected), Some(held)) if physical_equal(expected, held) &&
+    (Some(expected), Some(held)) if physical_equal(expected, held.encoding) &&
       held.encoding.terminal is None => Some(held.encoding)
     _ => return Err(ChangedOriginal)
   }
@@ -226,9 +230,11 @@ pub fn[E] prepare_local_node_values_sdk_failure(
     Failed
   }
   let terminal = sdk_delivery_terminal(first, None, record, disposition)
-  delivery.stopped = Some(terminal)
   if encoder is Some(original) {
     original.terminal = Some(terminal)
+  }
+  guard delivery.progress.retain_payload_terminal(terminal) else {
+    return Err(ChangedOriginal)
   }
   let rows = terminal.storage_mutations_from_store(
     (namespace_name, key) => {
@@ -253,9 +259,9 @@ pub fn[E] observe_local_node_values_sdk_failure(
   current : () -> Result[Unit, E],
   custody_lost : E,
 ) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]] {
-  guard delivery.stopped is Some(original) &&
+  guard delivery.progress.payload_terminal() is Some(original) &&
     physical_equal(terminal, original) &&
-    physical_equal(terminal.first, delivery.first) &&
+    physical_equal(terminal.first, delivery.progress.first) &&
     terminal.disposition != Succeeded else {
     return Err(ChangedOriginal)
   }

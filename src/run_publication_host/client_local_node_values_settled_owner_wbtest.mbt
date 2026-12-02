@@ -124,4 +124,78 @@ fn verify_node_values_settled_control(
     )
     is Err("foreign"),
   )
+  selected[selected.length() - 1] = (owner_key.namespace_name, owner)
+  selected[3] = ("client_submitted_intents", ready)
+  let (record, _, _) = decode_client_run_journal_row_with_observation_originals(
+    run.body,
+  ).unwrap()
+  let candidate : Result[
+    ClientCancellationJournalAppendPlan[ClientJournalPhysicalRow],
+    ClientCancellationJournalOperationIssue[String],
+  ] = prepare_client_cancellation_journal_append(
+    record.request,
+    @publication.run_definition_namespace(record.definition).unwrap(),
+    "first-original-cancel",
+    2,
+    1024,
+    record.publication_binding,
+    () => Ok((0, 0L)),
+    () => Ok(Some(run)),
+    _ => cancellation_operation_facts(record, run.revision),
+    _ => Ok(None),
+    _ => Ok(false),
+    () => true,
+  )
+  let cancelled = candidate.unwrap()
+  guard cancelled is AppendCancellation(plan) else {
+    fail("Expected an accepted cancellation")
+  }
+  let (before, policy, observation) = decode_client_run_journal_row_with_observation_originals(
+    run.body,
+  ).unwrap()
+  let cancellations = cancellation_append_physical_mutations(
+    plan,
+    run,
+    before,
+    policy,
+    observation,
+    (_, _, _) => Ok(()),
+  ).unwrap()
+  assert_eq(cancellations.length(), 4)
+  selected[1] = (
+    "client_runs",
+    { ..run, revision: 3L, body: cancellations[0].body, },
+  )
+  selected.push(
+    (
+      "client_cancellations",
+      inventory_row(cancellations[1].target.key, cancellations[1].body),
+    ),
+  )
+  fn observe_cancelled() {
+    read_client_local_node_values_settled_owner(
+      claim,
+      execution,
+      snapshot(),
+      read,
+      "foreign",
+      fund_run=Some(_ => Ok(())),
+      fund_encode=Some((_, _, _) => Ok(())),
+    )
+  }
+  assert_true(observe_cancelled() is Err("foreign"))
+  selected.push(
+    (
+      "client_cancel_originals",
+      inventory_row(cancellations[2].target.key, cancellations[2].body),
+    ),
+  )
+  let original_stop = observe_cancelled().unwrap()
+  assert_true(original_stop.advance)
+  assert_eq(original_stop.run.revision, 3L)
+  selected[1] = (
+    "client_runs",
+    { ..run, revision: 4L, body: cancellations[0].body, },
+  )
+  assert_true(observe_cancelled() is Err("foreign"))
 }

@@ -242,3 +242,86 @@ test "READ aggregate work is wide independently of its bounded row frame" {
   abort_request_preparation_after_cleanup(owner).unwrap()
   assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
 }
+
+///|
+test "Canonical READ keeps paid constructor charges and returns subsequent scratch" {
+  let input = [79]
+  let owner = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    client_local_resource_policy(),
+  ).unwrap()
+  let first = @resources.ledger_usage(owner.ledger)
+  reserve_request_result_read_metadata(owner, input, 128).unwrap()
+  let observed = @resources.ledger_usage(owner.ledger)
+  assert_true(
+    observed.reserved_execution_bytes > first.reserved_execution_bytes,
+  )
+  finish_request_result_metadata(owner, input, retain=true).unwrap()
+  assert_eq(@resources.ledger_usage(owner.ledger), observed)
+  let window = reserve_request_result_read(owner, input, 65536, 64, 8, 64, 64).unwrap()
+  begin_request_result_read_wire(owner, input, 64L, 1, preserve_window=true).unwrap()
+  reserve_request_result_read_metadata(owner, input, 32).unwrap()
+  finish_request_result_metadata(owner, input, retain=true).unwrap()
+  let base = @resources.ledger_usage(owner.ledger)
+  reserve_request_result_read_metadata(owner, input, 64).unwrap()
+  assert_true(
+    @resources.ledger_usage(owner.ledger).reserved_execution_bytes >
+    base.reserved_execution_bytes,
+  )
+  finish_request_result_metadata(owner, input).unwrap()
+  let returned = @resources.ledger_usage(owner.ledger)
+  assert_eq(returned.reserved_retention_bytes, base.reserved_retention_bytes)
+  assert_eq(returned.reserved_execution_bytes, base.reserved_execution_bytes)
+  assert_eq(
+    grow_request_result_read_frame(owner, input, 64).unwrap(),
+    (64, window),
+  )
+  assert_eq(
+    read_wire_test_scan(owner, input, "{\"n\":1}").unwrap(),
+    (64, window),
+  )
+  abort_request_preparation_after_cleanup(owner).unwrap()
+  assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
+}
+
+///|
+test "Journal row construction holds each quote on its original Request until return" {
+  let input = [1]
+  let policy = client_local_resource_policy()
+  let owner = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    policy,
+  ).unwrap()
+  let start = @resources.ledger_usage(owner.ledger)
+  assert_true(
+    reserve_request_journal_row_construction(owner, [1], 100, 16, 2)
+    is Err(ForeignOriginal),
+  )
+  assert_true(
+    reserve_request_journal_row_construction(owner, input, 100, 0, 2)
+    is Err(Policy),
+  )
+  assert_eq(@resources.ledger_usage(owner.ledger), start)
+  reserve_request_journal_row_construction(owner, input, 100, 16, 2).unwrap()
+  let first = @resources.ledger_usage(owner.ledger)
+  let amount = first.reserved_execution_bytes - start.reserved_execution_bytes
+  assert_true(amount > 100L)
+  reserve_request_journal_row_construction(owner, input, 100, 16, 2).unwrap()
+  let second = @resources.ledger_usage(owner.ledger)
+  assert_eq(
+    second.reserved_execution_bytes - first.reserved_execution_bytes,
+    amount,
+  )
+  assert_eq(
+    second.reserved_retention_bytes - first.reserved_retention_bytes,
+    amount,
+  )
+  finish_request_result_metadata(owner, input).unwrap()
+  let returned = @resources.ledger_usage(owner.ledger)
+  assert_eq(returned.reserved_execution_bytes, start.reserved_execution_bytes)
+  assert_eq(returned.reserved_retention_bytes, start.reserved_retention_bytes)
+  assert_eq(returned.live_reservations, start.live_reservations)
+  abort_request_preparation_after_cleanup(owner).unwrap()
+}

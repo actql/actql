@@ -8,6 +8,8 @@ import {captureOriginalLocalExecutionOwner} from '../store-local/prepared-public
 import type {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
 import {matchesNodeValuesFirstWritePlan, type AcceptedNodeValuesFirstWrite,
   type NodeValuesPublicationBinding} from './client-values-first-write.mjs';
+import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import {observeNodeModelWaitingDecision} from './model-checkpoint-waiting-journal.mjs';
 
 type Store = Pick<ReturnType<typeof bindLocalSqliteStore>, 'readStamped' | 'writeStamped'>;
 type Rows = Parameters<Parameters<Store['readStamped']>[0]>[0];
@@ -51,9 +53,11 @@ type StopCauses = Omit<RunCancellationFacts, 'publicationCommitted' |
   'physicalStopConfirmed' | 'cleanupConfirmed' | 'revisionUnchanged'> &
   Readonly<{failureObserved: boolean}>;
 type PhysicalExecution = Parameters<typeof settleOriginalDispatchExecution>[1];
+type WaitingCheckpoint = Parameters<typeof observeNodeModelWaitingDecision>[0];
 type StopStatus = 'observed';
 type StopExecutionBinding = (execution: PhysicalExecution) =>
-  (settled: object, causes: StopCauses) => Promise<StopStatus>;
+  (settled: object, outcome: Readonly<{causes: StopCauses}> |
+    Readonly<{checkpoint: WaitingCheckpoint}>) => Promise<StopStatus>;
 type Publisher = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
 type ObservePublication = (ref: Ref) => boolean | Promise<boolean>;
 declare const settledStopBrand: unique symbol;
@@ -78,6 +82,7 @@ export function borrowNodeValuesSettledStop(stop: NodeValuesSettledStop, ref: Re
 type Input = Readonly<{
   accepted: AcceptedNodeValuesFirstWrite;
   requested: object;
+  facts: NodeValuesJournal['facts'];
   referenceWire: string;
   ref: Ref;
   current(): boolean;
@@ -161,8 +166,9 @@ export function installNodeValuesDispatchReservation(moon: unknown, store: Store
   };
 }
 
-type PhysicalClaimInput = Pick<Input, 'requested' | 'referenceWire' | 'current' |
-  'selectPublicationBinding' | 'fundBody' | 'fundSubmission' | 'fundDecode' | 'fundEncode' | 'settle'>;
+type PhysicalClaimInput = Pick<Input, 'requested' | 'facts' | 'referenceWire' | 'current' |
+  'selectPublicationBinding' | 'fundBody' | 'fundSubmission' | 'fundDecode' | 'fundEncode' | 'settle'> &
+  Readonly<{observePublication?: (ref: Ref) => boolean | Promise<boolean>}>;
 
 type PhysicalEntry<Output> = Readonly<{kind: 'entered'; output: Output}> |
   Readonly<{kind: 'not_entered'}>;
@@ -172,7 +178,7 @@ type PhysicalEntry<Output> = Readonly<{kind: 'entered'; output: Output}> |
 export function bindNodeValuesDispatch(
   reserve: ReturnType<typeof installNodeValuesDispatchReservation>,
   claim: ReturnType<typeof installNodeValuesPhysicalClaim>,
-  input: Input,
+  input: Input & Pick<PhysicalClaimInput, 'observePublication'>,
   stopCauses: (failureObserved: boolean) => Omit<StopCauses, 'failureObserved'>,
 ) {
   let reservation: Reserved | undefined;
@@ -195,8 +201,10 @@ export function bindNodeValuesDispatch(
       reservation = undefined;
       return claim(original, input, bindStop => (execution: PhysicalExecution) => {
         const observe = bindStop(execution);
-        return (receipt: object, failureObserved: boolean) =>
-          observe(receipt, Object.freeze({...stopCauses(failureObserved), failureObserved}));
+        return (receipt: object, failureObserved: boolean, checkpoint?: WaitingCheckpoint) =>
+          observe(receipt, checkpoint === undefined
+            ? {causes: Object.freeze({...stopCauses(failureObserved), failureObserved})}
+            : {checkpoint});
       });
     },
   });
@@ -262,7 +270,7 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
       if (bound) throw new Error('ClientRunStopOriginalAlreadyBound');
       bound = true;
       let observing = false;
-      return async (settled, causes) => {
+      return async (settled, outcome) => {
         if (!matchesSettledDispatchExecution(settled, execution)) {
           throw new Error('ClientRunStopCleanupOriginalUnavailable');
         }
@@ -271,11 +279,25 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
         try {
           assertSameOwner();
           observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-          const publicationCommitted = await confirmPublication(reservation.ref);
+          if ('checkpoint' in outcome) {
+            // Confirm the original waiting state after physical cleanup.
+            if (current() !== true) throw denied();
+            const waiting = observeNodeModelWaitingDecision(outcome.checkpoint, {
+              facts: input.facts, request: requested, definition: reservation.definition,
+            });
+            if (waiting === undefined || current() !== true) {
+              throw new Error('InstalledInferWaitingNotCommitted');
+            }
+            assertSameOwner();
+            observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+            return 'observed';
+          }
+          const {causes} = outcome;
+          const publicationCommitted = await (input.observePublication ?? confirmPublication)(reservation.ref);
           observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-          // Completion of this successful Values route uses both the actual
-          // cleanup receipt and the committed result of this original Run.
-          if (!publicationCommitted && !causes.failureObserved && !causes.cancellationRequested) throw denied();
+          // A physical stop is settled independently of publication. The
+          // state observer still checks the actual committed Result or its
+          // absence before disclosing the corresponding outcome.
           if (input.settle === undefined) {
             observeClaim();
           } else {

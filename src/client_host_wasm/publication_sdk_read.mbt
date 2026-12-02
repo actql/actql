@@ -13,6 +13,7 @@ pub fn prepare_publication_sdk_read_delivery_storage(
   input : Int,
   run : Int,
   current_configuration : Int,
+  observed_at_ms : Int64,
   maximum_scopes : Int64,
 ) -> Int {
   produce_sdk_read_operation(
@@ -22,6 +23,7 @@ pub fn prepare_publication_sdk_read_delivery_storage(
     run,
     current_configuration,
     DeliveryStorage,
+    observed_at_ms,
     maximum_scopes~,
   )
 }
@@ -34,6 +36,7 @@ pub fn produce_publication_sdk_delivery_lookup(
   input : Int,
   run : Int,
   current_configuration : Int,
+  observed_at_ms : Int64,
 ) -> Int {
   produce_sdk_read_operation(
     nonce,
@@ -42,6 +45,7 @@ pub fn produce_publication_sdk_delivery_lookup(
     run,
     current_configuration,
     DeliveryLookup,
+    observed_at_ms,
   )
 }
 
@@ -53,6 +57,7 @@ fn produce_sdk_read_operation(
   run : Int,
   current_configuration : Int,
   kind : SDKReadExport,
+  observed_at_ms : Int64,
   maximum_scopes? : Int64 = 0L,
 ) -> Int {
   guard selected(nonce) is Some(value) &&
@@ -112,7 +117,8 @@ fn produce_sdk_read_operation(
       (context, read) => {
         let request = match
           begin_sdk_read_request(
-            value, record, context, projection, slot, physical, handle,
+            value, record, context, projection, slot, physical, handle, observed_at_ms,
+            kind,
           ) {
           Err(code) => return Err(code)
           Ok(request) => request
@@ -151,7 +157,8 @@ fn produce_sdk_read_operation(
       return 0
     }
     begin_sdk_read_request(
-      value, record, context, projection, slot, physical, handle,
+      value, record, context, projection, slot, physical, handle, observed_at_ms,
+      kind,
     ).map(request => (context, request))
   }
   let (context, (attempt_id, observed_at)) = match prepared {
@@ -226,6 +233,10 @@ fn produce_sdk_read_operation(
         Err(_) => return -32
       }
       let rows = @local_run.sdk_read_delivery_installation_mutations(first)
+      if record.sdk_saved_driver is Some(driver) &&
+        !driver.retain_first_delivery(first) {
+        return -33
+      }
       let saved_journal = if record.sdk_payload_record is Some(_) {
         saved_delivery_journal_reader(value, current)
       } else {
@@ -260,7 +271,9 @@ fn produce_sdk_read_operation(
         Err(code) => return code
         Ok(serial) if serial > 0L => {
           record.sdk_delivery_write = (serial, saved_journal)
-          record.sdk_delivery_first = Some(first)
+          if record.sdk_saved_driver is None {
+            record.sdk_delivery_first = Some(first)
+          }
           record.produced = true
           return 0
         }
@@ -323,6 +336,8 @@ fn begin_sdk_read_request(
   slot : @buffers.BufferSlot,
   physical : Int,
   handle : Int,
+  observed_at_ms : Int64,
+  kind : SDKReadExport,
 ) -> Result[(String, String), Int] {
   guard !record.invoked && !record.pending && !record.produced else {
     return Err(-33)
@@ -332,17 +347,42 @@ fn begin_sdk_read_request(
   }
   record.projection = Some(projection)
   record.invoked = true
-  let borrow = match
-    @buffers.borrow_filled_payload_input(value.pool, slot, () => {
-      physical_reader_stop(physical, handle) == 0
-    }) {
-    Ok(borrow) => borrow
-    Err(issue) => return Err(issue_code(issue))
-  }
-  record.state_borrow = Some(borrow)
-  let request = match admit_sdk_read_request(value, record, borrow.slot) {
-    Ok(request) => request
-    Err(code) => return Err(code)
+  let request = if value.publications.get(record.publication) is None {
+    let expected : @local_run.LocalSavedReadOperation = match kind {
+      DeliveryStorage => ReadResult
+      DeliveryLookup => ObserveDeliveryAttempt
+    }
+    guard saved_sdk_read_driver(value, record, slot) is Some(driver) else {
+      return Err(-30)
+    }
+    let original = driver.request()
+    guard original.operation == expected else { return Err(-30) }
+    if kind is DeliveryStorage {
+      guard driver.begin_delivery() else { return Err(-33) }
+      record.sdk_saved_driver = Some(driver)
+    }
+    let request = {
+      result_name: original.result_name,
+      format: original.format,
+      attempt_id: original.attempt_id,
+      observed_at_ms,
+    }
+    record.sdk_read_request = Some((slot, request))
+    request
+  } else {
+    guard observed_at_ms == 0L else { return Err(-30) }
+    let borrow = match
+      @buffers.borrow_filled_payload_input(value.pool, slot, () => {
+        physical_reader_stop(physical, handle) == 0
+      }) {
+      Ok(borrow) => borrow
+      Err(issue) => return Err(issue_code(issue))
+    }
+    record.state_borrow = Some(borrow)
+    match admit_sdk_read_request(value, record, borrow.slot) {
+      Ok(request) => request
+      Err(code) => return Err(code)
+    }
   }
   guard request.result_name == context.result_name &&
     request.format == context.format &&
@@ -399,9 +439,12 @@ fn sdk_saved_delivery_writer_context(
         physical_equal(saved, actual_saved) else {
         return Err(-41)
       }
-      saved_result_read_current(value, parent, current, saved.result_name).map(_ => {
-        true
-      })
+      saved_result_read_current(
+        value,
+        parent,
+        current,
+        saved.request.result_name,
+      ).map(_ => true)
     }),
   )
 }
@@ -420,12 +463,11 @@ pub fn validate_publication_sdk_read_delivery_storage(
     value.commit_exports.get(handle) is Some(first) &&
     first.projection == Some(SDKReadDeliveryStorage(input, run)) &&
     value.copies.get(input) is Some((input_slot, _)) &&
-    first.state_borrow is Some(borrow) &&
-    physical_equal(borrow.slot, input_slot) &&
+    sdk_read_request_slot(value, first, input_slot) &&
     !first.pending &&
     first.produced &&
     !first.output_closed &&
-    first.sdk_delivery_first is Some(prepared) else {
+    sdk_first_delivery(first) is Some(prepared) else {
     return -33
   }
   let (serial, saved_journal) = first.sdk_delivery_write
@@ -499,11 +541,10 @@ pub fn observe_publication_sdk_first_commit(
     value.commit_exports.get(handle) is Some(first) &&
     first.projection == Some(SDKReadDeliveryStorage(input, run)) &&
     value.copies.get(input) is Some((input_slot, _)) &&
-    first.state_borrow is Some(borrow) &&
-    physical_equal(borrow.slot, input_slot) &&
+    sdk_read_request_slot(value, first, input_slot) &&
     first.produced &&
     first.output_closed &&
-    first.sdk_delivery_first is Some(prepared) else {
+    sdk_first_delivery(first) is Some(prepared) else {
     return -33
   }
   if value.closing || value.runtime_closing || first.closing || first.pending {

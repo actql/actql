@@ -106,7 +106,7 @@ it does not verify arbitrary providers from their names or self-declarations.
 
 ## Reproduction and audit
 
-Set up the repository's pinned MoonBit toolchain using `node scripts/setup-moonbit.mjs`
+Set up the repository's pinned MoonBit toolchain using `node --experimental-strip-types scripts/setup-moonbit.mts`
 and put its bin directory on PATH. Install the existing Lean pin in `lean-toolchain`.
 CI uses `setup-lean.mjs` with a pinned Linux release archive SHA-256.
 

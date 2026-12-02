@@ -4072,18 +4072,19 @@ attempt lookup carries no reservation and uses the original read-only path.
 
 ### Saved Run observations and Result reads
 
-An incremental Saved read admits the immutable original material in the
-first physical Read. Its bounded planning turns consume only that admitted
-data between scheduler yields, with no SQLite reader or file loan. The
-selected submission projection reports planning progress as 1 and readiness
-for current acceptance as 2. Before the projection can supply coordinates,
-a fresh physical Read checks the original Run control, current installation
-and Result access. Saved payload exports check the selected Run generation and
-full original body. The point observer also compares full bodies when the closed
-source read cannot supply the observation. The operation, settings, deadline and
-payload generation remain current at the transfer and public return boundaries. Small payloads retain the
-single bounded physical chunk whose digest was verified. Larger payloads keep
-the existing bounded reader and final digest checks.
+The Saved Read advances from the original Run reference under one Common
+parent. Its first physical Read supplies immutable original material.
+Progress 1 permits a bounded planning turn after that Read returns. A
+currentless turn consumes only the admitted material and reports 2 when a
+physical Read is needed again. When planning completes during the first Read,
+the same Read verifies the Run, installation and Result access and acquires
+the descriptor child. After a yield, the next physical Read makes those checks
+against its own original observation. If the descriptor transfer fails after
+child acquisition, closing the same parent retires the child. An explicit
+delivery lookup uses the same planning operation without acquiring a
+descriptor child. Small payloads retain the single bounded physical chunk
+whose digest was verified. Larger payloads keep the bounded reader and final
+digest checks.
 
 Ordinary delivery uses the retained publication view, schema, finite policy,
 grant and attempt. Each physical delivery Read observes the original Run
@@ -4107,23 +4108,32 @@ publication contract reads in the initial export. Common binds the new
 holder inside that Read. The Host prohibits effects and checks the original
 physical observations before returning from the export.
 
-The original metadata planner yields before its final protected read.
-The descriptor export compares the exact Run and public index in the same
+The protected descriptor step compares the exact Run and public index in the same
 SQLite statement that selects the Sealed record and allocation. MoonBit
 finishes admission of the planned Result on that original Reader before
 interpreting the payload rows. An explicit attempt lookup finishes admission
 without borrowing a payload. The ordinary Result path exposes one bounded
-descriptor window through `actql_payload_record_read_saved_descriptor`.
+descriptor window through `actql_submission_advance_saved_read`.
 Its 72-byte little-endian header contains the signed 64-bit Store generation,
 the 32-bit canonical record extent, two one-byte routing ordinals, the signed
 64-bit deadline in Unix milliseconds, and five unsigned 64-bit file facts
 (file device, inode and size, then allocation device and inode). Five
 unsigned 16-bit field lengths follow. The exact admitted record bytes and
 the object name, digest, material CID, Store authority CID and allocation
-name follow the header in that order. The Host checks the
+name follow the header in that order. A trailing unsigned 32-bit word
+identifies the descriptor child tied to the Read's parent. The Host checks the
 reservation and opens the original directory and payload on that same
 synchronous Reader before any yield. Each later stage observes the
 originals required by its own boundary.
+
+The Saved Read input carries the original Run reference, result name,
+format, attempt ID and operation. The first delivery write and an explicit
+attempt lookup borrow that same input from the Saved parent. The Host
+samples the original clock at the existing delivery or lookup boundary and
+supplies it to the corresponding export as Unix milliseconds. Common
+keeps the first delivery, encoder and terminal proposal with the same
+parent. Acknowledgment still comes from the corresponding original
+Publication commit and physical return.
 
 The physical Read that reaches verified EOF also supplies the original
 Saved reader evidence. A payload within one bounded chunk reaches EOF
@@ -4621,6 +4631,11 @@ without retrieving BLOB values. Core supplies that space or takes a smaller
 ordered prefix within the same invocation. One subsequent phase uses only
 dependencies derived from contracts that Core has already admitted. The Host
 never interprets a contract or discovers dependencies from its contents.
+For an ordered pair, Common can request the prepaid transfer when the
+complete upper bound fits the response envelope. The physical Reader checks
+its remaining copy budget and either supplies each body from its first
+indexed observation or declines before any query. Only Common can then
+select a geometry observation of the same targets.
 An eligible guest can ask the existing current operation import about
 optional unchanged-reader proof
 support using ticket zero, which cannot name a loan. Result 1 opts in. Result 0

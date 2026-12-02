@@ -41,6 +41,23 @@ pub fn client_select_node_values_publication_binding(
 }
 
 ///|
+#export_name("clientPrepareNodeModelFirstWriteMaterials")
+pub fn client_prepare_node_model_first_write_materials(
+  owner : @client_local_host.ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  material : @publication_host.ClientCapturedInferRunMaterials,
+  current : () -> Bool,
+) -> Result[
+  @publication_host.ClientLocalNodeInferFirstWriteMaterials,
+  @publication_host.ClientJournalEncodingIssue,
+] {
+  @client_local_host.prepare_installed_node_infer_journal_materials(
+    owner, prepared, request, material, current,
+  )
+}
+
+///|
 #export_name("clientPrepareNodeValuesFirstWrite")
 pub fn client_prepare_node_values_first_write(
   admission : @publication_host.ClientLocalNodeValuesAdmission,
@@ -52,6 +69,7 @@ pub fn client_prepare_node_values_first_write(
   physical_header : ClientNodeValuesPhysicalHeaderRead,
   fund_construction : (Int, Int, Int) -> Bool,
   current : () -> Bool,
+  infer_materials : @publication_host.ClientLocalNodeInferFirstWriteMaterials?,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesFirstWrite,
   @publication_host.ClientRunJournalAppendIssue[Int],
@@ -104,6 +122,7 @@ pub fn client_prepare_node_values_first_write(
       }
     },
     2,
+    infer_materials~,
   )
   if !current() {
     return Err(@publication_host.Observation(1))
@@ -223,6 +242,8 @@ pub fn client_admit_node_values_original(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_decode : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
+  infer_materials : @publication_host.ClientCapturedInferRunMaterials?,
+  compiled_plan_view : String?,
 ) -> ClientNodeValuesAdmissionReply {
   if !current() {
     return Err("ClientNodeValuesCurrentRefused")
@@ -286,6 +307,8 @@ pub fn client_admit_node_values_original(
       run_started_at,
       observed_at.to_double(),
       stage => client_fund_node_submitted_journal_decode(stage, fund_decode),
+      infer_materials~,
+      compiled_plan_view~,
     )
     if !current() {
       return Err("ClientNodeValuesCurrentRefused")

@@ -94,8 +94,20 @@ export async function assertOriginalPreparedLocalPublicationStoreFirstInitializa
     fail('PublicationStoreFirstInitializationUnavailable');
   }
 }
-export async function prepareLocalPublicationStoreOwnership(directory: unknown, bounds?: unknown,
+export function prepareLocalPublicationStoreOwnership(directory: unknown, bounds?: unknown,
   dependency?: unknown, directoryInspection?: unknown) {
+  return prepareOwnership(directory, bounds, dependency, directoryInspection, 'legacy-format');
+}
+
+// The canonical owner supplies exclusion for the two databases. Admission
+// and first initialization come from the bound state and database originals.
+export function prepareCanonicalLocalPublicationOwnership(directory: string, bounds: unknown,
+  dependency: unknown) {
+  return prepareOwnership(directory, bounds, dependency, undefined, 'canonical');
+}
+
+async function prepareOwnership(directory: unknown, bounds: unknown, dependency: unknown,
+  directoryInspection: unknown, selection: 'legacy-format' | 'canonical') {
   if (typeof directory !== 'string' || directory.length === 0) fail('InvalidPublicationStoreConfiguration');
   // Capture before any acquisition/callback. The actual Root supplies its
   // original close-only observation, never a replacement DB or public flag.
@@ -116,24 +128,25 @@ export async function prepareLocalPublicationStoreOwnership(directory: unknown, 
   const bootstrap = bounds === undefined ? Object.freeze({
     readDirectory: readdir, readMetadata: (path: string) => readBounded(path, 4096),
   }) : storeBootstrapAcquisition(bounds, 4096, directoryInspection);
-  let names: readonly string[];
   try {
     const state = await lstat(root);
     if (!state.isDirectory() || state.isSymbolicLink()) fail('UnknownPublicationStoreFormat');
-    names = await bootstrap.readDirectory(root);
   } catch (cause) {
     if ((cause as {code?: unknown} | null | undefined)?.code !== 'ENOENT') throw cause;
     await mkdir(root, {recursive: true, mode: 0o700});
-    names = await bootstrap.readDirectory(root);
   }
-  const fresh = names.length === 0;
-  if (!fresh) {
-    if (!names.includes('store.json')) fail('UnknownPublicationStoreFormat');
-    const contract = JSON.parse(await bootstrap.readMetadata(resolve(root, 'store.json')) as unknown as string) as unknown;
-    if (!exactKeys(contract, ['version', 'isolation', 'store_authority_cid']) ||
-        contract.version !== 'actql-local-publication-store/0.1' ||
-        contract.isolation !== 'execution-namespace' || !cidPattern.test(contract.store_authority_cid as string)) {
-      fail('UnknownPublicationStoreFormat');
+  let fresh = false;
+  if (selection === 'legacy-format') {
+    const names = await bootstrap.readDirectory(root);
+    fresh = names.length === 0;
+    if (!fresh) {
+      if (!names.includes('store.json')) fail('UnknownPublicationStoreFormat');
+      const contract = JSON.parse(await bootstrap.readMetadata(resolve(root, 'store.json')) as unknown as string) as unknown;
+      if (!exactKeys(contract, ['version', 'isolation', 'store_authority_cid']) ||
+          contract.version !== 'actql-local-publication-store/0.1' ||
+          contract.isolation !== 'execution-namespace' || !cidPattern.test(contract.store_authority_cid as string)) {
+        fail('UnknownPublicationStoreFormat');
+      }
     }
   }
   const original: object = Object.freeze(Object.create(null));

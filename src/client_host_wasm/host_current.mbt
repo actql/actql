@@ -403,8 +403,8 @@ pub fn project_host_authority_scope(nonce : Int64, handle : Int) -> Int {
     record.connection is Some(connection) else {
     return -33
   }
-  let body = match
-    @host.client_local_adopted_authority_scope_body(
+  let scope = match
+    @host.client_local_adopted_authority_scope_cid(
       material,
       record.store,
       principal,
@@ -418,11 +418,7 @@ pub fn project_host_authority_scope(nonce : Int64, handle : Int) -> Int {
     return 0
   }
   let result = status(
-    @buffers.supply_buffer_output(
-      value.pool,
-      record.slot,
-      @utf8.encode("sha256:" + @sha.hex(body)),
-    ),
+    @buffers.supply_buffer_output(value.pool, record.slot, @utf8.encode(scope)),
   )
   if result == 0 {
     record.produced = true
@@ -514,7 +510,7 @@ pub fn enter_host_current_read(
     available &&
     reader > 0L &&
     read_mode >= 0 &&
-    read_mode <= 3 &&
+    read_mode <= 7 &&
     (read_mode == 0 || (!publication && writer >= 0L)) else {
     return -41
   }
@@ -559,12 +555,13 @@ pub fn enter_host_current_read(
         returned,
         () => if read_mode % 2 == 1 { Err(1) } else { Ok(()) },
         -41,
+        epoch_pinned=read_mode >= 4,
       ) {
       Ok(_) => ()
       Err(code) => return code
     }
     scope.journal_reader = Some(reader)
-    if read_mode < 2 {
+    if read_mode % 4 < 2 {
       scope.installed_read = entered
     } else {
       scope.journal_data_read = entered

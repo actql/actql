@@ -57,15 +57,14 @@ pub fn[Store, E] bind_client_local_worker_run_journal_key(
   if !worker_run_key_matches(request, definition_cid, retained) {
     return Err(ForeignRun)
   }
-  let scope_body = match
-    client_local_adopted_authority_scope_body(
+  let scope = match
+    client_local_adopted_authority_scope_cid(
       material, store, principal, connection,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Current(issue))
   }
-  if client_request_authority_scope_cid(request) !=
-    "sha256:" + @sha.hex(scope_body) {
+  if client_request_authority_scope_cid(request) != scope {
     return Err(ForeignRun)
   }
   // The adoption body binds the original journal's physical generation. The
@@ -97,8 +96,8 @@ pub fn[Store, E] client_local_worker_run_journal_coordinates(
     ) {
     return Err(ForeignRun)
   }
-  let scope_body = match
-    client_local_adopted_authority_scope_body(
+  let scope = match
+    client_local_adopted_authority_scope_cid(
       original.material,
       store,
       original.principal,
@@ -107,8 +106,7 @@ pub fn[Store, E] client_local_worker_run_journal_coordinates(
     Ok(value) => value
     Err(issue) => return Err(Current(issue))
   }
-  if client_request_authority_scope_cid(original.request) !=
-    "sha256:" + @sha.hex(scope_body) {
+  if client_request_authority_scope_cid(original.request) != scope {
     return Err(ForeignRun)
   }
   Ok(("client_worker_originals", original.key))

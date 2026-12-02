@@ -23,6 +23,12 @@ test('Bridge source membership includes additions and rejects missing/symlink in
     assert.deepEqual(bridgeSnapshot(fixtureRoot), initial);
     writeFileSync(join(directory, 'new-law.lean'), 'reviewed addition');
     assert.notEqual(bridgeSnapshot(fixtureRoot).digest, initial.digest);
+    writeFileSync(join(directory, 'check.mts'), 'authored checker');
+    assert.throws(() => bridgeSnapshot(fixtureRoot), /Ambiguous authored Bridge proof input/u);
+    unlinkSync(join(directory, 'check.mjs'));
+    const typed = bridgeSnapshot(fixtureRoot);
+    assert.equal(typeof typed.sources['proofs/events-bridge/check.mts'], 'string');
+    assert(!Object.hasOwn(typed.sources, 'proofs/events-bridge/check.mjs'));
     unlinkSync(join(directory, 'Claims.lean'));
     assert.throws(() => bridgeSnapshot(fixtureRoot), /Missing Bridge proof input/u);
     symlinkSync('Events.lean', join(directory, 'Claims.lean'));

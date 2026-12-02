@@ -25,7 +25,8 @@ from ._local_storage_physical import (
     _MODEL_CALL_JOURNAL, _SQLITE_STATEMENT_CACHE, _TARGET_READ_KEYS, _TARGET_READ_KEY_BYTES,
     _InventoryIssue, _OrderedInventory, _METADATA_FENCE_KEYS, _PUBLICATION_FENCE_BATCH,
     _STAGED_DELIVERY_BODY_BUNDLE_KEYS, _EXACT_INVENTORY_MEMBERS,
-    _PHYSICAL_BODY_CONTROL, _PHYSICAL_BODY_SLOT, _encode_physical_body_batch)
+    _PHYSICAL_BODY_CONTROL, _PHYSICAL_BODY_SLOT, _PHYSICAL_BODY_UNFUNDED_REPLY,
+    _PhysicalBodyWindowUnfunded, _encode_physical_body_batch)
 
 
 
@@ -91,6 +92,7 @@ _BODY_READ_EXACT = 0
 _BODY_READ_LOOKUP = 1
 _BODY_READ_PREWRITE = 2
 _BODY_READ_STAGED = 3
+_BODY_READ_PREPAID = 4
 _DELIVERY_RUN_CONTROL_EXPORTS = (
     _FIRST_STORAGE_PREPARE_EXPORT,
     _FIRST_STORAGE_VALIDATION_EXPORT, _TERMINAL_STORAGE_EXPORT, _SAVED_READER_FACTS_EXPORT,
@@ -129,8 +131,10 @@ class _SQLiteWriteReceipt:
 @dataclass(slots=True)
 class _SQLiteWriteObservation:
     database: _SQLiteByteDatabase
+    predecessor: int
     stamp: _SQLiteReadStamp | None = None
     begin_sequence: int | None = None
+    begin_changes: int | None = None
     step: _SQLiteWriteStep | None = None
     reply_confirmed: bool = False
     returned: bool = False
@@ -180,6 +184,10 @@ class _NamespaceReader:
     read_stamp: Callable[['_NamespaceReader'], _SQLiteReadStamp] | None = None
     entered_serial: int = 0
     stamped_write_serial: int = -1
+    epoch_fence: 'ByteFence | None' = None
+    # Optional DATA from the selected, still unwritten Publication writer.
+    publication_predecessor: Callable[
+        ['_NamespaceReader'], tuple[_SQLiteReadStamp, int] | None] | None = None
 
     # Store-owned validation for one original closed Wasm invocation. Unlike
     # public reader access this can run inside the exact current callback.
@@ -861,7 +869,8 @@ class LocalByteStore:
                     or database._connection is not self._connection):
                 raise LocalStorageError('Original Local write observation is unavailable')
             connection = self._connection
-            observation = _SQLiteWriteObservation(database)
+            predecessor = -1 if self._stamped_write_unresolved else self._stamped_write_serial
+            observation = _SQLiteWriteObservation(database, predecessor)
             self._write_observation = observation
             returned = False
             try:
@@ -913,6 +922,7 @@ class LocalByteStore:
         version = database.read_data_version()
         if database._snapshot_identity() != snapshot or self._observe_generation() != identity:
             raise LocalStorageError('Original Local write snapshot changed during sampling')
+        observation.begin_changes = snapshot[2]
         observation.stamp = (*identity, version)
 
     def _finish_sqlite_write(self, database: _PhysicalByteDatabase, step: _SQLiteWriteStep) -> None:
@@ -1574,7 +1584,8 @@ class LocalByteStore:
                            current: Callable[[], object],
                            _sample_stamp: bool = False,
                            _installation_read: _InstallationRead | None = None,
-                           _read_fence: tuple[str, Callable[[StoredBytes | None], ByteFence]] | None = None) -> None:
+                           _read_fence: tuple[str, Callable[[StoredBytes | None], ByteFence],
+                                              Callable[[], ByteFence | None]] | None = None) -> None:
         """Supply original namespace queries in a fenced read-only transaction.
 
         Core chooses namespaces, keys and cursors and decides completeness and
@@ -1609,17 +1620,17 @@ class LocalByteStore:
                         raise LocalStorageError('Original Local read snapshot changed during sampling')
                     writes = -1 if self._stamped_write_unresolved else self._stamped_write_serial
                     stamp = snapshot, (*original_file, version), writes
-                read_fences = fences
-                pinned = (self._pin_namespace_read_fence(database, fences, _read_fence)
-                          if _read_fence is not None else None)
-                if pinned is not None:
-                    fence, require_pin = pinned
-                    read_fences = (*fences, fence)
                 borrow = (_installation_read(stamp) if _installation_read is not None
                           and stamp is not None and stamp[2] >= 0 else _nullcontext(0))
                 with borrow as entered:
                     if type(entered) is not int or entered < 0:
                         raise LocalStorageError('Invalid original Local installation reader')
+                    read_fences, epoch_fence = fences, None
+                    pinned = (self._pin_namespace_read_fence(database, fences, _read_fence, reuse=entered > 0)
+                              if _read_fence is not None else None)
+                    if pinned is not None:
+                        epoch_fence, require_pin = pinned
+                        read_fences = (*fences, epoch_fence)
                     metadata = self._observe_namespace_fences(fences, _retained=stamp if entered else None)
                     if pinned is not None:
                         physical = metadata
@@ -1636,7 +1647,8 @@ class LocalByteStore:
                     if not metadata.matches(False):
                         raise LocalStorageError('Original Local namespace fences changed')
                     self._inspect_namespace_locked(inspect, read_fences, current, _readonly=True,
-                                                   _metadata=metadata, _stamp=stamp, _entered=entered)
+                                                   _metadata=metadata, _stamp=stamp, _entered=entered,
+                                                   _epoch_fence=epoch_fence)
                     self._fenced_current(current)
                     if not metadata.matches(False):
                         raise LocalStorageError('Original Local namespace fences changed')
@@ -1654,9 +1666,10 @@ class LocalByteStore:
 
     def _pin_namespace_read_fence(
             self, database: _PhysicalByteDatabase, fences: tuple[ByteFence, ...],
-            witness: tuple[str, Callable[[StoredBytes | None], ByteFence]],
+            witness: tuple[str, Callable[[StoredBytes | None], ByteFence], Callable[[], ByteFence | None]],
+            *, reuse: bool,
     ) -> tuple[ByteFence, Callable[[], None]]:
-        key, observe = witness
+        key, observe, retained = witness
         connection = self._connection
         if (type(database) is not _SQLiteByteDatabase or database._publication
                 or not database._ordinary_catalog or database._connection is not connection
@@ -1672,11 +1685,17 @@ class LocalByteStore:
                     or database._snapshot_identity() != snapshot):
                 raise LocalStorageError('Original Local read fence snapshot changed')
 
-        row = self._read_bytes_locked(key)
-        fence = observe(row)
+        # The existing Core Read loan authorized reuse; this only borrows
+        # the already held authentication fence into the current snapshot.
+        fence = retained() if reuse else None
+        observed = fence is None
+        row = self._read_bytes_locked(key) if observed else None
+        if observed:
+            fence = observe(row)
         require_pin()
-        if (row is None or type(fence) is not ByteFence or fence.key != key
-                or (fence.generation, fence.payload) != (row.generation, row.payload)):
+        if (type(fence) is not ByteFence or fence.key != key
+                or observed and (row is None or
+                                 (fence.generation, fence.payload) != (row.generation, row.payload))):
             raise LocalStorageError('Original Local read fence changed')
         self._validate_metadata_fences((*fences, fence), ())
         return fence, require_pin
@@ -1784,7 +1803,8 @@ class LocalByteStore:
             _terminal_prewrite: bool = False, _first_delivery_prewrite: bool = False,
             _journal_prewrite: bool = False,
             _metadata: _NamespaceMetadataObservation | None = None,
-            _stamp: _SQLiteReadObservation | None = None, _entered: int = 0) -> None:
+            _stamp: _SQLiteReadObservation | None = None, _entered: int = 0,
+            _epoch_fence: ByteFence | None = None) -> None:
         # This callback borrows the enclosing physical transaction. It cannot
         # commit, acknowledge Core adoption, repair metadata or survive cleanup.
         active = True
@@ -2107,6 +2127,22 @@ class LocalByteStore:
                 if failure is None:
                     failure = error
                 raise failure
+
+        writer = self._write_observation if _first_delivery_prewrite or _terminal_prewrite else None
+
+        def publication_predecessor(view: _NamespaceReader) -> tuple[_SQLiteReadStamp, int] | None:
+            if (writer is None or writer.stamp is None or writer.predecessor < 0
+                    or self._stamped_write_unresolved or self._write_observation is not writer
+                    or self._stamped_write_serial != writer.predecessor + 1
+                    or writer.database is not database or writer.step is not None
+                    or writer.begin_sequence != database._transaction_sequence
+                    or writer.begin_changes != self._connection.total_changes
+                    or _projected_prewrite is None or not _projected_prewrite()):
+                return None
+            check_unchanged(view)
+            if self._observe_generation() != writer.stamp[:2]:
+                raise LocalStorageError('Original Publication predecessor file changed')
+            return writer.stamp, writer.predecessor
 
         def check_fences(view: _NamespaceReader, required: tuple[ByteFence, ...]) -> None:
             nonlocal failure
@@ -2443,9 +2479,10 @@ class LocalByteStore:
             entered = False
             try:
                 check_frame(view)
-                if (view.read_body_batch is not read_body_batch
-                        or mode not in (_BODY_READ_EXACT, _BODY_READ_LOOKUP, _BODY_READ_PREWRITE, _BODY_READ_STAGED)):
+                if view.read_body_batch is not read_body_batch or type(mode) is not int or not 0 <= mode < 8:
                     raise ValueError('Invalid original Local body-batch frame')
+                prepaid = bool(mode & _BODY_READ_PREPAID)
+                mode &= _BODY_READ_PREPAID - 1
                 initial_publication = mode == _BODY_READ_LOOKUP
                 delivery = mode in (_BODY_READ_PREWRITE, _BODY_READ_STAGED)
                 after_delivery_write = mode == _BODY_READ_STAGED
@@ -2524,7 +2561,12 @@ class LocalByteStore:
                 cap = capacity
                 reading = entered = True
                 target_fence(required_current, baseline)
-                rows = database.read_body_batch((), tuple(wanted), cap, body_capacity=copy_room)
+                try:
+                    rows = database.read_body_batch(
+                        (), tuple(wanted), cap, body_capacity=copy_room, prepaid=prepaid)
+                except _PhysicalBodyWindowUnfunded:
+                    target_fence(required_current, baseline)
+                    return _PHYSICAL_BODY_UNFUNDED_REPLY
                 target_fence(required_current, baseline)
                 if rows is None:
                     return _encode_physical_body_batch(None, (), cap)
@@ -2853,6 +2895,8 @@ class LocalByteStore:
                 read_stamp=read_stamp if _stamp is not None else None,
                 entered_serial=_entered,
                 stamped_write_serial=_stamp[2] if _stamp is not None else -1,
+                epoch_fence=_epoch_fence,
+                publication_predecessor=publication_predecessor if closed_reader and writer is not None else None,
                 _invocation_check=invocation_check if closed_reader else None,
                 _invocation_candidate=invocation_candidate if closed_reader else None,
                 _projected_prewrite=_projected_prewrite if closed_reader or _journal_prewrite else None,

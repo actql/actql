@@ -176,6 +176,43 @@ pub fn issue_original_client_captured_task_run_materials(
 }
 
 ///|
+fn captured_task_input_matches_submission(
+  request : ClientRequestIdentity,
+  intent : ClientSubmittedIntent,
+) -> Bool {
+  client_request_input_cid(request) == client_submitted_intent_cid(intent)
+}
+
+///|
+// The independently retained Task envelope names this Run and reproduces its
+// original invocation and authorization. Its CID covers the bytes, not this
+// relationship. Borrow the already admitted Run operands for the comparison.
+fn saved_captured_task_matches_run(
+  wire : String,
+  definition : @publication.PublicationContract,
+  observed : ClientRunObservationOriginals,
+  fund : (String, Int, Int, Int) -> Bool,
+) -> Bool {
+  let fields = match read_client_run_materials_envelope(wire, Some(fund)) {
+    Ok(value) => value
+    Err(_) => return false
+  }
+  guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
+    @publication.run_definition_namespace(definition) is Some(namespace_id) &&
+    @publication.run_definition_lifetime(definition) is Some((created, until)) else {
+    return false
+  }
+  fields.run_id == run_id &&
+  fields.scope_id == namespace_id &&
+  fields.created_at == created &&
+  fields.valid_until == until &&
+  fields.prepared_wire ==
+  @publication.run_evidence_value_json(observed.prepared()) &&
+  fields.authorization_wire ==
+  @publication.run_evidence_value_json(observed.authorization())
+}
+
+///|
 /// Recompute the ordinary checked task compilation and re-admit the original
 /// evidence. Source acquisition is not performed here. A full Run CID match
 /// is mandatory before the reconstructed Run can enter Site admission.

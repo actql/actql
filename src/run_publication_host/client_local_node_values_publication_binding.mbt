@@ -2,6 +2,7 @@
 /// The publication Store selected for this original Values Definition.
 struct ClientLocalNodeValuesPublicationBinding {
   definition : @publication.PublicationContract
+  authority_cid : String
   body : String
 }
 
@@ -25,5 +26,19 @@ pub fn select_client_local_node_values_publication_binding(
     is Ok(body) else {
     return None
   }
-  Some({ definition, body, })
+  Some({ definition, authority_cid: store_authority_cid, body, })
+}
+
+///|
+/// Borrow the selected Store's authority and persisted binding together for
+/// the same Run. This data supplies no physical Store custody.
+pub fn client_local_node_values_publication_binding_originals(
+  selected : ClientLocalNodeValuesPublicationBinding,
+  definition : @publication.PublicationContract,
+) -> (String, String)? {
+  if physical_equal(selected.definition, definition) {
+    Some((selected.authority_cid, selected.body))
+  } else {
+    None
+  }
 }

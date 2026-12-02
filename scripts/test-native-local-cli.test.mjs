@@ -3,15 +3,17 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {cp, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
+import {cp, lstat, mkdir, readFile, readdir, truncate, unlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, relative} from 'node:path';
+import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {after, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/project-scaffold.mjs';
 import {verifyNativeLocalCheckEnvironmentOriginal} from './test-native-local-source-result.mjs';
 import {nativeLauncherEnvelope} from './native-cli-mock-scenario.mjs';
+import {assertNativeLocalJournalUnchanged, inspectNativeLocalJournal} from './native-local-journal-observation.mjs';
 
 const executable=process.env.ACTQL_TEST_NATIVE_CLIENT_BINARY;
 assert(executable && process.env.ACTQL_TEST_NATIVE_CLIENT_LAUNCHER,
@@ -210,20 +212,101 @@ function observedResultCommand(args) {
     submissions: phases.get(22).begins, compilation: compiled.count};
 }
 
-test('Native Local reads the sole original Values Result after closing and reopening', () => {
-  const run = observedResultCommand(['run', 'values.json', '--format', 'json', '--json']);
-  const state = JSON.parse(run.stdout);
-  assert.equal(state.status, 'succeeded');
-  assert.deepEqual(Object.keys(state.result_availability), ['answer']);
-  const pids = new Set([run.pid]);
-  for (let repeat = 0; repeat < 2; repeat++) {
-    const result = observedResultCommand(['result', state.run_id, '--format', 'jsonl']);
-    assert(!pids.has(result.pid), 'Result must use a fresh Native process');
-    pids.add(result.pid);
-    assert.deepEqual([result.submissions, result.compilation], [0, 0]);
-    assert.deepEqual(result.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), [{id: 2}, {id: 1}]);
-  }
-});
+const originalRunIds = new Set();
+for (const [suffix, description] of [
+  ['fresh', 'first fresh'],
+  ['another-fresh', 'second fresh'],
+  ['explicit', 'explicit'],
+]) {
+  test(`Native Local observes one original ${description} Values Run across process exits`, async () => {
+    const explicit = suffix === 'explicit';
+    const file = `saved-values-${suffix}.json`;
+    await cp(join(project, 'values.json'), join(project, file));
+    const args = ['run', file, '--format', 'json', '--json'];
+    let reference;
+    const referenceFile = 'saved-values-reference.json';
+    if (explicit) {
+      const issued = runNative(['new-submission', '--request-id', 'saved-values-explicit']);
+      assert.equal(issued.status, 0, issued.stderr);
+      reference = JSON.parse(issued.stdout);
+      await writeFile(join(project, referenceFile), issued.stdout, {mode: 0o600, flag: 'wx'});
+      args.push('--submission-ref-file', referenceFile, '--operation-attempt-id', 'first-values-run');
+      const refused = runNative([...args, '--request-id', 'different-saved-nonce']);
+      assert.equal(refused.status, 1, refused.stderr);
+      assert.equal(refused.stdout, '');
+      assert.match(refused.stderr, /LocalSubmissionIdentityMismatch/u);
+      const untouched = runNative(['lookup-submission', '--submission-ref-file', referenceFile]);
+      assert.equal(untouched.status, 0, untouched.stderr);
+      const unaccepted = JSON.parse(untouched.stdout);
+      assert.equal(unaccepted.history, 'unresolved');
+      assert.deepEqual(unaccepted.submissionRef, reference);
+      assert.equal(Object.hasOwn(unaccepted, 'runDefinitionCid'), false);
+      args.push('--request-id', reference.nonce);
+      const foreignRoot = join(scratch.path, 'foreign-reference');
+      const foreignArgs = ['--mode', 'local', '--state-dir', foreignRoot, '--input-root', project];
+      const adopted = runNative([...foreignArgs, 'adopt', '--json'], scratch.path);
+      assert.equal(adopted.status, 0, adopted.stderr);
+      const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+      const foreignJournal = join(foreignRoot, stateDirectory, journalDatabaseFile);
+      const beforeForeign = inspectNativeLocalJournal(foreignJournal);
+      const {resultsDirectory, databaseFile} = localSqliteFormat.publicationStore;
+      const foreignPublication = join(foreignRoot, resultsDirectory, databaseFile);
+      const beforePublication = await readFile(foreignPublication);
+      const foreign = runNative([...foreignArgs, ...args], scratch.path);
+      assert.equal(foreign.status, 1, foreign.stderr);
+      assert.equal(foreign.stdout, '');
+      assert.match(foreign.stderr, /LocalHostAdoptionRefused/u);
+      assertNativeLocalJournalUnchanged(beforeForeign, inspectNativeLocalJournal(foreignJournal),
+        'A foreign original cannot add or change Submission and Run records');
+      assert.deepEqual(await readFile(foreignPublication), beforePublication);
+      const stillUnaccepted = runNative(['lookup-submission', '--submission-ref-file', referenceFile]);
+      assert.equal(stillUnaccepted.status, 0, stillUnaccepted.stderr);
+      assert.deepEqual(JSON.parse(stillUnaccepted.stdout), unaccepted);
+    }
+    const run = observedResultCommand(args);
+    assert.equal(run.compilation, 1);
+    const state = JSON.parse(run.stdout);
+    assert.equal(state.version, 'actql-run-state/0.1');
+    assert.equal(state.status, 'succeeded');
+    assert(!originalRunIds.has(state.run_id), 'Each accepted invocation owns its own Run');
+    originalRunIds.add(state.run_id);
+    assert.deepEqual(Object.keys(state.result_availability), ['answer']);
+    await unlink(join(project, file));
+
+    const pids = new Set([run.pid]);
+    let revision = state.revision;
+    for (const options of [[], ['--watch', '--until', 'final', '--timeout', '30s']]) {
+      const status = observedResultCommand(['status', state.run_id, ...options, '--json']);
+      assert(!pids.has(status.pid), 'Status must use a fresh Native process');
+      pids.add(status.pid);
+      assert.deepEqual([status.submissions, status.compilation], [0, 0]);
+      const observed = JSON.parse(status.stdout);
+      assert.equal(observed.version, state.version);
+      assert.equal(observed.run_id, state.run_id);
+      assert.equal(observed.status, state.status);
+      assert(observed.revision >= revision, 'The original Run revision cannot regress');
+      revision = observed.revision;
+      assert.equal(observed.result_availability.answer.state, 'available');
+      assert.equal(observed.result_availability.answer.reason, 'confirmed_present');
+    }
+    if (explicit) {
+      const selected = runNative(['lookup-submission', '--submission-ref-file', referenceFile]);
+      assert.equal(selected.status, 0, selected.stderr);
+      const retained = JSON.parse(selected.stdout);
+      assert.deepEqual(retained.submissionRef, reference);
+      assert.equal(retained.history, 'retained');
+      assert.match(retained.intentCid, /^sha256:[0-9a-f]{64}$/u);
+      assert.match(retained.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
+    }
+    for (let repeat = 0; repeat < 2; repeat++) {
+      const result = observedResultCommand(['result', state.run_id, '--format', 'jsonl']);
+      assert(!pids.has(result.pid), 'Result must use a fresh Native process');
+      pids.add(result.pid);
+      assert.deepEqual([result.submissions, result.compilation], [0, 0]);
+      assert.deepEqual(result.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), [{id: 2}, {id: 1}]);
+    }
+  });
+}
 
 for (const [operation, query, id] of [
   ['sql', 'SELECT 19 AS id', 19],
@@ -295,4 +378,73 @@ test('Native Local initial Read refuses an oversized Project and completes its f
   assert.equal(result.stderr.includes('CleanupPending'),false);
   assert.deepEqual((await readdir(rejected)).sort(),['actql.config.json','original.sql']);
   assert.deepEqual(await readFile(join(rejected,'actql.config.json')),configuration);
+});
+
+test('Native Local refuses an interrupted first adoption and preserves both stores', async () => {
+  const interrupted = join(scratch.path, 'interrupted-adoption');
+  const separate = join(scratch.path, 'separate-adoption');
+  const {storeLocation, publicationStore} = localSqliteFormat;
+  const journal = join(storeLocation.stateDirectory, storeLocation.journalDatabaseFile);
+  const publication = join(publicationStore.resultsDirectory, publicationStore.databaseFile);
+  const initializing = join(storeLocation.stateDirectory, 'journal-initializing.json');
+  const custody = join(storeLocation.stateDirectory, 'journal-custody.json');
+  const stateArgs = path => ['--mode', 'local', '--state-dir', path];
+  const adopt = path => {
+    const result = runNative([...stateArgs(path), 'adopt', '--json'], scratch.path);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).kind, 'local_host_adopted');
+  };
+  async function inventory(root) {
+    const entries = await readdir(root, {recursive: true, withFileTypes: true});
+    const files = new Map();
+    for (const entry of entries) {
+      const path = join(entry.parentPath, entry.name);
+      const {dev, ino, mode} = await lstat(path, {bigint: true});
+      assert(entry.isDirectory() || entry.isFile(), path);
+      files.set(relative(root, path), {dev, ino, mode,
+        bytes: entry.isFile() ? await readFile(path) : null});
+    }
+    return files;
+  }
+  adopt(interrupted);
+  const committed = await inventory(interrupted);
+  assert.equal(committed.get(journal).bytes.readUInt32BE(68), localSqliteFormat.applicationId);
+  assert.equal(committed.get(publication).bytes.readUInt32BE(68), publicationStore.applicationId);
+  assert.deepEqual(committed.get(initializing).bytes, committed.get(custody).bytes);
+  assert(![...committed.keys()].some(name => /-(?:wal|shm|journal)$/u.test(name)));
+
+  // Reproduce the durable state seen after Publication COMMIT and close, at
+  // the entry to the first Journal open. Keep both custody records and inodes.
+  await truncate(join(interrupted, journal), 0);
+  const before = await inventory(interrupted);
+  const expected = new Map(committed);
+  expected.set(journal, {...committed.get(journal), bytes: Buffer.alloc(0)});
+  assert.deepEqual(before, expected);
+
+  for (const args of [['sql', 'SELECT 1 AS n', '--format', 'jsonl'], ['adopt', '--json']]) {
+    const result = runNative([...stateArgs(interrupted), ...args], scratch.path,
+      {ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: '1'});
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stdout, '');
+    const {native} = nativeLauncherEnvelope(result.stderr, 'required');
+    const [diagnostic, ...rows] = native.trimEnd().split('\n');
+    assert.match(diagnostic, /Use a new, unused --state-dir\./u);
+    assert.match(diagnostic, /^actql-native-client: LocalCommandPreparationUnavailable:retained-installation:adoption\b/u);
+    assert.equal(nativeMockAcceptanceObservations(rows.join('\n') + '\n').length, 1);
+    const prefix = 'ACTQL_NATIVE_COUNTER ';
+    const opens = rows.filter(line => line.startsWith(prefix))
+      .map(line => JSON.parse(line.slice(prefix.length))).filter(row => row.tag === 0);
+    assert.deepEqual(opens, [{tag: 0, name: 'sqlite_open_calls', count: 0}]);
+    assert.deepEqual(await inventory(interrupted), before);
+  }
+
+  adopt(separate);
+  const recovered = await inventory(separate);
+  for (const [path, applicationId] of [[journal, localSqliteFormat.applicationId],
+    [publication, publicationStore.applicationId]]) {
+    assert.equal(recovered.get(path).bytes.readUInt32BE(68), applicationId);
+    assert.notDeepEqual([recovered.get(path).dev, recovered.get(path).ino],
+      [before.get(path).dev, before.get(path).ino]);
+  }
+  assert.deepEqual(await inventory(interrupted), before);
 });

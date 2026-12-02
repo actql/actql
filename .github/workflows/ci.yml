@@ -129,7 +129,7 @@ jobs:
       - name: Install pinned Moon only for compiler-owned dependency discovery
         if: steps.moon-candidate.outputs.required == 'true'
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -199,7 +199,7 @@ jobs:
       - name: Install pinned MoonBit
         if: needs.select-targets.outputs.profile != 'documentation'
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -241,7 +241,7 @@ jobs:
       - name: Install pinned MoonBit for Draft checks
         if: startsWith(needs.select-targets.outputs.profile, 'draft')
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -395,7 +395,7 @@ jobs:
           node-version: 22.22.0
       - name: Install pinned MoonBit without unrelated native transport dependencies
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -3410,7 +3410,7 @@ jobs:
       - name: Install pinned MoonBit
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && !startsWith(needs.select-targets.outputs.profile, 'draft') }}
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -3480,7 +3480,7 @@ jobs:
         run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
       - name: Install pinned MoonBit
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -3864,7 +3864,7 @@ jobs:
         run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
       - name: Install pinned MoonBit
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -3940,7 +3940,7 @@ jobs:
       - run: npm ci --prefix adapters/workers --ignore-scripts
       - name: Install pinned MoonBit
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -3980,7 +3980,7 @@ jobs:
       - run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
       - name: Install pinned MoonBit
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -4025,7 +4025,7 @@ jobs:
         run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
       - name: Install pinned MoonBit for generated SQL conformance
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
