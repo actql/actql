@@ -141,8 +141,9 @@ fn s7_memory_stage_sdk_terminal(
     () => (Ok(()) : Result[Unit, String]),
   )
   .unwrap()
+  |> ignore
   terminal.observe_staged_successor_rows(read).unwrap()
-  @publication.publication_contract_identity(terminal.receipt.unwrap())
+  @publication.publication_contract_identity(terminal.proposal.receipt.unwrap())
 }
 
 ///|

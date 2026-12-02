@@ -211,7 +211,7 @@ options(
         "close_payload_names:actql_payload_names_close",
         "reserve_payload_record:actql_payload_record_reserve",
         "produce_payload_record:actql_payload_record_produce",
-        "read_saved_payload_descriptor:actql_payload_record_read_saved_descriptor",
+        "advance_saved_read_operation:actql_submission_advance_saved_read",
         "validate_payload_record:actql_payload_record_validate",
         "begin_payload_record:actql_payload_record_begin",
         "confirm_payload_record:actql_payload_record_confirm",

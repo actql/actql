@@ -196,6 +196,10 @@ fn[T] command_preparation_result(
         Some(name) => "LocalCommandPreparationUnavailable:" + name + ":" + kind
       }
       let disclosed = match issue {
+        CommandAdoption(InterruptedInitialization) if stage
+          is Some("retained-installation") =>
+          message +
+          ". Local installation did not finish initializing. Use a new, unused --state-dir."
         CommandCapture(original) =>
           message + ":" + command_adoption_capture_cause(original)
         CommandFilesystem(original) =>

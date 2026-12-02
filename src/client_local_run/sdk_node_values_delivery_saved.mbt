@@ -2,7 +2,7 @@
 /// Observe one historical attempt in the original read-only Publication scope.
 /// Its issuance evidence is checked without selecting a new clock or grant.
 pub fn[E] read_local_node_values_sdk_delivery_attempt(
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   result_name : String,

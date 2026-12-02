@@ -79,6 +79,10 @@ def unit(symbol: str, name: str) -> str:
             return 'borrowed wasm32 offset of two signed i64 physical inventory counts'
     if symbol == 'actql_publication_commit_export_prepare_sdk_read_delivery_storage' and name == 'maximum_scopes':
         return 'positive scope count from the admitted physical Publication writer profile'
+    if (symbol in ('actql_publication_commit_export_prepare_sdk_read_delivery_storage',
+                   'actql_publication_commit_export_produce_sdk_delivery_lookup')
+            and name == 'observed_at_ms'):
+        return 'original Saved delivery clock sample in Unix milliseconds, zero on a live input with its own sample'
     if symbol == 'actql_host.journal_staged_mutations':
         if name == 'holder':
             return 'same original offered mutation holder'
@@ -88,7 +92,7 @@ def unit(symbol: str, name: str) -> str:
             return 'fixed 64-byte applied revision control'
     if symbol == 'actql_host.journal_read_body_batch':
         if name == 'mode':
-            return '0–3 ordered rows under the selected physical Store reader'
+            return 'low two bits choose the original Store reader use, bit 2 selects a prepaid body pair'
         if name in ('request_bytes', 'response_capacity'):
             return 'bounded bytes for the same synchronous original-memory observation'
         if name == 'row_count':
@@ -98,17 +102,24 @@ def unit(symbol: str, name: str) -> str:
     if symbol == 'actql_host.journal_query_header' and name == 'mode':
         return '0 scan, 1 point, 2 named key census, 3 selected epoch authenticator'
     if symbol == 'actql_current_enter_read' and name == 'read_mode':
-        return '0 or 1 closed transport; 2 or 3 Journal DATA only; 1 or 3 select retained installation facts'
+        return 'bit 0 selects retained installation facts, bit 1 Journal DATA only, bit 2 includes the verified original Journal epoch point'
     if symbol == 'actql_current_enter_read' and name == 'installation_input':
         return 'same-instance checked installation input, zero for the nested Publication reader'
     if symbol == 'actql_host.journal_read_scope' and name == 'ticket':
         return 'positive original current ticket; same uninterrupted physical reader observation only'
     if symbol == 'actql_host.journal_read_scope' and name == 'mode':
-        return '0 Saved scope, 1 live scope, 2 live scope with stamp'
+        return '0 Saved status, 1 live scope, 2 stamped live scope, 3 closed Saved phase'
     if symbol == 'actql_host.journal_read_scope' and name == 'stamp':
-        return 'borrowed wasm32 byte-buffer payload offset; mode 2 writes 40 bytes on positive return'
-    if symbol == 'actql_payload_record_read_saved_descriptor' and name == 'handle':
-        return 'same-instance payload record bound to the planned original Saved Result'
+        return 'borrowed wasm32 byte-buffer offset; mode 2 writes a 40-byte stamp, mode 3 may lend its 48-byte Publication predecessor'
+    if symbol == 'actql_submission_advance_saved_read':
+        if name == 'handle':
+            return 'same-instance original Saved operation'
+        if name == 'current':
+            return 'same original active Read, or zero for immutable planning only'
+        if name == 'descriptor_ticket':
+            return 'positive original child callback ticket for payload acquisition or zero for metadata only'
+        if name == 'descriptor_copy_bytes':
+            return 'charged physical capacity for the descriptor and its returned original child handle'
     if symbol == 'actql_publication_commit_export_acquire_reader_evidence':
         if name in ('result', 'binding_index'):
             return 'zero-based coordinate in the original Result and binding inventories'

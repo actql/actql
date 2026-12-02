@@ -2202,6 +2202,12 @@ pub fn strategy_result_serialization_contract_cid(
 }
 
 ///|
+#export_name("clientPublicationCapacityFits")
+pub fn client_publication_capacity_fits(values : Array[Int64]) -> Bool {
+  @publication_host.publication_capacity_preflight_fits(values)
+}
+
+///|
 #export_name("strategyDescribeCommittedResult")
 pub fn strategy_describe_committed_result(
   index : @publication.PublicationContract,

@@ -695,6 +695,7 @@ fn command_preparation_cleanup_cause(
         CustodyLost => "CustodyLost"
         SourceChanged => "SourceChanged"
         AmbiguousInitialization => "AmbiguousInitialization"
+        InterruptedInitialization => "InterruptedInitialization"
         Closed => "Closed"
         Encoding => "Encoding"
         Crypto(_) => "Crypto"

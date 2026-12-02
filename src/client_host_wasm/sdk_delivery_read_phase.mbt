@@ -1,7 +1,4 @@
 ///|
-const JOURNAL_BODY_RESPONSE_TOO_SMALL : Int = -1048576
-
-///|
 priv enum JournalBodyRead {
   ExactRead
   PublicationLookup
@@ -43,6 +40,22 @@ fn read_journal_physical_body_batch(
   oversized_code : (Int) -> Int,
   mode? : JournalBodyRead = ExactRead,
 ) -> Result[@host.ClientJournalPhysicalBodyBatchResult[Int], Int] {
+  @host.read_client_journal_physical_body_window(batch, (batch, transfer) => {
+    transfer_journal_physical_body_batch(
+      physical, batch, request_bytes, oversized_code, mode, transfer,
+    )
+  })
+}
+
+///|
+fn transfer_journal_physical_body_batch(
+  physical : Int,
+  batch : @host.ClientJournalPhysicalBodyBatch,
+  request_bytes : Int,
+  oversized_code : (Int) -> Int,
+  mode : JournalBodyRead,
+  transfer : @host.ClientJournalPhysicalBodyTransfer,
+) -> Result[@host.ClientJournalPhysicalBodyBatchResult[Int], Int] {
   guard batch.targets.length() > 0 &&
     batch.targets.length() <= 10 &&
     batch.max_response_bytes >= 16L &&
@@ -83,7 +96,7 @@ fn read_journal_physical_body_batch(
   guard batch.exact.is_empty() else { return Err(-41) }
   let received = physical_journal_read_body_batch(
     physical,
-    mode.wire(),
+    mode.wire() | (if transfer is PrepaidBodyWindow { 4 } else { 0 }),
     request,
     request_bytes,
     output,
@@ -103,6 +116,13 @@ fn read_journal_physical_body_batch(
   let kind = bundle_get_u32(response, 0)
   let count = bundle_get_u32(response, 4)
   let required = reader_evidence_word(response, 8).reinterpret_as_int64()
+  if kind == 3 &&
+    transfer is PrepaidBodyWindow &&
+    count == 0 &&
+    received == control &&
+    required == control64 {
+    return Ok(@host.BodyWindowUnfunded)
+  }
   if kind == 1 &&
     count == 0 &&
     received == control &&
@@ -182,69 +202,68 @@ fn read_sdk_delivery_body_bundle(
       mode~,
     ) {
     Ok(BodyRows(rows)) => Ok(rows)
-    Ok(ExactRowsChanged) => Err(-41)
-    Ok(ResponseTooSmall(required)) if mode is PublicationLookup &&
-      required <= 10L * 524288L + 24576L =>
-      Err(JOURNAL_BODY_RESPONSE_TOO_SMALL - required.to_int())
+    Ok(ExactRowsChanged | BodyWindowUnfunded) => Err(-41)
     Ok(ResponseTooSmall(_)) => Err(-4)
     Err(code) => Err(code)
   }
 }
 
 ///|
-/// Transfer one bounded prefix of a dependency phase on the same physical
-/// reader. An insufficient window supplies geometry only, so no body is
-/// repeated when selecting a smaller page or providing the required capacity.
+/// Transfer a selected row in a closed, already funded Publication Read.
+fn read_saved_publication_point(
+  physical : Int,
+  namespace_name : String,
+  key : String,
+) -> Result[@host.ClientJournalPhysicalRow?, Int] {
+  guard @local_run.local_sdk_ordered_body_window([(namespace_name, key, 262144)])
+    is Some((targets, request_bytes, response_bytes)) else {
+    return Err(-41)
+  }
+  read_sdk_delivery_body_bundle(
+    physical,
+    { targets, exact: [], max_response_bytes: response_bytes.to_int64(), },
+    request_bytes,
+    _ => -41,
+  ).bind(rows => {
+    match rows {
+      [row] => row
+      _ => Err(-41)
+    }
+  })
+}
+
+///|
 fn read_saved_publication_group(
   physical : Int,
   keys : Array[String],
 ) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int]], Int] {
-  guard !keys.is_empty() && keys.length() <= 8 else { return Err(-4) }
-  let mut count = keys.length()
-  let mut capacity = 65536
-  while count > 0 {
-    let requests : Array[@host.ClientJournalPhysicalBodyTarget] = []
+  @local_run.read_local_sdk_saved_publication_window(keys, batch => {
     let mut request_bytes = 0
-    for index in 0..<count {
-      let key = @utf8.encode(keys[index])
-      if key.length() != 71 {
-        return Err(-32)
-      }
-      let table = b"publication_contract"
-      request_bytes += 12 + table.length() + key.length()
-      requests.push({
-        key: { namespace_name: "publication_contract", key: keys[index], },
-        max_body_bytes: 262144L,
-      })
+    for target in batch.targets {
+      request_bytes += 12 +
+        @utf8.encode(target.key.namespace_name).length() +
+        @utf8.encode(target.key.key).length()
     }
-    match
-      read_sdk_delivery_body_bundle(
-        physical,
-        {
-          targets: requests,
-          exact: [],
-          max_response_bytes: capacity.to_int64(),
-        },
-        request_bytes,
-        _ => -31,
-        mode=PublicationLookup,
-      ) {
-      Err(code) if code < -1048576 => {
-        let required = -1048576 - code
-        if required <= capacity {
-          return Err(-41)
-        }
-        if required <= 524288 {
-          capacity = required
-        } else {
-          count = count / 2
-          capacity = 65536
-        }
-      }
-      outcome => return outcome
-    }
+    read_journal_physical_body_batch(
+      physical,
+      batch,
+      request_bytes,
+      _ => -31,
+      mode=PublicationLookup,
+    )
+  }).map_err(saved_read_window_code)
+}
+
+///|
+fn saved_read_window_code(
+  issue : @local_run.LocalSavedReadWindowIssue[Int],
+) -> Int {
+  match issue {
+    @local_run.InvalidSavedReadTarget => -32
+    @local_run.ExhaustedSavedReadWindow => -4
+    @local_run.ChangedSavedReadWindow => -41
+    @local_run.SavedReadPhysicalIssue(code) => code
   }
-  Err(-4)
 }
 
 ///|
@@ -289,86 +308,52 @@ fn[T] with_sdk_ordered_body_bundle(
     value.host_currents.get(handle) is Some(current) else {
     return Err(-32)
   }
-  let (keys, request_bytes, response_capacity) = match
-    sdk_body_bundle_geometry(expected) {
-    Err(code) => return Err(code)
-    Ok(geometry) => geometry
+  guard @local_run.local_sdk_ordered_body_window(expected)
+    is Some((keys, request_bytes, response_capacity)) else {
+    return Err(-4)
   }
   // Charge both the transfer slab and decoded row bodies, plus the fixed
   // request/response metadata before issuing the original physical read.
   let working = (2 * response_capacity + request_bytes + 4096).to_int64()
   with_sdk_export_transport_capacity(value, output, working, () => {
-    let mut rows : Array[Result[@host.ClientJournalPhysicalRow?, Int]]? = None
-    let mut ordinal = 0
-    consume((table, key) => {
-      if schema_first &&
-        table == "result_schema" &&
-        ordinal == 0 &&
-        rows is None {
-        return sdk_run_journal_port(
-          value,
-          context.current,
-          1,
-          table,
-          key,
-          publication=true,
+    let read = @local_run.local_sdk_ordered_body_reader(
+      keys,
+      () => {
+        read_sdk_delivery_body_bundle(
+          current.publication_ticket,
+          {
+            targets: keys,
+            exact: [],
+            max_response_bytes: response_capacity.to_int64(),
+          },
+          request_bytes,
+          oversized_code,
+          mode~,
         )
-      }
-      guard ordinal < expected.length() &&
-        expected[ordinal].0 == table &&
-        expected[ordinal].1 == key else {
-        return Err(-41)
-      }
-      let bundle = match rows {
-        Some(bundle) => bundle
-        None => {
-          let bundle = match
-            read_sdk_delivery_body_bundle(
-              current.publication_ticket,
-              {
-                targets: keys,
-                exact: [],
-                max_response_bytes: response_capacity.to_int64(),
-              },
-              request_bytes,
-              oversized_code,
-              mode~,
-            ) {
-            Ok(bundle) => bundle
-            Err(code) => return Err(code)
-          }
-          rows = Some(bundle)
-          bundle
-        }
-      }
-      guard ordinal < bundle.length() else { return Err(-41) }
-      let row = bundle[ordinal]
-      ordinal += 1
-      row
-    })
+      },
+      -41,
+      leading=if schema_first {
+        Some(
+          (
+            "result_schema",
+            key => {
+              sdk_run_journal_port(
+                value,
+                context.current,
+                1,
+                "result_schema",
+                key,
+                publication=true,
+              )
+            },
+          ),
+        )
+      } else {
+        None
+      },
+    )
+    consume(read)
   })
-}
-
-///|
-fn sdk_body_bundle_geometry(
-  expected : Array[(String, String, Int)],
-) -> Result[(Array[@host.ClientJournalPhysicalBodyTarget], Int, Int), Int] {
-  let keys : Array[@host.ClientJournalPhysicalBodyTarget] = []
-  let mut request_bytes = 0
-  let (control, slot) = @host.client_journal_physical_body_response_layout()
-  let mut response_capacity = control.to_int()
-  for (namespace_name, key, cap) in expected {
-    let table_bytes = @utf8.encode(namespace_name).length()
-    let key_bytes = @utf8.encode(key).length()
-    guard cap >= 0 && cap <= 524288 else { return Err(-4) }
-    request_bytes += 12 + table_bytes + key_bytes
-    response_capacity += slot.to_int() + key_bytes + cap
-    keys.push({ key: { namespace_name, key, }, max_body_bytes: cap.to_int64(), })
-  }
-  if request_bytes > 8192 || response_capacity > 524288 {
-    return Err(-4)
-  }
-  Ok((keys, request_bytes, response_capacity))
 }
 
 ///|
@@ -376,7 +361,56 @@ priv enum SavedDeliveryBatchUse {
   FirstDeliveryPayload
   SelectedDeliveryPayload
   TerminalDeliveryPayload
+  TerminalDeliveryWrite(@local_run.LocalSDKPayloadEncoding)
   CodecDeliveryPayload((String, String, Int))
+}
+
+///|
+/// Only the first delivery accepts these two paid descriptor rows under the
+/// predecessor mark. A changed or unlinked proof acquires the original group.
+fn saved_first_payload_rows_in_write(
+  payload : StoredPayloadRecord,
+  predecessor : InstalledJournalRead?,
+  expected : Array[(String, String, Int)],
+) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int]]?, Int] {
+  guard predecessor is Some((reader, stamp, returned)) &&
+    payload.saved_points is Some((payload_point, allocation_point)) &&
+    expected
+    is [
+      (payload_table, payload_key, payload_extent),
+      (allocation_table, allocation_key, allocation_extent),
+    ] else {
+    return Ok(None)
+  }
+  fn observe(
+    point : @host.ClientJournalReadPoint,
+    table : String,
+    key : String,
+    extent : Int,
+  ) -> Result[@host.ClientJournalPointFactLookup, Int] {
+    point.lookup(stamp, reader, returned, { namespace_name: table, key, }, actual => {
+      if actual <= extent.to_int64() {
+        Ok(())
+      } else {
+        Err(-41)
+      }
+    })
+  }
+  let sealed_row = match
+    observe(payload_point, payload_table, payload_key, payload_extent) {
+    Ok(@host.PointObserved(Some(row))) => row
+    Ok(_) => return Ok(None)
+    Err(code) => return Err(code)
+  }
+  match
+    observe(
+      allocation_point, allocation_table, allocation_key, allocation_extent,
+    ) {
+    Ok(@host.PointObserved(Some(row))) =>
+      Ok(Some([Ok(Some(sealed_row)), Ok(Some(row))]))
+    Ok(_) => Ok(None)
+    Err(code) => Err(code)
+  }
 }
 
 ///|
@@ -434,14 +468,15 @@ fn[T] with_saved_sdk_delivery_body(
   for target in targets {
     expected.push(target)
   }
-  let (keys, request_bytes, response_capacity) = match
-    sdk_body_bundle_geometry(expected) {
-    Err(code) => return Err(code)
-    Ok(geometry) => geometry
+  guard @local_run.local_sdk_ordered_body_window(expected)
+    is Some((keys, request_bytes, response_capacity)) else {
+    return Err(-4)
   }
   let working = (2 * response_capacity + request_bytes + 4096).to_int64()
   with_sdk_export_transport_capacity(value, output, working, () => {
     let mut retained_rows = None
+    let mut borrowed_delivery_source = false
+    let mut window = (keys, request_bytes, response_capacity)
     let context = match
       saved_sdk_read_context(
         value,
@@ -458,9 +493,31 @@ fn[T] with_saved_sdk_delivery_body(
             value.host_currents.get(ticket) is Some(reader) else {
             return Err(-32)
           }
+          let predecessor : Ref[InstalledJournalRead?] = Ref(None)
           match
             observe_saved_result_source_points(
-              value, parent, current, saved, true,
+              value,
+              parent,
+              current,
+              saved,
+              true,
+              publication_predecessor=match batch_use {
+                FirstDeliveryPayload | TerminalDeliveryWrite(_) =>
+                  Some(predecessor)
+                _ => None
+              },
+              borrow_delivery_source=match batch_use {
+                TerminalDeliveryWrite(encoding) =>
+                  Some((journal, publication) => {
+                    borrowed_delivery_source = match (journal, publication) {
+                      (Some(journal), Some(publication)) =>
+                        encoding.matches_saved_read({ journal, publication, })
+                      _ => false
+                    }
+                    borrowed_delivery_source
+                  })
+                _ => None
+              },
             ) {
             Err(code) => return Err(code)
             Ok(false) => return Err(-41)
@@ -470,18 +527,41 @@ fn[T] with_saved_sdk_delivery_body(
             value, parent, current, ticket, reader,
           )
           match
+            saved_first_payload_rows_in_write(
+              payload,
+              predecessor.val,
+              expected,
+            ) {
+            Ok(Some(rows)) =>
+              return phase_current().map(_ => {
+                retained_rows = Some(rows)
+                true
+              })
+            Ok(None) => ()
+            Err(code) => return Err(code)
+          }
+          if borrowed_delivery_source {
+            guard @local_run.local_sdk_ordered_body_window(targets)
+              is Some(delivery) else {
+              return Err(-4)
+            }
+            window = delivery
+          }
+          let (window_keys, window_request, window_response) = window
+          match
             read_sdk_delivery_body_bundle(
               reader.publication_ticket,
               {
-                targets: keys,
-                max_response_bytes: response_capacity.to_int64(),
+                targets: window_keys,
+                max_response_bytes: window_response.to_int64(),
                 exact: [],
               },
-              request_bytes,
+              window_request,
               ordinal => {
                 if batch_use is CodecDeliveryPayload(_) && ordinal == 0 {
                   -32
-                } else if ordinal < 2 || mode is ExactRead {
+                } else if (!borrowed_delivery_source && ordinal < 2) ||
+                  mode is ExactRead {
                   -41
                 } else {
                   -32
@@ -502,21 +582,23 @@ fn[T] with_saved_sdk_delivery_body(
       Err(code) => return Err(code)
     }
     guard retained_rows is Some(rows) else { return Err(-41) }
-    let mut ordinal = 0
-    let read = (table, key) => {
-      guard ordinal < expected.length() &&
-        expected[ordinal].0 == table &&
-        expected[ordinal].1 == key else {
-        return Err(-41)
-      }
-      guard ordinal < rows.length() else { return Err(-41) }
-      let row = rows[ordinal]
-      ordinal += 1
-      row
-    }
+    let (window_keys, _, _) = window
+    let read = @local_run.local_sdk_ordered_body_reader(
+      window_keys,
+      () => Ok(rows),
+      -41,
+    )
     match batch_use {
       FirstDeliveryPayload | CodecDeliveryPayload(_) => ()
-      TerminalDeliveryPayload => {
+      TerminalDeliveryWrite(_) if borrowed_delivery_source => {
+        let code = sdk_stamped_saved_payload_binding(
+          value, first, context, configuration, handle,
+        )
+        if code != 0 {
+          return Err(code)
+        }
+      }
+      TerminalDeliveryPayload | TerminalDeliveryWrite(_) => {
         let code = sdk_payload_record_current(
           value,
           first,

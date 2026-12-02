@@ -138,9 +138,18 @@ const cid = (value: unknown) => `sha256:${createHash('sha256')
   .update(canonicalJson(value)).digest('hex')}`;
 const contractRoot = new URL('../../spec/contracts/', import.meta.url);
 
-export const {installedRowCredentialOperationSite, loadRowSourceCredentialCustody,
-  openRowSourceCredentialCustody, openRowSourceCredentialSite, openInstalledRowSite}: ReturnType<typeof createInstalledRowSourceCredentialSite> =
-  createInstalledRowSourceCredentialSite({runtimeCore, text, cidPattern});
+type CredentialSites = ReturnType<typeof createInstalledRowSourceCredentialSite>;
+const credentialSites = createInstalledRowSourceCredentialSite({runtimeCore, text, cidPattern});
+export const installedRowCredentialOperationSite: CredentialSites['installedRowCredentialOperationSite'] =
+  credentialSites.installedRowCredentialOperationSite;
+export const loadRowSourceCredentialCustody: CredentialSites['loadRowSourceCredentialCustody'] =
+  credentialSites.loadRowSourceCredentialCustody;
+export const openRowSourceCredentialCustody: CredentialSites['openRowSourceCredentialCustody'] =
+  credentialSites.openRowSourceCredentialCustody;
+export const openRowSourceCredentialSite: CredentialSites['openRowSourceCredentialSite'] =
+  credentialSites.openRowSourceCredentialSite;
+export const openInstalledRowSite: CredentialSites['openInstalledRowSite'] =
+  credentialSites.openInstalledRowSite;
 
 // The installed source adapter of one row declaration (see
 // `installed-source.mjs`). `readPages({resource, columns, requestWire, operation,

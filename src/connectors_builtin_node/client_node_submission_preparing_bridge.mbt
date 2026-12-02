@@ -183,6 +183,33 @@ pub fn client_prepare_node_submission_preparing(
 }
 
 ///|
+#export_name("clientBindNodeSubmissionPreparingAttempt")
+pub fn client_bind_node_submission_preparing_attempt(
+  plan : @publication_host.ClientNodeSubmissionPreparing,
+  namespace_id : String,
+  attempt_id : String,
+  fund : (Int, Int, Int) -> Bool,
+) -> Result[@publication_host.ClientNodeSubmissionPreparing, String] {
+  @publication_host.bind_client_node_submission_preparing_attempt(
+    plan,
+    namespace_id,
+    attempt_id,
+    (bytes, nodes, depth) => {
+      if fund(bytes, nodes, depth) {
+        Ok(())
+      } else {
+        Err(@publication_host.CapacityExceeded)
+      }
+    },
+  ).map_err(issue => {
+    match issue {
+      @publication_host.CapacityExceeded => "ClientSubmittedIntentCapacity"
+      _ => "ClientSubmittedIntentCustodyLost"
+    }
+  })
+}
+
+///|
 #export_name("clientVisitNodeSubmissionPreparingStorage")
 pub fn client_visit_node_submission_preparing_storage(
   plan : @publication_host.ClientNodeSubmissionPreparing,

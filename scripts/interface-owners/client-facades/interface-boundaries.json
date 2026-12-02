@@ -3479,15 +3479,15 @@
                 "anchor": "Verification separates private helper/source checks from fixed ordinary package"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "ordinary public open ignores an ambient private startup table"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "ordinary open captures documented options and explicit Mock consent before lazy import"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "absent profile stays absent and an inherited profile cannot consent to Mock setup"
               },
               {
@@ -3585,7 +3585,7 @@
             },
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
@@ -3806,15 +3806,15 @@
                 "anchor": "Verification separates private helper/source checks from fixed ordinary package"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "ordinary public open ignores an ambient private startup table"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "ordinary open captures documented options and explicit Mock consent before lazy import"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "absent profile stays absent and an inherited profile cannot consent to Mock setup"
               },
               {
@@ -3907,7 +3907,7 @@
             },
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
@@ -4456,7 +4456,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/check-presentation.test.mjs",
+                "path": "packages/sdk/check-presentation.test.mts",
                 "anchor": "test("
               },
               {
@@ -4744,7 +4744,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/check-presentation.test.mjs",
+                "path": "packages/sdk/check-presentation.test.mts",
                 "anchor": "test("
               },
               {
@@ -4935,7 +4935,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/check-reason-catalog.test.mjs",
+                "path": "packages/sdk/check-reason-catalog.test.mts",
                 "anchor": "test("
               },
               {
@@ -5178,7 +5178,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/check-reason-catalog.test.mjs",
+                "path": "packages/sdk/check-reason-catalog.test.mts",
                 "anchor": "test("
               },
               {
@@ -5194,7 +5194,7 @@
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {
-                "path": "scripts/generate-check-reason-catalog.test.mjs",
+                "path": "scripts/generate-check-reason-catalog.test.mts",
                 "anchor": "test('catalog generates current facts wire, SDK metadata and reference outputs with independently fixed current pins'"
               }
             ]
@@ -5609,7 +5609,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "test("
               },
               {
@@ -5621,7 +5621,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {
@@ -5637,7 +5637,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -6052,15 +6052,15 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/host-port.test.mjs",
+                "path": "packages/sdk/host-port.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -6164,11 +6164,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -6296,7 +6296,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/host-port.test.mjs",
+                "path": "packages/sdk/host-port.test.mts",
                 "anchor": "test("
               }
             ]
@@ -7552,11 +7552,11 @@
                 "anchor": "test('same-Run original read-only restriction survives material/journal reopen"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -7568,7 +7568,7 @@
                 "anchor": "test(`public ${decision}(id) binds the original Checkpoint"
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               }
             ]
@@ -7677,11 +7677,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -7693,7 +7693,7 @@
                 "anchor": "test(`public ${decision}(id) binds the original Checkpoint"
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               }
             ]
@@ -8017,7 +8017,7 @@
             },
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
@@ -8428,7 +8428,7 @@
             },
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
@@ -9471,11 +9471,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "refuses an original-port answer for the opposite decision"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "valid signatures for another original Summary refuse"
               },
               {
@@ -9716,15 +9716,15 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -10006,15 +10006,15 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -10125,11 +10125,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -10908,15 +10908,15 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/profile-observation.test.mjs",
+                "path": "packages/sdk/profile-observation.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -11146,15 +11146,15 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/profile-observation.test.mjs",
+                "path": "packages/sdk/profile-observation.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -11258,11 +11258,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -11827,7 +11827,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/response-capture.test.mjs",
+                "path": "packages/sdk/response-capture.test.mts",
                 "anchor": "test("
               }
             ]
@@ -11992,7 +11992,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/response-capture.test.mjs",
+                "path": "packages/sdk/response-capture.test.mts",
                 "anchor": "test("
               }
             ]
@@ -13066,7 +13066,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "failed producer cleanup retains original Unknown and retries only alias retirement on close"
               }
             ],
@@ -13092,7 +13092,7 @@
                 "anchor": "Source intent identity refuses asynchronous or malformed observations without assimilation"
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "selected Local Source rejects incomplete required methods before connect or caller access"
               },
               {
@@ -13680,7 +13680,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "failed producer cleanup retains original Unknown and retries only alias retirement on close"
               }
             ],
@@ -13706,7 +13706,7 @@
                 "anchor": "Source intent identity refuses asynchronous or malformed observations without assimilation"
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "selected Local Source rejects incomplete required methods before connect or caller access"
               },
               {
@@ -14515,7 +14515,7 @@
                 "anchor": "Result callback retains its original receiver and does not acquire a replacement"
               },
               {
-                "path": "packages/sdk/query-read-capture.test.mjs",
+                "path": "packages/sdk/query-read-capture.test.mts",
                 "anchor": "the admitted capture is consumed without a second capture pass"
               },
               {
@@ -14523,7 +14523,7 @@
                 "anchor": "await assert.rejects(target[method](options), {code});"
               },
               {
-                "path": "packages/sdk/result-description.test.mjs",
+                "path": "packages/sdk/result-description.test.mts",
                 "anchor": "test('describe hashes each dynamic identity once and never rehashes fixed serialization identities'"
               }
             ]
@@ -14996,7 +14996,7 @@
                 "anchor": "Result callback retains its original receiver and does not acquire a replacement"
               },
               {
-                "path": "packages/sdk/query-read-capture.test.mjs",
+                "path": "packages/sdk/query-read-capture.test.mts",
                 "anchor": "the admitted capture is consumed without a second capture pass"
               },
               {
@@ -15004,7 +15004,7 @@
                 "anchor": "await assert.rejects(target[method](options), {code});"
               },
               {
-                "path": "packages/sdk/result-description.test.mjs",
+                "path": "packages/sdk/result-description.test.mts",
                 "anchor": "test('describe hashes each dynamic identity once and never rehashes fixed serialization identities'"
               }
             ]
@@ -15540,11 +15540,11 @@
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -16101,11 +16101,11 @@
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -16825,7 +16825,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/submission-identity.test.mjs",
+                "path": "packages/sdk/submission-identity.test.mts",
                 "anchor": "test("
               },
               {
@@ -16853,15 +16853,15 @@
                 "anchor": "Result callback retains its original receiver and does not acquire a replacement"
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "submission wrapper shares SDK frozen input without a second deep traversal"
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "external shallow freeze cannot skip deep protection of mutable descendants"
               },
               {
@@ -17408,7 +17408,7 @@
                 "anchor": "submission uncertainty retains the same query receipt and never resends"
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               }
             ]
@@ -17717,7 +17717,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/submission-identity.test.mjs",
+                "path": "packages/sdk/submission-identity.test.mts",
                 "anchor": "test("
               },
               {
@@ -17745,15 +17745,15 @@
                 "anchor": "Result callback retains its original receiver and does not acquire a replacement"
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "submission wrapper shares SDK frozen input without a second deep traversal"
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "external shallow freeze cannot skip deep protection of mutable descendants"
               },
               {
@@ -18012,7 +18012,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/http-redirect.test.mjs",
+                "path": "packages/sdk/http-redirect.test.mts",
                 "anchor": "test("
               }
             ]
@@ -18160,7 +18160,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/http-redirect.test.mjs",
+                "path": "packages/sdk/http-redirect.test.mts",
                 "anchor": "test("
               }
             ]
@@ -18499,11 +18499,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/submission-attempt.test.mjs",
+                "path": "packages/sdk/submission-attempt.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               },
               {
@@ -18726,11 +18726,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/submission-attempt.test.mjs",
+                "path": "packages/sdk/submission-attempt.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               },
               {
@@ -19375,7 +19375,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/operation-formats.test.mjs",
+                "path": "packages/sdk/operation-formats.test.mts",
                 "anchor": "test("
               }
             ]
@@ -19710,7 +19710,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/operation-diagnostic-locales.test.mjs",
+                "path": "packages/sdk/operation-diagnostic-locales.test.mts",
                 "anchor": "test("
               }
             ]
@@ -20054,7 +20054,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/operation-diagnostic-locales.test.mjs",
+                "path": "packages/sdk/operation-diagnostic-locales.test.mts",
                 "anchor": "test("
               }
             ]
@@ -20274,7 +20274,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/result-description.test.mjs",
+                "path": "packages/sdk/result-description.test.mts",
                 "anchor": "test("
               }
             ]
@@ -20531,7 +20531,7 @@
                 "anchor": "Result callback retains its original receiver and does not acquire a replacement"
               },
               {
-                "path": "packages/sdk/query-read-capture.test.mjs",
+                "path": "packages/sdk/query-read-capture.test.mts",
                 "anchor": "the admitted capture is consumed without a second capture pass"
               },
               {
@@ -20676,7 +20676,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/source-query.test.mjs",
+                "path": "packages/sdk/source-query.test.mts",
                 "anchor": "test("
               },
               {
@@ -21446,7 +21446,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate captures data, key and primitive receivers before first asynchronous digest'"
               },
               {
@@ -21462,7 +21462,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -21470,7 +21470,7 @@
                 "anchor": "async def test_common_review_preimages_preserve_root_self_and_unicode_data(self):"
               },
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "test('review content requires canonical Base64 at the existing byte limit'"
               }
             ]
@@ -21950,11 +21950,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "refuses an original-port answer for the opposite decision"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "valid signatures for another original Summary refuse"
               },
               {
@@ -22201,7 +22201,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate captures data, key and primitive receivers before first asynchronous digest'"
               },
               {
@@ -22217,7 +22217,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -22225,7 +22225,7 @@
                 "anchor": "async def test_common_review_preimages_preserve_root_self_and_unicode_data(self):"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "signer identifiers are never coerced or sent to Lookup"
               }
             ]

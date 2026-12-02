@@ -1,12 +1,13 @@
 // Reattach to one retained Run without checking or executing its Program.
 // Current Host authorization is required even when a durable request exists.
 import type {WireRequestLookup, WireRunRef} from '../../packages/client-wire/index.js';
-import {installNodeValuesAttachOriginal} from './client-values-saved-original.mjs';
+import {installJournalSavedRunAttach} from './client-saved-run-original.mjs';
 
 type RequestControlPort = Readonly<{clientRequestAdmitRecord: unknown}>;
 type PublicationControlPort = Readonly<{admit: unknown}>;
 type Durability = Extract<WireRequestLookup, {kind: 'found'}>['durability'];
-type Retained<Definition> = Readonly<{ref: WireRunRef; durability: Durability; revision: number; runDefinition: Definition}>;
+type Retained<Definition> = Readonly<{ref: WireRunRef; durability: Durability; revision: number;
+  runDefinition: Definition; operationUnavailable?: true}>;
 type AttachInput<Connection> = Readonly<{principalId: string; connection: Connection; ref: WireRunRef}>;
 type ScopeAnswer = Readonly<{namespaceId?: unknown; authorityScopeCid?: unknown}> | undefined;
 type AttachAuthority<Connection, Definition> = Readonly<{
@@ -43,7 +44,7 @@ export function installNodeClientRunAttach<Connection, RequestControl extends Re
     ({ref}: AttachInput<Connection>) => journal.lookupRunDefinition(ref, requestControl, publicationControl));
 }
 
-type ValuesAttachRead = typeof installNodeValuesAttachOriginal;
+type ValuesAttachRead = typeof installJournalSavedRunAttach;
 type ValuesAttachInstallation<Connection> = AttachAuthority<Connection, object> & Readonly<{
   moon: Parameters<ValuesAttachRead>[0];
   journal: Parameters<ValuesAttachRead>[1];
@@ -56,7 +57,7 @@ export function installNodeValuesRunAttach<Connection>({moon, journal, fund, cur
   if (typeof current !== 'function' || typeof authorizeRun !== 'function') {
     throw new TypeError('InvalidClientRunAttachInstallation');
   }
-  const read = installNodeValuesAttachOriginal(moon, journal);
+  const read = installJournalSavedRunAttach(moon, journal);
   return installRunAttach<Connection, object>({
     authorizedScope,
     authorizeRun: async input => await authorizeRun(input) === true && current(input) === true,
@@ -94,6 +95,9 @@ function installRunAttach<Connection, Definition>({authorizedScope, authorizeRun
       }));
     } catch { throw denied(); }
     if (allowed !== true) throw denied();
+    if (retained.operationUnavailable === true) {
+      throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
+    }
     return Object.freeze({ref: retained.ref,
       durability: retained.durability, revision: retained.revision});
   };

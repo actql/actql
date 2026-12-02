@@ -7760,7 +7760,7 @@
                 "anchor": "test_record_failure_rolls_back_catalog_head_not_only_receipt"
               },
               {
-                "path": "adapters/host-node/table-original-metadata.test.mjs",
+                "path": "adapters/host-node/table-original-metadata.test.mts",
                 "anchor": "Table original metadata generation hashes all exact bytes with one bounded reusable scratch"
               }
             ]

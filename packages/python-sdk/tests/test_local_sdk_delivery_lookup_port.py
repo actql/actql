@@ -16,7 +16,7 @@ class SDKDeliveryLookupPortTests(unittest.TestCase):
     def test_original_signature_copy_and_boolean_refusal_precede_abi(self):
         assert_current_local_abi(self, LOCAL_CORE_ABI)
         self.assertEqual(_PUBLICATION_COMMIT_EXPORT_SIGNATURES['produce_sdk_delivery_lookup'],
-                         ('i64 i32 i32 i32 i32', 'i32'))
+                         ('i64 i32 i32 i32 i32 i64', 'i32'))
         core, request, output, calls, status = original_fixture.SDKReadOriginalTests.bridge(self)
         for borrowed, submitted, run, current in (
                 (copy.copy(output), request, 29, 23), (output, copy.copy(request), 29, 23),
@@ -24,7 +24,7 @@ class SDKDeliveryLookupPortTests(unittest.TestCase):
             with self.assertRaises(ValueError): core.produce_publication_sdk_delivery_lookup(borrowed, submitted, run, current)
         self.assertFalse(calls)
         core.produce_publication_sdk_delivery_lookup(output, request, 29, 23)
-        self.assertEqual(calls, [('publication_commit_export', 'produce_sdk_delivery_lookup', (19, 17, 29, 23))])
+        self.assertEqual(calls, [('publication_commit_export', 'produce_sdk_delivery_lookup', (19, 17, 29, 23, 0))])
         for code in (-35, -41, -32, -4, -9):
             status[0] = code
             with self.assertRaises(LocalCoreError) as error: core.produce_publication_sdk_delivery_lookup(output, request, 29, 23)
@@ -40,13 +40,14 @@ class SDKDeliveryLookupPortTests(unittest.TestCase):
         projection = OriginalCommitProjection.from_saved_read(core, saved, 23, cleanup=lambda: True)
         consumed = []
 
-        def read(_, __, consume):
+        def read(_, __, consume, observed_at_ms):
+            self.assertEqual(observed_at_ms, 1234)
             projection._outputs.append(output)
             consume(b'{"kind":"not_found"}')
 
         with patch.object(projection, '_consume_sdk_delivery_lookup', side_effect=read), patch.object(
                 core, 'close_publication_commit_export', side_effect=(False, True)) as retire:
-            projection.project_sdk_delivery_lookup(request, 21, consumed.append)
+            projection.project_sdk_delivery_lookup(request, 21, consumed.append, observed_at_ms=1234)
             retire.assert_not_called()
             self.assertEqual(consumed, [b'{"kind":"not_found"}'])
             self.assertEqual(projection.pending_outputs, (output,))
@@ -77,7 +78,7 @@ class SDKDeliveryLookupStoreTests(unittest.TestCase):
                 def call(family, name, *args):
                     if family == 'publication_commit_export' and name == 'produce_sdk_delivery_lookup':
                         calls.append((family, name, args))
-                        self.assertEqual(args[1:], (909, 37, 31))
+                        self.assertEqual(args[1:], (909, 37, 31, 0))
                         outputs[args[0]] = expected
                         return 0
                     if family == 'publication_commit_export' and name == 'length' and args[0] in outputs:
