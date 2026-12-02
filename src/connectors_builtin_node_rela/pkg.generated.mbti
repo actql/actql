@@ -3476,7 +3476,7 @@ pub fn strategy_host_require_activation(@connectors_builtin.ConfiguredComputeHos
 
 pub fn strategy_host_resident(@physical_host_dispatch.PreparedTaskDispatch) -> Bool
 
-pub fn strategy_host_resident_inputs(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> Array[Array[Int64]] raise NodeHostFailure
+pub fn strategy_host_resident_inputs(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> FixedArray[FixedArray[Int64]] raise NodeHostFailure
 
 pub fn strategy_host_resource_binding(@physical_host_dispatch.PreparedTaskDispatch) -> @connector_sdk.ResourceBinding?
 

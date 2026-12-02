@@ -354,7 +354,7 @@ pub fn strategy_host_resource_binding(
 pub fn strategy_host_resident_inputs(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   task : Int,
-) -> Array[Array[Int64]] raise NodeHostFailure {
+) -> FixedArray[FixedArray[Int64]] raise NodeHostFailure {
   guard @host_driver.compute_host_resident_inputs(
       @builtin.configured_host_runtime(host),
       task,
@@ -362,8 +362,8 @@ pub fn strategy_host_resident_inputs(
     is Some(inputs) else {
     raise InvalidCommand
   }
-  inputs.map(input => {
-    let (producer, bytes, entries, names) = input
+  FixedArray::makei(inputs.length(), index => {
+    let (producer, bytes, entries, names) = inputs[index]
     [producer.to_int64(), bytes, entries.to_int64(), names.to_int64()]
   })
 }

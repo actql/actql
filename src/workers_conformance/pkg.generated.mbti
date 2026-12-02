@@ -467,7 +467,7 @@ pub fn async_strategy_host_require_activation(@connectors_workers_async.Configur
 
 pub fn async_strategy_host_resident(@physical_host_dispatch.PreparedTaskDispatch) -> Bool
 
-pub fn async_strategy_host_resident_inputs(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> Array[Array[Int64]] raise AsyncHostFailure
+pub fn async_strategy_host_resident_inputs(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> FixedArray[FixedArray[Int64]] raise AsyncHostFailure
 
 pub fn async_strategy_host_resource_binding(@physical_host_dispatch.PreparedTaskDispatch) -> @connector_sdk.ResourceBinding?
 
@@ -2033,7 +2033,7 @@ pub fn strategy_host_require_activation(@connectors_workers.ConfiguredComputeHos
 
 pub fn strategy_host_resident(@physical_host_dispatch.PreparedTaskDispatch) -> Bool
 
-pub fn strategy_host_resident_inputs(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> Array[Array[Int64]] raise NodeHostFailure
+pub fn strategy_host_resident_inputs(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> FixedArray[FixedArray[Int64]] raise NodeHostFailure
 
 pub fn strategy_host_resource_binding(@physical_host_dispatch.PreparedTaskDispatch) -> @connector_sdk.ResourceBinding?
 
