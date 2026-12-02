@@ -61,9 +61,9 @@ pub fn program_representation_extent(
       (stage.table_inputs.capacity() - stage.table_inputs.length()).to_int64() +
       (stage.effects.capacity() - stage.effects.length()).to_int64()
     maps += input_slots.to_int64() +
-      stage.result_index.capacity().to_int64() +
-      stage.table_input_index.capacity().to_int64() +
-      stage.effect_index.capacity().to_int64()
+      @map_capacity.map_bucket_capacity(stage.result_index).to_int64() +
+      @map_capacity.map_bucket_capacity(stage.table_input_index).to_int64() +
+      @map_capacity.map_bucket_capacity(stage.effect_index).to_int64()
     entries += input_entries.to_int64() +
       stage.result_index.length().to_int64() +
       stage.table_input_index.length().to_int64() +

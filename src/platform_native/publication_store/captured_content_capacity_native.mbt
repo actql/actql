@@ -171,7 +171,7 @@ pub fn CapturedContentCustody::retained_inventory(
     self.generation is Some(_) &&
     @shape.map_retained_extent(
       1L,
-      self.store.active_writers.capacity().to_int64(),
+      @map_capacity.map_bucket_capacity(self.store.active_writers).to_int64(),
       self.store.active_writers.length().to_int64(),
     )
     is Some(registration) else {

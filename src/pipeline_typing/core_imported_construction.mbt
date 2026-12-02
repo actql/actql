@@ -53,7 +53,7 @@ fn core_imported_retained(
   if body.delta_pending is Some(pending) {
     guard @shape.map_retained_extent(
         1L,
-        pending.fields.capacity().to_int64(),
+        @map_capacity.map_bucket_capacity(pending.fields).to_int64(),
         pending.fields.length().to_int64(),
       )
       is Some(map) else {
@@ -234,7 +234,7 @@ fn core_imported_step_construction(
         is Some(grow) &&
         @shape.map_retained_extent(
           1L,
-          fields.capacity().to_int64(),
+          @map_capacity.map_bucket_capacity(fields).to_int64(),
           fields.length().to_int64(),
         )
         is Some(old) &&

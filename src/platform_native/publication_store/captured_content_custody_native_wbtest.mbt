@@ -855,10 +855,10 @@ test "Native captured Content retained inventory keeps original records and actu
   let inventory = child.retained_inventory().unwrap()
   // Original Map retains its actual allocated buckets even after entry removal.
   assert_eq(store.active_writers.length(), 0)
-  assert_true(store.active_writers.capacity() > 0)
+  assert_true(@map_capacity.map_bucket_capacity(store.active_writers) > 0)
   assert_eq(
     inventory.reference_slots,
-    19L + store.active_writers.capacity().to_int64(),
+    19L + @map_capacity.map_bucket_capacity(store.active_writers).to_int64(),
   )
   assert_eq(inventory.record_headers, 11L)
   assert_eq(inventory.scalar_words, 19L)

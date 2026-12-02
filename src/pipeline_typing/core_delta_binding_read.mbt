@@ -73,7 +73,7 @@ fn advance_pipeline_core_delta_bindings(
       body.delta_binding_old = Some(
         @shape.map_retained_extent(
           1L,
-          fields.capacity().to_int64(),
+          @map_capacity.map_bucket_capacity(fields).to_int64(),
           fields.length().to_int64(),
         ).unwrap(),
       )
@@ -108,7 +108,7 @@ fn advance_pipeline_core_delta_bindings(
       let old = body.delta_binding_old.unwrap()
       let actual = @shape.map_retained_extent(
         1L,
-        fields.capacity().to_int64(),
+        @map_capacity.map_bucket_capacity(fields).to_int64(),
         fields.length().to_int64(),
       ).unwrap()
       guard actual.record_headers >= old.record_headers &&

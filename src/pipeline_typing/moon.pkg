@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/map_capacity",
   "actql/actql/decode_shape" @shape,
   "actql/actql/run_publication" @content,
   "actql/actql/encode_core" @encode,

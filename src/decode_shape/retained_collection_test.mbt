@@ -16,7 +16,7 @@ test "shared retained collection inventory follows original buffer capacity and 
     assert_eq(array.reference_slots, 1L + original.capacity().to_int64())
     let held = @decode_shape.map_retained_extent(
       1L,
-      map.capacity().to_int64(),
+      @map_capacity.map_bucket_capacity(map).to_int64(),
       map.length().to_int64(),
     ).unwrap()
     let growing = @decode_shape.map_construction_extent(1L, n.to_int64()).unwrap()

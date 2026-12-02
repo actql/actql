@@ -21,7 +21,7 @@ test "exact scalar census backing and indexed originals preserve token order acr
   let replacement = Ref(200)
   slots.push(replacement, 200)
   assert_true(physical_equal(slots[19], replacement))
-  assert_true(slots.values.capacity() >= 20)
+  assert_true(@map_capacity.map_bucket_capacity(slots.values) >= 20)
   assert_eq(slots.order.capacity(), 20)
   slots.clear()
   slots.shrink_to_fit()
