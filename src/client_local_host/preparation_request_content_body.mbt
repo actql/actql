@@ -80,23 +80,16 @@ pub fn[I] prepare_request_serialization_compilation(
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-) -> Result[
-  @publication_host.ClientTaskCompilation,
-  ClientRequestProgramPlanIssue,
-] {
-  Ok(
-    prepare_request_serialization_compilation_owned(
-      owner,
-      input,
-      component,
-      contracts,
-      None,
-      manifests,
-      compilation_limits,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
+  prepare_request_serialization_compilation_owned(
+    owner,
+    input,
+    component,
+    contracts,
+    None,
+    manifests,
+    compilation_limits,
+  )
 }
 
 ///|
@@ -111,23 +104,16 @@ pub fn[I] prepare_request_keyed_serialization_compilation(
   component : @publication_host.ClientSerializationPlanGraph,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-) -> Result[
-  @publication_host.ClientTaskCompilation,
-  ClientRequestProgramPlanIssue,
-] {
-  Ok(
-    prepare_request_serialization_compilation_owned(
-      owner,
-      input,
-      component,
-      selected.installed_contracts,
-      Some(selected),
-      manifests,
-      compilation_limits,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
+  prepare_request_serialization_compilation_owned(
+    owner,
+    input,
+    component,
+    selected.installed_contracts,
+    Some(selected),
+    manifests,
+    compilation_limits,
+  )
 }
 
 ///|

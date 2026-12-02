@@ -299,21 +299,20 @@ fn LocalCommandBusinessPreparation::request_compilation(
           stop("LocalSerializationGraphNotReady")
         }
       }
-      return match
-        @local_values.prepare_request_serialization_compilation(
-          parent,
-          input,
-          graph,
-          self.installed_contracts,
-          manifests=native_request_manifests,
-          compilation_limits=limits,
-        ) {
-        Ok(value) => @run_host.Tasks(value)
-        Err(issue) => {
+      let compilation = @local_values.prepare_request_serialization_compilation(
+        parent,
+        input,
+        graph,
+        self.installed_contracts,
+        manifests=native_request_manifests,
+        compilation_limits=limits,
+      ) catch {
+        issue => {
           local_compilation_failure_tags(issue, native_timing_amount)
           stop("LocalCompilationNotReady")
         }
       }
+      return @run_host.Tasks(compilation)
     }
     match
       @local_values.prepare_request_program_compilation(

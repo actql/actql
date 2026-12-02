@@ -31,7 +31,7 @@ fn request_keyed_prefix_fixture(
     original.graph,
     manifests=original.manifests,
     compilation_limits=original.compilation_limits,
-  ).unwrap()
+  )
   |> ignore
   complete_request_content_preparation(
     original.parent,

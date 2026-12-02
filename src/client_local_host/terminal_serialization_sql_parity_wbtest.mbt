@@ -79,7 +79,7 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       contracts,
       manifests~,
       compilation_limits~,
-    ).unwrap()
+    )
     let authority = "sha256:" + "a".repeat(64)
     let compiled = @publication_host.issue_client_task_compiled_run(
       prepared,

@@ -45,7 +45,7 @@ test "same Request acquired Graph reserves its provenance and keeps original com
     graph,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   assert_true(
     parent.program_invocation_quote is Some((r, e)) &&
     @resources.preparation_capacity_working_extents(capacity, input) ==

@@ -74,7 +74,7 @@ fn request_serialization_plan_fixture(
     contracts,
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).unwrap()
+  )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
     compilation,
@@ -528,7 +528,7 @@ test "source-free Serialization compilation remains on original Request capacity
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   assert_true(physical_equal(parent.ledger, ledger))
   assert_true(physical_equal(parent.program_capacity.unwrap(), capacity))
   guard parent.program_compilation is Some(@publication_host.Tasks(original)) else {
@@ -545,14 +545,18 @@ test "source-free Serialization compilation remains on original Request capacity
   assert_true(parent.program_artifact_work_spent > 0L)
   let spent = parent.program_artifact_work_spent
   assert_true(
-    prepare_request_serialization_compilation(
-      parent,
-      input,
-      component,
-      contracts,
-      manifests~,
-      compilation_limits~,
-    )
+    (Ok(
+      prepare_request_serialization_compilation(
+        parent,
+        input,
+        component,
+        contracts,
+        manifests~,
+        compilation_limits~,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(parent.program_artifact_work_spent, spent)
@@ -606,7 +610,7 @@ test "ordinary Serialization compilation requires the exact single Whole acquisi
     contracts,
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).unwrap()
+  )
   assert_true(
     @publication_host.client_task_compilation_serialization(compilation)
     is Some(original) &&
@@ -646,14 +650,18 @@ test "same Request keyed Serialization retains its one original compiler through
   let before = @resources.ledger_usage(parent.ledger)
   // The source-free constructor remains confined to its original purpose.
   assert_true(
-    prepare_request_serialization_compilation(
-      parent,
-      input,
-      component,
-      selected.installed_contracts,
-      manifests~,
-      compilation_limits=limits,
-    )
+    (Ok(
+      prepare_request_serialization_compilation(
+        parent,
+        input,
+        component,
+        selected.installed_contracts,
+        manifests~,
+        compilation_limits=limits,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Installed(Unsupported)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
@@ -665,7 +673,7 @@ test "same Request keyed Serialization retains its one original compiler through
     component,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   let spent = parent.program_artifact_work_spent
   assert_true(spent > 0L)
   assert_eq(spent, parent.program_artifact_plan_encoding_nodes.val)
@@ -690,14 +698,18 @@ test "same Request keyed Serialization retains its one original compiler through
   ).unwrap()
   let compiled_usage = @resources.ledger_usage(parent.ledger)
   assert_true(
-    prepare_request_keyed_serialization_compilation(
-      parent,
-      input,
-      selected,
-      component,
-      manifests~,
-      compilation_limits=limits,
-    )
+    (Ok(
+      prepare_request_keyed_serialization_compilation(
+        parent,
+        input,
+        selected,
+        component,
+        manifests~,
+        compilation_limits=limits,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), compiled_usage)
@@ -758,14 +770,18 @@ test "keyed Request compiler refuses foreign input Plan coordinates and completi
       ),
     ] {
     assert_true(
-      prepare_request_keyed_serialization_compilation(
-        parent,
-        candidate_input,
-        candidate,
-        graph,
-        manifests~,
-        compilation_limits=limits,
-      )
+      (Ok(
+        prepare_request_keyed_serialization_compilation(
+          parent,
+          candidate_input,
+          candidate,
+          graph,
+          manifests~,
+          compilation_limits=limits,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(ForeignOriginal)),
     )
     assert_eq(request_preparation_accounting(parent), before)
@@ -777,7 +793,7 @@ test "keyed Request compiler refuses foreign input Plan coordinates and completi
     component,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   let copied = { ..selected, }
   let after = request_preparation_accounting(parent)
   assert_true(

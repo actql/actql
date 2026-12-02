@@ -163,7 +163,7 @@ test "keyed Content constructs one Query and retains its actual prefix on the sa
     fixture.graph,
     manifests=fixture.manifests,
     compilation_limits=fixture.compilation_limits,
-  ).unwrap()
+  )
   assert_true(
     @publication_host.client_task_compilation_serialization(compilation)
     is Some(original) &&
