@@ -830,10 +830,10 @@ pub fn[I] prepare_request_whole_file_module(
     Err(issue) => return Err(WholeFilePlan(issue))
     Ok(value) => value
   }
-  let compilation_limits = match
-    request_program_compilation_limits(owner, input) {
-    Err(issue) => return Err(WholeFileCompilerLimits(issue))
-    Ok(value) => value
+  let compilation_limits = request_program_compilation_limits(
+    owner, input,
+  ) catch {
+    issue => return Err(WholeFileCompilerLimits(issue))
   }
   prepare_request_capture_module_body(
     owner,

@@ -116,7 +116,7 @@ fn native_publication_workspace_fixture(
     input,
     request_program_module_contracts(),
     manifests=request_program_module_manifests(),
-    compilation_limits=request_program_compilation_limits(parent, input).unwrap(),
+    compilation_limits=request_program_compilation_limits(parent, input),
     retained_output=false,
     provider_factory=_ => [],
   ).unwrap()

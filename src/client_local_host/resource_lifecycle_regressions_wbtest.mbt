@@ -67,7 +67,7 @@ fn resource_lifecycle_execute_sql(
     input,
     contracts,
     manifests=request_program_module_manifests(),
-    compilation_limits=request_program_compilation_limits(parent, input).unwrap(),
+    compilation_limits=request_program_compilation_limits(parent, input),
     retained_output=true,
     provider_factory=_ => [],
     source_free_max_work~,

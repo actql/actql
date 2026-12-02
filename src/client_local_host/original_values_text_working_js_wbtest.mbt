@@ -135,7 +135,7 @@ test "original few long Values retain their complete text working demand" {
       input,
       installed,
       manifests=request_program_module_manifests(),
-      compilation_limits=request_program_compilation_limits(parent, input).unwrap(),
+      compilation_limits=request_program_compilation_limits(parent, input),
       retained_output=false,
       provider_factory=_ => [],
     ) {
@@ -353,7 +353,7 @@ fn original_bound_text_working_case(mode : Int) -> Unit raise {
     input,
     contracts,
     manifests=request_program_module_manifests(),
-    compilation_limits=request_program_compilation_limits(parent, input).unwrap(),
+    compilation_limits=request_program_compilation_limits(parent, input),
     retained_output=false,
     provider_factory=_ => [],
     source_free_max_work=if mode == 9 || mode == 10 {

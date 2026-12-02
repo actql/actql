@@ -68,12 +68,9 @@ pub fn[I] continue_request_program_preparation(
 pub fn[I] request_program_compilation_limits(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[
-  @publication_host.ClientPureCompilationLimits,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientPureCompilationLimits raise ClientRequestProgramPlanIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   guard (
       owner.phase == ProgramCompiled ||
@@ -83,16 +80,16 @@ pub fn[I] request_program_compilation_limits(
     owner.compiled_program is Some(_) &&
     owner.program_capacity is Some(_) &&
     owner.computation_limits is Some(selected) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   let standard = @publication_host.client_standard_pure_compilation_limits()
   let codec = selected.checking.compilation.artifacts
-  Ok({
+  {
     ..standard,
     max_wire_bytes: codec.bytes,
     max_nodes: codec.nodes,
     max_depth: codec.depth,
-  })
+  }
 }
 
 ///|
@@ -198,7 +195,7 @@ pub fn[I] reserve_request_query_time_invocation(
   owner : ClientRequestPreparation[I],
   input : I,
   compilation : @publication_host.ClientRunCompilation,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == ProgramPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -207,7 +204,7 @@ pub fn[I] reserve_request_query_time_invocation(
     owner.program_compilation is Some(artifact) &&
     physical_equal(artifact, compilation) &&
     !owner.program_body_attempted else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let target = match owner.program_invocation_quote {
     Some(target) => target
@@ -215,17 +212,17 @@ pub fn[I] reserve_request_query_time_invocation(
       guard owner.program_artifact_geometry is Some(geometry) &&
         request_query_time_invocation_extent(geometry)
         is Some((retained, execution)) else {
-        return Err(Preparation(Policy))
+        raise Preparation(Policy)
       }
       let (r, e) = match
         @resources.preparation_capacity_working_extents(capacity, input) {
-        Err(issue) => return Err(Preparation(Capacity(issue)))
+        Err(issue) => raise Preparation(Capacity(issue))
         Ok(value) => value
       }
       guard @execution.checked_preparation_add_product(r, retained, 1L)
         is Some(r) &&
         @execution.checked_preparation_add_product(e, execution, 1L) is Some(e) else {
-        return Err(Preparation(Policy))
+        raise Preparation(Policy)
       }
       let target = (r, e)
       owner.program_invocation_quote = Some(target)
@@ -233,7 +230,7 @@ pub fn[I] reserve_request_query_time_invocation(
     }
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let reserved : Result[Unit, ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
       let result = @resources.reserve_working_preparation_phase(
         capacity,
@@ -249,6 +246,9 @@ pub fn[I] reserve_request_query_time_invocation(
     // Original input/quote and occupied capacity remain for existing cleanup.
     ) => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  if reserved is Err(issue) {
+    raise issue
+  }
 }
 
 ///|

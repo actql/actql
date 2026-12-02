@@ -171,9 +171,12 @@ fn submitted_request_native_work(
     1000,
     20,
   ).native_request_stage("Native Request stage 6")
-  let limits = @local.request_program_compilation_limits(parent, input).native_request_stage(
-    "Native Request stage 7",
-  )
+  let selected_limits = Ok(
+    @local.request_program_compilation_limits(parent, input),
+  ) catch {
+    issue => Err(issue)
+  }
+  let limits = selected_limits.native_request_stage("Native Request stage 7")
   @local.prepare_request_program_module_body(
     parent,
     input,

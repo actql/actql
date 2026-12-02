@@ -247,7 +247,7 @@ test "Project File Request preserves two named Results over one original acquisi
   ).unwrap()
   let limits = installed_row_input_policy(100, 1048576, 4096, 32, 100)
   let manifests = request_program_module_manifests()
-  let compilation_limits = request_program_compilation_limits(parent, input).unwrap()
+  let compilation_limits = request_program_compilation_limits(parent, input)
   let provider_factory = _ => []
   let initial_usage = @resources.ledger_usage(parent.ledger)
   let duplicate = observe()

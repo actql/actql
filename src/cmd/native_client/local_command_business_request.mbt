@@ -239,10 +239,11 @@ fn LocalCommandBusinessPreparation::request_compilation(
     stop("LocalBusinessOriginalUnavailable")
   }
   self.original.with_business_request(self.capture, () => {
-    let limits = @local_values.request_program_compilation_limits(parent, input).unwrap_or_else(() => {
-        stop("LocalCompilerLimitsUnavailable")
-      },
-    )
+    let limits = @local_values.request_program_compilation_limits(
+      parent, input,
+    ) catch {
+      _ => stop("LocalCompilerLimitsUnavailable")
+    }
     if local_terminal_serialization_occurrence(prepared) is Some((task, step)) {
       guard business.request_body
         is Some(@local_host.Program(original_body) as holder) &&
@@ -434,7 +435,9 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
       None => {
         let limits = @local_values.request_program_compilation_limits(
           parent, input,
-        ).unwrap_or_else(() => stop("LocalCompilerLimitsUnavailable"))
+        ) catch {
+          _ => stop("LocalCompilerLimitsUnavailable")
+        }
         @local_values.prepare_request_program_module_body(
           parent,
           input,
@@ -719,10 +722,11 @@ fn[I] prepare_local_native_whole_file_request_module(
     // the legacy whole-Run maximum remains an estimate, not startup admission.
     runtime_admission=true,
   ).unwrap_or_else(() => stop("LocalSourcePlanUnavailable"))
-  let limits = @local_values.request_program_compilation_limits(parent, input).unwrap_or_else(() => {
-      stop("LocalCompilerLimitsUnavailable")
-    },
-  )
+  let limits = @local_values.request_program_compilation_limits(
+    parent, input,
+  ) catch {
+    _ => stop("LocalCompilerLimitsUnavailable")
+  }
   @local_values.prepare_request_capture_module_body(
     parent,
     input,

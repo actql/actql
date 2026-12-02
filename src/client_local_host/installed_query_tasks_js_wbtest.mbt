@@ -245,7 +245,7 @@ fn installed_query_tasks_fixture(
       input,
       plan,
       manifests=request_program_module_manifests(),
-      compilation_limits=request_program_compilation_limits(parent, input).unwrap(),
+      compilation_limits=request_program_compilation_limits(parent, input),
       provider_factory=factory,
     ).unwrap()
     assert_true(plan.compilation is Some(_))

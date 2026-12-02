@@ -63,12 +63,13 @@ fn[I] prepare_local_native_whole_files_request_module(
     ).map_err(issue => CommandBusinessQueryCapture(issue)),
     "LocalSourceWholePlanUnavailable",
   )
+  let selection = Ok(
+    @local_values.request_program_compilation_limits(parent, input),
+  ) catch {
+    issue => Err(CommandBusinessQueryPlan(issue))
+  }
   let limits = local_command_query_preparation_result(
-    control,
-    @local_values.request_program_compilation_limits(parent, input).map_err(issue => {
-      CommandBusinessQueryPlan(issue)
-    }),
-    "LocalCompilerLimitsUnavailable",
+    control, selection, "LocalCompilerLimitsUnavailable",
   )
   local_command_query_preparation_result(
     control,

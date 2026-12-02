@@ -2052,10 +2052,16 @@ fn native_pure_file_capture_plan(
     Some(assets.fragment),
     assets.ordered,
   ).native_file_route_value("retain original installed contracts")
-  let limits = @local_values.request_program_compilation_limits(
-    facility.parent,
-    facility.input,
-  ).native_file_route_value("retain original compiler limits")
+  let selected_limits = Ok(
+    @local_values.request_program_compilation_limits(
+      facility.parent, facility.input,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  let limits = selected_limits.native_file_route_value(
+    "retain original compiler limits",
+  )
   let artifact = @local_values.prepare_request_program_compilation(
     facility.parent,
     facility.input,

@@ -1351,7 +1351,7 @@ test "timed invocation backing retains its original compiler and absolute holdin
   let capacity = parent.program_capacity.unwrap()
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   let spent = parent.program_artifact_work_spent
-  reserve_request_query_time_invocation(parent, input, artifact).unwrap()
+  reserve_request_query_time_invocation(parent, input, artifact)
   let target = parent.program_invocation_quote.unwrap()
   assert_true(target.0 > before.0 && target.1 > before.1)
   assert_eq(
@@ -1363,7 +1363,7 @@ test "timed invocation backing retains its original compiler and absolute holdin
     physical_equal(original, artifact),
   )
   let usage = @resources.ledger_usage(parent.ledger)
-  reserve_request_query_time_invocation(parent, input, artifact).unwrap()
+  reserve_request_query_time_invocation(parent, input, artifact)
   assert_eq(parent.program_invocation_quote, Some(target))
   assert_eq(@resources.ledger_usage(parent.ledger), usage)
   assert_eq(parent.program_artifact_work_spent, spent)
@@ -1400,7 +1400,11 @@ test "timed invocation backing preserves one-short original targets and retries 
         limits.execution_bytes - target.1 + 1L
       },
     ).unwrap()
-    let result = reserve_request_query_time_invocation(parent, input, artifact)
+    let result = Ok(
+      reserve_request_query_time_invocation(parent, input, artifact),
+    ) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         result is Err(Preparation(Capacity(Resource(RetentionLimit))))
@@ -1415,7 +1419,7 @@ test "timed invocation backing preserves one-short original targets and retries 
     )
     assert_true(parent.phase == ProgramPlanReserved)
     @resources.settle_reservation(parent.ledger, block).unwrap()
-    reserve_request_query_time_invocation(parent, input, artifact).unwrap()
+    reserve_request_query_time_invocation(parent, input, artifact)
     assert_eq(
       @resources.preparation_capacity_working_extents(capacity, input),
       Ok(target),
@@ -1445,14 +1449,17 @@ test "timed invocation backing fences current reentry and foreign input before t
   )
   let before = request_preparation_accounting(parent)
   assert_true(
-    reserve_request_query_time_invocation(parent, [1], artifact)
-    is Err(Preparation(ForeignOriginal)),
+    (Ok(reserve_request_query_time_invocation(parent, [1], artifact)) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(parent), before)
   during.val = Some(parent)
   allow.val = false
   assert_true(
-    reserve_request_query_time_invocation(parent, input, artifact) is Err(_),
+    (Ok(reserve_request_query_time_invocation(parent, input, artifact)) catch {
+      issue => Err(issue)
+    }) is Err(_),
   )
   assert_true(reentry.val)
   assert_true(parent.phase == ProgramPlanReserved)
@@ -1461,8 +1468,9 @@ test "timed invocation backing fences current reentry and foreign input before t
   // The original Host has latched retirement. Restoring callback DATA cannot
   // revive it; only the SAME owner's original cleanup may still continue.
   assert_true(
-    reserve_request_query_time_invocation(parent, input, artifact)
-    is Err(Preparation(Capacity(Resource(ClosedReservation)))),
+    (Ok(reserve_request_query_time_invocation(parent, input, artifact)) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(Capacity(Resource(ClosedReservation)))),
   )
   during.val = None
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
@@ -1474,7 +1482,7 @@ test "timed invocation backing fences current reentry and foreign input before t
 test "timed invocation backing survives original Module adoption and pending payload retirement" {
   let (parent, input, holder, artifact) = request_timed_invocation_backing_fixture()
   let prepared = @resources.preparation_body_borrow_value(holder).unwrap()
-  reserve_request_query_time_invocation(parent, input, artifact).unwrap()
+  reserve_request_query_time_invocation(parent, input, artifact)
   let target = parent.program_invocation_quote.unwrap()
   let (manifests, compilation_limits, contracts, retained_output, factory) = parent.program_artifact_inputs.unwrap()
   prepare_request_program_module_body(
@@ -2020,13 +2028,14 @@ test "Request module codec retains the selected checked profile without another 
     ),
   )
   assert_true(
-    request_program_compilation_limits(parent, input)
-    is Err(Preparation(WrongPhase)),
+    (Ok(request_program_compilation_limits(parent, input)) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(WrongPhase)),
   )
   finish_request_computation_preparation(parent, input)
   let before = calls.val
   let usage = @resources.ledger_usage(parent.ledger)
-  let selected = request_program_compilation_limits(parent, input).unwrap()
+  let selected = request_program_compilation_limits(parent, input)
   assert_eq(selected.max_wire_bytes, 54321)
   assert_eq(selected.max_nodes, 8765)
   assert_eq(selected.max_depth, 23)
@@ -2035,14 +2044,15 @@ test "Request module codec retains the selected checked profile without another 
   assert_eq(selected.max_witnesses, defaults.max_witnesses)
   assert_true(physical_equal(parent.computation_limits.unwrap(), limits))
   assert_true(
-    request_program_compilation_limits(parent, [1])
-    is Err(Preparation(ForeignOriginal)),
+    (Ok(request_program_compilation_limits(parent, [1])) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(calls.val, before)
   assert_eq(@resources.ledger_usage(parent.ledger), usage)
   reserve_request_program_plan(parent, input).unwrap()
   assert_eq(
-    request_program_compilation_limits(parent, input).unwrap(),
+    request_program_compilation_limits(parent, input),
     selected,
   )
   // An explicit stricter typed constructor is not upgraded to the default
@@ -2068,8 +2078,9 @@ test "Request module codec retains the selected checked profile without another 
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_true(parent.computation_limits is None)
   assert_true(
-    request_program_compilation_limits(parent, input)
-    is Err(Preparation(ForeignOriginal)),
+    (Ok(request_program_compilation_limits(parent, input)) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }

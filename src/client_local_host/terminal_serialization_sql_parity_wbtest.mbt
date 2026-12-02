@@ -52,7 +52,7 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       Pure,
     )
     let prepared = parent.compiled_program.unwrap()
-    let compilation_limits = request_program_compilation_limits(parent, input).unwrap()
+    let compilation_limits = request_program_compilation_limits(parent, input)
     let holder = borrow_request_content_plan_input(parent, input).unwrap()
     guard @publication_host.prepared_client_serialization_occurrences(prepared)
       is [(task, step)] else {

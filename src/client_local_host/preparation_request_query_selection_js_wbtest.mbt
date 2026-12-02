@@ -424,7 +424,7 @@ test "large Source module retains its actual generated capacity before factory" 
   let prepared = parent.compiled_program.unwrap()
   let contracts = request_program_module_contracts()
   let installed = contracts.original
-  let codec = request_program_compilation_limits(parent, input).unwrap()
+  let codec = request_program_compilation_limits(parent, input)
   println(
     "D_ORIGINAL_MODULE_CODEC bytes=" +
     codec.max_wire_bytes.to_string() +
@@ -540,7 +540,7 @@ test "large Source module preserves explicit small codec refusal before its fact
     |> ignore
     let holder = borrow_request_program_plan_input(parent, input).unwrap()
     let prepared = parent.compiled_program.unwrap()
-    let original = request_program_compilation_limits(parent, input).unwrap()
+    let original = request_program_compilation_limits(parent, input)
     let calls = Ref(0)
     let result = prepare_request_program_module_body(
       parent,

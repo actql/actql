@@ -960,7 +960,7 @@ fn request_numeric_100000_profile_fixture(
   let module_base = @resources.ledger_usage(parent.ledger).reserved_execution_bytes
   let module_contracts = request_program_module_contracts()
   let module_manifests = request_program_module_manifests()
-  let module_limits = request_program_compilation_limits(parent, input).unwrap()
+  let module_limits = request_program_compilation_limits(parent, input)
   let factory : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider] = _ => {
     []
   }

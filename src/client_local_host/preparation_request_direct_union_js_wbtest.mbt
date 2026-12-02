@@ -230,7 +230,7 @@ test "same Request CTE task sequence selects its original full step count beyond
       Some(assets.fragment),
       assets.ordered,
       compilation_limits=Some(
-        request_program_compilation_limits(parent, input).unwrap(),
+        request_program_compilation_limits(parent, input),
       ),
     ).unwrap()
     assert_eq(sequences.length(), @strategy.graph_task_count(graph))
@@ -432,7 +432,7 @@ test "direct forty-branch Request compiles once then prepares every original tas
     Some(assets.fragment),
     assets.ordered,
     compilation_limits=Some(
-      request_program_compilation_limits(parent, input).unwrap(),
+      request_program_compilation_limits(parent, input),
     ),
   ).unwrap()
   assert_true(sequences.length() > 32)
@@ -497,7 +497,7 @@ test "CTE forty-branch same Request continues through actual module body prepara
     input,
     request_program_module_contracts(),
     manifests=request_program_module_manifests(),
-    compilation_limits=request_program_compilation_limits(parent, input).unwrap(),
+    compilation_limits=request_program_compilation_limits(parent, input),
     retained_output=false,
     provider_factory=_ => {
       factories.val += 1

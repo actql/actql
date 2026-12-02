@@ -217,7 +217,7 @@ test "default JSON100k retains its original intent before the same artifact cons
   |> ignore
   let capacity = parent.program_capacity.unwrap()
   let base = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
-  let limits = request_program_compilation_limits(parent, input).unwrap()
+  let limits = request_program_compilation_limits(parent, input)
   let artifact = match
     prepare_request_program_compilation(
       parent,

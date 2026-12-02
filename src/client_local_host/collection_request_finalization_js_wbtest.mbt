@@ -2233,7 +2233,7 @@ fn collection_request_publication_case(
     continue_request_program_preparation(parent, input).unwrap() |> ignore
   }
   let selected_codec = if actual_request_profile {
-    request_program_compilation_limits(parent, input).unwrap()
+    request_program_compilation_limits(parent, input)
   } else {
     @publication_host.client_standard_pure_compilation_limits()
   }

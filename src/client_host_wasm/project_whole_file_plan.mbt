@@ -42,11 +42,9 @@ fn compile_retained_project_whole_file(
   provider_execution_bytes : Int64,
 ) -> Result[@local_host.ClientInstalledWholeSourceCapacity, Int] {
   let manifests = @host.packaged_client_compilation_manifests()
-  let limits = match
-    @local_host.request_program_compilation_limits(parent, slot) {
-    Err(Preparation(issue)) => return Err(mock_project_request_issue(issue))
-    Err(_) => return Err(-20)
-    Ok(original) => original
+  let limits = @local_host.request_program_compilation_limits(parent, slot) catch {
+    Preparation(issue) => return Err(mock_project_request_issue(issue))
+    _ => return Err(-20)
   }
   let contracts = value.installed_sequences.contracts
   let provider_factory = _ => []
