@@ -61,6 +61,7 @@ function installed(consume: ReadBody['consume'], completionFailure?: unknown, op
   registerRetainedInput(material, value => value === input, {consume},
     {maxFrameBytes: 32, wire: {max_bytes: 32}});
   const operations = {
+    input_at: (inputs: readonly object[], index: number) => inputs[index],
     inputs: [{material, input,
       frames: {maxBytes: 32, maxRows: 2, maxRowBytes: 32, maxFrameBytes: 32, maxDepth: 4},
       begin: () => { events.push('begin'); return ok(); },
@@ -155,6 +156,7 @@ test('standard Local completion observes forced Site loss', async () => {
     let completed = false, completionCalls = 0;
     const operations = {
       inputs: [],
+      input_at: () => undefined,
       advance() {
         if (forced) revokeExecutionSite(selectedSite);
         else beginExecutionSiteTeardown(selectedSite);

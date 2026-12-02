@@ -153,12 +153,13 @@ type LocalDispatchModule
 
 pub struct LocalDispatchOperations {
   inputs : Array[LocalInputTransfer]
+  input_at : (Array[LocalInputTransfer], Int32) -> LocalInputTransfer?
   output : LocalOutputTransfer?
   execute : () -> Result[Unit, LocalDispatchIssue]
   advance : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
   request_cancel : () -> Bool
   execution_stopped : () -> Bool
-  guard_usage : () -> Array[Int32]
+  guard_usage : () -> FixedArray[Int32]
   provider_work : () -> Int64?
   cumulative_provider_work : () -> Result[Int64, @local.ManagedProviderWorkIssue]
   publication_output : () -> @execution_relation.CompletedOutput?

@@ -68,12 +68,13 @@ pub struct LocalInputTransfer {
 ///|
 pub struct LocalDispatchOperations {
   inputs : Array[LocalInputTransfer]
+  input_at : (Array[LocalInputTransfer], Int32) -> LocalInputTransfer?
   output : LocalOutputTransfer?
   execute : () -> Result[Unit, LocalDispatchIssue]
   advance : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
   request_cancel : () -> Bool
   execution_stopped : () -> Bool
-  guard_usage : () -> Array[Int32]
+  guard_usage : () -> FixedArray[Int32]
   // Work reported by the bounded provider of a completed attempt.
   provider_work : () -> Int64?
   // Diagnostic work remains observable after failure and close; not billing.
@@ -397,6 +398,7 @@ pub fn[C, E] start_local_dispatch(
       }
       Ok({
         inputs,
+        input_at: Array::get,
         output: output_limits.map(limits => {
           local_output_transfer(
             run,

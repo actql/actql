@@ -25,6 +25,7 @@ function fixture(first: unknown, handler?: PauseHandler, observeStopped?: () => 
   let reclaim = true, closed = 0;
   const operations = {
     inputs: [],
+    input_at: () => undefined,
     advance() {
       advances++;
       if (cancelled) { stopped = true; return {$tag: 0, _0: new Error('Stopped')}; }
