@@ -51,6 +51,7 @@ pub fn client_with_node_values_stored_publication(
   max_results : Int,
   max_capture_bytes : Int,
   reserve : (Int) -> Bool,
+  reserve_capture : (Int) -> Bool,
   make_capture_read : (((Double, Double) -> Bool) -> ClientNodeSubmissionPhysicalRead),
   consume : (
     @publication.PublicationCommitPreparation,
@@ -80,7 +81,7 @@ pub fn client_with_node_values_stored_publication(
   with_node_values_stored_publication_original(
     request, definition, binding, fence, installation, store, namespace_id, observed_authority_cid,
     coordinates, physical_read, current,
-    Some((max_results, max_capture_bytes, reserve, make_capture_read)),
+    Some((max_results, max_capture_bytes, reserve, reserve_capture, make_capture_read)),
     consume,
   )
 }
@@ -143,7 +144,13 @@ fn with_node_values_stored_publication_original(
   coordinates : Array[Double],
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-  funding : (Int, Int, (Int) -> Bool, (((Double, Double) -> Bool) -> ClientNodeSubmissionPhysicalRead))?,
+  funding : (
+    Int,
+    Int,
+    (Int) -> Bool,
+    (Int) -> Bool,
+    ((Double, Double) -> Bool) -> ClientNodeSubmissionPhysicalRead,
+  )?,
   consume : (
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
@@ -172,7 +179,7 @@ fn with_node_values_stored_publication_original(
     Err(_) => return Err(OriginalChanged)
   }
   let fund_inventory = funding.map(original_funding => {
-    let (default_results, _, reserve, _) = original_funding
+    let (default_results, _, reserve, _, _) = original_funding
     let lend = fn(
       original : @publication.PublicationContract,
       extent : (Int64, Int64, Int64),
@@ -200,7 +207,7 @@ fn with_node_values_stored_publication_original(
   })
   let capture_read = match funding {
     None => physical_read
-    Some((_, maximum, reserve, make_read)) =>
+    Some((_, maximum, _, reserve_capture, make_read)) =>
       make_read((low, high) => {
         guard current() &&
           client_node_submission_nonnegative_word64(low, high) is Some(bytes) &&
@@ -210,11 +217,11 @@ fn with_node_values_stored_publication_original(
           return false
         }
         let peak = @execution.execution_capacity_execution_bytes(preflight) + bytes
-        peak > 0L && peak <= 2147483647L && reserve(peak.to_int())
+        peak > 0L && peak <= 2147483647L && reserve_capture(peak.to_int())
       })
   }
   let fund_capture = funding.map(original_funding => {
-    let (_, maximum, reserve, _) = original_funding
+    let (_, maximum, _, reserve_capture, _) = original_funding
     let lend = (extent : @publication.EffectPreviewIdentityConstructionInventory) => {
       guard current() &&
         @execution.preparation_representation_cost({
@@ -227,7 +234,7 @@ fn with_node_values_stored_publication_original(
         bytes > 0L && bytes <= 2147483647L else {
         return false
       }
-      reserve(bytes.to_int())
+      reserve_capture(bytes.to_int())
     }
     (maximum, lend)
   })

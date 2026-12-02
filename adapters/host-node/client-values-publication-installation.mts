@@ -68,7 +68,9 @@ type PublicationControl = Pick<ReturnType<typeof runtimeCore>['publicationContro
 type WireLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Stage = 'request' | 'commit' | 'return_committed';
 type RunReference = Parameters<ReturnType<typeof bindNodeValuesPublicationCommit>['confirmCommittedOriginal']>[0];
-type SavedFunding = Parameters<ReturnType<typeof bindJournalSavedRunRead>>[3];
+type SavedFunding = Parameters<ReturnType<typeof bindJournalSavedRunRead>>[3] & Readonly<{
+  withCaptureScratch?<Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value): Value;
+}>;
 type ReadPhysical = (namespace: string, key: string, low: number, high: number,
   present: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
   missing: SynchronousRuntimeData) => SynchronousRuntimeData;
@@ -137,7 +139,8 @@ type Runtime = Readonly<{
   clientWithNodeValuesStoredPublication(saved: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
     read: ReadPhysical, current: () => boolean, maxResults: number, maxCaptureBytes: number,
-    reserve: (cost: number) => boolean, makeCaptureRead: (reserveBody: (low: number, high: number) => boolean) => ReadPhysical,
+    reserve: (cost: number) => boolean, reserveCapture: (cost: number) => boolean,
+    makeCaptureRead: (reserveBody: (low: number, high: number) => boolean) => ReadPhysical,
     consume: (owner: object, view: object, index: object) => boolean): unknown;
   clientObserveNodeValuesRequestCancellationPublication(run: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
@@ -324,7 +327,8 @@ export function bindNodeValuesPublicationInstallation(
       database.observePhysical() === selectedPhysical && observeAuthority() === authority;
     if (!current()) throw new TypeError('Publication Store original changed');
     const readSaved = bindJournalSavedRunRead(moon);
-    return journal.facts.read(journalRows => journal.withPublisherInstallation(moon, (installation, policy) => {
+    let captureReturned = false;
+    const readScope = (reserveCapture: (cost: number) => boolean) => journal.facts.read(journalRows => journal.withPublisherInstallation(moon, (installation, policy) => {
       if (policy === undefined) throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
       const saved = readSaved(ref, journalRows, current, fund, policy, retainJournalPoint);
       return useScope(rows => {
@@ -338,7 +342,7 @@ export function bindNodeValuesPublicationInstallation(
         let failure: Readonly<{cause: unknown}> | undefined;
         const raw = runtime.clientWithNodeValuesStoredPublication(saved.original, installation, original, namespace,
           observeAuthority(), physicalWords(database), read, scopedCurrent, maxResults, maxCaptureBytes,
-          cost => fund.construction(BigInt(cost)),
+          cost => fund.construction(BigInt(cost)), reserveCapture,
           reserveBody => physicalPayloadRead(rows, fund, retainPoint, ([low, high]) => reserveBody(low, high)),
           (owner, view, index) => {
             try {
@@ -364,11 +368,30 @@ export function bindNodeValuesPublicationInstallation(
         }
         if (disposition === 0) return Object.freeze({kind: 'not_found' as const});
         if (disposition === 1 && observation !== undefined) {
+          captureReturned = true;
           return Object.freeze({kind: 'found' as const, value: observation.value});
         }
         throw new TypeError('InvalidClientNodeValuesStoredPublication');
       });
     }));
+    // Snapshot observers may keep the raw Capture row for their next Read.
+    // Delivery keeps projected metadata only, after both scopes have returned.
+    if (retainPoint !== undefined || fund.withCaptureScratch === undefined) {
+      return readScope(cost => fund.construction(BigInt(cost)));
+    }
+    const observed = fund.withCaptureScratch(reserveCapture => {
+      try { return {kind: 'returned' as const, stored: readScope(reserveCapture)}; }
+      catch (cause) {
+        const error = cause as {code?: unknown; connectionUsable?: unknown} | undefined;
+        if (captureReturned && error?.code === 'LocalSqliteStoreCommitOutcomeUnknown' &&
+            error.connectionUsable === true) {
+          return {kind: 'commit_unknown' as const, cause};
+        }
+        throw cause;
+      }
+    });
+    if (observed.kind === 'commit_unknown') throw observed.cause;
+    return observed.stored;
   }
   function observeStoredPublication<Value extends SynchronousRuntimeData>(ref: RunReference,
     authorizedCurrent: () => boolean, fund: SavedFunding,

@@ -2,7 +2,7 @@ import {openRequestPreparation, cleanupRequestInput} from '../local-node/request
 import {physicalContentReadWindowBytes} from '../store-local/publication-store.mjs';
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {ResultDeliveryError} from '../host-common/result-delivery.mjs';
-import {checked} from '../host-common/runtime-result.mjs';
+import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {setImmediate as yieldRead} from 'node:timers/promises';
 import {types as nodeTypes} from 'node:util';
 
@@ -37,6 +37,7 @@ type RequestMemory = RequestPreparationState['context']['requestMemory'];
 // Parent and raw Common Results stay opaque at this boundary.
 type ReadBinding<Args extends unknown[] = []> =
   (parent: unknown, request: Request, ...args: Args) => unknown;
+type ReserveCaptureScratch = (peak: number) => boolean;
 type Runtime = Readonly<{
   clientProgramReserveRequestResultRead:
     ReadBinding<[maxRow: number, frame: number, schemaUnits: number, maxNodes: number, desiredWindow: number]>;
@@ -47,6 +48,8 @@ type Runtime = Readonly<{
   clientProgramAdvanceRequestResultReadWireRow: ReadBinding<[quantum: number]>;
   clientProgramReserveRequestResultMetadata: ReadBinding<[bytes: number]>;
   clientProgramReserveRequestResultConstruction?: ReadBinding<[peak: number]>;
+  clientProgramWithRequestResultCaptureScratch?: ReadBinding<[
+    use: (reserve: ReserveCaptureScratch) => boolean]>;
   clientProgramReserveRequestJournalRowConstruction?: ReadBinding<[bytes: number, nodes: number, depth: number]>;
   clientProgramReserveRequestResultJournalDecode?: ReadBinding<[
     submission: boolean, phase: string, bytes: number, textUnits: bigint, nodes: number, depth: number
@@ -139,6 +142,7 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
   const advanceRow = runtime.clientProgramAdvanceRequestResultReadWireRow;
   const metadata = runtime.clientProgramReserveRequestResultMetadata;
   const construction = runtime.clientProgramReserveRequestResultConstruction;
+  const captureScratch = runtime.clientProgramWithRequestResultCaptureScratch;
   const journalConstruction = runtime.clientProgramReserveRequestJournalRowConstruction;
   const journalDecode = runtime.clientProgramReserveRequestResultJournalDecode;
   const retainData = runtime.clientProgramRetainRequestResultMetadataData;
@@ -352,6 +356,26 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       assertCurrent();
       checked(Reflect.apply(construction, runtime, [entry.state.parent, request, peak]));
       entry.metadataActive = true;
+    },
+    withCaptureScratch<Value extends SynchronousRuntimeData>(
+      request: ResultRequest, use: (reserve: ReserveCaptureScratch) => Value,
+    ): Value {
+      const entry = original(request);
+      if (!entry.active || typeof captureScratch !== 'function') return unavailable();
+      assertCurrent();
+      let returned: {value: Value} | undefined, failed: {cause: unknown} | undefined;
+      checked(captureScratch(entry.state.parent, request, reserveCapture => {
+        try {
+          returned = {value: use(reserveCapture)};
+          return true;
+        } catch (cause) {
+          failed = {cause};
+          return false;
+        }
+      }));
+      if (failed !== undefined) throw failed.cause;
+      if (returned === undefined) return unavailable();
+      return returned.value;
     },
     journalConstruction(request: ResultMetadataRequest, bytes: number, nodes: number, depth: number): true {
       const entry = original(request);

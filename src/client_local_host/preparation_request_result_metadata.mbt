@@ -12,11 +12,20 @@ priv struct ClientRequestResultMetadataBudget {
   mut before_held : Int64
   mut peak : Int64
   mut run_decode_peak : Int64?
+  mut capture_scratch : Int64
 }
 
 ///|
 fn[I] result_read_metadata_active(owner : ClientRequestPreparation[I]) -> Bool {
   owner.result_read_metadata is Some(value) && value.active
+}
+
+///|
+fn[I] result_read_capture_scratch(owner : ClientRequestPreparation[I]) -> Int64 {
+  match owner.result_read_metadata {
+    Some(value) => value.capture_scratch
+    None => 0L
+  }
 }
 
 ///|
@@ -119,6 +128,7 @@ fn[I] reserve_request_result_read_metadata_peak(
   owner : ClientRequestPreparation[I],
   input : I,
   peak : Int64,
+  capture? : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   match check_request_result_metadata_owner(owner, input) {
     Ok(_) => ()
@@ -140,6 +150,7 @@ fn[I] reserve_request_result_read_metadata_peak(
         before_held: 0L,
         peak: 0L,
         run_decode_peak: None,
+        capture_scratch: 0L,
       }
       owner.result_read_metadata = Some(value)
       value
@@ -157,14 +168,86 @@ fn[I] reserve_request_result_read_metadata_peak(
   match result {
     Err(issue) => Err(Capacity(issue))
     Ok(_) => {
-      if !value.active {
-        value.before_retention = old.0
-        value.before_execution = old.1
-        value.before_held = result_read_metadata_held(value)
-        value.peak = 0L
+      if capture {
+        value.capture_scratch += peak
+      } else {
+        if !value.active {
+          value.before_retention = old.0 - value.capture_scratch
+          value.before_execution = old.1 - value.capture_scratch
+          value.before_held = result_read_metadata_held(value)
+          value.peak = 0L
+        }
+        value.peak += peak
+        value.active = true
       }
-      value.peak += peak
-      value.active = true
+      Ok(())
+    }
+  }
+}
+
+///|
+/// The caller acknowledges only after the stored Capture and its physical
+/// Read have returned. A failed scope keeps its charge until Request cleanup.
+pub fn[I] with_request_result_capture_scratch(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  read : ((Int) -> Bool) -> Bool,
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  match check_request_result_metadata_owner(owner, input) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  guard result_read_capture_scratch(owner) == 0L else { return Err(WrongPhase) }
+  let mut refusal : ClientRequestPreparationIssue? = None
+  let returned = read(peak => {
+    if refusal is Some(_) {
+      false
+    } else if peak <= 0 {
+      refusal = Some(Policy)
+      false
+    } else {
+      match
+        reserve_request_result_read_metadata_peak(
+          owner,
+          input,
+          peak.to_int64(),
+          capture=true,
+        ) {
+        Ok(_) => true
+        Err(issue) => {
+          refusal = Some(issue)
+          false
+        }
+      }
+    }
+  })
+  if refusal is Some(issue) {
+    return Err(issue)
+  }
+  guard returned &&
+    owner.result_read_metadata is Some(value) &&
+    value.capture_scratch > 0L else {
+    return Ok(())
+  }
+  let old = match
+    @resources.preparation_capacity_working_extents(owner.capacity, input) {
+    Ok(value) => value
+    Err(issue) => return Err(Capacity(issue))
+  }
+  let scratch = value.capture_scratch
+  let phase = owner.phase
+  owner.phase = Selecting
+  let result = @resources.reconcile_working_preparation_phase(
+    owner.capacity,
+    input,
+    old.0 - scratch,
+    old.1 - scratch,
+  )
+  owner.phase = phase
+  match result {
+    Err(issue) => Err(Capacity(issue))
+    Ok(_) => {
+      value.capture_scratch = 0L
       Ok(())
     }
   }
@@ -423,8 +506,8 @@ pub fn[I] finish_request_result_metadata(
   let result = @resources.reconcile_working_preparation_phase(
     owner.capacity,
     input,
-    value.before_retention + delta,
-    value.before_execution + delta,
+    value.before_retention + delta + value.capture_scratch,
+    value.before_execution + delta + value.capture_scratch,
   )
   owner.phase = phase
   match result {

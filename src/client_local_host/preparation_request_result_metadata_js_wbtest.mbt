@@ -132,6 +132,14 @@ test "READ metadata one-byte-short refuses before changing original capacity or 
     is Err(Capacity(Resource(@resources.RetentionLimit))),
   )
   assert_eq(@resources.ledger_usage(owner.ledger), before)
+  assert_true(
+    with_request_result_capture_scratch(owner, input, reserve => {
+      guard !reserve(2262) else { abort("unfunded Capture was accepted") }
+      false
+    })
+    is Err(Capacity(Resource(@resources.RetentionLimit))),
+  )
+  assert_eq(@resources.ledger_usage(owner.ledger), before)
   assert_true(owner.phase == Open && owner.result_read is None)
   assert_true(
     retain_request_result_metadata_data(owner, input, 0, 1, 1)
@@ -141,6 +149,57 @@ test "READ metadata one-byte-short refuses before changing original capacity or 
     reserve_request_result_read_metadata(owner, input, -1) is Err(Policy),
   )
   assert_eq(@resources.ledger_usage(owner.ledger), before)
+  abort_request_preparation_after_cleanup(owner).unwrap()
+}
+
+///|
+test "returned Capture scratch leaves held metadata and the Result reader funded" {
+  let input = [1]
+  let owner = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    client_local_resource_policy(),
+  ).unwrap()
+  reserve_request_result_read_metadata(owner, input, 256).unwrap()
+  retain_request_result_metadata_data(owner, input, 0, 3, 128).unwrap()
+  finish_request_result_metadata(owner, input).unwrap()
+  let held = @resources.ledger_usage(owner.ledger).reserved_execution_bytes
+  let mut reading = (0L, 0L)
+  with_request_result_capture_scratch(owner, input, reserve => {
+    guard reserve(20000) else { abort("expected the original Capture reserve") }
+    reserve_request_result_read_metadata(owner, input, 32).unwrap()
+    finish_request_result_metadata(owner, input, retain=true).unwrap()
+    guard @resources.ledger_usage(owner.ledger).reserved_execution_bytes ==
+      held + 20000L + 5568L else {
+      abort("returned still-live Capture scratch")
+    }
+    reserve_request_result_read(owner, input, 64, 128, 64, 32, 64).unwrap()
+    |> ignore
+    let usage = @resources.ledger_usage(owner.ledger)
+    reading = (usage.reserved_retention_bytes, usage.reserved_execution_bytes)
+    true
+  }).unwrap()
+  let returned = @resources.ledger_usage(owner.ledger)
+  assert_eq(returned.reserved_retention_bytes, reading.0 - 20000L)
+  assert_eq(returned.reserved_execution_bytes, reading.1 - 20000L)
+  assert_eq(grow_request_result_read_row(owner, input, 50).unwrap(), (64, 64))
+  let grown = @resources.ledger_usage(owner.ledger)
+  with_request_result_capture_scratch(owner, input, reserve => {
+    guard reserve(20000) else {
+      abort("expected the next original Capture reserve")
+    }
+    reserve_request_result_read_metadata(owner, input, 32).unwrap()
+    finish_request_result_metadata(owner, input).unwrap()
+    guard @resources.ledger_usage(owner.ledger).reserved_execution_bytes ==
+      grown.reserved_execution_bytes + 20000L else {
+      abort("metadata completion changed the live Capture charge")
+    }
+    true
+  }).unwrap()
+  assert_eq(
+    @resources.ledger_usage(owner.ledger).reserved_execution_bytes,
+    grown.reserved_execution_bytes,
+  )
   abort_request_preparation_after_cleanup(owner).unwrap()
 }
 
