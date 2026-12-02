@@ -9,7 +9,7 @@ pub fn[I, P] finish_program_check_preparation(
     raise WrongPhase
   }
   if owner.phase == RequestsPrepared {
-    reconcile_program_check_requests(owner).unwrap_or_error()
+    reconcile_program_check_requests(owner)
   }
   guard !owner.busy &&
     (owner.phase == RequestsRetained || owner.phase == SemanticCheckQuoted) &&
@@ -149,7 +149,7 @@ pub fn[I, P] finish_effect_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> @checked.EffectComputationCandidate raise ClientProgramCheckPreparationIssue {
   if owner.phase == RequestsPrepared {
-    reconcile_program_check_requests(owner).unwrap_or_error()
+    reconcile_program_check_requests(owner)
   }
   guard !owner.busy &&
     owner.effect_limits is Some(_) &&

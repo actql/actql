@@ -34,9 +34,8 @@ pub fn[I, P] prepare_program_check_source_registration(
   source : @stages.Source,
 ) -> Result[Unit, ClientProgramCheckPreparationIssue] {
   if owner.phase == RequestsPrepared {
-    match reconcile_program_check_requests(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_requests(owner) catch {
+      issue => return Err(issue)
     }
   }
   guard !owner.busy &&

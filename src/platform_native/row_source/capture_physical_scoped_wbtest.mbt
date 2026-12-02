@@ -1380,9 +1380,10 @@ fn managed_capture_fixture_work(
     "original stage 135",
   )
   |> ignore
-  @local.reconcile_program_check_requests(check).managed_capture_stage(
-    "original stage 136",
-  )
+  let reconciled_requests = Ok(@local.reconcile_program_check_requests(check)) catch {
+    issue => Err(issue)
+  }
+  reconciled_requests.managed_capture_stage("original stage 136")
   let finished = Ok(@local.finish_program_check_preparation(check)) catch {
     issue => Err(issue)
   }

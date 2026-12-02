@@ -236,10 +236,10 @@ fn[I, P] prepare_program_check_requests_owned(
 /// budget/metadata and outside debit remain held on this request's parent.
 pub fn[I, P] reconcile_program_check_requests(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     RequestsPrepared,
     RequestsRetained,
-  )
+  ).unwrap_or_error()
 }

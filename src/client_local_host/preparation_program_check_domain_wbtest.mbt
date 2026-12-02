@@ -111,7 +111,7 @@ test "later Catalog domain preserves Source-only packet and funds every original
     assert_true(physical_equal(original, actual))
     assert_true(owner.work is None)
   }
-  reconcile_program_check_requests(owner).unwrap()
+  reconcile_program_check_requests(owner)
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   {
     let transferred = take_program_check_registry(owner)

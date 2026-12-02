@@ -2216,7 +2216,7 @@ fn collection_request_publication_case(
     prepare_program_check_views(check).unwrap() |> ignore
     prepare_program_check_carriers(check) |> ignore
     prepare_program_check_requests(check).unwrap() |> ignore
-    reconcile_program_check_requests(check).unwrap()
+    reconcile_program_check_requests(check)
     assert_true(
       finish_program_check_preparation(check) is @checked.Checked(_),
     )
