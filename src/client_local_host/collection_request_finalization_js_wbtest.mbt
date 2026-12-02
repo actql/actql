@@ -2213,7 +2213,7 @@ fn collection_request_publication_case(
     prepare_program_check_references(check) |> ignore
     prepare_program_check_policies(check) |> ignore
     prepare_program_check_values(check) |> ignore
-    prepare_program_check_views(check).unwrap() |> ignore
+    prepare_program_check_views(check) |> ignore
     prepare_program_check_carriers(check) |> ignore
     prepare_program_check_requests(check) |> ignore
     reconcile_program_check_requests(check)

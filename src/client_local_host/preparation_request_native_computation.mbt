@@ -398,9 +398,8 @@ fn[I] prepare_request_original_computation_check_owned(
   reconcile_program_check_values(child) catch {
     issue => raise Preparation(ProgramCheck(issue))
   }
-  match prepare_program_check_views(child) {
-    Err(issue) => raise Preparation(ProgramCheck(issue))
-    Ok(_) => ()
+  ignore(prepare_program_check_views(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
   reconcile_program_check_views(child) catch {
     issue => raise Preparation(ProgramCheck(issue))

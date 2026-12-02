@@ -104,7 +104,7 @@ test "later Catalog domain preserves Source-only packet and funds every original
       1 => prepare_program_check_references(owner)
       2 => prepare_program_check_policies(owner)
       3 => prepare_program_check_values(owner)
-      4 => prepare_program_check_views(owner).unwrap()
+      4 => prepare_program_check_views(owner)
       5 => prepare_program_check_carriers(owner)
       _ => prepare_program_check_requests(owner)
     }

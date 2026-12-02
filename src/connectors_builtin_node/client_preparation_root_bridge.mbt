@@ -1076,7 +1076,9 @@ pub fn client_program_prepare_program_check_views(
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.prepare_program_check_views(owner)
+  let result = Ok(@client_local_host.prepare_program_check_views(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

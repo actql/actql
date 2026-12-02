@@ -261,7 +261,7 @@ test "Request native intent enters the same Program checker module and Run witho
   prepare_program_check_references(child) |> ignore
   prepare_program_check_policies(child) |> ignore
   prepare_program_check_values(child) |> ignore
-  prepare_program_check_views(child).unwrap() |> ignore
+  prepare_program_check_views(child) |> ignore
   prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child) |> ignore
   reconcile_program_check_requests(child)
