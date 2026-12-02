@@ -1574,7 +1574,7 @@ pub fn client_program_prepare_request_program_compilation(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_program_compilation(
+  let compilation = @client_local_host.prepare_request_program_compilation(
     parent,
     input,
     contracts,
@@ -1582,8 +1582,13 @@ pub fn client_program_prepare_request_program_compilation(
     compilation_limits~,
     retained_output~,
     provider_factory=installed_client_family_providers,
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(compilation))
 }
 
 ///|
@@ -2055,22 +2060,26 @@ pub fn client_program_prepare_request_source_computation(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   values_max_rows : Int?,
 ) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
-  let result = @client_local_host.prepare_request_default_source_computation_check(
-    parent,
-    input,
-    captured,
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    values_max_rows,
-    @publication_host.client_standard_effect_computation_limits(),
-    supplied=if native_json_parameter_is_absent(parameters) {
-      None
-    } else {
-      Some(parameters)
-    },
-  )
+  let result = Ok(
+    @client_local_host.prepare_request_default_source_computation_check(
+      parent,
+      input,
+      captured,
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      values_max_rows,
+      @publication_host.client_standard_effect_computation_limits(),
+      supplied=if native_json_parameter_is_absent(parameters) {
+        None
+      } else {
+        Some(parameters)
+      },
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
