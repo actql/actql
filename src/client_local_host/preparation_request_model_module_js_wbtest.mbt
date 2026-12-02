@@ -554,7 +554,7 @@ fn request_model_guard_distinct_input() -> (
   prepare_program_check_contents(child).0.unwrap() |> ignore
   prepare_program_check_references(child) |> ignore
   prepare_program_check_policies(child) |> ignore
-  prepare_program_check_values(child).unwrap() |> ignore
+  prepare_program_check_values(child) |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
   prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child) |> ignore

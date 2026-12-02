@@ -276,7 +276,7 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
   prepare_program_check_contents(child).0.unwrap() |> ignore
   prepare_program_check_references(child) |> ignore
   prepare_program_check_policies(child) |> ignore
-  prepare_program_check_values(child).unwrap() |> ignore
+  prepare_program_check_values(child) |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
   prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child) |> ignore
@@ -392,7 +392,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
     prepare_program_check_contents(child).0.unwrap() |> ignore
     prepare_program_check_references(child) |> ignore
     prepare_program_check_policies(child) |> ignore
-    prepare_program_check_values(child).unwrap() |> ignore
+    prepare_program_check_values(child) |> ignore
     prepare_program_check_views(child).unwrap() |> ignore
     prepare_program_check_carriers(child) |> ignore
     prepare_program_check_requests(child) |> ignore

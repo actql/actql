@@ -1367,9 +1367,10 @@ fn managed_capture_fixture_work(
   }
   prepared_policies.managed_capture_stage("original stage 131")
   |> ignore
-  @local.prepare_program_check_values(check).managed_capture_stage(
-    "original stage 132",
-  )
+  let prepared_values = Ok(@local.prepare_program_check_values(check)) catch {
+    issue => Err(issue)
+  }
+  prepared_values.managed_capture_stage("original stage 132")
   |> ignore
   @local.prepare_program_check_views(check).managed_capture_stage(
     "original stage 133",

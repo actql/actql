@@ -4,11 +4,9 @@
 /// its SAME observed Contents inputs, without a reader/body replay.
 pub fn[I, P] prepare_program_check_values(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   if owner.phase == PoliciesPrepared {
-    reconcile_program_check_policies(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_policies(owner)
   }
   guard !owner.busy &&
     (
@@ -18,12 +16,13 @@ pub fn[I, P] prepare_program_check_values(
     ) &&
     owner.input is Some(input) &&
     owner.check_registry is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(prepare_program_check_values_owned(owner, input, original)) catch {
-    issue => Err(issue)
+  errdefer {
+    owner.busy = false
   }
+  let result = prepare_program_check_values_owned(owner, input, original)
   owner.busy = false
   result
 }
