@@ -84,15 +84,19 @@ pub fn[I] prepare_request_serialization_compilation(
   @publication_host.ClientTaskCompilation,
   ClientRequestProgramPlanIssue,
 ] {
-  prepare_request_serialization_compilation_owned(
-    owner,
-    input,
-    component,
-    contracts,
-    None,
-    manifests,
-    compilation_limits,
-  )
+  Ok(
+    prepare_request_serialization_compilation_owned(
+      owner,
+      input,
+      component,
+      contracts,
+      None,
+      manifests,
+      compilation_limits,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -111,15 +115,19 @@ pub fn[I] prepare_request_keyed_serialization_compilation(
   @publication_host.ClientTaskCompilation,
   ClientRequestProgramPlanIssue,
 ] {
-  prepare_request_serialization_compilation_owned(
-    owner,
-    input,
-    component,
-    selected.installed_contracts,
-    Some(selected),
-    manifests,
-    compilation_limits,
-  )
+  Ok(
+    prepare_request_serialization_compilation_owned(
+      owner,
+      input,
+      component,
+      selected.installed_contracts,
+      Some(selected),
+      manifests,
+      compilation_limits,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -131,10 +139,7 @@ fn[I] prepare_request_serialization_compilation_owned(
   keyed : ClientInstalledManagedKeyedPreparation?,
   manifests : @publication_host.ClientCompilationManifests,
   compilation_limits : @publication_host.ClientPureCompilationLimits,
-) -> Result[
-  @publication_host.ClientTaskCompilation,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
   guard owner.phase == ContentPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -152,7 +157,7 @@ fn[I] prepare_request_serialization_compilation_owned(
     !owner.program_body_attempted &&
     owner.program_artifact_work is None &&
     owner.program_artifact_work_issue is None else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   match keyed {
     None => {
@@ -168,7 +173,7 @@ fn[I] prepare_request_serialization_compilation_owned(
         infers.is_empty() &&
         @publication_host.prepared_client_serialization_occurrences(prepared) ==
         [(component.task, component.step)] else {
-        return Err(Installed(Unsupported))
+        raise Installed(Unsupported)
       }
     }
     Some(selected) => {
@@ -182,7 +187,7 @@ fn[I] prepare_request_serialization_compilation_owned(
             physical_equal(original, selected)
           )
         ) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
   }
@@ -199,7 +204,7 @@ fn[I] prepare_request_serialization_compilation_owned(
         old_limits == compilation_limits &&
         physical_equal(old_contracts, contracts) &&
         physical_equal(old_component, component) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       owner.program_domain_compilation_inputs = Some(
         match keyed {
@@ -227,7 +232,7 @@ fn[I] prepare_request_serialization_compilation_owned(
         old_limits == compilation_limits &&
         physical_equal(old_contracts, contracts) &&
         physical_equal(old_component, component) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
     Some(
@@ -243,10 +248,10 @@ fn[I] prepare_request_serialization_compilation_owned(
         physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
         physical_equal(old_component, component) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
-    Some(_) => return Err(Preparation(ForeignOriginal))
+    Some(_) => raise Preparation(ForeignOriginal)
     None =>
       owner.program_domain_compilation_inputs = Some(
         match keyed {
@@ -262,7 +267,10 @@ fn[I] prepare_request_serialization_compilation_owned(
       )
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[
+    @publication_host.ClientTaskCompilation,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       match
         @publication_host.bind_prepared_client_compiler_contracts(
@@ -291,6 +299,10 @@ fn[I] prepare_request_serialization_compilation_owned(
       }
     },
   )
+  match result {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }
 
 ///|
