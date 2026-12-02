@@ -147,12 +147,12 @@ extern "js" fn request_diagnostic_test_json(
   #|(document) => JSON.parse(document)
 
 ///|
-// Original policy Array ABI, matching the ordinary supplier's existing entry.
+// Keep the original receipt. Only the numeric policy quote crosses as a fixed array.
 #warnings("-deprecated")
 extern "js" fn request_diagnostic_test_original(
   loader : RequestDiagnosticTestLoader,
   receipt : ClientLocalPreparationInputOriginal,
-  quote : Array[Int64],
+  quote : FixedArray[Int64],
 ) -> @resources.OriginalNodeManagedRunReference =
   #|(loader,receipt,quote) => loader('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs').retainOrdinaryManagedRun(receipt,{planningWork:Number(quote[0]),attempts:Number(quote[1]),holdings:Number(quote[2]),transferBytes:quote[3],retainedBytes:quote[4],executionBytes:quote[5]},()=>{},()=>false,'local-preparation')
 
@@ -168,7 +168,7 @@ fn request_diagnostic_test_parent() -> (
   let original = request_diagnostic_test_original(
     request_diagnostic_test_loader(request_diagnostic_test_url()),
     receipt,
-    client_local_preparation_resource_limits(policy, None, None),
+    FixedArray::from_array(client_local_preparation_resource_limits(policy, None, None)[:]),
   )
   let initial = client_program_prepare_local_preparation_admission(
     original, receipt,

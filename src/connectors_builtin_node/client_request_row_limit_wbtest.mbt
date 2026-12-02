@@ -278,10 +278,12 @@ test "large Source actual Node module keeps its original Request codec and provi
   let original = request_diagnostic_test_original(
     request_diagnostic_test_loader(request_diagnostic_test_url()),
     receipt,
-    client_local_preparation_resource_limits(
-      policy,
-      Some(1073741824L),
-      Some(1073741824L),
+    FixedArray::from_array(
+      client_local_preparation_resource_limits(
+        policy,
+        Some(1073741824L),
+        Some(1073741824L),
+      )[:],
     ),
   )
   let initial = client_program_prepare_local_preparation_admission(
