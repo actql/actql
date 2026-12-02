@@ -357,9 +357,15 @@ static void inspection_finalize(void *value) {
   free(owner->copy);
 }
 
+typedef struct {
+  uint64_t device;
+  uint64_t inode;
+} actql_inspection_source_identity;
+
 static void *inspection_open_bounded_original(
     moonbit_bytes_t path, int32_t length, int64_t max_snapshot_bytes,
-    const char *selected_scratch, int command_selected) {
+    const char *selected_scratch, int command_selected,
+    const actql_inspection_source_identity *expected_source) {
   actql_journal_inspection *owner = moonbit_make_external_object(
     inspection_finalize, sizeof(actql_journal_inspection));
   memset(owner, 0, sizeof(*owner));
@@ -409,7 +415,8 @@ static void *inspection_open_bounded_original(
     return owner;
   }
   if (lstat(owner->source, &info) != 0) {
-    if (errno == ENOENT && lstat(owner->wal, &info) != 0 && errno == ENOENT) {
+    if (expected_source == NULL && errno == ENOENT &&
+        lstat(owner->wal, &info) != 0 && errno == ENOENT) {
       owner->absent = owner->ready = 1;
     } else inspection_error(owner, "inspect source database failed");
     return owner;
@@ -429,6 +436,12 @@ static void *inspection_open_bounded_original(
         !S_ISREG(owner->identities[index].st_mode) ||
         owner->identities[index].st_size < 0) {
       inspection_error(owner, "invalid inspection source");
+      return owner;
+    }
+    if (index == 0 && expected_source != NULL &&
+        ((uint64_t)owner->identities[index].st_dev != expected_source->device ||
+         (uint64_t)owner->identities[index].st_ino != expected_source->inode)) {
+      inspection_error(owner, "inspection source identity changed");
       return owner;
     }
     if (owner->identities[index].st_size > max_snapshot_bytes - snapshot_bytes) {
@@ -532,7 +545,16 @@ static void *inspection_open_bounded_original(
 static void *inspection_open_bounded(
     moonbit_bytes_t path, int32_t length, int64_t max_snapshot_bytes) {
   return inspection_open_bounded_original(
-    path, length, max_snapshot_bytes, NULL, 0);
+    path, length, max_snapshot_bytes, NULL, 0, NULL);
+}
+
+static const char *inspection_command_scratch(void) {
+#ifdef ACTQL_SCOPED_READ_ALLOCATOR
+  return actql_native_command_platform_scratch_directory(
+    actql_native_command_platform_current());
+#else
+  return NULL;
+#endif
 }
 
 /* Only the selected command route requires the actual entry original. The
@@ -540,13 +562,16 @@ static void *inspection_open_bounded(
  * Missing coverage does not fall back to TMPDIR or another directory. */
 void *actql_journal_inspection_open_command_bounded(
     moonbit_bytes_t path, int32_t length, int64_t max_snapshot_bytes) {
-  const char *scratch = NULL;
-#ifdef ACTQL_SCOPED_READ_ALLOCATOR
-  scratch = actql_native_command_platform_scratch_directory(
-    actql_native_command_platform_current());
-#endif
   return inspection_open_bounded_original(
-    path, length, max_snapshot_bytes, scratch, 1);
+    path, length, max_snapshot_bytes, inspection_command_scratch(), 1, NULL);
+}
+
+void *actql_publication_inspection_open_command_bounded(
+    moonbit_bytes_t path, int32_t length, int64_t max_snapshot_bytes,
+    uint64_t device, uint64_t inode) {
+  const actql_inspection_source_identity expected = {device, inode};
+  return inspection_open_bounded_original(
+    path, length, max_snapshot_bytes, inspection_command_scratch(), 1, &expected);
 }
 
 // Keep existing Coordinator admission behavior; new Local callers explicitly

@@ -267,7 +267,7 @@ class StoreInspectionTests(unittest.TestCase):
                     return database.execute(sql, *args)
                 def close(self):
                     raise sqlite3.OperationalError('Same connection close pending')
-            store._connection = FailingCleanup()
+            store._physical._connection = store._connection = FailingCleanup()
             def inspect(read):
                 captured.append(read)
                 read('missing', lambda _: None)
@@ -283,7 +283,7 @@ class StoreInspectionTests(unittest.TestCase):
                     store.close()
                 self.assertFalse(store._closed)
             finally:
-                store._connection = database
+                store._physical._connection = store._connection = database
                 store.close()
 
     def test_actual_file_core_store_lock_order_same_facts_loan_and_original_publisher_request(self):

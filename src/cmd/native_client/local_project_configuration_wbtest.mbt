@@ -752,7 +752,6 @@ test "saved public Run operands choose the existing default Local route without 
     assert_eq(optional(matches, "state-dir"), None)
     assert_eq(optional(matches, "config-file"), original_config)
     assert_true(command_preparation_invocation.val is None)
-    assert_true(initial_crypto_invocation.val is None)
   }
 }
 

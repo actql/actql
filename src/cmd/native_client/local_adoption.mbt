@@ -37,13 +37,10 @@ fn local_settings_text(
   object : @decode.ObjectView,
   key : String,
 ) -> String raise ClientStop {
-  guard @decode.lookup(object, key) is Some(value) &&
-    @decode.text(value) is Ok(text) &&
-    !text.is_empty() &&
-    text.length() <= 4096 else {
-    stop("InvalidLocalHostConfiguration")
-  }
-  text
+  @local_values.client_local_operator_settings_text(object, key).unwrap_or_else(() => {
+      stop("InvalidLocalHostConfiguration")
+    },
+  )
 }
 
 ///|
@@ -192,10 +189,7 @@ fn local_model_http_installation_selections(
 // The actual Journal policy uses the existing Int count representation. This
 // conversion grants no storage and does not reserve future record capacity.
 fn local_host_journal_record_limit(records : Int64) -> Int? {
-  if records < 1L || records > 2147483647L {
-    return None
-  }
-  Some(records.to_int())
+  @local_values.client_local_operator_journal_record_limit(records)
 }
 
 ///|
@@ -227,13 +221,7 @@ fn local_host_settings(text : String) -> LocalHostSettings raise ClientStop {
   }
   let fields = local_host_settings_object(
     fields,
-    [
-      "account_id", "principal", "connection", "state_parent", "state_name", "managed_root",
-      "sqlite_library", "signature_library", "submission_ttl_ms", "journal_record_limit",
-      "journal_snapshot_bytes", "installation_files", "source_file", "run_file",
-      "read_file", "reviewer_file", "run_policy_profile_file", "initial_host_signing",
-      "model_http_installations",
-    ],
+    @local_values.client_local_operator_settings_keys(),
     2,
     "InvalidLocalHostConfiguration",
   )
@@ -262,22 +250,9 @@ fn local_host_settings(text : String) -> LocalHostSettings raise ClientStop {
       })
   }
   local_host_settings_array_prepare(count)
-  let installation_files : Array[String] = []
-  let installation_names = @shape.key_admission()
-  if selected_files is Some(files) {
-    guard @decode.elements(files) is Ok(files) else {
-      stop("InvalidLocalInstallationSelection")
-    }
-    for file in files {
-      guard @decode.text(file) is Ok(name) &&
-        !name.is_empty() &&
-        name.length() <= 128 &&
-        @shape.admit_key(installation_names, name) else {
-        stop("InvalidLocalInstallationSelection")
-      }
-      installation_files.push(name)
-    }
-  }
+  let installation_files = @local_values.client_local_operator_installation_files(
+    selected_files,
+  ).unwrap_or_else(() => stop("InvalidLocalInstallationSelection"))
   let initial_host_signing = match
     @decode.lookup(fields, "initial_host_signing") {
     None => None
@@ -393,56 +368,41 @@ fn execute_native_local_adoption(
   matches : @argparse.Matches,
   operation : String,
   child : @argparse.Matches,
-  packaged_runtime? : @local_host.NativeLocalPackagedRuntime? = None,
-  initial_crypto? : InitialCryptoOriginal? = None,
   preparation? : LocalCommandPreparationOriginal? = None,
   preparation_runtime? : LocalPackagedRuntime? = None,
   configuration_original? : (String, LocalHostSettings)? = None,
 ) -> String raise ClientStop {
   native_timing_begin(12)
   defer native_timing_end(12)
-  if preparation is None && command_preparation_invocation.val is Some(original) {
-    return original.execute_operator_command(matches, operation, child)
-  }
-  if operation == "adopt" && child.flags.get("migrate-journal").unwrap_or(false) {
-    command_preparation_diagnostic.val = JournalMaintenanceFailed
+  guard preparation is Some(original) else {
+    guard command_preparation_invocation.val is Some(owner) else {
+      stop("ExplicitLocalConfigurationRequiresOriginalSupplier")
+    }
+    return owner.execute_operator_command(matches, operation, child)
   }
   let root = required(matches, "config-root")
   let name = required(matches, "config-file")
   let input_root = local_document_root(matches, root)
   // Refuse an untrusted discovery root before loading configuration-selected
   // physical libraries. The adoption Owner rechecks all original generations.
-  let selected_root = match preparation {
-    Some(original) =>
-      command_preparation_result(
-        original.select_configuration_root(root),
-        stage=Some("configuration-root"),
-      )
-    None =>
-      @local_filesystem.open_private_root(root).unwrap_or_else(() => {
-        stop("LocalConfigurationRootUntrusted")
-      })
-  }
+  let selected_root = command_preparation_result(
+    original.select_configuration_root(root),
+    stage=Some("configuration-root"),
+  )
   let root_ownership = selected_root
     .private_ownership()
     .unwrap_or_else(() => stop("LocalConfigurationRootUntrusted"))
   // The selected Product path already read and decoded this exact body. Its
   // original Session still compares the bytes before opening the Journal.
   let (configuration, settings) = match configuration_original {
-    Some(original) => {
-      guard preparation is Some(_) else {
-        stop("LocalCommandPreparationUnavailable")
-      }
-      original
-    }
+    Some(configured) => configured
     None => {
       let body = local_host_configuration_text_file(root, name)
       (body, local_host_settings(body))
     }
   }
   if local_project_explicit_operator_selected(matches) {
-    guard preparation is Some(original) &&
-      original.project is Some(project) &&
+    guard original.project is Some(project) &&
       local_product_selected_location(Some(project.state_directory), None)
       is { parent_path, directory_name, } &&
       parent_path == settings.state_parent &&
@@ -468,19 +428,9 @@ fn execute_native_local_adoption(
   }
   let (environment_file, evidence_cid) = local_configuration(configuration)
   let environment = text_file(root, environment_file, 65536L)
-  let check_environment = match preparation {
-    Some(_) =>
-      local_command_check_environment(
-        operation, child, environment, evidence_cid,
-      )
-    None =>
-      Some(
-        local_admitted_check_environment(environment, evidence_cid).unwrap_or_else(() => {
-            stop("InvalidLocalCheckEnvironment")
-          },
-        ),
-      )
-  }
+  let check_environment = local_command_check_environment(
+    operation, child, environment, evidence_cid,
+  )
   guard selected_root.private_ownership() is Ok(current) &&
     current == root_ownership else {
     stop("LocalConfigurationRootUntrusted")
@@ -489,13 +439,13 @@ fn execute_native_local_adoption(
     settings.initial_host_signing is None {
     stop("LocalConfiguredHostInstallationUnavailable")
   }
-  if settings.initial_host_signing is Some(_) && preparation is Some(original) {
+  if settings.initial_host_signing is Some(_) {
     ignore(original.select_operator_host(matches, false))
   }
   // The operator selects installation originals separately from submitted
   // Program data. Their bytes and generations join the same adoption intent;
   // naming a file installs no Source, Policy, credential or execution grant.
-  if settings.model_http_installations is Some(models) && preparation is Some(_) {
+  if settings.model_http_installations is Some(models) {
     let installed = settings.installation_files
     let host_file = settings.initial_host_signing is Some(_) ||
       installed.contains("host.json")
@@ -590,344 +540,44 @@ fn execute_native_local_adoption(
   let selected_reviewer = local_selected_effect_reviewer_original(
     root, settings,
   )
-  if preparation is Some(original) {
-    if !local_command_preparation_operation_selected(
-        matches,
-        operation,
-        original.business is Some(_),
-      ) {
-      stop("LocalCommandPreparationOperationUnavailable")
-    }
-    let additional : Array[(String, Bytes)] = []
-    for
-      selected in [
-        selected_source, selected_run, selected_read, selected_reviewer,
-      ] {
-      if selected is Some(value) {
-        additional.push(value)
-      }
-    }
-    return original.execute_adopted_command(
+  if !local_command_preparation_operation_selected(
+      matches,
       operation,
-      root,
-      {
-        configuration_name: name,
-        configuration_body: @utf8.encode(configuration),
-        settings,
-        environment_name: environment_file,
-        environment_body: @utf8.encode(environment),
-        environment: check_environment,
-        run_original,
-        declared_file_source,
-      },
-      selected_files,
-      additional,
-      input_root,
-      child,
-      public_run=matches.subcommand is Some(("run", _)),
-      preparation_runtime~,
-    )
+      original.business is Some(_),
+      retained_stream_selected=original.native_storage.publication_snapshot_bytes
+        is Some(_),
+    ) {
+    stop("LocalCommandPreparationOperationUnavailable")
   }
-  // The unselected compatibility entrance keeps its original complete
-  // Environment admission, including commands that do not prepare a Program.
-  let check_environment = check_environment.unwrap_or_else(() => {
-    stop("InvalidLocalCheckEnvironment")
-  })
-  let (sqlite_path, crypto_path) = match packaged_runtime {
-    None => (settings.sqlite_library, settings.signature_library)
-    Some(runtime) =>
-      runtime
-      .library_paths()
-      .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged"))
-  }
-  let crypto = match initial_crypto {
-    Some(original) => {
-      guard packaged_runtime is Some(runtime) &&
-        physical_equal(runtime, original.package_original) else {
-        stop("ForeignInitialCryptoOriginal")
-      }
-      original
-      .library(true)
-      .unwrap_or_else(() => stop("InitialCryptoInnerLibraryUnavailable"))
+  let additional : Array[(String, Bytes)] = []
+  for
+    selected in [
+      selected_source, selected_run, selected_read, selected_reviewer,
+    ] {
+    if selected is Some(value) {
+      additional.push(value)
     }
-    None =>
-      @local_crypto.load_library(crypto_path).unwrap_or_else(() => {
-        stop("NativeLocalSignatureUnavailable")
-      })
   }
-  let sqlite = @local_sqlite.load_library(sqlite_path).unwrap_or_else(() => {
-    stop("NativeLocalJournalUnavailable")
-  })
-  if packaged_runtime is Some(runtime) && runtime.check_current() is Err(_) {
-    stop("PackagedLocalRuntimeChanged")
-  }
-  let session = local_host_result(
-    @local_host.begin_native_local_host_adoption(
-      settings.state_parent,
-      settings.state_name,
-      root,
-      settings.account_file,
-      settings.account_id,
-      crypto,
-      configuration_files=selected_files,
-      managed_root_path=Some(settings.managed_root),
-      existing_only=operation != "adopt",
-    ),
+  original.execute_adopted_command(
+    operation,
+    root,
+    {
+      configuration_name: name,
+      configuration_body: @utf8.encode(configuration),
+      settings,
+      environment_name: environment_file,
+      environment_body: @utf8.encode(environment),
+      environment: check_environment,
+      run_original,
+      declared_file_source,
+    },
+    selected_files,
+    additional,
+    input_root,
+    child,
+    public_run=matches.subcommand is Some(("run", _)),
+    preparation_runtime~,
   )
-  // Close the parse-to-adoption race before any journal key or epoch is created.
-  guard session.selected_configuration(name) is Ok(selected_config) &&
-    selected_config == @utf8.encode(configuration) &&
-    session.selected_configuration(environment_file) is Ok(selected_environment) &&
-    selected_environment == @utf8.encode(environment) else {
-    if !session.close() {
-      stop("LocalConfigurationChangedCleanupPending")
-    }
-    stop("LocalConfigurationChanged")
-  }
-  if selected_source is Some((file, body)) {
-    guard session.selected_configuration(file) is Ok(selected) &&
-      selected == body else {
-      if !session.close() {
-        stop("LocalConfigurationChangedCleanupPending")
-      }
-      stop("LocalConfigurationChanged")
-    }
-  }
-  if selected_run is Some((file, body)) {
-    guard session.selected_configuration(file) is Ok(selected) &&
-      selected == body else {
-      if !session.close() {
-        stop("LocalConfigurationChangedCleanupPending")
-      }
-      stop("LocalConfigurationChanged")
-    }
-  }
-  if selected_read is Some((file, body)) {
-    guard session.selected_configuration(file) is Ok(selected) &&
-      selected == body else {
-      if !session.close() {
-        stop("LocalConfigurationChangedCleanupPending")
-      }
-      stop("LocalConfigurationChanged")
-    }
-  }
-  if selected_reviewer is Some((file, body)) {
-    guard session.selected_configuration(file) is Ok(selected) &&
-      selected == body else {
-      if !session.close() {
-        stop("LocalConfigurationChangedCleanupPending")
-      }
-      stop("LocalConfigurationChanged")
-    }
-  }
-  let host = match
-    local_open_initial_signing_adoption(session, sqlite, crypto, {
-      initialize_signing: operation == "adopt" &&
-      child.flags.get("initialize-signing").unwrap_or(false),
-      ttl_ms: settings.ttl_ms,
-      max_records: settings.record_limit,
-      max_snapshot_bytes: settings.snapshot_bytes,
-      initial_host_signing: settings.initial_host_signing,
-    }) {
-    Ok(value) => value
-    Err(DatabasePending(database, issue)) => {
-      if database.close_checked() is Err(_) {
-        stop("LocalHostOpenCleanupPending")
-      }
-      if !session.close() {
-        stop("LocalHostOpenCleanupPending")
-      }
-      stop(local_host_issue(issue))
-    }
-    Err(issue) => {
-      if !session.close() {
-        stop("LocalHostOpenCleanupPending")
-      }
-      stop(local_host_issue(issue))
-    }
-  }
-  // Produce the reply before closing, but never publish it before confirmed close.
-  let cancellation_recovery : Ref[String?] = Ref(None)
-  let reply = {
-    errdefer (if host.close() is Err(_) {
-      if cancellation_recovery.val is Some(reference) {
-        stop(
-          local_cancellation_unknown(reference) +
-          " reason=LocalHostCleanupPending",
-        )
-      }
-      stop("LocalHostCleanupPending")
-    })
-    try {
-      // Static check uses the original Host/configuration and the outer product
-      // physical fences; it does not bind a Run or demand an execution upgrade.
-      if packaged_runtime is Some(runtime) && operation != "check" {
-        let run_file = settings.run_file.unwrap_or_else(() => {
-          stop("LocalRunInstallationRequired")
-        })
-        host
-        .bind_packaged_runtime(
-          runtime,
-          settings.principal,
-          settings.connection,
-          environment_file,
-          run_file,
-          "runtime.json",
-        )
-        .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged"))
-        |> ignore
-        if operation != "upgrade-policy" && operation != "lookup-policy-upgrade" {
-          host
-          .require_packaged_runtime_upgrade()
-          .unwrap_or_else(() => stop("ExplicitLocalRuntimeUpgradeRequired"))
-          |> ignore
-        }
-      }
-      if operation == "check" {
-        local_check_for_host(host, crypto, name, input_root, child)
-      } else if local_quick_query_requested(operation, child) {
-        local_quick_query(
-          host, settings, crypto, sqlite, check_environment, input_root, operation,
-          child,
-        )
-      } else if operation == "start" || operation == "aql" {
-        local_submission_start(
-          host,
-          settings,
-          crypto,
-          sqlite,
-          check_environment,
-          input_root,
-          operation,
-          child,
-          public_run=matches.subcommand is Some(("run", _)),
-        )
-      } else if operation == "upgrade-policy" ||
-        operation == "lookup-policy-upgrade" {
-        local_run_policy_upgrade_operation(
-          host, settings, crypto, operation, child,
-        )
-      } else if operation == "lookup-submission" {
-        local_submission_lookup(host, settings, crypto, input_root, child)
-      } else if operation == "lookup-request" {
-        local_request_lookup(host, settings, crypto, child)
-      } else if operation == "approve" || operation == "reject" {
-        local_checkpoint_answer_by_id(host, settings, crypto, operation, child)
-      } else if operation == "checkpoint-state" {
-        local_checkpoint_metadata_lookup(
-          host, settings, crypto, input_root, child,
-        )
-      } else if operation == "status" {
-        local_saved_run_status_command(
-          host, settings, crypto, input_root, child,
-        )
-      } else if operation == "lookup-preparation-grant" {
-        local_preparation_grant_lookup(
-          host, settings, crypto, input_root, child,
-        )
-      } else if operation == "lookup-preparation-raw" {
-        local_preparation_raw_lookup(
-          host, settings, crypto, sqlite, input_root, child,
-        )
-      } else if operation == "lookup-cancellation" {
-        local_cancellation_lookup(host, settings, crypto, input_root, child)
-      } else if operation == "cancel" {
-        local_cancellation_operation(
-          host, settings, crypto, sqlite, input_root, child, cancellation_recovery,
-        )
-      } else if operation == "delivery-attempt" {
-        local_delivery_attempt_lookup(
-          host, settings, crypto, sqlite, input_root, child,
-        )
-      } else if operation == "result" {
-        local_public_result(host, settings, crypto, sqlite, child)
-      } else if operation == "read" {
-        local_result_stream(host, settings, crypto, sqlite, input_root, child)
-      } else if operation == "adopt" &&
-        child.flags.get("migrate-journal").unwrap_or(false) {
-        match
-          host.migrate_journal_append_metadata(
-            settings.principal,
-            settings.connection,
-            settings.snapshot_bytes,
-          ) {
-          Ok(_) => ()
-          Err(issue) => stop(local_journal_migration_issue(issue))
-        }
-        local_adoption_metadata_reply(
-          true,
-          settings.account_id,
-          local_host_result(host.configuration()).configuration_cid(),
-          host.adoption_cid(),
-          child,
-        )
-      } else if operation == "new-submission" {
-        guard host.authorize({
-            principal: settings.principal,
-            connection: settings.connection,
-            resource: "run",
-            operation: "submit",
-          })
-          is Ok(Allow(_)) else {
-          stop("LocalSubmissionAuthorizationDenied")
-        }
-        let scope = local_host_result(
-          host.authority_scope_cid(
-            settings.principal,
-            settings.connection,
-            crypto,
-          ),
-        )
-        let epoch = local_host_result(host.epoch_authority())
-          .issue_epoch(scope, true, @env.now().to_double())
-          .unwrap_or_else(() => stop("LocalSubmissionEpochUnavailable"))
-        @local_host.native_client_submission_reference_wire(
-          @local_host.prepare_native_client_submission_reference(
-            epoch,
-            required(child, "request-id"),
-          ).unwrap_or_else(() => stop("InvalidSubmissionRef")),
-        )
-      } else {
-        local_adoption_metadata_reply(
-          operation == "adopt",
-          settings.account_id,
-          local_host_result(host.configuration()).configuration_cid(),
-          host.adoption_cid(),
-          child,
-        )
-      }
-    } catch {
-      ClientStop(reason) => {
-        if cancellation_recovery.val is Some(reference) {
-          stop(local_cancellation_unknown(reference) + " reason=" + reason)
-        }
-        raise ClientStop(reason)
-      }
-    }
-  }
-  if host.close() is Err(_) {
-    if cancellation_recovery.val is Some(reference) {
-      stop(
-        local_cancellation_unknown(reference) +
-        " reason=LocalHostCleanupPending",
-      )
-    }
-    stop("LocalHostCleanupPending")
-  }
-  reply
-}
-
-///|
-fn local_journal_migration_issue(
-  issue : @local_host.NativeClientRunJournalIssue,
-) -> String {
-  match issue {
-    Fenced => "LocalJournalMigrationUnknown"
-    original if original.requires_transaction_reconciliation() =>
-      "LocalJournalMigrationUnknown"
-    AuthorizationDenied => "LocalJournalMigrationAuthorizationDenied"
-    _ => "LocalJournalMigrationUnavailable"
-  }
 }
 
 ///|

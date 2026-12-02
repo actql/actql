@@ -28,12 +28,27 @@ fn local_preparation_grant_lookup(
   crypto : @local_crypto.Library,
   input_root : String,
   child : @argparse.Matches,
+  capture? : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   let scope = local_host_result(
-    host.authority_scope_cid(settings.principal, settings.connection, crypto),
+    host.authority_scope_cid(
+      settings.principal,
+      settings.connection,
+      crypto,
+      capture~,
+    ),
   )
   let current = () => {
-    local_run_operation_allowed(host, settings, crypto, scope, "read")
+    match capture {
+      Some(original) =>
+        original.authorize_preparation_grant_observation_in_original_read(
+          settings.principal,
+          settings.connection,
+          scope,
+        )
+        is Ok(true)
+      None => local_run_operation_allowed(host, settings, crypto, scope, "read")
+    }
   }
   if !current() {
     stop("LocalPreparationGrantLookupAuthorizationDenied")
@@ -52,14 +67,24 @@ fn local_preparation_grant_lookup(
   if !current() {
     stop("LocalPreparationGrantLookupAuthorizationDenied")
   }
-  let observed = match
-    host.lookup_preparation_grant_operation(
-      crypto,
-      issuer_file,
-      settings.principal,
-      settings.connection,
-      reference,
-    ) {
+  let observation = match capture {
+    Some(original) =>
+      original.lookup_preparation_grant_operation_in_original_read(
+        issuer_file,
+        settings.principal,
+        settings.connection,
+        reference,
+      )
+    None =>
+      host.lookup_preparation_grant_operation(
+        crypto,
+        issuer_file,
+        settings.principal,
+        settings.connection,
+        reference,
+      )
+  }
+  let observed = match observation {
     Ok(value) => value
     Err(issue) => stop(local_preparation_grant_lookup_issue(issue))
   }

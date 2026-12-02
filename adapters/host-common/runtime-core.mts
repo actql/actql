@@ -1,5 +1,5 @@
 import {runtimeField, runtimeOptionalField, runtimeIsBoxedSome} from './compiler-binding.generated.mjs';
-import {checked} from './runtime-result.mjs';
+import {checked, type SynchronousRuntimeData} from './runtime-result.mjs';
 import {outputExportControl} from './output-export-control.mjs';
 import {contentGenerationControl} from './content-generation-control.mjs';
 import {contentCaptureControl} from './content-capture-control.mjs';
@@ -131,6 +131,7 @@ type TokenTable<Value> = WeakMap<object, Value> & {
 // Scalar arguments and returns follow the generated Common ABI. Nominal
 // Core originals and boxed tagged values stay opaque at this boundary.
 type DirectCommonBindings = Readonly<{
+  clientProgramCaptureRunObservation(compiled: unknown, definition: unknown): unknown;
   clientProgramAcknowledgeOriginalExplanationCapture(original: unknown): unknown;
   clientProgramAcquiredEffectCatalogBodies(value: unknown, max_bytes: number, max_nodes: number,
     max_depth: number): unknown;
@@ -1260,6 +1261,64 @@ function publicationControl(moon: RuntimeBindings) {
       if (value === undefined || !moon.clientProgramCheckCompiledRunDefinition(value, token(definition))) {
         throw new TypeError('Foreign Client compiled Run Definition');
       }
+    },
+    withNodeValuesFirstWriteOriginals<Value extends SynchronousRuntimeData>(
+      compiled: CompiledRun, definition: unknown, retention: unknown,
+      write: (compiled: object, definition: object, retention: object) => Value,
+    ): Value {
+      const value = compiledRunTokens.get(compiled);
+      if (compiled.kind !== 'values' || typeof value !== 'object' || value === null) {
+        throw new TypeError('Foreign Client Values compiled Run');
+      }
+      const originalDefinition = token(definition);
+      const originalRetention = token(retention);
+      if (typeof originalDefinition !== 'object' || originalDefinition === null ||
+          typeof originalRetention !== 'object' || originalRetention === null ||
+          moon.clientProgramCheckCompiledRunDefinition(value, originalDefinition) !== true) {
+        throw new TypeError('Foreign Client Values publication original');
+      }
+      return write(value, originalDefinition, originalRetention);
+    },
+    inspectNodeValuesSealedBinding(original: object, limits: WireLimits) {
+      const selected = inspect(original, captureContractLimits(limits, 'Node Values sealed Result'));
+      if (selected.name !== 'durable_result_binding') throw new TypeError('Invalid Node Values sealed Result');
+      return selected;
+    },
+    withNodeValuesPublisherOriginals<Value extends SynchronousRuntimeData>(
+      request: unknown, attempt: unknown, index: unknown,
+      check: (request: object, attempt: object, index: object | undefined) => Value,
+    ): Value {
+      const requestOriginal = token(request);
+      const attemptOriginal = token(attempt);
+      const indexOriginal = index === undefined ? undefined : token(index);
+      if (typeof requestOriginal !== 'object' || requestOriginal === null ||
+          typeof attemptOriginal !== 'object' || attemptOriginal === null ||
+          (indexOriginal !== undefined && (typeof indexOriginal !== 'object' || indexOriginal === null))) {
+        throw new TypeError('Foreign Node Values publication originals');
+      }
+      return check(requestOriginal, attemptOriginal, indexOriginal);
+    },
+    withNodeValuesRunStateOriginals<Value extends SynchronousRuntimeData>(
+      definition: unknown, manifest: unknown, consume: (definition: object, manifest: object) => Value,
+    ): Value {
+      const originalDefinition = token(definition);
+      const originalManifest = token(manifest);
+      if (typeof originalDefinition !== 'object' || originalDefinition === null ||
+          typeof originalManifest !== 'object' || originalManifest === null) {
+        throw new TypeError('Foreign Client Values Run state originals');
+      }
+      return consume(originalDefinition, originalManifest);
+    },
+    captureCheckedClientRunObservation(compiled: unknown, definition: unknown) {
+      const value = compiledRunTokens.get(compiled);
+      if (value === undefined) throw new TypeError('Foreign Client compiled Run');
+      const original = checked(moon.clientProgramCaptureRunObservation(value, token(definition)));
+      const prepared = runtimeField(original, 0);
+      const authorization = runtimeField(original, 1);
+      if (typeof prepared !== 'string' || typeof authorization !== 'string') {
+        throw new TypeError('Invalid Client Run observation originals');
+      }
+      return {prepared, authorization};
     },
     checkClientCompiledLocalExecutionOwner(compiled: unknown, definition: unknown) {
       const value = compiledRunTokens.get(compiled);

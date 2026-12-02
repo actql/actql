@@ -11,23 +11,23 @@ class SDKPayloadStorePortTests(unittest.TestCase):
         helper = codec_fixture.RetainedDeliveryCodecStoreTests()
         helper.addCleanup = self.addCleanup
         holder, store, core, observation, request, first, clock, _, state = helper.bridge(root, reader)
-        chunk = core.reserve_input(b'[{"n":1}]', cleanup=lambda: True, stopped=lambda _: True)
+        chunk = b'[{"n":1}]'
         previous = core._call
         calls = []
         state['payload_status'] = 0
         state['on_payload'] = lambda: None
         def call(family, name, *args):
-            if name in ('prepare_sdk_payload_input', 'produce_sdk_payload_chunk',
-                        'produce_sdk_payload_receipt'):
-                frame = core._journal_callbacks(observation._binding._current.ticket).reader
+            if name in ('prepare_sdk_payload_input', 'produce_sdk_payload_chunk'):
+                frame = core._mutation_receiver(observation._binding, publication=True)[1].reader
                 self.assertIs(frame.owner, store)
                 self.assertTrue(store._connection.in_transaction)
                 self.assertIs(core._loans[first.ticket], first)
-                self.assertIs(core._loans[clock.ticket], clock)
                 if name != 'prepare_sdk_payload_input':
                     output = holder._payload_outputs[request.ticket]
                     self.assertIs(core._loans[output.ticket], output)
                     self.assertEqual(args[0], output.handle)
+                    self.assertIs(core._inputs[output.ticket].source, chunk)
+                    self.assertEqual(args[2], len(chunk))
                 calls.append((name, args))
                 state['on_payload']()
                 return state['payload_status']
@@ -40,7 +40,7 @@ class SDKPayloadStorePortTests(unittest.TestCase):
         core._call = call
         return holder, store, core, request, first, chunk, clock, calls, state
 
-    def test_same_store_chunk_confirmation_and_receipt_keep_originals_without_writes(self):
+    def test_same_store_chunk_confirmation_keeps_originals_without_terminal_write(self):
         helper = file_fixture.ReaderFactsTests()
         with helper.file() as (_, root, _, final):
             holder, store, core, request, first, chunk, clock, calls, _ = self.bridge(
@@ -51,19 +51,15 @@ class SDKPayloadStorePortTests(unittest.TestCase):
             self.assertEqual(payload, b'')
             self.assertEqual(holder.confirm_original_chunk(request, output), 8)
             with self.assertRaisesRegex(RuntimeError, 'cleanup is pending'):
-                holder.produce_original_receipt(request, clock)
+                holder.produce_original_chunk(request, chunk, clock, eof=True)
             self.assertTrue(holder.close_original_payload_output(request))
-            receipt = holder.produce_original_receipt(request, clock)
-            self.assertIs(holder._payload_outputs[request.ticket], receipt)
+            self.assertNotIn(request.ticket, holder._payload_outputs)
             self.assertIs(holder.original_first_output(request), first)
             self.assertEqual(store._connection.total_changes, changes)
             self.assertFalse(store._connection.in_transaction)
             self.assertEqual([name for name, _ in calls], [
                 'prepare_sdk_payload_input', 'produce_sdk_payload_chunk',
-                'confirm_sdk_payload_chunk', 'produce_sdk_payload_receipt'])
-            self.assertTrue(holder.close_original_payload_output(request))
-            self.assertTrue(core.close_input(chunk))
-            self.assertTrue(core.close_input(clock))
+                'confirm_sdk_payload_chunk'])
             self.assertTrue(holder.close_original_first(request))
             self.assertTrue(holder.close())
 
@@ -91,8 +87,7 @@ class SDKPayloadStorePortTests(unittest.TestCase):
             child = holder._payload_outputs[request.ticket]
             self.assertIs(core._loans[child.ticket], child)
             self.assertIs(core._loans[first.ticket], first)
-            self.assertIs(core._loans[chunk.ticket], chunk)
-            self.assertIs(core._loans[clock.ticket], clock)
+            self.assertIs(core._inputs[child.ticket].source, chunk)
             self.assertEqual(len(calls), 2)
             self.assertEqual(store._connection.total_changes, changes)
             state['cleanup'] = False
@@ -100,5 +95,3 @@ class SDKPayloadStorePortTests(unittest.TestCase):
             self.assertIs(core._loans[first.ticket], first)
             state['cleanup'] = True
             self.assertTrue(holder.close())
-            self.assertTrue(core.close_input(chunk))
-            self.assertTrue(core.close_input(clock))

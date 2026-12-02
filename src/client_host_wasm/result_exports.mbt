@@ -329,11 +329,10 @@ pub fn close_result_chunk(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn start_result_export(nonce : Int64, handle : Int) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.result_exports.get(handle) is Some(record) else {
-    return -2
-  }
+fn start_wait_result_export(
+  value : Instance,
+  record : StoredResultExport,
+) -> Int {
   if record.origin is FileNamedResult(file) {
     return start_sdk_file_result_export(value, record, file)
   }
@@ -391,20 +390,11 @@ pub fn start_result_export(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Rows come from the exact retained producer; the existing bridge re-admits
 /// them. The scalar position is a transfer cursor, not execution progress.
-pub fn feed_result_export(nonce : Int64, handle : Int, quantum : Int) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.result_exports.get(handle) is Some(record) else {
-    return -2
-  }
-  if record.origin is FileNamedResult(file) {
-    return advance_sdk_file_result_export(
-      value,
-      record,
-      file,
-      quantum,
-      feed=true,
-    )
-  }
+fn feed_wait_result_export(
+  value : Instance,
+  record : StoredResultExport,
+  quantum : Int,
+) -> Int {
   guard record.bridge is Some(bridge) &&
     record.origin is TaskResult(task_handle) &&
     value.tasks.get(task_handle) is Some(task) &&
@@ -481,49 +471,18 @@ pub fn feed_result_export(nonce : Int64, handle : Int, quantum : Int) -> Int {
 }
 
 ///|
-pub fn result_export_inputs_ready(nonce : Int64, handle : Int) -> Int {
+/// Finish preparation in the Wait operation. One turn can copy one bounded
+/// producer slice and transform one bounded slice. Each new turn is admitted
+/// by the original caller after its previous physical Read has returned.
+pub fn advance_wait_result(nonce : Int64, handle : Int, quantum : Int) -> Int {
   guard selected(nonce) is Some(value) &&
     value.result_exports.get(handle) is Some(record) else {
     return -2
   }
-  if record.pending {
-    return -33
-  }
-  if record.issue is Some(issue) {
-    return result_export_issue_code(issue)
-  }
-  let ready = match record.origin {
-    TaskResult(_) => record.preparation is Some(_)
-    FileNamedResult(file) =>
-      file.preparation is Some(owner) && owner.inputs_ready()
-  }
-  if ready {
-    0
-  } else {
-    -7
-  }
-}
-
-///|
-pub fn advance_result_export(nonce : Int64, handle : Int, quantum : Int) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.result_exports.get(handle) is Some(record) else {
-    return -2
-  }
-  if record.origin is FileNamedResult(file) {
-    return advance_sdk_file_result_export(
-      value,
-      record,
-      file,
-      quantum,
-      feed=false,
-    )
-  }
-  guard record.preparation is Some(preparation) else { return -2 }
-  if value.closing || record.closing || record.stream is Some(_) {
+  if value.closing || value.runtime_closing || record.closing {
     return -5
   }
-  if quantum <= 0 {
+  if quantum <= 0 || quantum > 256 {
     return -3
   }
   if record.pending {
@@ -532,68 +491,43 @@ pub fn advance_result_export(nonce : Int64, handle : Int, quantum : Int) -> Int 
   if record.issue is Some(issue) {
     return result_export_issue_code(issue)
   }
-  record.pending = true
-  match preparation.advance(quantum) {
-    Ok(progress) => record.progress = Some(progress)
-    Err(issue) => record.issue = Some(Transform(issue))
+  if record.stream is Some(_) {
+    return 1
   }
-  record.pending = false
-  if record.issue is Some(issue) {
-    result_export_issue_code(issue)
-  } else {
-    0
-  }
-}
-
-///|
-pub fn result_export_progress(nonce : Int64, handle : Int, field : Int) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.result_exports.get(handle) is Some(record) &&
-    !record.pending &&
-    record.issue is None &&
-    record.progress is Some((done, work)) else {
-    return -33
-  }
-  match field {
-    0 => if done { 1 } else { 0 }
-    1 => work
-    _ => -3
-  }
-}
-
-///|
-pub fn finish_result_export_preparation(nonce : Int64, handle : Int) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.result_exports.get(handle) is Some(record) else {
-    return -2
+  if !record.invoked {
+    let code = start_wait_result_export(value, record)
+    if code != 0 {
+      return code
+    }
   }
   if record.origin is FileNamedResult(file) {
-    return finish_sdk_file_result_export(value, record, file)
+    let code = advance_sdk_file_result_export(value, record, file, quantum)
+    if code != 0 || !(record.progress is Some((true, _))) {
+      return code
+    }
+    let finished = finish_sdk_file_result_export(value, record, file)
+    return if finished == 0 { 1 } else { finished }
   }
-  guard record.preparation is Some(preparation) else { return -2 }
-  if value.closing || record.closing {
-    return -5
+  if record.preparation is None {
+    let code = feed_wait_result_export(value, record, quantum)
+    if code != 0 {
+      return code
+    }
   }
-  if record.pending {
-    return -33
-  }
-  if record.issue is Some(issue) {
-    return result_export_issue_code(issue)
-  }
-  if record.stream is Some(_) {
-    return 0
-  }
-  guard record.progress is Some((true, _)) else { return -7 }
+  guard record.preparation is Some(preparation) else { return 0 }
   record.pending = true
-  match preparation.finish() {
-    Ok(stream) => record.stream = Some(stream)
-    Err(issue) => record.issue = Some(Transform(issue))
-  }
+  let result = preparation.advance_and_finish(quantum)
   record.pending = false
-  if record.issue is Some(issue) {
-    result_export_issue_code(issue)
-  } else {
-    0
+  match result {
+    Ok(None) => 0
+    Ok(Some(stream)) => {
+      record.stream = Some(stream)
+      1
+    }
+    Err(issue) => {
+      record.issue = Some(Transform(issue))
+      result_export_issue_code(Transform(issue))
+    }
   }
 }
 

@@ -1,0 +1,159 @@
+///|
+/// Physical facts reported by the existing installation owner after checking
+/// the selected state directory and its actual Journal file. FirstFile is
+/// the original empty file of the admitted bootstrap, with the initialization
+/// marker confirmed absent. RetainedMarker is the actual bounded marker body.
+pub(all) enum ClientLocalJournalBootstrapObservation {
+  FirstFile((UInt64, UInt64))
+  RetainedMarker(Bytes)
+  CommitUnknown
+}
+
+///|
+pub(all) enum ClientLocalJournalAdoptionSelection {
+  InitializeOriginal(ClientJournalPhysicalExactRow)
+  ObserveRetainedOriginal(ClientJournalPhysicalExactRow)
+}
+
+///|
+pub(all) enum ClientLocalJournalAdoptionIssue {
+  ForeignState
+  ChangedOriginal
+  CommitUnknown
+}
+
+///|
+/// The singleton that authenticates the existing installation and DB identity.
+/// The Host selects and pays its exact body in the original borrowed scope.
+pub fn client_local_journal_adoption_point() -> ClientJournalPhysicalBodyTarget {
+  {
+    key: {
+      namespace_name: CLIENT_LOCAL_JOURNAL_ADOPTION_NAMESPACE,
+      key: CLIENT_LOCAL_JOURNAL_ADOPTION_KEY,
+    },
+    max_body_bytes: 8192L,
+  }
+}
+
+///|
+/// The existing exact initialization preimage and its selected state directory.
+/// The physical owner compares the directory and holds its original lease.
+struct ClientLocalJournalInstallationOriginal {
+  initialization : Bytes
+  account_configuration_cid : String
+  account : @authorization.AdmittedAccountConfiguration
+  installation_root : (UInt64, UInt64)
+  state_identity : (UInt64, UInt64)
+  configuration_bytes : Int64
+}
+
+///|
+/// Bind the already chosen canonical installation before its Journal opens.
+/// The selected physical profile chooses the path. A directory name alone
+/// never establishes this original initialization.
+pub fn select_client_local_journal_installation(
+  account : @authorization.AdmittedAccountConfiguration,
+  account_original : Bytes,
+  settings_original : Bytes,
+  physical : ClientLocalInitializationPhysical,
+  initialization_original : Bytes,
+) -> Result[
+  ClientLocalJournalInstallationOriginal,
+  ClientLocalJournalAdoptionIssue,
+] {
+  if physical.state_name != client_local_journal_state_directory() {
+    return Err(ForeignState)
+  }
+  guard client_local_initialization_body(
+      account, account_original, settings_original, physical,
+    )
+    is Ok(initialization) &&
+    initialization == initialization_original else {
+    return Err(ChangedOriginal)
+  }
+  Ok({
+    initialization: initialization_original,
+    account_configuration_cid: account.configuration_cid(),
+    account,
+    installation_root: physical.parent,
+    state_identity: physical.root,
+    configuration_bytes: account_original.length().to_int64(),
+  })
+}
+
+///|
+pub fn client_local_journal_installation_state(
+  value : ClientLocalJournalInstallationOriginal,
+) -> (UInt64, UInt64) {
+  value.state_identity
+}
+
+///|
+/// Select the exact adoption row for the original state directory and DB.
+/// The physical Host retains every create, write, COMMIT and return.
+pub fn select_client_local_journal_adoption(
+  installation : ClientLocalJournalInstallationOriginal,
+  state_identity : (UInt64, UInt64),
+  configuration_generation : (UInt64, UInt64, Int64),
+  database_generation : (UInt64, UInt64, Int64),
+  configuration_original : Bytes,
+  journal_original : Bytes,
+  observation : ClientLocalJournalBootstrapObservation,
+) -> Result[
+  ClientLocalJournalAdoptionSelection,
+  ClientLocalJournalAdoptionIssue,
+] {
+  if state_identity != installation.state_identity {
+    return Err(ForeignState)
+  }
+  if observation is CommitUnknown {
+    return Err(CommitUnknown)
+  }
+  if configuration_generation.2 != installation.configuration_bytes ||
+    database_generation.2 < 0L {
+    return Err(ChangedOriginal)
+  }
+  let initialization = installation.initialization
+  guard client_local_configuration_custody_body(
+      initialization, configuration_generation,
+    )
+    is Ok(configuration) &&
+    configuration == configuration_original &&
+    client_local_journal_custody_body(
+      initialization,
+      configuration,
+      (database_generation.0, database_generation.1),
+    )
+    is Ok(journal) &&
+    journal == journal_original else {
+    return Err(ChangedOriginal)
+  }
+  let target = client_local_journal_adoption_point()
+  let row : ClientJournalPhysicalExactRow = {
+    namespace_name: target.key.namespace_name,
+    row: { key: target.key.key, revision: 0L, body: journal, },
+  }
+  match observation {
+    FirstFile(generation) if generation ==
+      (database_generation.0, database_generation.1) &&
+      database_generation.2 == 0L => Ok(InitializeOriginal(row))
+    RetainedMarker(body) if body == journal => Ok(ObserveRetainedOriginal(row))
+    _ => Err(ChangedOriginal)
+  }
+}
+
+///|
+/// Verify the already stored singleton after a physical ACK or an independent
+/// authorized Read. Missing or replaced evidence cannot select initialization.
+pub fn confirm_client_local_journal_adoption(
+  selection : ClientLocalJournalAdoptionSelection,
+  row : ClientJournalPhysicalRow?,
+) -> Bool {
+  let expected = match selection {
+    InitializeOriginal(exact) | ObserveRetainedOriginal(exact) => exact.row
+  }
+  row is Some(actual) &&
+  actual.key == expected.key &&
+  actual.revision == expected.revision &&
+  actual.body == expected.body
+}

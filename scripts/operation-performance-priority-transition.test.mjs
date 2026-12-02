@@ -228,8 +228,13 @@ test('CLI has an explicit selection and missing raw artifacts remain nonzero', (
     const file = join(directory, 'input.json'), output = join(directory, 'output.json');
     writeFileSync(file, JSON.stringify(input()));
     const command = ['scripts/operation-performance.mjs', '--priority-transition', file, '--output', output];
-    const passed = spawnSync(process.execPath, command, {encoding: 'utf8'});
-    assert.equal(passed.status, 0, passed.stderr); assert.equal(JSON.parse(readFileSync(output)).releaseAccepted, false);
+    const unbound = spawnSync(process.execPath, command, {encoding: 'utf8'});
+    assert.equal(unbound.status, 1, unbound.stderr);
+    const refusal = JSON.parse(readFileSync(output));
+    assert.equal(refusal.status, 'incomplete');
+    assert.equal(refusal.ordinaryOriginalsVerified, false);
+    assert(refusal.missing.includes('retained ordinary producer, package and sample originals'));
+    assert.equal(refusal.releaseAccepted, false);
     writeFileSync(file, JSON.stringify({sourceSha, platforms: {}}));
     const missing = spawnSync(process.execPath, ['scripts/operation-performance.mjs', '--priority-transition', file], {encoding: 'utf8'});
     assert.equal(missing.status, 1); assert.equal(JSON.parse(missing.stdout).status, 'incomplete');

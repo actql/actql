@@ -76,6 +76,42 @@ pub fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata(
 }
 
 ///|
+/// Read the same checkpoint metadata through the entered command's original
+/// Journal route and Account. Transport return and authorization retain their
+/// existing typed outcomes; no Preview, Store or callback is acquired here.
+pub fn NativeLocalJournalCapture::lookup_submitted_checkpoint_metadata_in_original_read(
+  self : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  reference : NativeClientSubmissionReference,
+  request : @host.ClientRequestIdentity,
+  now : Double,
+) -> Result[
+  NativeClientOriginalCheckpointMetadata?,
+  NativeClientOriginalCheckpointLookupIssue,
+] {
+  match
+    self.with_current_adoption_material_in_original_read((host, _, operations) => {
+      Ok(
+        host.lookup_submitted_checkpoint_metadata_with_operations(
+          self.crypto,
+          principal,
+          connection,
+          reference,
+          request,
+          now,
+          operations=Some(operations),
+          capture=Some(self),
+        ),
+      )
+    }) {
+    Ok(observation) => observation
+    Err(NativeLocalAdoptionIssue::Journal(issue)) => Err(Journal(issue))
+    Err(_) => Err(Journal(CustodyLost))
+  }
+}
+
+///|
 fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operations(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,

@@ -2710,6 +2710,13 @@ function normalizationPublicationFixture(failure) {
     wire: 'original checked retention'});
   let invocationDataPolicy;
   const control = {
+    selectLocalNodePublicationClock(observedAt, retainUntil) {
+      assert.equal(observedAt, '2026-11-18T00:00:00.000Z');
+      assert.equal(retainUntil, undefined);
+      return {original: {}, observedAt, retainUntil, availableUntil: '2026-11-18T01:00:00.000Z',
+        deleteBy: '2026-11-18T02:00:00.000Z', extensionCeilingAt: '2026-11-25T00:00:00.000Z',
+        metadataDeleteBy: '2026-11-25T00:00:00.000Z'};
+    },
     prepareCheckedClientCompiledRun(actual) {assert.strictEqual(actual, prepared); return compiled;},
     defineCheckedClientCompiledRun(actual) {assert.strictEqual(actual, compiled); return definition;},
     issueCheckedClientCompiledInvocation(actual, run, policy) {
@@ -2724,6 +2731,7 @@ function normalizationPublicationFixture(failure) {
       assert.equal(selection.availableUntil, '2026-11-18T01:00:00.000Z');
       assert.equal(selection.deleteBy, '2026-11-18T02:00:00.000Z');
       assert.equal(selection.metadataDeleteBy, '2026-11-25T00:00:00.000Z');
+      assert.equal(selection.extensionCeilingAt, '2026-11-25T00:00:00.000Z');
       assert(dependencies.length > 0); return retention;
     },
     preparedClientNormalizationEvidence(actual, limits) {

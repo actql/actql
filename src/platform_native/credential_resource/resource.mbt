@@ -305,8 +305,15 @@ fn native_credential_grant_revoked(
 fn read_credential_grant_revocation(
   database : @sqlite.Database,
   grant_cid : String,
+  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[Bool, NativeCredentialResourceIssue] {
-  match database.read(revocation_scope(), grant_cid) {
+  match
+    read_original_credential_journal(
+      database,
+      revocation_scope(),
+      grant_cid,
+      access,
+    ) {
     Err(@sqlite.NotFound) => Ok(false)
     Err(issue) => Err(Journal(issue))
     Ok(value) =>
@@ -315,6 +322,21 @@ fn read_credential_grant_revocation(
       } else {
         Err(Journal(@sqlite.Collision))
       }
+  }
+}
+
+///|
+fn read_original_credential_journal(
+  database : @sqlite.Database,
+  scope : String,
+  key : String,
+  access : @trusted_clock.NativeTrustedClockJournalAccess?,
+) -> Result[@sqlite.NativeJournalValue, @sqlite.NativeSqliteIssue] {
+  match access {
+    None => database.read(scope, key)
+    Some(original) if physical_equal(database, original.database) =>
+      (original.read)(scope, key)
+    Some(_) => Err(@sqlite.Collision)
   }
 }
 
@@ -449,10 +471,15 @@ fn observe_trusted_clock(
 fn observe_credential_journal_clock(
   database : @sqlite.Database,
   observed : Int64,
+  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[Int64, NativeCredentialResourceIssue] {
   match
     @trusted_clock.advance_lower_bound(
-      database, "credential-clock-v1", "host-lower-bound", observed,
+      database,
+      "credential-clock-v1",
+      "host-lower-bound",
+      observed,
+      access~,
     ) {
     Ok(value) => Ok(value)
     Err(@trusted_clock.Rollback) | Err(@trusted_clock.InvalidConfiguration) =>
@@ -959,8 +986,15 @@ fn read_credential_use_outcome(
   grant_cid : String,
   use_id : String,
   use_cid : String,
+  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[NativeCredentialUseStatus, NativeCredentialResourceIssue] {
-  let outcome = match database.read(outcome_scope(grant_cid), use_id) {
+  let outcome = match
+    read_original_credential_journal(
+      database,
+      outcome_scope(grant_cid),
+      use_id,
+      access,
+    ) {
     Err(@sqlite.NotFound) =>
       return Ok({ use_cid, outcome: "claimed", status: None, })
     Err(issue) => return Err(Journal(issue))
@@ -1003,9 +1037,16 @@ fn read_owned_credential_use_record(
   database : @sqlite.Database,
   grant : NativeOwnedCredentialGrant,
   use_id : String,
+  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[NativeOwnedCredentialUse, NativeCredentialResourceIssue] {
   let grant_cid = owned_credential_grant_cid(grant)
-  let use_record = match database.read(use_scope(grant_cid), use_id) {
+  let use_record = match
+    read_original_credential_journal(
+      database,
+      use_scope(grant_cid),
+      use_id,
+      access,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }

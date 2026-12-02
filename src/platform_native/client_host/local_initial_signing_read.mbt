@@ -21,8 +21,7 @@ fn NativeLocalHostConnection::check_signing_original_read(
   }
   guard capture.opening is JournalAcquired(actual) &&
     physical_equal(actual, self) &&
-    capture.read_callback_active &&
-    capture.read_facts_valid &&
+    capture.read_operation.may_reuse() &&
     capture.read_material is Some(retained) &&
     physical_equal(retained, material) else {
     return Err(OriginalResourceScopePending)
@@ -98,11 +97,10 @@ fn NativeLocalInitialSigningOriginal::check_initial_control_read_scope(
   }
   guard capture.opening is JournalAcquired(actual_host) &&
     physical_equal(actual_host, host) &&
-    capture.read_callback_active &&
-    capture.read_facts_valid &&
+    capture.read_operation.may_reuse() &&
     capture.read_material is Some(actual_material) &&
     physical_equal(actual_material, material) &&
-    host.epoch.operation_active else {
+    host.epoch.operation.is_entered() else {
     return Err(OriginalResourceScopePending)
   }
   match capture.check_original_read_lifetime() {
@@ -151,7 +149,6 @@ fn NativeLocalInitialSigningOriginal::check_callback_current(
         if capture.read_operation_issue is None {
           capture.read_operation_issue = Some(issue)
         }
-        capture.read_facts_valid = false
         capture.clear_read_operation_facts()
       }
       Err(issue)

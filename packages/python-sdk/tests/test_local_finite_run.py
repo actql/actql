@@ -147,7 +147,7 @@ class FiniteRunSQLiteTests(unittest.TestCase):
                 self.assertIsNone(self.rows(host)[1])
                 self.assertTrue(host.close())
 
-    def test_original_reference_locator_commits_with_same_ready_rows(self):
+    def test_original_locators_commit_with_same_ready_rows(self):
         with TemporaryDirectory(prefix='actql-original-locator-') as directory:
             host, _, output, validations, _, candidate = self.host(Path(directory))
             # This is original Core DATA supplied by an explicit scalar port.
@@ -155,9 +155,14 @@ class FiniteRunSQLiteTests(unittest.TestCase):
             key = '7' * 64
             body = '{"original":"reference é/~"}'
             candidate['reference_locator'] = {'key': key, 'body': body}
+            run_id_key = '1' * 64
+            candidate['run_id_locator'] = {
+                'key': run_id_key, 'expected_revision': None, 'expected_body': None, 'body': body}
             host._commit_original_run_rows(output)
             store = host._installation._store
             saved = store.read(store.namespaced_key('client_run_reference_index', key))
+            self.assertEqual((saved.payload, saved.generation), (body.encode(), 0))
+            saved = store.read(store.namespaced_key('client_run_id_index', run_id_key))
             self.assertEqual((saved.payload, saved.generation), (body.encode(), 0))
             count, run, submitted = self.rows(host)
             self.assertEqual((count.payload, count.generation), (b'1', 1))
@@ -166,7 +171,7 @@ class FiniteRunSQLiteTests(unittest.TestCase):
             self.assertEqual(len(validations), 2)
             self.assertTrue(host.close())
 
-    def test_original_reference_locator_refusal_rolls_back_and_unknown_never_replays(self):
+    def test_original_locators_refusal_rolls_back_and_unknown_never_replays(self):
         for lost_reply in (False, True):
             with self.subTest(lost_reply=lost_reply), TemporaryDirectory(prefix='actql-locator-stop-') as directory:
                 host, core, output, _, statuses, candidate = self.host(Path(directory))
@@ -174,6 +179,10 @@ class FiniteRunSQLiteTests(unittest.TestCase):
                 body = '{"original":"retained reference"}'
                 candidate['reference_locator'] = {'key': key, 'body': body}
                 store = host._installation._store
+                run_id_key = '2' * 64
+                candidate['run_id_locator'] = {
+                    'key': run_id_key, 'expected_revision': None, 'expected_body': None, 'body': body}
+                run_id_point = store.namespaced_key('client_run_id_index', run_id_key)
                 original = store.compare_exchange_many_inspected
                 if lost_reply:
                     def lose(*args, **kwargs):
@@ -188,27 +197,49 @@ class FiniteRunSQLiteTests(unittest.TestCase):
                     self.assertEqual(self.rows(host)[1].payload, RUN_BODY)
                     self.assertEqual(store.read(store.namespaced_key('client_run_reference_index', key)).payload,
                                      body.encode())
+                    self.assertEqual(store.read(run_id_point).payload, body.encode())
                 else:
                     statuses[2] = -32
                     with self.assertRaises(LocalCoreError):
                         host._commit_original_run_rows(output)
                     self.assertIsNone(self.rows(host)[1])
                     self.assertIsNone(store.read(store.namespaced_key('client_run_reference_index', key)))
+                    self.assertIsNone(store.read(run_id_point))
                 self.assertIs(core._loans[output.ticket], output)
                 self.assertIs(host._pending_run_write, output)
                 self.assertTrue(host.close())
 
-    def test_sdk_ready_material_without_original_locator_refuses_before_transaction(self):
-        with TemporaryDirectory(prefix='actql-missing-original-locator-') as directory:
-            host, _, output, _, _, candidate = self.host(Path(directory))
-            del candidate['reference_locator']
-            store = host._installation._store
-            with patch.object(store, 'compare_exchange_many_inspected', wraps=store.compare_exchange_many_inspected) as write:
-                with self.assertRaises(ValueError):
-                    host._commit_original_run_rows(output)
-                self.assertEqual(write.call_count, 0)
-            self.assertIsNone(self.rows(host)[1])
-            self.assertTrue(host.close())
+    def test_sdk_ready_material_without_locator_field_refuses_before_transaction(self):
+        for field in ('reference_locator', 'run_id_locator'):
+            with self.subTest(field=field), TemporaryDirectory(prefix='actql-missing-locator-') as directory:
+                host, _, output, _, _, candidate = self.host(Path(directory))
+                del candidate[field]
+                store = host._installation._store
+                with patch.object(store, 'compare_exchange_many_inspected',
+                                  wraps=store.compare_exchange_many_inspected) as write:
+                    with self.assertRaises(ValueError):
+                        host._commit_original_run_rows(output)
+                    self.assertEqual(write.call_count, 0)
+                self.assertIsNone(self.rows(host)[1])
+                self.assertTrue(host.close())
+
+    def test_run_id_locator_preserves_retained_row_or_applies_original_cas(self):
+        for replacement in (None, 'ambiguous'):
+            with self.subTest(replacement=replacement), TemporaryDirectory(prefix='actql-run-id-') as directory:
+                host, _, output, validations, _, candidate = self.host(Path(directory))
+                store = host._installation._store
+                key = '3' * 64
+                point = store.namespaced_key('client_run_id_index', key)
+                self.assertEqual(store.compare_exchange(point, None, b'original'), 0)
+                candidate['run_id_locator'] = {
+                    'key': key, 'expected_revision': '0', 'expected_body': 'original', 'body': replacement}
+                host._commit_original_run_rows(output)
+                saved = store.read(point)
+                expected = (b'original', 0) if replacement is None else (b'ambiguous', 1)
+                self.assertEqual((saved.payload, saved.generation), expected)
+                self.assertEqual(self.rows(host)[1].payload, RUN_BODY)
+                self.assertEqual(len(validations), 2)
+                self.assertTrue(host.close())
 
     def test_original_reference_locator_shape_refuses_before_write(self):
         for locator in ({}, {'key': 'a' * 64, 'body': 'x', 'extra': None},
@@ -237,7 +268,7 @@ class FiniteRunSQLiteTests(unittest.TestCase):
         candidate = {'run_key': RUN_KEY, 'submission_key': append_fixture.REQUEST,
             'preparing': append_fixture.PREPARING.decode(), 'run': RUN_BODY.decode(),
             'submitted': READY.decode(), 'issued_revision': '0', 'issued_body': '1',
-            'preparing_revision': '0',
+            'preparing_revision': '0', 'run_id_locator': None,
             'reference_locator': {'key': '6' * 64, 'body': '{"opaque":"same original locator DATA"}'}}
         validations = []
         statuses = {}

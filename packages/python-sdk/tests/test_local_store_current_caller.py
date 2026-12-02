@@ -14,7 +14,9 @@ from local_abi_declaration_fixture import original_byte_fixture_port
 
 class StoreCurrentCallerTests(unittest.TestCase):
     def fixture(self, root, reader):
-        _, store, core, _, _, _, _, _, codes, _, binding = binding_fixture.OriginalHostBindingTests.fixture(self)
+        _, journal, core, _, _, _, _, _, codes, _, binding = binding_fixture.OriginalHostBindingTests.fixture(self)
+        store = binding._publication
+        self.assertIsNot(store, journal)
         core._retired = False
         pub = _Output(core._identity, core._next_ticket, 4001, 1048576, 'publication')
         core._next_ticket += 1
@@ -32,28 +34,35 @@ class StoreCurrentCallerTests(unittest.TestCase):
         for key, body in [(scope, refs[0])] + [
                 (store.namespaced_key('publication_contract', ref.decode()), body)
                 for ref, body in zip(refs, raw)]: store.compare_exchange(key, None, body)
-        sealed = store.namespaced_key('payload_record', 'original')
+        sealed = store.namespaced_key('publication_payload', 'original')
         store.compare_exchange(sealed, None, b'original-sealed')
-        store.reserve_capacity('publication_payload', sealed, 64, 1, 128, 2)
+        store.reserve_capacity('publication_payload', 'original', 64, 1, 128, 2)
         originals = ((ByteFence(sealed, 0, b'original-sealed'),
-                      CapacityReservation('publication_payload', sealed, 64, 1)),)
+                      CapacityReservation('publication_payload', 'original', 64, 1)),)
         before = core._call
         frames, packets = [], []
         def call(family, name, *args):
             if family == 'publication_commit_export' and name == 'result_count': return 1
             if family in ('publication', 'publisher', 'payload_record', 'publication_commit_export'):
-                frame = core._journal_callbacks(binding._current.ticket).reader
+                _, publication = core._mutation_receiver(binding, publication=True)
+                self.assertIsNotNone(publication, (family, name))
+                frame = publication.reader
                 self.assertIsNotNone(frame, (family, name))
                 self.assertIs(frame.owner, store)
                 frames.append((name, frame))
                 if family == 'publication_commit_export':
+                    if name == 'acquire_reader_evidence':
+                        ticket = args[5]
+                        self.assertEqual(args[:5], (pub.handle, record.handle, 31, 0, 0))
+                        self.assertEqual(len(core._inputs[ticket].payload), 237)
+                        return file_fixture.reader_evidence_receipt(200 + ticket)
                     if name in ('reserve', 'reserve_bounded'):
                         if name == 'reserve_bounded':
                             self.assertEqual(len(args), 4)
-                            self.assertIn(args[2], (64, 71))
+                            self.assertIn(args[2], (64, 143))
                         return 200 + args[1]
                     if name == 'produce_index_key': body = b'd' * 64
-                    elif name == 'produce_lookup_reference': body = refs[1 + args[2]]
+                    elif name == 'produce_lookup_dependencies': body = b'0' + refs[1] + refs[2]
                     elif name in ('length', 'close'):
                         return (len(core._inputs[args[0] - 200].payload) if name == 'length'
                                 else before('buffer', 'close', args[0]))
@@ -63,8 +72,7 @@ class StoreCurrentCallerTests(unittest.TestCase):
                 if family == 'publication':
                     if name in ('prepare_lookup', 'prepare_observation'):
                         packets.append(core._inputs[args[1] - 200].payload)
-                    if name == 'observation_progress': return (1, 1)[args[1]]
-                    if name == 'finish_observation': return 4
+                    if name == 'advance_wait_observation': return 12
                 return 0
             if family == 'buffer':
                 if name in ('fill', 'seal'): return 0
@@ -79,7 +87,7 @@ class StoreCurrentCallerTests(unittest.TestCase):
         caller = OriginalStoreReconciliation(projection, (facts,), store, originals, publisher, *transfers)
         return store, core, binding, codes, caller, frames, packets, originals, transfers, scope
 
-    def test_same_original_binding_survives_lookup_and_is_fresh_for_advance_finish(self):
+    def test_same_original_binding_survives_lookup_and_is_fresh_for_wait_turn(self):
         helper = file_fixture.ReaderFactsTests()
         with helper.file() as (_, root, _, final):
             reader = helper.transfer_ready(root, final)
@@ -90,12 +98,10 @@ class StoreCurrentCallerTests(unittest.TestCase):
             self.assertEqual(len(lookup_frames), 1)
             self.assertIn(b'stored-old-index', packets[0])
             self.assertIn(b'older', packets[1])
-            self.assertEqual(caller.advance(16).work, 1)
-            self.assertEqual(caller.finish(), 'adopt_committed_index')
-            later = [frame for name, frame in frames if name in ('advance_observation', 'finish_observation')]
-            self.assertEqual(len(later), 2)
-            self.assertTrue(all(id(frame) not in lookup_frames for frame in later))
-            self.assertIsNot(later[0], later[1])
+            self.assertEqual(caller.advance_wait(16), (1, 'adopt_committed_index'))
+            later = [frame for name, frame in frames if name == 'advance_wait_observation']
+            self.assertEqual(len(later), 1)
+            self.assertNotIn(id(later[0]), lookup_frames)
             self.assertEqual(store._connection.total_changes, changes)
             self.assertEqual(store.read(scope), StoredBytes(0, b'sha256:' + b'e' * 64))
             self.assertEqual(store.read_capacity(originals[0][1].namespace, originals[0][1].key), originals[0][1])
@@ -110,9 +116,9 @@ class StoreCurrentCallerTests(unittest.TestCase):
             loans = [(transfer.pending_input, transfer.pending_sources) for transfer in transfers]
             codes['current', 'bind'] = -32
             before = len(frames)
-            with self.assertRaises(LocalCoreError): caller.finish()
+            with self.assertRaises(LocalCoreError): caller.advance_wait(16)
             self.assertEqual(len(packets), 2)
-            self.assertFalse(any(name == 'finish_observation' for name, _ in frames[before:]))
+            self.assertFalse(any(name == 'advance_wait_observation' for name, _ in frames[before:]))
             self.assertEqual([(transfer.pending_input, transfer.pending_sources) for transfer in transfers], loans)
             self.assertFalse(store._connection.in_transaction)
 

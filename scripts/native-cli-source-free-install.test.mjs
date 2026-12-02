@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
+import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {test} from 'node:test';
 import {spawnSync} from 'node:child_process';
 import {nativeFileSourceQueries, nativeReadonlyMockQueries, nativeInstalledSourceQueries, observeNativeFileSourceQuery,
@@ -664,7 +665,7 @@ test('Protected File Model Effect installs the selected Task, policies and signe
   assert.equal(task.task_id, taskId);
   assert.equal(selected.original.task, contract_cid);
   assert.equal(local.state_parent, project);
-  assert.equal(local.state_name, 'host');
+  assert.equal(local.state_name, localSqliteFormat.storeLocation.stateDirectory);
   const {principal, connection} = local;
   assert.deepEqual(local.initial_host_signing, {principal, connection, resource: 'key/initial-host-attestation'});
   assert.equal(local.installation_files.filter(name => name === 'host.json').length, 1);
@@ -744,7 +745,7 @@ test('Native numeric operator retains low defaults and authors an explicit finit
   assert.equal(run.source_free.registry, inputs.assets.registry);
   assert.equal(run.source_free.values, inputs.assets.values);
   assert.equal(run.result_payload_bytes, 16777216);
-  assert.equal(existsSync(join(project, 'host')), false, 'DATA assembly cannot initialize a Host');
+  assert.equal(existsSync(join(project, localSqliteFormat.storeLocation.stateDirectory)), false, 'DATA assembly cannot initialize a Host');
   await assert.rejects(prepareNativeNumericOperator({project, ...inputs, maxRows: 100000}), {code: 'EEXIST'});
   assert.equal(JSON.parse(await readFile(join(project, 'environment.json'), 'utf8')).evidence_bundle_cid, identity);
 });
@@ -771,7 +772,7 @@ test('Native SQL row-policy fixture declares the exact result before adoption wi
     const selected = JSON.parse(await readFile(join(project, file), 'utf8')).native.result_read;
     assert.deepEqual(selected.result_names, ['answer0', 'answer']);
   }
-  assert.equal(existsSync(join(project, 'host')), false, 'All selections precede ordinary adoption');
+  assert.equal(existsSync(join(project, localSqliteFormat.storeLocation.stateDirectory)), false, 'All selections precede ordinary adoption');
 });
 
 test('Native terminal Content fixture emits its exact Account grant in canonical order', async t => {
@@ -789,7 +790,7 @@ test('Native terminal Content fixture emits its exact Account grant in canonical
     const selected = JSON.parse(await readFile(join(project, file), 'utf8')).native.result_read;
     assert.deepEqual(selected.result_names, ['answer0', 'file']);
   }
-  assert.equal(existsSync(join(project, 'host')), false, 'All selections precede ordinary adoption');
+  assert.equal(existsSync(join(project, localSqliteFormat.storeLocation.stateDirectory)), false, 'All selections precede ordinary adoption');
 });
 
 test('Native numeric operator harness uses one selected install and preserves distinct low-policy refusal', async t => {
