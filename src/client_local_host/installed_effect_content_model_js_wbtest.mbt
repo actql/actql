@@ -88,7 +88,7 @@ fn installed_effect_content_model_fixture(
     manifests~,
     compilation_limits~,
     serialization=Some(component),
-  ).unwrap()
+  )
   let after = @resources.preparation_capacity_working_extents(
     parent.effect_capacity.unwrap(),
     input,

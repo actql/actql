@@ -201,7 +201,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
     manifests~,
     compilation_limits~,
     serialization=Some(component),
-  ).unwrap()
+  )
   let compilation = prepare_request_model_compilation(
     parent,
     input,

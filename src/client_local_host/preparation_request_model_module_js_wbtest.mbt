@@ -90,7 +90,7 @@ fn request_model_module_fixture(
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   let compilation = prepare_request_model_compilation(
     parent,
     input,
@@ -441,7 +441,7 @@ test "Model compiler metadata grow refusal keeps emitted artifact on original fa
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   selected.val = Some(parent)
   assert_true(
     (Ok(

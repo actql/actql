@@ -420,36 +420,34 @@ fn prepare_request_model_graph_with_file_declarations(
     Ok(value) => value
     Err(issue) => raise Manifests(issue)
   }
-  match
-    @client_local_host.prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      contracts,
-      manifests~,
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      keyed_file_declarations~,
-      caller_material=match provider {
-        Some(selected) if client_program_task_count(occurrence.owner) == 1 &&
-          client_program_acquisition_count(occurrence.owner) == 0 =>
-          match
-            @publication_host.client_infer_occurrence_host_ceilings(occurrence) {
-            Ok((items, _)) if items >= 0L =>
-              @client_local_host.installed_node_model_caller_control_inventory(
-                selected,
-                Int64::min(
-                  items,
-                  @infer_host.standard_limits().model.max_items.to_int64(),
-                ).to_int(),
-              )
-            _ => None
-          }
-        _ => None
-      },
-    ) {
-    Ok(value) => value
-    Err(issue) => raise Preparation(issue)
+  @client_local_host.prepare_request_model_graph(
+    parent,
+    input,
+    occurrence,
+    execution,
+    contracts,
+    manifests~,
+    compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+    keyed_file_declarations~,
+    caller_material=match provider {
+      Some(selected) if client_program_task_count(occurrence.owner) == 1 &&
+        client_program_acquisition_count(occurrence.owner) == 0 =>
+        match
+          @publication_host.client_infer_occurrence_host_ceilings(occurrence) {
+          Ok((items, _)) if items >= 0L =>
+            @client_local_host.installed_node_model_caller_control_inventory(
+              selected,
+              Int64::min(
+                items,
+                @infer_host.standard_limits().model.max_items.to_int64(),
+              ).to_int(),
+            )
+          _ => None
+        }
+      _ => None
+    },
+  ) catch {
+    issue => raise Preparation(issue)
   }
 }
 
@@ -472,7 +470,7 @@ pub fn client_program_prepare_request_serialized_model_graph(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_model_graph(
+  let graph = @client_local_host.prepare_request_model_graph(
     parent,
     input,
     occurrence,
@@ -481,8 +479,13 @@ pub fn client_program_prepare_request_serialized_model_graph(
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     serialization=Some(serialization),
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(graph))
 }
 
 ///|

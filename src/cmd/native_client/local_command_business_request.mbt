@@ -550,21 +550,18 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   }
   self.original.with_business_request(self.capture, () => {
     let models = if http is Some((occurrence, execution, installation)) {
-      let graph = match
-        @local_values.prepare_request_model_graph(
-          parent,
-          input,
-          occurrence,
-          execution.execution_contract(),
-          self.installed_contracts,
-          manifests=native_request_manifests,
-          compilation_limits=@run_host.client_standard_pure_compilation_limits(),
-          caller_material=Some(
-            native_mock_effect_model_selection_storage(1, mock_work=false),
-          ),
-        ) {
-        Ok(value) => value
-        Err(issue) => {
+      let caller_material = native_mock_effect_model_selection_storage(1, mock_work=false)
+      let graph = @local_values.prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution.execution_contract(),
+        self.installed_contracts,
+        manifests=native_request_manifests,
+        compilation_limits=@run_host.client_standard_pure_compilation_limits(),
+        caller_material=Some(caller_material),
+      ) catch {
+        issue => {
           self.original.retain_primary(CommandBusinessModelGraph(issue))
           stop("LocalOriginalModelGraphUnavailable")
         }

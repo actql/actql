@@ -101,28 +101,25 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
         Some(profile)
       }
     }
-    let graph = match
-      @local_values.prepare_request_model_graph(
-        parent,
-        input,
-        occurrence,
-        execution,
-        contracts,
-        manifests=native_request_manifests,
-        compilation_limits=@run_host.client_standard_pure_compilation_limits(),
-        keyed_native_profile~,
-        caller_material=Some(
-          native_mock_effect_model_selection_storage(
-            if index == 0 {
-              occurrences.length()
-            } else {
-              0
-            },
-          ),
-        ),
-      ) {
-      Ok(value) => value
-      Err(issue) => return ModelPlanDeclined(issue)
+    let caller_material = native_mock_effect_model_selection_storage(
+      if index == 0 {
+        occurrences.length()
+      } else {
+        0
+      },
+    )
+    let graph = @local_values.prepare_request_model_graph(
+      parent,
+      input,
+      occurrence,
+      execution,
+      contracts,
+      manifests=native_request_manifests,
+      compilation_limits=@run_host.client_standard_pure_compilation_limits(),
+      keyed_native_profile~,
+      caller_material=Some(caller_material),
+    ) catch {
+      issue => return ModelPlanDeclined(issue)
     }
     let limits = @infer.prepared_composed_bounds(occurrence, graph).unwrap_or_else(() => {
         stop("LocalOriginalModelBoundsUnavailable")

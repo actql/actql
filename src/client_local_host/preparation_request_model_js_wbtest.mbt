@@ -210,7 +210,7 @@ fn request_model_fixture(
         contracts,
         manifests~,
         compilation_limits~,
-      ).unwrap(),
+      ),
     )
   } else {
     request_model_graph_fixture(prepared)

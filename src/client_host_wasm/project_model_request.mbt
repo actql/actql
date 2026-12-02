@@ -492,20 +492,18 @@ fn prepare_retained_portable_model(
         is Some(caller_material) else {
         return -4
       }
-      let graph = match
-        @local_host.prepare_request_model_graph(
-          parent,
-          slot,
-          binding.0,
-          binding.1,
-          contracts,
-          manifests~,
-          compilation_limits~,
-          caller_material=Some(caller_material),
-        ) {
-        Err(Preparation(issue)) => return mock_project_request_issue(issue)
-        Err(_) => return -31
-        Ok(value) => value
+      let graph = @local_host.prepare_request_model_graph(
+        parent,
+        slot,
+        binding.0,
+        binding.1,
+        contracts,
+        manifests~,
+        compilation_limits~,
+        caller_material=Some(caller_material),
+      ) catch {
+        Preparation(issue) => return mock_project_request_issue(issue)
+        _ => return -31
       }
       if selected is None {
         selected = Some(Array(capacity=count))

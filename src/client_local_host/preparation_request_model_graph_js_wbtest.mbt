@@ -65,7 +65,7 @@ test "Effect Model Graph grows its same Request before measuring and issuing the
     request_program_module_contracts(),
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).unwrap()
+  )
   let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   assert_true(after.0 > before.0 && after.1 > before.1)
   assert_true(physical_equal(parent.effect_capacity.unwrap(), capacity))
@@ -105,15 +105,19 @@ test "Effect Model Graph refuses current loss before each constructor and retain
     let capacity = parent.effect_capacity.unwrap()
     armed.val = true
     assert_true(
-      prepare_request_model_graph(
-        parent,
-        input,
-        occurrence,
-        execution,
-        request_program_module_contracts(),
-        manifests=request_program_module_manifests(),
-        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      )
+      (Ok(
+        prepare_request_model_graph(
+          parent,
+          input,
+          occurrence,
+          execution,
+          request_program_module_contracts(),
+          manifests=request_program_module_manifests(),
+          compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     assert_true(parent.phase == EffectBodyFailed)
@@ -141,15 +145,19 @@ test "Effect Model Graph refuses another original occurrence without debiting it
   let (foreign, _, _, foreign_holder, occurrence, execution) = request_effect_model_graph_inputs()
   let before = request_preparation_accounting(parent)
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(parent), before)
@@ -173,7 +181,7 @@ test "Effect Model Graph transfers its same component to Scope and clears only t
     request_program_module_contracts(),
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).unwrap()
+  )
   let compilation = @publication_host.issue_prepared_client_effect_compilation(
     prepared,
     request_program_module_manifests(),
@@ -293,7 +301,7 @@ test "Model Graph keeps the same Request capacity and original through sourcefre
       contracts,
       manifests~,
       compilation_limits=limits,
-    ).unwrap()
+    )
     assert_true(
       @publication_host.client_infer_occurrence_matches_plan(occurrence, graph),
     )
@@ -305,15 +313,19 @@ test "Model Graph keeps the same Request capacity and original through sourcefre
       physical_equal(original, graph),
     )
     assert_true(
-      prepare_request_model_graph(
-        parent,
-        input,
-        occurrence,
-        execution,
-        contracts,
-        manifests~,
-        compilation_limits=limits,
-      )
+      (Ok(
+        prepare_request_model_graph(
+          parent,
+          input,
+          occurrence,
+          execution,
+          contracts,
+          manifests~,
+          compilation_limits=limits,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(ForeignOriginal)),
     )
     assert_eq(
@@ -358,15 +370,19 @@ test "Model Graph original-current refusal leaves no component and retains same 
   let before = request_preparation_accounting(parent)
   armed.val = true
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      contracts,
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        contracts,
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false
@@ -405,15 +421,19 @@ test "Model Graph retains its already backed original preparation through refuse
   ).unwrap()
   armed.val = true
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false
@@ -470,7 +490,7 @@ test "same Request retains Content component before the original serialized Mode
     manifests~,
     compilation_limits~,
     serialization=Some(component),
-  ).unwrap()
+  )
   let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   assert_true(after.0 > before.0 && after.1 > before.1)
   assert_true(physical_equal(graph.serialization.unwrap(), component))
@@ -539,16 +559,20 @@ test "same Request serialized Model Graph current refusal retains its original C
   let (occurrence, execution) = request_model_graph_inputs(prepared)
   armed.val = true
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      contracts,
-      manifests~,
-      compilation_limits~,
-      serialization=Some(component),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        contracts,
+        manifests~,
+        compilation_limits~,
+        serialization=Some(component),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false
@@ -666,7 +690,7 @@ fn request_serialized_model_fixture(
     manifests~,
     compilation_limits~,
     serialization=component,
-  ).unwrap()
+  )
   let compilation = prepare_request_model_compilation(
     parent,
     input,
@@ -2256,15 +2280,19 @@ test "plain acquired Model original occurrence gate does not widen ordinary purp
   )
   let before = request_preparation_accounting(parent)
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      other,
-      execution,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        other,
+        execution,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(parent), before)
@@ -2773,7 +2801,7 @@ test "multiple Model graphs retain complete original order on one Request compil
         contracts,
         manifests~,
         compilation_limits=limits,
-      ).unwrap(),
+      ),
     )
   }
   guard parent.program_domain_compilation_inputs
@@ -2924,7 +2952,7 @@ fn request_two_model_plan_fixture(
         contracts,
         manifests~,
         compilation_limits=limits,
-      ).unwrap(),
+      ),
     )
   }
   let compilation = prepare_request_models_compilation(
@@ -3309,7 +3337,7 @@ fn request_captured_models_original_case(
         contracts,
         manifests~,
         compilation_limits=limits,
-      ).unwrap(),
+      ),
     )
   }
   let compilation = prepare_request_models_compilation(
@@ -4366,7 +4394,7 @@ test "Effect Graph admits the installed caller material on its same Request befo
       manifests=request_program_module_manifests(),
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       caller_material=if extended { Some(storage) } else { None },
-    ).unwrap()
+    )
     let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
     if extended {
       let bytes = @execution.preparation_representation_cost(storage).unwrap()
@@ -4395,22 +4423,26 @@ test "invalid caller material cannot construct an Effect Model Graph or replace 
   let capacity = parent.effect_capacity.unwrap()
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      caller_material=Some({
-        record_headers: -1L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      }),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        caller_material=Some({
+          record_headers: -1L,
+          reference_slots: 0L,
+          scalar_words: 0L,
+          owned_utf16_units: 0L,
+          owned_wire_bytes: 0L,
+        }),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Policy)),
   )
   assert_true(parent.phase == EffectBodyFailed)
@@ -4446,7 +4478,7 @@ test "static Model Plan consumes only the same original graph and retains its in
     request_program_module_contracts(),
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).unwrap()
+  )
   let foreign_graph = prepare_request_model_graph(
     foreign,
     foreign_input,
@@ -4455,7 +4487,7 @@ test "static Model Plan consumes only the same original graph and retains its in
     request_program_module_contracts(),
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).unwrap()
+  )
   let checks = parent._observed_semantic_check_calls
   for graphs in [[], [foreign_graph]] {
     assert_true(

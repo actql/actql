@@ -69,16 +69,13 @@ pub fn[I] prepare_request_model_graph(
   caller_material? : @execution.PreparationRepresentationUnits? = None,
   keyed_native_profile? : @publication.PublicationContract? = None,
   keyed_file_declarations? : Array[@row_source_host.RowDeclaration]? = None,
-) -> Result[
-  @publication_host.ClientInferPlanGraph,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientInferPlanGraph raise ClientRequestProgramPlanIssue {
   let prepared : ClientLocalSequenceOwner = match owner.phase {
     ModelPlanReserved => {
       guard owner.compiled_program is Some(prepared) &&
         owner.program_capacity is Some(_) &&
         @publication_host.client_infer_occurrence_matches(occurrence, prepared) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Pure(prepared)
     }
@@ -89,11 +86,11 @@ pub fn[I] prepare_request_model_graph(
         @publication_host.client_infer_occurrence_matches_effect(
           occurrence, prepared,
         ) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Effect(prepared)
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   let original_phase = owner.phase
   guard owner.input is Some(original) &&
@@ -102,7 +99,7 @@ pub fn[I] prepare_request_model_graph(
     owner.program_compilation is None &&
     owner.program_model is None &&
     !owner.program_body_attempted else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   // Borrow the original installed file profile through the existing checked
   // occurrence identity projection. No second acquisition/compiler, JSON
@@ -124,7 +121,7 @@ pub fn[I] prepare_request_model_graph(
               @publication.file_read_profile_contract_bindings(profile)
               is Some((same_source, _, _)) &&
               same_source == source_cid else {
-              return Err(Preparation(ForeignOriginal))
+              raise Preparation(ForeignOriginal)
             }
             selected = Some(profile)
           }
@@ -132,7 +129,7 @@ pub fn[I] prepare_request_model_graph(
       }
       selected
     }
-    (Some(_), Some(_), _) => return Err(Preparation(ForeignOriginal))
+    (Some(_), Some(_), _) => raise Preparation(ForeignOriginal)
     (profile, _, _) => profile
   }
   // Keep earlier original graphs alive across this constructor/current and
@@ -155,7 +152,7 @@ pub fn[I] prepare_request_model_graph(
       @publication_host.client_infer_occurrence_coordinates(
         occurrences[prior_count],
       ) else {
-      return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
     }
   }
   match (serialization, owner.program_domain_compilation_inputs) {
@@ -181,7 +178,7 @@ pub fn[I] prepare_request_model_graph(
             !@publication_host.prepared_client_serialization_occurrences(
               original,
             ).is_empty() {
-            return Err(Installed(Unsupported))
+            raise Installed(Unsupported)
           }
         Effect(original) =>
           // A Content component must first be retained by its existing owner.
@@ -189,7 +186,7 @@ pub fn[I] prepare_request_model_graph(
           if !@publication_host.prepared_client_effect_serialization_occurrences(
               original,
             ).is_empty() {
-            return Err(Installed(Unsupported))
+            raise Installed(Unsupported)
           }
       }
     (
@@ -207,7 +204,7 @@ pub fn[I] prepare_request_model_graph(
           original.occurrence,
         ) ==
         @publication_host.client_infer_occurrence_coordinates(occurrences[0]) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
     (
@@ -221,7 +218,7 @@ pub fn[I] prepare_request_model_graph(
         physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
         physical_equal(old_contracts, contracts) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
     (
@@ -251,13 +248,16 @@ pub fn[I] prepare_request_model_graph(
         @publication_host.client_infer_occurrence_coordinates(occurrence).1 &&
         component.step <
         @publication_host.client_infer_occurrence_coordinates(occurrence).2 else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[
+    @publication_host.ClientInferPlanGraph,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       guard @publication_host.prepared_client_infer_graph_measurement_storage(
           occurrence,
@@ -473,4 +473,5 @@ pub fn[I] prepare_request_model_graph(
       }
     },
   )
+  result.unwrap_or_error()
 }

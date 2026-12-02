@@ -296,7 +296,7 @@ test "Model binding keeps original Graph and reserves input plus sealed output b
       request_program_module_contracts(),
       manifests=request_program_module_manifests(),
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    ).unwrap()
+    )
     let capacity = parent.program_capacity.unwrap()
     let before = @resources.preparation_capacity_working_extents(
       capacity, input,
