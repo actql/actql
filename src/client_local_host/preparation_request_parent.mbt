@@ -820,17 +820,15 @@ pub fn[I] abort_request_preparation_after_cleanup(
   if owner.program_check is Some(child) {
     let previous = owner.phase
     owner.phase = Selecting
-    match clear_program_check_preparation(child) {
-      Err(issue) => {
+    clear_program_check_preparation(child) catch {
+      issue => {
         owner.phase = previous
         return Err(ProgramCheck(issue))
       }
-      Ok(_) => {
-        owner._observed_semantic_check_calls = child._observed_semantic_check_calls
-        owner._observed_program_compile_calls = child._observed_program_compile_calls
-        owner.program_check = None
-      }
     }
+    owner._observed_semantic_check_calls = child._observed_semantic_check_calls
+    owner._observed_program_compile_calls = child._observed_program_compile_calls
+    owner.program_check = None
     owner.phase = previous
   }
   if owner.program_json is Some(child) {

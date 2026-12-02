@@ -20,7 +20,10 @@ test "same Request completes the original remaining checker once without per-ope
       is Err(WrongPhase) {
       flags.val += 1
     }
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
     if take_program_check_registry(owner) is Err(WrongPhase) {
@@ -55,7 +58,7 @@ test "same Request completes the original remaining checker once without per-ope
     input,
   ).unwrap()
   assert_true(held.0 > owner.base_retained && held.1 > owner.base_execution)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(
     @resources.preparation_capacity_working_extents(parent.capacity, input),
     Ok(held),
@@ -141,7 +144,7 @@ test "remaining checker retains one original quote across declined grows and exa
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok(quote),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -170,7 +173,7 @@ test "remaining checker preserves the typed invalid Program outcome and consumed
     (Ok(finish_program_check_preparation(owner)) catch { issue => Err(issue) })
     is Err(WrongPhase),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -193,7 +196,7 @@ test "completed check handoff retains original Program and backing while the par
     issue => Err(issue)
   }
   assert_true(refused is Err(WrongPhase))
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_true(
     abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
   )
@@ -238,7 +241,7 @@ test "remaining check handles one thousand Values rows and a long ordered Pipe u
     held.0 <= policy.retained_bytes && held.1 <= policy.execution_bytes,
   )
   assert_true(owner.check_work_complete)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -263,6 +266,6 @@ test "remaining check refuses an original registry consumed inside its single cu
   assert_true(
     owner.phase == Failed && owner.check_outcome is None && owner.work is None,
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

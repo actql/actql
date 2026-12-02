@@ -91,7 +91,7 @@ test "same Request pipeline entry one-short preserves original reader receipt an
       )
       is Err(WorkActive),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_eq(@stage_results.local_program_read_phase(read), Cleared)
     assert_eq(
       @resources.finish_preparation_phase_work_continuation64(work),

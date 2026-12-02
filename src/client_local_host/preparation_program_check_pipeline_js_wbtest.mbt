@@ -145,7 +145,7 @@ test "same parent funds both pipeline quote and original Stage arrays without re
         original,
       ),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -177,7 +177,9 @@ test "pipeline funding keeps original custody when current stops between quote a
     owner.source_registration.unwrap(),
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase) {
       flags.val += 1
     }
     if prepare_program_check_source_pipeline(owner) is Err(WrongPhase) {
@@ -201,6 +203,6 @@ test "pipeline funding keeps original custody when current stops between quote a
   assert_eq(@context.source_registration_phase(read), RegistrationPipeline)
   assert_eq(@context.source_registration_pipeline_work(read), 0)
   assert_true(@context.source_registration_local_phase(read) is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

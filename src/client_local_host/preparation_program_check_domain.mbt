@@ -456,25 +456,25 @@ fn[I, P] transfer_program_check_input(
 /// preserves spent work. No backing/parent/physical ACK is issued.
 pub fn[I, P] clear_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.busy {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   if owner.work is Some(work) {
     match @resources.finish_preparation_phase_work64(work) {
-      Err(issue) => return Err(Work(issue))
+      Err(issue) => raise Work(issue)
       Ok(_) => owner.work = None
     }
   }
   if owner.topology_work is Some(work) {
     match @resources.finish_preparation_phase_work_continuation64(work) {
-      Err(issue) => return Err(Work(issue))
+      Err(issue) => raise Work(issue)
       Ok(_) => owner.topology_work = None
     }
   }
   if owner.policy_subject_work is Some(work) {
     match @resources.finish_preparation_phase_work_continuation64(work) {
-      Err(issue) => return Err(Work(issue))
+      Err(issue) => raise Work(issue)
       Ok(_) => owner.policy_subject_work = None
     }
   }
@@ -488,5 +488,4 @@ pub fn[I, P] clear_program_check_preparation(
   if !transferred {
     owner.phase = Retired
   }
-  Ok(())
 }

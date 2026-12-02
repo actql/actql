@@ -92,7 +92,7 @@ test "same parent funds first original Member Reference observation before eithe
         original,
       ),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -131,7 +131,10 @@ test "Reference observation checks original current once and blocks reentry befo
     input,
   ).unwrap()
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 1
     }
     if (Ok(inspect_program_check_source_local_snapshot_reference(owner)) catch {
@@ -167,7 +170,7 @@ test "Reference observation checks original current once and blocks reentry befo
   assert_true(
     @context.source_registration_local_snapshot_emission(read) is None,
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -215,7 +218,7 @@ test "claimed Reference work is not reset or observed on the original parent's f
   assert_true(
     @context.source_registration_local_snapshot_emission(read) is None,
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)
 }

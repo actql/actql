@@ -150,7 +150,7 @@ test "original reconciled-input constructor retains one returned work receipt on
     @stage_results.local_program_read_phase(read),
     PipelineCoreImportedEvidence,
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(
     @resources.finish_preparation_phase_work_continuation64(work),
     Err(Closed),
@@ -221,7 +221,7 @@ test "reconciled-input one-short admission does not claim work or advance the or
       owner.source_body_quote.unwrap(),
       (12528L, topology_locals_expected_returned_holdings()),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -250,7 +250,9 @@ test "reconciled-input current reentry and stop cannot start or retire the origi
     if advance_program_check_source_topology(owner) is Err(WrongPhase) {
       flags.val += 1
     }
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase) {
       flags.val += 2
     }
     if take_program_check_source_registration(owner) is Err(WrongPhase) {
@@ -266,7 +268,7 @@ test "reconciled-input current reentry and stop cannot start or retire the origi
   assert_eq(flags.val, 7)
   assert_true(owner.topology_work is None)
   assert_eq(@stage_results.local_program_read_phase(read), LocalInputs)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -335,7 +337,7 @@ test "original resize current cannot move the read then make this driver execute
   // The driver must stop before Imports, whose inventory was never selected.
   assert_eq(@stage_results.local_program_read_phase(read), Imports)
   assert_true(owner.topology_work is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -352,7 +354,7 @@ test "returned quotation storage executes the same small constructor with one or
   calls.val = 0
   assert_eq(advance_program_check_source_topology(owner).unwrap(), Imports)
   assert_eq(calls.val, 1)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -377,7 +379,7 @@ test "a retained topology quote cannot be moved to a different original construc
   assert_true(physical_equal(owner.source_body_quote.unwrap(), quote))
   assert_true(owner.topology_work is None)
   assert_eq(@stage_results.local_program_read_phase(read), Imports)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -447,7 +449,7 @@ test "256-input registration grows only missing backing and retains its original
       Some(prior + 256L),
     )
     assert_true(physical_equal(owner.topology_work.unwrap(), work))
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }

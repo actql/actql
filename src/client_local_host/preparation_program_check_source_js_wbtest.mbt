@@ -178,7 +178,7 @@ test "original Request parent funds Source entry across both one-byte-short boun
         prepared,
       ),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_eq(@context.source_registration_phase(read), RegistrationCollect)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
@@ -223,7 +223,9 @@ test "Source entry observes original current once and blocks synchronous retirem
     true
   })
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase) {
       flags.val += 1
     }
     if prepare_program_check_source_registration(owner, source)
@@ -242,7 +244,7 @@ test "Source entry observes original current once and blocks synchronous retirem
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(@context.source_registration_phase(read), RegistrationRetired)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
@@ -282,7 +284,7 @@ test "stopping current refuses Source entry before registry consumption and does
     )
     is Err(AlreadyClaimed),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -305,6 +307,6 @@ test "foreign Source cannot use funded entry as a fallback declaration reader" {
     @checked.parsed_check_registry_remaining_work(owner.check_registry.unwrap())
     is Err(AlreadyConsumed),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

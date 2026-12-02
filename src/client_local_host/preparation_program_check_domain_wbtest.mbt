@@ -117,7 +117,7 @@ test "later Catalog domain preserves Source-only packet and funds every original
     let transferred = take_program_check_registry(owner).unwrap()
     assert_true(physical_equal(transferred, original))
     assert_true(take_program_check_registry(owner) is Err(WrongPhase))
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       @checked.parsed_check_registry_remaining_work(transferred) is Ok(_),
     )
@@ -194,7 +194,7 @@ test "binding one-short preserves the original observation and quote without ref
       )
       is Err(AlreadyClaimed),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
     )
@@ -234,7 +234,7 @@ test "later domain foreign input and typed binder refusal retain the original pa
   }
   assert_true(refused is Err(WrongPhase))
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(
     @resources.preparation_capacity_working_extents(capacity, input),
     Ok(before),
@@ -308,7 +308,7 @@ test "later Catalog packet one-short refuses before constructing controls and ad
       @resources.preparation_capacity_working_extents(capacity, input),
       Ok((r + 48152L, e + 48152L)),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
     )

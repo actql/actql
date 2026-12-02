@@ -85,7 +85,7 @@ test "original input one-short grow keeps the same quote position and work until
       @stage_results.local_program_read_constructor_position(read).unwrap().1,
       position.unwrap().1 + 1L,
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(
       @resources.ledger_usage(parent.ledger).reserved_retention_bytes,
@@ -112,7 +112,7 @@ test "same Stage and same input phase cannot upgrade a quote after its original 
     Some(moved),
   )
   assert_eq(owner.topology_observed_work, observed)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)
 }

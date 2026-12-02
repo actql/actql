@@ -307,8 +307,8 @@ test "request Check parent transferred output stays fenced after controller DATA
   {
     let output = take_program_check_input(child)
     let held = @resources.ledger_usage(parent.ledger)
-    clear_program_check_preparation(child).unwrap()
-    clear_program_check_preparation(child).unwrap()
+    clear_program_check_preparation(child)
+    clear_program_check_preparation(child)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )

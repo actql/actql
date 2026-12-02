@@ -32,7 +32,7 @@ test "same Request parent completes Local declarations reconciliation and assemb
     assert_true(
       prepare_program_check_source_local_tail(owner) is Err(WrongPhase),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(
       @resources.ledger_usage(parent.ledger).reserved_retention_bytes,
@@ -113,7 +113,7 @@ test "Local body one-short grow retains completed metadata and the same quote wi
     assert_true(
       @context.source_registration_local_tail_construction(read) is None,
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -147,7 +147,7 @@ test "later Local reconciliation failure keeps missing Usage and active receipt 
   )
   assert_true(prepare_program_check_source_local_tail(owner) is Err(WrongPhase))
   assert_true(take_program_check_source_registration(owner) is Err(WrongPhase))
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(@resources.finish_preparation_phase_work64(work), Err(Closed))
   assert_true(@context.source_registration_local_tail_work(read) is None)
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -174,7 +174,9 @@ test "Local tail current callback cannot reenter or construct metadata after sto
     if prepare_program_check_source_local_tail(owner) is Err(WrongPhase) {
       reentry.val += 1
     }
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase) {
       reentry.val += 2
     }
     if take_program_check_source_registration(owner) is Err(WrongPhase) {
@@ -192,7 +194,7 @@ test "Local tail current callback cannot reenter or construct metadata after sto
     @context.source_registration_local_tail_construction(read) is None,
   )
   assert_true(@context.source_registration_local_tail_work(read) is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -212,7 +214,7 @@ test "original Local scoring tail completes with separate Connector Snapshot evi
   assert_true(owner.phase == SourceLocalTailPrepared)
   assert_true(owner.work is None)
   reconcile_program_check_source_local_tail(owner)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)
 }

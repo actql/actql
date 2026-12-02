@@ -64,7 +64,7 @@ test "same Request parent backs original Context registration entrance without r
         issue => Err(issue)
       }) is Err(WrongPhase),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(
       @resources.ledger_usage(parent.ledger).reserved_retention_bytes,
@@ -135,7 +135,7 @@ test "Context entry one-short grow retains original geometry and does not consum
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     prepare_program_check_source_context_input(owner)
     assert_true(@checked.parsed_source_context_input(original) is Some(Ok(_)))
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -174,7 +174,7 @@ test "original Context header Calendar refusal retains exact failed result and m
     is Err(WrongPhase),
   )
   assert_true(take_program_check_source_registration(owner) is Err(WrongPhase))
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(@resources.finish_preparation_phase_work64(work), Err(Closed))
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
@@ -197,7 +197,10 @@ test "Context entrance current refuses reentry and stop before geometry or regis
     }) is Err(WrongPhase) {
       flags.val += 1
     }
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
     if take_program_check_source_registration(owner) is Err(WrongPhase) {
@@ -216,7 +219,7 @@ test "Context entrance current refuses reentry and stop before geometry or regis
   assert_true(@checked.parsed_source_context_input_geometry(original) is None)
   assert_true(@checked.parsed_source_context_input(original) is None)
   assert_true(owner.work is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -226,7 +229,7 @@ test "original Context entrance cannot resume after its owning parent continuati
   let original = owner.source_registration.unwrap()
   prepare_program_check_source_context_input(owner)
   let input = @checked.parsed_source_context_input(original).unwrap().unwrap()
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   // These are semantic retirement checks before any later constructor. The
   // original parent has not yet been settled, and no topology is run on red.
   assert_true(

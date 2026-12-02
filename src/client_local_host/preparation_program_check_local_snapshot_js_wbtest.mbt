@@ -126,7 +126,7 @@ test "same parent backs original Local member capture before either one-short me
         original,
       ),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -154,7 +154,10 @@ test "Local member capture checks current once and refuses reentry before alloca
     owner.source_registration.unwrap(),
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 1
     }
     if (Ok(inspect_program_check_source_local_snapshot(owner)) catch {
@@ -185,6 +188,6 @@ test "Local member capture checks current once and refuses reentry before alloca
   assert_true(
     @context.source_registration_local_snapshot_emission(read) is None,
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

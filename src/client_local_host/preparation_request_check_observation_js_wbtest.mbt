@@ -83,7 +83,9 @@ test "live Request projection keeps the same refused checker and prevents reentr
       is Err(WrongPhase) {
       flags.val += 4
     }
-    if clear_program_check_preparation(child) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(child)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase) {
       flags.val += 8
     }
   })
@@ -131,7 +133,7 @@ test "live Request projection refuses foreign originals and never recreates a re
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   abort_request_preparation_after_cleanup(other).unwrap()
-  clear_program_check_preparation(child).unwrap()
+  clear_program_check_preparation(child)
   assert_true(
     request_observation_project(parent, input, terminal, publication)
     is Ok(None),
@@ -219,7 +221,9 @@ test "completed Request check projects original success before compiler and keep
     if abort_request_preparation_after_cleanup(parent) is Err(WrongPhase) {
       blocked.val += 1
     }
-    if clear_program_check_preparation(child) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(child)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase) {
       blocked.val += 1
     }
   })

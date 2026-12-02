@@ -154,7 +154,7 @@ test "same Request parent funds collection metadata and body once across indepen
         original,
       ),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -185,7 +185,10 @@ test "collection original current gates refuse stop and synchronous reentry with
     owner.source_registration.unwrap(),
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
     if (Ok(inspect_program_check_source_collection(owner)) catch {
@@ -220,7 +223,7 @@ test "collection original current gates refuse stop and synchronous reentry with
       @context.source_registration_collection_inspection_work(read),
     ),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(@context.source_registration_phase(read), RegistrationRetired)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
@@ -266,6 +269,6 @@ test "same-parent collection retains typed remote refusal and full failure backi
   assert_true(
     @context.take_source_registration_result(read) is Some(Err(Declarations(_))),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

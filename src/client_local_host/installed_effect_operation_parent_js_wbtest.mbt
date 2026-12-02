@@ -793,7 +793,7 @@ test "Effect Debug rejects a foreign physical start during an actual later Compu
   assert_false(@strategy.captured_relation_sample_start_selected(dag))
   assert_true(execution.close())
   retire_installed_managed_run(owner).unwrap()
-  clear_program_check_preparation(child).unwrap()
+  clear_program_check_preparation(child)
   abort_request_preparation_after_cleanup(check_parent).unwrap()
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }

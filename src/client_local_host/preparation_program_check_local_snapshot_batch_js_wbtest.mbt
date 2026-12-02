@@ -188,7 +188,7 @@ test "same Request parent consumes zero one two many and mixed Snapshot bodies w
         issue => Err(issue)
       }) is Err(WrongPhase),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(
       @resources.ledger_usage(parent.ledger).reserved_retention_bytes,
@@ -276,7 +276,7 @@ test "same Request batch retains the original quantity across a one-short body g
       prepare_program_check_source_local_snapshots(owner),
       RegistrationLocal,
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -318,7 +318,7 @@ test "same Request batch preserves second member typed failure completed first b
     )
     is Err(AlreadyClaimed),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -339,7 +339,10 @@ test "batch body current boundary blocks reentry and stop before metadata or a S
   )
   let reentry = Ref(0)
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 1
     }
     if (Ok(prepare_program_check_source_local_snapshots(owner)) catch {
@@ -366,6 +369,6 @@ test "batch body current boundary blocks reentry and stop before metadata or a S
     @context.source_registration_local_snapshot_emission(read) is None,
   )
   assert_true(owner.work is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

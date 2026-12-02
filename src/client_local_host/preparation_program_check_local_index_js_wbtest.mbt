@@ -154,7 +154,7 @@ test "same parent funds original Local Index metadata and body across both one-s
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + 216L + quote.1, before.1 + 216L + quote.1)),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_eq(@context.source_registration_local_index_usage(read), used)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
@@ -180,7 +180,10 @@ test "Local Index body observes current once and retains metadata when stopped o
   )
   let metadata = @context.source_registration_local_index_inspection_work(read)
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 1
     }
     if (Ok(prepare_program_check_source_local_index(owner)) catch {
@@ -214,6 +217,6 @@ test "Local Index body observes current once and retains metadata when stopped o
       @context.source_registration_local_index_inspection_work(read),
     ),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

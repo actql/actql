@@ -42,7 +42,7 @@ test "same Request advances original empty explicit-binding table into operation
   assert_eq(steps, 1)
   assert_eq(@stage_results.local_program_read_phase(read), PipelineCoreSteps)
   assert_true(advance_program_check_source_topology(owner) is Err(WrongPhase))
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(@stage_results.local_program_read_phase(read), Cleared)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)
@@ -95,7 +95,7 @@ test "explicit-binding one-short metadata admission preserves original phase and
       PipelineCoreSteps,
     )
     assert_eq(owner.topology_observed_work, work)
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(
       @resources.ledger_usage(parent.ledger).reserved_retention_bytes,

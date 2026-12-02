@@ -86,7 +86,7 @@ test "key quotation one-short retains the same metadata debit receipt and actual
       advance_program_check_source_topology(owner).unwrap(),
       PipelineCore,
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_eq(@stage_results.local_program_read_phase(read), Cleared)
     assert_eq(
       @resources.finish_preparation_phase_work_continuation64(work),
@@ -140,7 +140,10 @@ test "key constructor cancellation after metadata return cannot consume or retir
     if advance_program_check_source_topology(owner) is Err(WrongPhase) {
       refused.val += 1
     }
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       refused.val += 2
     }
     if @resources.finish_preparation_phase_work_continuation64(work)
@@ -159,7 +162,7 @@ test "key constructor cancellation after metadata return cannot consume or retir
   assert_eq(owner.topology_observed_work, observed)
   assert_eq(@stage_results.local_program_read_owned_work(read), Some(observed))
   assert_eq(@stage_results.local_program_read_phase(read), PipelineKeys)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(@stage_results.local_program_read_phase(read), Cleared)
   assert_eq(
     @resources.finish_preparation_phase_work_continuation64(work),

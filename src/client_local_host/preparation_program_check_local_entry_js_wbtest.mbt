@@ -79,7 +79,7 @@ test "same parent backs original Local child before entry across both one-byte-s
         original,
       ),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -115,7 +115,10 @@ test "Local entrance current callback cannot reenter or construct a child after 
     owner.source_registration.unwrap(),
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
     if (Ok(prepare_program_check_source_local_entry(owner)) catch {
@@ -140,6 +143,6 @@ test "Local entrance current callback cannot reenter or construct a child after 
   assert_eq(flags.val, 7)
   assert_true(@context.source_registration_local_entry_work(read) is None)
   assert_true(@context.source_registration_local_phase(read) is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

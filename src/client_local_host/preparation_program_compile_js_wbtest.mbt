@@ -131,7 +131,7 @@ test "explicit Debug original Values graph is reserved at exact and one-short be
       )
       assert_eq(owner._observed_semantic_check_calls, original_calls)
       assert_true(owner.work is None && owner.topology_work is None)
-      clear_program_check_preparation(owner).unwrap()
+      clear_program_check_preparation(owner)
       abort_request_preparation_after_cleanup(parent).unwrap()
       assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
     }
@@ -175,7 +175,7 @@ test "explicit Debug geometry exhaustion stays before compiler without pretendin
     )
     assert_eq(owner._observed_program_compile_calls, 0L)
     assert_true(owner.compiled_program is None && owner.work is None)
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   }
@@ -226,7 +226,7 @@ test "explicit Debug returned topology work survives declined grow until actual 
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
   // No selected graph, lowered owner or Run was constructed. Clear returns
   // the SAME pending continuation and existing parent, without a new phase.
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_true(owner.topology_work is None)
   assert_true(
     @resources.remaining_preparation_phase_work_continuation64(original_work)
@@ -264,7 +264,9 @@ test "explicit Debug selected graph grow fences callback reentry on the same ori
         is Err(WrongPhase) {
         flags.val += 1
       }
-      if clear_program_check_preparation(owner) is Err(WrongPhase) {
+      if (Ok(clear_program_check_preparation(owner)) catch {
+          issue => Err(issue)
+        }) is Err(WrongPhase) {
         flags.val += 2
       }
       let transfer_refused = try {
@@ -287,7 +289,7 @@ test "explicit Debug selected graph grow fences callback reentry on the same ori
   assert_eq(flags.val, 7)
   assert_eq(owner._observed_program_compile_calls, 1L)
   assert_true(owner.topology_work is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
@@ -355,7 +357,7 @@ test "same Effect compiler backs bounded typed selections before constructor at 
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     assert_true(compile_effect_program_check_preparation(owner) is Ok(_))
     assert_eq(owner.compilation_quote, quote)
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   }
@@ -388,7 +390,9 @@ test "same Request compiles its retained check and declared Results without a se
       }) is Err(WrongPhase) {
       flags.val += 2
     }
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase) {
       flags.val += 4
     }
   })
@@ -475,7 +479,7 @@ test "same compiler quote preserves original configuration and checked Program a
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
   assert_true(compile_program_check_preparation(owner, limits) is Ok(_))
   assert_eq(owner.compilation_quote, quote)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -507,7 +511,7 @@ test "same retained compiler preserves original lower and graph typed refusals w
     assert_true(
       compile_program_check_preparation(owner, original) is Err(WrongPhase),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -554,7 +558,7 @@ test "same Request compiler retains original default Parameter binding and Unico
   assert_eq(imported.producer_node_id, "a")
   assert_eq(imported.result_name, "r")
   assert_eq(@publication_host.prepared_client_result_count(prepared), 1)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -628,7 +632,7 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
   assert_eq(@resources.ledger_usage(parent.ledger).attempts, 0)
   assert_eq(@strategy.checked_task_control_operation_task(graph, 0, 0), Some(0))
   assert_eq(@strategy.checked_task_control_operation_task(graph, 0, 1), Some(1))
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
@@ -677,7 +681,7 @@ test "Effect Debug remaps the private write input and keeps the public Result on
   )
   assert_false(physical_equal(public_port, private_port))
   assert_eq(@resources.ledger_usage(parent.ledger).attempts, 0)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -695,7 +699,7 @@ test "Normal Effect keeps its fused original when Debug has not been selected" {
   assert_eq(@strategy.checked_task_control_operation_task(graph, 0, 1), None)
   assert_true(owner.topology_work is None)
   assert_eq(@resources.ledger_usage(parent.ledger).attempts, 0)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 

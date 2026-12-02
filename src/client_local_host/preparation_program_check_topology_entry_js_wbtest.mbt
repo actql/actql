@@ -39,7 +39,7 @@ test "same Request parent backs original topology entrance once and retirement c
     assert_true(
       prepare_program_check_source_topology_entry(owner) is Err(WrongPhase),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_eq(@stage_results.local_program_read_phase(read), Cleared)
     assert_eq(@stage_results.advance_local_program_read(read), Cleared)
     assert_true(
@@ -104,7 +104,7 @@ test "topology entry one-short retention or execution does not construct or spen
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     prepare_program_check_source_topology_entry(owner).unwrap()
     assert_true(@context.sourceview_context_topology_read(context) is Some(_))
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -128,7 +128,9 @@ test "topology entrance current reentry and cancellation precede reader construc
     if prepare_program_check_source_topology_entry(owner) is Err(WrongPhase) {
       flags.val += 1
     }
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase) {
       flags.val += 2
     }
     if take_program_check_source_registration(owner) is Err(WrongPhase) {
@@ -150,6 +152,6 @@ test "topology entrance current reentry and cancellation precede reader construc
     ),
   )
   assert_true(owner.work is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

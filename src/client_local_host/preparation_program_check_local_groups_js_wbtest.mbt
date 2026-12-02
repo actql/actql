@@ -156,7 +156,7 @@ test "same parent funds both Local groups quotation and bodies without replaying
         original,
       ),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -188,7 +188,10 @@ test "Local groups funding keeps original custody when current stops between quo
     owner.source_registration.unwrap(),
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
     if (Ok(prepare_program_check_source_local_groups(owner)) catch {
@@ -219,6 +222,6 @@ test "Local groups funding keeps original custody when current stops between quo
     @context.source_registration_local_phase(read)
     is Some(LocalEnvironmentGroups),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

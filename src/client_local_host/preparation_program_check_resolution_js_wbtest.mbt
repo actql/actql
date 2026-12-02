@@ -171,7 +171,7 @@ test "same parent funds original Source selection once without repeating collect
         original,
       ),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -203,7 +203,9 @@ test "resolution stop and reentry preserve the same collected inputs and pending
     owner.source_registration.unwrap(),
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase) {
       flags.val += 1
     }
     if (Ok(inspect_program_check_source_resolution(owner)) catch {
@@ -239,7 +241,7 @@ test "resolution stop and reentry preserve the same collected inputs and pending
       @context.source_registration_resolution_inspection_work(read),
     ),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -290,6 +292,6 @@ test "original unresolved Source selection retains its own typed issue and full 
     @context.take_source_registration_result(read)
     is Some(Err(Selection({ kind: Unresolved, .. }))),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

@@ -53,7 +53,7 @@ test "same Request funds real imported arrays and empty delta maps with one orig
     @stage_results.local_program_read_phase(read),
     PipelineCoreDeltaContracts,
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(@stage_results.local_program_read_phase(read), Cleared)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)
@@ -106,7 +106,7 @@ test "imported one-short admission preserves original constructor ordinal Budget
       PipelineCoreImportedEvidence,
     )
     assert_eq(owner.topology_observed_work, work + 2L)
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(
       @resources.ledger_usage(parent.ledger).reserved_retention_bytes,

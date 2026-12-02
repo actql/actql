@@ -69,7 +69,10 @@ test "actual original binder current boundaries reject synchronous controller re
     [],
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
     if (Ok(prepare_program_check_input(owner)) catch {
@@ -93,7 +96,7 @@ test "actual original binder current boundaries reject synchronous controller re
     issue => Err(issue)
   }
   assert_true(refused is Err(WrongPhase))
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_true(
     @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
   )
@@ -134,7 +137,7 @@ test "actual original current callback cannot allocate changed evidence under th
     1L,
   ).unwrap()
   assert_eq(@resources.finish_preparation_phase_work64(unused), Ok(0L))
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_true(
     @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
   )
@@ -175,6 +178,6 @@ test "actual stopping original refuses before binder observation without replaci
     @resources.preparation_capacity_working_extents(capacity, input),
     Ok(before),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   // No callback reset, new original, parent retirement or physical cleanup ACK.
 }

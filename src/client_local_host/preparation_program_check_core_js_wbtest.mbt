@@ -62,7 +62,7 @@ test "same original Request backs the core initializer and its nonzero work with
     @resources.complete_preparation_capacity(parent.capacity, input, (), 0L, 0L)
     is Err(WorkActive),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(@stage_results.local_program_read_phase(read), Cleared)
   assert_eq(
     @resources.finish_preparation_phase_work_continuation64(work),
