@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 
 test('public Local publishes every one of 100 aliases including distinct projections and empty rows',
- {skip:'Known limit: fixed journal codec extents on the unified Local path; tracked for the shared operation layer'},async()=>{
+ async()=>{
  const stateDir=await mkdtemp('/tmp/actql-publication-capacity-');
  const db=await open({stateDir});let complete=false;
  try {
