@@ -814,9 +814,11 @@ pub fn client_program_parse_request_query_syntax(
       )
     Ok(value) => value
   }
-  let result = @client_local_host.parse_request_query_syntax(
-    parent, input, document, format,
-  )
+  let result = Ok(
+    @client_local_host.parse_request_query_syntax(parent, input, document, format),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -839,14 +841,18 @@ pub fn client_program_lower_request_published_query(
   ),
   @client_local_host.ClientRequestQueryLoweringIssue,
 ] {
-  let result = @client_local_host.lower_request_published_query(
-    parent,
-    input,
-    publication,
-    environment,
-    declarations,
-    public_primary~,
-  )
+  let result = Ok(
+    @client_local_host.lower_request_published_query(
+      parent,
+      input,
+      publication,
+      environment,
+      declarations,
+      public_primary~,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -865,7 +871,11 @@ pub fn client_program_prepared_request_query_lowering(
   ),
   @client_local_host.ClientRequestQueryLoweringIssue,
 ] {
-  let result = @client_local_host.prepared_request_query_lowering(parent, input)
+  let result = Ok(
+    @client_local_host.prepared_request_query_lowering(parent, input),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1420,15 +1430,16 @@ pub fn client_program_finish_request_computation(
   environment : @program_check.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
 ) -> ClientNodeReply[String, @client_local_host.ClientRequestTerminalIssue] {
-  let result = @client_local_host.finish_request_checked_computation(
+  let kind = @client_local_host.finish_request_checked_computation(
     parent, input, environment, publication,
-  ).map(kind => {
-    match kind {
-      @client_local_host.Pure => "effect_free"
-      @client_local_host.Effect => "effectful"
-    }
-  })
-  ClientNodeReply(result)
+  ) catch {
+    issue => return ClientNodeReply(Err(issue))
+  }
+  let spelling = match kind {
+    @client_local_host.Pure => "effect_free"
+    @client_local_host.Effect => "effectful"
+  }
+  ClientNodeReply(Ok(spelling))
 }
 
 ///|
