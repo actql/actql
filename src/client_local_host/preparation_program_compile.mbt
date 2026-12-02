@@ -506,16 +506,20 @@ fn[I, P] compile_effect_program_check_preparation_owned(
       data,
       limits.program,
     )
-    let compiled = observe_effect_program_compilation(
-      candidate,
-      limits,
-      update_targets,
-      store_targets,
-      command_targets,
-      source_input,
-      submitted_program=owner.submitted_program,
-      debug_graph_work=Some(remaining),
-    )
+    let compiled = Ok(
+      observe_effect_program_compilation(
+        candidate,
+        limits,
+        update_targets,
+        store_targets,
+        command_targets,
+        source_input,
+        submitted_program=owner.submitted_program,
+        debug_graph_work=Some(remaining),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     let known = effect_compilation_lowering_work(compiled)
     owner.compilation_known_work += known
     let charged = @resources.spend_preparation_phase_work_continuation64(
@@ -535,15 +539,19 @@ fn[I, P] compile_effect_program_check_preparation_owned(
       data,
       limits.program,
     )
-    let compiled = observe_effect_program_compilation(
-      candidate,
-      limits,
-      update_targets,
-      store_targets,
-      command_targets,
-      source_input,
-      submitted_program=owner.submitted_program,
-    )
+    let compiled = Ok(
+      observe_effect_program_compilation(
+        candidate,
+        limits,
+        update_targets,
+        store_targets,
+        command_targets,
+        source_input,
+        submitted_program=owner.submitted_program,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     let known = effect_compilation_lowering_work(compiled)
     owner.compilation_known_work = known
     let charged = @resources.spend_preparation_phase_work64(work, known)
@@ -610,39 +618,38 @@ fn observe_effect_program_compilation(
   source_input : @publication_host.ClientSourceInput?,
   submitted_program? : @publication_host.ClientSubmittedIntent? = None,
   debug_graph_work? : Int? = None,
-) -> Result[
-  (
-    Result[
-      @publication_host.PreparedClientEffectComputation,
-      @publication_host.ClientEffectComputationIssue,
-    ],
-    Int64,
-  ),
-  ClientProgramCheckPreparationIssue,
-] {
+) -> (
+  Result[
+    @publication_host.PreparedClientEffectComputation,
+    @publication_host.ClientEffectComputationIssue,
+  ],
+  Int64,
+) raise ClientProgramCheckPreparationIssue {
   match source_input {
     None =>
-      Ok(
-        @publication_host.observe_prepare_checked_client_effect_computation(
-          candidate,
-          limits,
-          update_targets~,
-          store_targets~,
-          command_targets~,
-          submitted_program~,
-          debug_graph_work~,
-        ),
-      )
-    Some(source) =>
-      @publication_host.observe_prepare_checked_client_source_effect_computation(
-        source,
+      @publication_host.observe_prepare_checked_client_effect_computation(
         candidate,
         limits,
         update_targets~,
         store_targets~,
         command_targets~,
+        submitted_program~,
         debug_graph_work~,
-      ).map_err(issue => ClientProgramCheckPreparationIssue::SourceInput(issue))
+      )
+    Some(source) =>
+      match
+        @publication_host.observe_prepare_checked_client_source_effect_computation(
+          source,
+          candidate,
+          limits,
+          update_targets~,
+          store_targets~,
+          command_targets~,
+          debug_graph_work~,
+        ) {
+        Ok(observed) => observed
+        Err(issue) => raise SourceInput(issue)
+      }
   }
 }
 
