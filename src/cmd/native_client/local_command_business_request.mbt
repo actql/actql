@@ -198,20 +198,19 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
             })
         },
         before_program_borrow=Some(() => {
-          match
-            @local_values.prepare_request_program_normalization(parent, input) {
-            Err(issue) => Err(@local_host.RequestNormalization(issue))
-            Ok(original) => {
-              normalization = Some(original)
-              let evidence = @local_values.prepare_request_program_authoring_context(
-                parent, input,
-              ) catch {
-                issue => return Err(@local_host.RequestAuthoring(issue))
-              }
-              authoring = Some(evidence)
-              Ok(())
-            }
+          let original = @local_values.prepare_request_program_normalization(
+            parent, input,
+          ) catch {
+            issue => return Err(@local_host.RequestNormalization(issue))
           }
+          normalization = Some(original)
+          let evidence = @local_values.prepare_request_program_authoring_context(
+            parent, input,
+          ) catch {
+            issue => return Err(@local_host.RequestAuthoring(issue))
+          }
+          authoring = Some(evidence)
+          Ok(())
         }),
       ) {
       Err(issue) => local_stop_submitted_preparation(issue)

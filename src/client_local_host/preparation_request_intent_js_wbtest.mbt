@@ -920,10 +920,8 @@ fn request_numeric_100000_profile_fixture(
       parent.program_capacity.unwrap(),
       input,
     ).unwrap()
-    let normalized = match
-      prepare_request_program_normalization(parent, input) {
-      Ok(value) => value
-      Err(issue) =>
+    let normalized = prepare_request_program_normalization(parent, input) catch {
+      issue =>
         fail(
           "Original100000 normalization: " +
           (match issue {

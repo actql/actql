@@ -35,7 +35,7 @@ fn authoring_request_fixture(
     finish_request_checked_computation(parent, input, environment, publication).unwrap(),
     Pure,
   )
-  prepare_request_program_normalization(parent, input).unwrap() |> ignore
+  prepare_request_program_normalization(parent, input) |> ignore
   (parent, input)
 }
 
@@ -124,7 +124,7 @@ test "authoring exact fixed control versus one-short admits no variable construc
   assert_eq(request_authoring_control_bytes(), 3584L)
   for short in [1L, 0L] {
     let (parent, input) = normalization_request_control_fixture()
-    prepare_request_program_normalization(parent, input).unwrap() |> ignore
+    prepare_request_program_normalization(parent, input) |> ignore
     let usage = @resources.ledger_usage(parent.ledger)
     let limits = @resources.ledger_limits(parent.ledger)
     let free = limits.execution_bytes - usage.reserved_execution_bytes
@@ -278,7 +278,11 @@ test "Request original normalization and authoring project actual same-parent ca
     for retention in [false, true] {
       let (parent, input) = normalization_request_control_fixture()
       if authoring {
-        let normalized = prepare_request_program_normalization(parent, input)
+        let normalized = Ok(
+          prepare_request_program_normalization(parent, input),
+        ) catch {
+          issue => Err(issue)
+        }
         assert_eq(request_program_normalization_issue_code(normalized), None)
         normalized.unwrap() |> ignore
       }
@@ -312,7 +316,9 @@ test "Request original normalization and authoring project actual same-parent ca
         assert_true(result is Err(Preparation(Capacity(Resource(_)))))
         request_program_authoring_context_issue_code(result)
       } else {
-        let result = prepare_request_program_normalization(parent, input)
+        let result = Ok(prepare_request_program_normalization(parent, input)) catch {
+          issue => Err(issue)
+        }
         assert_true(result is Err(Preparation(Capacity(Resource(_)))))
         request_program_normalization_issue_code(result)
       }

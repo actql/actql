@@ -1444,9 +1444,11 @@ pub fn client_program_prepare_request_program_normalization(
   @publication_host.ClientLocalNormalization,
   @client_local_host.ClientRequestNormalizationIssue,
 ] {
-  let result = @client_local_host.prepare_request_program_normalization(
-    parent, input,
-  )
+  let result = Ok(
+    @client_local_host.prepare_request_program_normalization(parent, input),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

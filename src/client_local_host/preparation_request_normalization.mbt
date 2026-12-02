@@ -35,31 +35,26 @@ pub suberror ClientRequestNormalizationIssue {
 pub fn[I] prepare_request_program_normalization(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[
-  @publication_host.ClientLocalNormalization,
-  ClientRequestNormalizationIssue,
-] {
+) -> @publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   guard owner.phase == ProgramCompiled &&
     owner.program_capacity is Some(capacity) &&
     owner.compiled_program is Some(prepared) &&
     owner.program_data is Some(_) &&
     owner.computation_limits is Some(compiler) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   if owner.program_normalization is None &&
     @publication_host.prepared_client_local_normalization_original(prepared)
     is Some(cached) {
-    check_request_program_normalization_current(owner, input, capacity) catch {
-      issue => return Err(issue)
-    }
+    check_request_program_normalization_current(owner, input, capacity)
     match
       @publication_host.prepared_client_local_normalization_evidence(
         prepared, cached,
       ) {
-      Err(issue) => return Err(Normalization(issue))
+      Err(issue) => raise Normalization(issue)
       Ok(evidence) => {
         let codec = compiler.checking.compilation.artifacts
         if !@publication.run_evidence_value_fits(
@@ -68,9 +63,9 @@ pub fn[I] prepare_request_program_normalization(
             codec.nodes,
             codec.depth,
           ) {
-          return Err(Normalization(Evidence(RunEvidenceInvalidWire)))
+          raise Normalization(Evidence(RunEvidenceInvalidWire))
         }
-        return Ok(cached)
+        return cached
       }
     }
   }
@@ -79,14 +74,14 @@ pub fn[I] prepare_request_program_normalization(
     // before any fallible current/grow callback. No variable wire exists yet.
     let base = match
       @resources.preparation_capacity_working_extents(capacity, input) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
+      Err(issue) => raise Preparation(Capacity(issue))
       Ok(value) => value
     }
     guard request_original_normalization_audit_extent_cost(prepared)
       is Some(bytes) &&
       @execution.checked_preparation_add_product(base.0, bytes, 1L) is Some(r) &&
       @execution.checked_preparation_add_product(base.1, bytes, 1L) is Some(e) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
     let codec = compiler.checking.compilation.artifacts
     owner.program_normalization = Some({
@@ -114,25 +109,20 @@ pub fn[I] prepare_request_program_normalization(
   let selected = owner.program_normalization.unwrap()
   if !physical_equal(selected.original, prepared) ||
     !physical_equal(selected.compiler, compiler) {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   if selected.result is Some(result) {
     if result is Ok(_) {
-      check_request_program_normalization_current(owner, input, capacity) catch {
-        issue => return Err(issue)
-      }
+      check_request_program_normalization_current(owner, input, capacity)
     }
-    return result
+    return result.unwrap_or_error()
   }
   // This fence covers every capacity callback and original constructor.
   owner.phase = Selecting
-  let result = Ok(
-    prepare_request_program_normalization_owned(owner, input, selected, capacity),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.phase = ProgramCompiled
   }
-  owner.phase = ProgramCompiled
-  result
+  prepare_request_program_normalization_owned(owner, input, selected, capacity)
 }
 
 ///|
