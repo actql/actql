@@ -9469,7 +9469,7 @@
               },
               {
                 "path": "scripts/generate-python-client-wire.mts",
-                "anchor": "export function pythonTypes(schemas) {"
+                "anchor": "export function pythonTypes(schemas: Schemas) {"
               }
             ]
           }

@@ -697,7 +697,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/connectors/gcs/site/gcs-credential-site.mts",
-                "anchor": "export function openGcsCredentialSite(options)"
+                "anchor": "export function openGcsCredentialSite(options: GcsSiteOptions)"
               }
             ],
             "identity": [
