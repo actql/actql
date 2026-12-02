@@ -161,5 +161,5 @@ pub fn[I, P] reconcile_program_check_contents(
     owner,
     ContentsPrepared,
     ContentsRetained,
-  ).unwrap_or_error()
+  )
 }

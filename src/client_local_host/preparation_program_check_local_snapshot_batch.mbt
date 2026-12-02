@@ -318,7 +318,7 @@ pub fn[I, P] reconcile_program_check_source_local_snapshots(
     owner,
     SourceLocalSnapshotBatchPrepared,
     SourceLocalSnapshotBatchComplete,
-  ).unwrap_or_error()
+  )
 }
 
 ///|

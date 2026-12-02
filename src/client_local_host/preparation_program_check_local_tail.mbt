@@ -237,12 +237,9 @@ fn[I, P] prepare_program_check_source_local_tail_owned(
 pub fn[I, P] reconcile_program_check_source_local_tail(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Unit raise ClientProgramCheckPreparationIssue {
-  match reconcile_program_check_environment_scratch(
+  reconcile_program_check_environment_scratch(
     owner,
     SourceLocalTailPrepared,
     SourceLocalTailComplete,
-  ) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  )
 }

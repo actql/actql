@@ -96,12 +96,9 @@ fn[I, P] prepare_program_check_source_topology_entry_owned(
 pub fn[I, P] reconcile_program_check_source_topology_entry(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Unit raise ClientProgramCheckPreparationIssue {
-  match reconcile_program_check_environment_scratch(
+  reconcile_program_check_environment_scratch(
     owner,
     SourceTopologyEntryPrepared,
     SourceTopologyEntryComplete,
-  ) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  )
 }

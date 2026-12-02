@@ -189,7 +189,7 @@ pub fn[I, P] reconcile_program_check_views(
     owner,
     ViewsPrepared,
     ViewsRetained,
-  ).unwrap_or_error()
+  )
 }
 
 ///|

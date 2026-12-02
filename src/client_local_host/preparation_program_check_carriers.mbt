@@ -13,7 +13,7 @@ pub fn[I, P] prepare_program_check_carriers(
       owner,
       CarriersInspected,
       CarriersMetadataRetained,
-    ).unwrap_or_error()
+    )
   }
   guard !owner.busy &&
     (
@@ -39,7 +39,7 @@ pub fn[I, P] prepare_program_check_carriers(
     owner,
     CarriersInspected,
     CarriersMetadataRetained,
-  ).unwrap_or_error()
+  )
   owner.busy = true
   defer {
     owner.busy = false
@@ -223,5 +223,5 @@ pub fn[I, P] reconcile_program_check_carriers(
     owner,
     CarriersPrepared,
     CarriersRetained,
-  ).unwrap_or_error()
+  )
 }

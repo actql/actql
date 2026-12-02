@@ -209,7 +209,7 @@ pub fn[I, P] reconcile_program_check_registry(
     owner,
     RegistryPrepared,
     RegistryRetained,
-  ).unwrap_or_error()
+  )
 }
 
 ///|
@@ -217,21 +217,21 @@ fn[I, P] reconcile_program_check_environment_scratch(
   owner : ClientProgramCheckPreparation[I, P],
   expected : ProgramCheckPreparationPhase,
   next : ProgramCheckPreparationPhase,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     owner.phase == expected &&
     owner.input is Some(input) &&
     owner.check_registry is Some(_) &&
     owner.environment_scratch is Some(scratch) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   if scratch < 0L || scratch >= r || scratch > e {
-    return Err(Overflow)
+    raise Overflow
   }
   owner.busy = true
   let result = @resources.reconcile_working_preparation_phase(
@@ -242,11 +242,10 @@ fn[I, P] reconcile_program_check_environment_scratch(
   )
   owner.busy = false
   match result {
-    Err(issue) => Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => {
       owner.environment_scratch = None
       owner.phase = next
-      Ok(())
     }
   }
 }

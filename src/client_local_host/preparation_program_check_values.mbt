@@ -191,7 +191,7 @@ pub fn[I, P] reconcile_program_check_values(
     owner,
     ValuesPrepared,
     ValuesRetained,
-  ).unwrap_or_error()
+  )
 }
 
 ///|

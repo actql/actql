@@ -106,7 +106,7 @@ pub fn[I, P] reconcile_program_check_source_resolution_inspection(
     owner,
     SourceResolutionInspected,
     SourceResolutionMetadataRetained,
-  ).unwrap_or_error()
+  )
 }
 
 ///|
@@ -215,12 +215,9 @@ fn[I, P] prepare_program_check_source_resolution_owned(
 pub fn[I, P] reconcile_program_check_source_resolution(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Unit raise ClientProgramCheckPreparationIssue {
-  match reconcile_program_check_environment_scratch(
+  reconcile_program_check_environment_scratch(
     owner,
     SourceResolutionPrepared,
     SourceResolutionRetained,
-  ) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  )
 }

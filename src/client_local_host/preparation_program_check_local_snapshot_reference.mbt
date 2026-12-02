@@ -134,5 +134,5 @@ pub fn[I, P] reconcile_program_check_source_local_snapshot_reference(
     owner,
     SourceLocalSnapshotReferenceInspected,
     SourceLocalSnapshotReferenceRetained,
-  ).unwrap_or_error()
+  )
 }

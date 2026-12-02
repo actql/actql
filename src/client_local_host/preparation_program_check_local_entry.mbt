@@ -116,5 +116,5 @@ pub fn[I, P] reconcile_program_check_source_local_entry(
     owner,
     SourceLocalEntryPrepared,
     SourceLocalEntryRetained,
-  ).unwrap_or_error()
+  )
 }

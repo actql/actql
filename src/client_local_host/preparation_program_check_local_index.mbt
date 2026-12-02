@@ -106,7 +106,7 @@ pub fn[I, P] reconcile_program_check_source_local_index_inspection(
     owner,
     SourceLocalIndexInspected,
     SourceLocalIndexMetadataRetained,
-  ).unwrap_or_error()
+  )
 }
 
 ///|
@@ -219,5 +219,5 @@ pub fn[I, P] reconcile_program_check_source_local_index(
     owner,
     SourceLocalIndexPrepared,
     SourceLocalIndexRetained,
-  ).unwrap_or_error()
+  )
 }

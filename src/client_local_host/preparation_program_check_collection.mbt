@@ -102,7 +102,7 @@ pub fn[I, P] reconcile_program_check_source_collection_inspection(
     owner,
     SourceCollectionInspected,
     SourceCollectionMetadataRetained,
-  ).unwrap_or_error()
+  )
 }
 
 ///|
@@ -238,5 +238,5 @@ pub fn[I, P] reconcile_program_check_source_collection(
     owner,
     SourceCollectionPrepared,
     SourceCollectionRetained,
-  ).unwrap_or_error()
+  )
 }

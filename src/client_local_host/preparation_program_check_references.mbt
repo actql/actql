@@ -155,5 +155,5 @@ pub fn[I, P] reconcile_program_check_references(
     owner,
     ReferencesPrepared,
     ReferencesRetained,
-  ).unwrap_or_error()
+  )
 }

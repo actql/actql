@@ -155,5 +155,5 @@ pub fn[I, P] reconcile_program_check_policies(
     owner,
     PoliciesPrepared,
     PoliciesRetained,
-  ).unwrap_or_error()
+  )
 }

@@ -140,5 +140,5 @@ pub fn[I, P] reconcile_program_check_source_local_groups(
     owner,
     SourceLocalGroupsPrepared,
     SourceLocalGroupsRetained,
-  ).unwrap_or_error()
+  )
 }

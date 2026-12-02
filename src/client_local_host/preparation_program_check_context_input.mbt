@@ -242,5 +242,5 @@ pub fn[I, P] reconcile_program_check_source_context_input(
     owner,
     SourceContextInputPrepared,
     SourceContextInputComplete,
-  ).unwrap_or_error()
+  )
 }

@@ -442,7 +442,7 @@ pub fn[I, P] reconcile_program_check_source_topology(
     owner,
     SourceTopologyBodyReturned,
     SourceTopologyBodyRetained,
-  ).unwrap_or_error()
+  )
 }
 
 ///|

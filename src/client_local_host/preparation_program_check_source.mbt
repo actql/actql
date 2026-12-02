@@ -112,14 +112,11 @@ fn[I, P] prepare_program_check_source_registration_owned(
 pub fn[I, P] reconcile_program_check_source_registration(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Unit raise ClientProgramCheckPreparationIssue {
-  match reconcile_program_check_environment_scratch(
+  reconcile_program_check_environment_scratch(
     owner,
     SourceRegistrationPrepared,
     SourceRegistrationRetained,
-  ) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  )
 }
 
 ///|

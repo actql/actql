@@ -11,14 +11,12 @@ pub fn[I, P] prepare_program_check_requests(
     }
   }
   if owner.phase == RequestsInspected {
-    match
-      reconcile_program_check_environment_scratch(
-        owner,
-        RequestsInspected,
-        RequestsMetadataRetained,
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_environment_scratch(
+      owner,
+      RequestsInspected,
+      RequestsMetadataRetained,
+    ) catch {
+      issue => return Err(issue)
     }
   }
   guard !owner.busy &&
@@ -42,14 +40,12 @@ pub fn[I, P] prepare_program_check_requests(
   if owner.phase != RequestsInspected {
     return observed
   }
-  match
-    reconcile_program_check_environment_scratch(
-      owner,
-      RequestsInspected,
-      RequestsMetadataRetained,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  reconcile_program_check_environment_scratch(
+    owner,
+    RequestsInspected,
+    RequestsMetadataRetained,
+  ) catch {
+    issue => return Err(issue)
   }
   owner.busy = true
   let result = Ok(prepare_program_check_requests_owned(owner, input, original)) catch {
@@ -241,5 +237,5 @@ pub fn[I, P] reconcile_program_check_requests(
     owner,
     RequestsPrepared,
     RequestsRetained,
-  ).unwrap_or_error()
+  )
 }

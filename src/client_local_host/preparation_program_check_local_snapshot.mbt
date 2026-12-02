@@ -102,5 +102,5 @@ pub fn[I, P] reconcile_program_check_source_local_snapshot_inspection(
     owner,
     SourceLocalSnapshotInspected,
     SourceLocalSnapshotMetadataRetained,
-  ).unwrap_or_error()
+  )
 }
