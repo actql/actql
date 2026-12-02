@@ -231,7 +231,7 @@ test('installed gate uses real producers and independent Host permissions rather
   assert(source.indexOf('await registry.close()') < source.indexOf('await save(receipt)'));
   assert.match(source, /new AggregateError\(\[failure, error\]/u);
   assert.match(source, /assert\.equal\(after\.mtimeMs, before\.mtimeMs\)/u);
-  assert.match(source, /assert\.rejects\(stat\(target\), \{code: 'ENOENT'\}\)/u);
+  assert.match(source, /assert\.rejects\(stat\(target\), \{\s*code: 'ENOENT'\s*\}\)/u);
   assert.doesNotMatch(source, /publishPackageRelease|npm.*\['publish'|git.*\['push'/u);
 });
 
