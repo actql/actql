@@ -539,7 +539,7 @@ pub fn admit_bundle_signature_envelope(
 ///|
 pub fn bundle_signature_envelope_projection(
   envelope : RemoteBundleSignatureEnvelope,
-) -> Array[String] {
+) -> FixedArray[String] {
   [
     "actql-remote-runtime-bundle-signature/0.1",
     envelope.key_id,

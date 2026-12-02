@@ -7540,7 +7540,7 @@ pub fn strategy_remote_bundle_signature_envelope_admit(
 #export_name("strategyRemoteBundleSignatureEnvelopeProjection")
 pub fn strategy_remote_bundle_signature_envelope_projection(
   envelope : @bundle.RemoteBundleSignatureEnvelope,
-) -> Array[String] {
+) -> FixedArray[String] {
   @bundle.bundle_signature_envelope_projection(envelope)
 }
 
