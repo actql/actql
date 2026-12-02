@@ -1343,13 +1343,15 @@ fn managed_capture_fixture_work(
     issue => Err(issue)
   }
   prepared_input.managed_capture_stage("original stage 126")
-  @local.prepare_program_check_prelude(check).managed_capture_stage(
-    "original stage 127",
-  )
+  let prepared_prelude = Ok(@local.prepare_program_check_prelude(check)) catch {
+    issue => Err(issue)
+  }
+  prepared_prelude.managed_capture_stage("original stage 127")
   |> ignore
-  @local.prepare_program_check_registry(check).managed_capture_stage(
-    "original stage 128",
-  )
+  let prepared_registry = Ok(@local.prepare_program_check_registry(check)) catch {
+    issue => Err(issue)
+  }
+  prepared_registry.managed_capture_stage("original stage 128")
   |> ignore
   @local.prepare_program_check_contents(check).0.managed_capture_stage(
     "original stage 129",
@@ -1359,9 +1361,10 @@ fn managed_capture_fixture_work(
     "original stage 130",
   )
   |> ignore
-  @local.prepare_program_check_policies(check).managed_capture_stage(
-    "original stage 131",
-  )
+  let prepared_policies = Ok(@local.prepare_program_check_policies(check)) catch {
+    issue => Err(issue)
+  }
+  prepared_policies.managed_capture_stage("original stage 131")
   |> ignore
   @local.prepare_program_check_values(check).managed_capture_stage(
     "original stage 132",

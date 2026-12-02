@@ -4,17 +4,18 @@
 /// Catalog/Context/Unit constructor and backend backing remain required.
 pub fn[I, P] prepare_program_check_prelude(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[@checked.ParsedCheckPrelude, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckPrelude raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     owner.phase == CheckPrepared &&
     owner.input is Some(input) &&
     owner.check_input is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(prepare_program_check_prelude_owned(owner, input, original)) catch {
-    issue => Err(issue)
+  errdefer {
+    owner.busy = false
   }
+  let result = prepare_program_check_prelude_owned(owner, input, original)
   owner.busy = false
   result
 }

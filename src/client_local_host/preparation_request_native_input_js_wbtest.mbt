@@ -358,11 +358,11 @@ test "Request native input reaches the existing Program and original checker on 
   assert_true(physical_equal(child.arguments.unwrap().program, program))
   assert_true(physical_equal(child.capacity, parent.capacity))
   prepare_program_check_input(child)
-  prepare_program_check_prelude(child).unwrap() |> ignore
-  prepare_program_check_registry(child).unwrap() |> ignore
+  prepare_program_check_prelude(child) |> ignore
+  prepare_program_check_registry(child) |> ignore
   prepare_program_check_contents(child).0.unwrap() |> ignore
   prepare_program_check_references(child).unwrap() |> ignore
-  prepare_program_check_policies(child).unwrap() |> ignore
+  prepare_program_check_policies(child) |> ignore
   prepare_program_check_values(child).unwrap() |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
   prepare_program_check_carriers(child) |> ignore
@@ -549,11 +549,11 @@ test "Request captured Parameters keep their original cursor through binding com
     physical_equal(child.arguments.unwrap().supplied.unwrap(), original),
   )
   prepare_program_check_input(child)
-  prepare_program_check_prelude(child).unwrap() |> ignore
-  prepare_program_check_registry(child).unwrap() |> ignore
+  prepare_program_check_prelude(child) |> ignore
+  prepare_program_check_registry(child) |> ignore
   prepare_program_check_contents(child).0.unwrap() |> ignore
   prepare_program_check_references(child).unwrap() |> ignore
-  prepare_program_check_policies(child).unwrap() |> ignore
+  prepare_program_check_policies(child) |> ignore
   prepare_program_check_values(child).unwrap() |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
   prepare_program_check_carriers(child) |> ignore

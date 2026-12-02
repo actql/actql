@@ -82,8 +82,8 @@ test "later Catalog domain preserves Source-only packet and funds every original
       owner.base_execution + 48152L + 9888L,
     ),
   )
-  prepare_program_check_prelude(owner).unwrap() |> ignore
-  let original = prepare_program_check_registry(owner).unwrap()
+  prepare_program_check_prelude(owner) |> ignore
+  let original = prepare_program_check_registry(owner)
   reconcile_program_check_registry(owner)
   let limits = @resources.ledger_limits(ledger)
   let usage = @resources.ledger_usage(ledger)
@@ -102,7 +102,7 @@ test "later Catalog domain preserves Source-only packet and funds every original
     let actual = match step {
       0 => prepare_program_check_contents(owner).0.unwrap()
       1 => prepare_program_check_references(owner).unwrap()
-      2 => prepare_program_check_policies(owner).unwrap()
+      2 => prepare_program_check_policies(owner)
       3 => prepare_program_check_values(owner).unwrap()
       4 => prepare_program_check_views(owner).unwrap()
       5 => prepare_program_check_carriers(owner)

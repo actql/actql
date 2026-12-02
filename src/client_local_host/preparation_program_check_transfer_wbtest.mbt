@@ -30,8 +30,8 @@ test "Check clear retains actual parsed-input handoff fact" {
 test "Check clear retains actual Catalog handoff fact" {
   let (owner, ledger, capacity, input) = catalog_domain_fixture()
   prepare_program_check_input(owner)
-  prepare_program_check_prelude(owner).unwrap() |> ignore
-  let prepared = prepare_program_check_registry(owner).unwrap()
+  prepare_program_check_prelude(owner) |> ignore
+  let prepared = prepare_program_check_registry(owner)
   let before = @resources.ledger_usage(ledger)
   {
     let original = take_program_check_registry(owner)

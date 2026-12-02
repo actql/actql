@@ -549,11 +549,11 @@ fn request_model_guard_distinct_input() -> (
     @publication_host.client_standard_program_preparation_limits().checking,
   ).unwrap()
   prepare_program_check_input(child)
-  prepare_program_check_prelude(child).unwrap() |> ignore
-  prepare_program_check_registry(child).unwrap() |> ignore
+  prepare_program_check_prelude(child) |> ignore
+  prepare_program_check_registry(child) |> ignore
   prepare_program_check_contents(child).0.unwrap() |> ignore
   prepare_program_check_references(child).unwrap() |> ignore
-  prepare_program_check_policies(child).unwrap() |> ignore
+  prepare_program_check_policies(child) |> ignore
   prepare_program_check_values(child).unwrap() |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
   prepare_program_check_carriers(child) |> ignore

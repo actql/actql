@@ -3,17 +3,18 @@
 /// failed grow; no registry/hash reader or metadata inspection is replayed.
 pub fn[I, P] prepare_program_check_registry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     (owner.phase == PreludePrepared || owner.phase == CatalogInspected) &&
     owner.input is Some(input) &&
     owner.check_prelude is Some(prelude) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(prepare_program_check_registry_owned(owner, input, prelude)) catch {
-    issue => Err(issue)
+  errdefer {
+    owner.busy = false
   }
+  let result = prepare_program_check_registry_owned(owner, input, prelude)
   owner.busy = false
   result
 }

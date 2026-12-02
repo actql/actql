@@ -104,8 +104,8 @@ test "request Check parent keeps the exact Source Program and later child on one
   // Exercise the original binder and Catalog constructor, not only a link.
   prepare_program_check_input(child)
   assert_true(physical_equal(child.check_input.unwrap().program, program))
-  prepare_program_check_prelude(child).unwrap() |> ignore
-  prepare_program_check_registry(child).unwrap() |> ignore
+  prepare_program_check_prelude(child) |> ignore
+  prepare_program_check_registry(child) |> ignore
   let spent = @resources.ledger_usage(parent.ledger)
   // No downstream output was taken; all fixture borrows end at this boundary.
   abort_request_preparation_after_cleanup(parent).unwrap()

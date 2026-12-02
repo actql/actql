@@ -368,13 +368,11 @@ fn[I] prepare_request_original_computation_check_owned(
   prepare_program_check_input(child) catch {
     issue => raise Preparation(ProgramCheck(issue))
   }
-  match prepare_program_check_prelude(child) {
-    Err(issue) => raise Preparation(ProgramCheck(issue))
-    Ok(_) => ()
+  ignore(prepare_program_check_prelude(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match prepare_program_check_registry(child) {
-    Err(issue) => raise Preparation(ProgramCheck(issue))
-    Ok(_) => ()
+  ignore(prepare_program_check_registry(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
   reconcile_program_check_registry(child) catch {
     issue => raise Preparation(ProgramCheck(issue))
@@ -393,9 +391,8 @@ fn[I] prepare_request_original_computation_check_owned(
   reconcile_program_check_references(child) catch {
     issue => raise Preparation(ProgramCheck(issue))
   }
-  match prepare_program_check_policies(child) {
-    Err(issue) => raise Preparation(ProgramCheck(issue))
-    Ok(_) => ()
+  ignore(prepare_program_check_policies(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
   reconcile_program_check_policies(child) catch {
     issue => raise Preparation(ProgramCheck(issue))
