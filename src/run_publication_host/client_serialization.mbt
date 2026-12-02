@@ -15,6 +15,16 @@ pub fn prepared_client_serialization_occurrences(
 }
 
 ///|
+/// Collect the same checked coordinates directly into the caller's carrier.
+pub fn[T] prepared_client_serialization_occurrences_into(
+  owner : PreparedClientProgram,
+  make : () -> T,
+  append : (T, (Int32, Int32)) -> Unit,
+) -> T {
+  client_graph_serialization_occurrences_into(owner.graph, make, append)
+}
+
+///|
 /// Enumerate the original checked Effect graph without exposing an Effect-free
 /// owner or manufacturing another preparation for physical task selection.
 pub fn prepared_client_effect_serialization_occurrences(
@@ -29,7 +39,18 @@ pub fn prepared_client_effect_serialization_occurrences(
 fn client_graph_serialization_occurrences(
   graph : @strategy.CheckedDAG,
 ) -> Array[(Int32, Int32)] {
-  let occurrences = []
+  client_graph_serialization_occurrences_into(graph, () => [], (rows, row) => {
+    rows.push(row)
+  })
+}
+
+///|
+fn[T] client_graph_serialization_occurrences_into(
+  graph : @strategy.CheckedDAG,
+  make : () -> T,
+  append : (T, (Int32, Int32)) -> Unit,
+) -> T {
+  let occurrences = make()
   for task in 0..<@strategy.graph_task_count(graph) {
     guard @strategy.graph_task_owner(graph, task) is Some(preparation) else {
       continue
@@ -42,7 +63,7 @@ fn client_graph_serialization_occurrences(
     let first = @strategy.graph_task_selected_step(graph, task).unwrap_or(0)
     for step in first..<(last + 1) {
       if @pipeline.serialization_order(pipeline, step) is Some(_) {
-        occurrences.push((task, step))
+        append(occurrences, (task, step))
       }
     }
   }

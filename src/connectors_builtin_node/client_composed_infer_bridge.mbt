@@ -7,11 +7,28 @@ pub fn client_program_effect_infer_occurrence(
 }
 
 ///|
+#external
+type JsClientInferOccurrences
+
+///|
+extern "js" fn make_js_client_infer_occurrences() -> JsClientInferOccurrences =
+  #|() => []
+
+///|
+extern "js" fn append_js_client_infer_occurrence(
+  rows : JsClientInferOccurrences,
+  row : @publication_host.ClientInferOccurrence,
+) -> Unit =
+  #|(rows, row) => { rows[rows.length] = row; }
+
+///|
 #export_name("clientProgramComposedInferOccurrences")
 pub fn client_program_composed_infer_occurrences(
   prepared : @publication_host.PreparedClientProgram,
-) -> Result[Array[@publication_host.ClientInferOccurrence], @infer_host.Issue] {
-  match @publication_host.prepared_client_composed_infer_occurrences(prepared) {
+) -> Result[JsClientInferOccurrences, @infer_host.Issue] {
+  match @publication_host.prepared_client_composed_infer_occurrences_into(
+    prepared, make_js_client_infer_occurrences, append_js_client_infer_occurrence,
+  ) {
     Some(occurrences) => Ok(occurrences)
     None => Err(@infer_host.InvalidAdvance)
   }

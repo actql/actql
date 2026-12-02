@@ -1046,7 +1046,7 @@ pub fn client_program_composed_infer_local_provider_with_io(@run_publication_hos
 
 pub fn client_program_composed_infer_model_ledger_bytes(@client_infer_host.Limits) -> Array[Int64]
 
-pub fn client_program_composed_infer_occurrences(@run_publication_host.PreparedClientProgram) -> Result[Array[@run_publication_host.ClientInferOccurrence], @client_infer_host.Issue]
+pub fn client_program_composed_infer_occurrences(@run_publication_host.PreparedClientProgram) -> Result[JsClientInferOccurrences, @client_infer_host.Issue]
 
 pub fn client_program_composed_infer_retained_limits(@client_infer_host.Limits) -> Array[Int64]
 
@@ -4828,7 +4828,7 @@ pub fn client_program_serialization_input_rows(@run_publication_host.ClientSeria
 
 pub fn client_program_serialization_json_leaf_field_count(@run_publication_host.ClientSerializationPlanGraph) -> Int32
 
-pub fn client_program_serialization_occurrences(@run_publication_host.PreparedClientProgram) -> Array[(Int32, Int32)]
+pub fn client_program_serialization_occurrences(@run_publication_host.PreparedClientProgram) -> JsClientSerializationOccurrences
 
 pub fn client_program_serialization_output(@run_publication_host.ClientSerializationInput, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, Int32, Int32, Int32, Int32, Int32) -> Result[@execution_relation.CompletedOutput, @run_publication_host.ClientSerializationOutputIssue]
 
@@ -7323,6 +7323,10 @@ pub enum JsCapturedRunPreparationLimits {
   LimitsUnavailable
   LimitsAvailable(FixedArray[Int32])
 }
+
+type JsClientInferOccurrences
+
+type JsClientSerializationOccurrences
 
 type NativeJsonValue
 

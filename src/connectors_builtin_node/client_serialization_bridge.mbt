@@ -3,11 +3,28 @@
 /// It does not implement a second encoder or create authority from JSON.
 
 ///|
+#external
+type JsClientSerializationOccurrences
+
+///|
+extern "js" fn make_js_client_serialization_occurrences() -> JsClientSerializationOccurrences =
+  #|() => []
+
+///|
+extern "js" fn append_js_client_serialization_occurrence(
+  rows : JsClientSerializationOccurrences,
+  row : (Int32, Int32),
+) -> Unit =
+  #|(rows, row) => { rows[rows.length] = row; }
+
+///|
 #export_name("clientProgramSerializationOccurrences")
 pub fn client_program_serialization_occurrences(
   owner : @publication_host.PreparedClientProgram,
-) -> Array[(Int32, Int32)] {
-  @publication_host.prepared_client_serialization_occurrences(owner)
+) -> JsClientSerializationOccurrences {
+  @publication_host.prepared_client_serialization_occurrences_into(
+    owner, make_js_client_serialization_occurrences, append_js_client_serialization_occurrence,
+  )
 }
 
 ///|

@@ -116,8 +116,20 @@ pub fn prepared_client_composed_infer_occurrence(
 pub fn prepared_client_composed_infer_occurrences(
   owner : PreparedClientProgram,
 ) -> Array[ClientInferOccurrence]? {
+  prepared_client_composed_infer_occurrences_into(owner, () => [], (rows, row) => {
+    rows.push(row)
+  })
+}
+
+///|
+/// Collect the same checked occurrences directly into the caller's carrier.
+pub fn[T] prepared_client_composed_infer_occurrences_into(
+  owner : PreparedClientProgram,
+  make : () -> T,
+  append : (T, ClientInferOccurrence) -> Unit,
+) -> T? {
   let graph = owner.graph
-  let selected : Array[ClientInferOccurrence] = []
+  let selected = make()
   for task in 0..<@strategy.graph_task_count(graph) {
     guard @strategy.graph_task_owner(graph, task) is Some(preparation) &&
       @strategy.graph_task_unit_index(graph, task) is Some(stage) else {
@@ -151,7 +163,7 @@ pub fn prepared_client_composed_infer_occurrences(
           @strategy.graph_task_selected_step(graph, task) is Some(_) {
           return None
         }
-        selected.push({ owner, task, stage, step, preparation, })
+        append(selected, { owner, task, stage, step, preparation, })
         selected_in_task = true
       }
     }

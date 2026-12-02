@@ -3310,6 +3310,8 @@ pub fn prepared_client_composed_infer_occurrence(PreparedClientProgram) -> Clien
 
 pub fn prepared_client_composed_infer_occurrences(PreparedClientProgram) -> Array[ClientInferOccurrence]?
 
+pub fn[T] prepared_client_composed_infer_occurrences_into(PreparedClientProgram, () -> T, (T, ClientInferOccurrence) -> Unit) -> T?
+
 pub fn prepared_client_effect_command_target_publication(PreparedClientEffectComputation) -> @query_program.CommandTargetPublication?
 
 pub fn prepared_client_effect_computation_candidate(PreparedClientEffectComputation) -> @program_check.EffectProgramStaticCandidate
@@ -3419,6 +3421,8 @@ pub fn prepared_client_result_name(PreparedClientProgram, Int32) -> String?
 pub fn prepared_client_serialization_measurement_storage(PreparedClientProgram, ClientSerializationPlanGraph, ClientPureCompilationLimits) -> Result[@execution_relation.PreparationRepresentationUnits, ClientValuesExecutablePlanIssue]
 
 pub fn prepared_client_serialization_occurrences(PreparedClientProgram) -> Array[(Int32, Int32)]
+
+pub fn[T] prepared_client_serialization_occurrences_into(PreparedClientProgram, () -> T, (T, (Int32, Int32)) -> Unit) -> T
 
 pub fn prepared_client_serialization_policy_construction(PreparedClientProgram, Int32) -> Result[@program_check.SerializationPolicyConstruction, ClientSerializationPlanGraphIssue]
 
