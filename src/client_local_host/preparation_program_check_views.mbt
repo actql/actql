@@ -6,9 +6,8 @@ pub fn[I, P] prepare_program_check_views(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
   if owner.phase == ValuesPrepared {
-    match reconcile_program_check_values(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_values(owner) catch {
+      issue => return Err(issue)
     }
   }
   guard !owner.busy &&
@@ -185,12 +184,12 @@ fn[I, P] prepare_program_check_views_owned(
 ///|
 pub fn[I, P] reconcile_program_check_views(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     ViewsPrepared,
     ViewsRetained,
-  )
+  ).unwrap_or_error()
 }
 
 ///|

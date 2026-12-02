@@ -186,12 +186,12 @@ fn[I, P] prepare_program_check_values_owned(
 ///|
 pub fn[I, P] reconcile_program_check_values(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     ValuesPrepared,
     ValuesRetained,
-  )
+  ).unwrap_or_error()
 }
 
 ///|

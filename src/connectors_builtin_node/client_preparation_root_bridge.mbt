@@ -1172,7 +1172,9 @@ pub fn client_program_reconcile_program_check_values(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_values(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_values(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -1187,7 +1189,9 @@ pub fn client_program_reconcile_program_check_views(
   Unit,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.reconcile_program_check_views(owner)
+  let result = Ok(@client_local_host.reconcile_program_check_views(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 

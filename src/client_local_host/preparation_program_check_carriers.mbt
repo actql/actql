@@ -6,7 +6,7 @@ pub fn[I, P] prepare_program_check_carriers(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   if owner.phase == ViewsPrepared {
-    reconcile_program_check_views(owner).unwrap_or_error()
+    reconcile_program_check_views(owner)
   }
   if owner.phase == CarriersInspected {
     reconcile_program_check_environment_scratch(

@@ -411,17 +411,15 @@ fn[I] prepare_request_original_computation_check_owned(
     Err(issue) => raise Preparation(ProgramCheck(issue))
     Ok(_) => ()
   }
-  match reconcile_program_check_values(child) {
-    Err(issue) => raise Preparation(ProgramCheck(issue))
-    Ok(_) => ()
+  reconcile_program_check_values(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
   match prepare_program_check_views(child) {
     Err(issue) => raise Preparation(ProgramCheck(issue))
     Ok(_) => ()
   }
-  match reconcile_program_check_views(child) {
-    Err(issue) => raise Preparation(ProgramCheck(issue))
-    Ok(_) => ()
+  reconcile_program_check_views(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
   ignore(prepare_program_check_carriers(child)) catch {
     issue => raise Preparation(ProgramCheck(issue))
