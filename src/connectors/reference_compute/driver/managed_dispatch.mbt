@@ -136,7 +136,7 @@ fn managed_numeric_capacity(
 fn[T] prepare_numeric_managed_dispatch_installed(
   installed : NumericDispatchModule,
   milliseconds : Int64?,
-  outputs : Array[@execution.ManagedCompletedOutput[T]],
+  outputs : ArrayView[@execution.ManagedCompletedOutput[T]],
   obligations : @execution.ManagedObligations,
   _output_file_bytes : Int64,
 ) -> Result[
@@ -235,7 +235,7 @@ fn[T] prepare_numeric_managed_dispatch_installed(
 /// preserving the same error projection as the legacy reference driver.
 pub fn[T] prepare_numeric_managed_dispatch(
   configured : NumericComputeContribution,
-  outputs : Array[@execution.ManagedCompletedOutput[T]],
+  outputs : ArrayView[@execution.ManagedCompletedOutput[T]],
   obligations : @execution.ManagedObligations,
   output_file_bytes : Int64,
 ) -> Result[NumericManagedDispatchConfiguration[T]?, @strategy.RunIssue] {
