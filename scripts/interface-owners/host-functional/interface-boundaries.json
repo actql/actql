@@ -102545,6 +102545,13 @@
           "async": false
         },
         {
+          "name": "bindNodeJournalReadFunding/init:construction/init:construction",
+          "parameters": [
+            "growth"
+          ],
+          "async": false
+        },
+        {
           "name": "bindNodeJournalReadFunding/init:nested/init:nested",
           "parameters": [
             "bytes",
@@ -102574,13 +102581,6 @@
             "high",
             "nodes",
             "depth"
-          ],
-          "async": false
-        },
-        {
-          "name": "bindNodeJournalReadFunding/init:taskMaterials/init:taskMaterials",
-          "parameters": [
-            "growth"
           ],
           "async": false
         },
@@ -102859,7 +102859,7 @@
             "bindNodeJournalReadFunding/init:body/init:body",
             "bindNodeJournalReadFunding/init:run/init:run",
             "bindNodeJournalReadFunding/init:submission/init:submission",
-            "bindNodeJournalReadFunding/init:taskMaterials/init:taskMaterials",
+            "bindNodeJournalReadFunding/init:construction/init:construction",
             "bindNodeResultAccess",
             "bindNodeResultAccess/deliveryAttempt/deliveryAttempt",
             "bindNodeResultAccess/describeResult/describeResult",
@@ -159926,6 +159926,8 @@
             "namespace",
             "authority",
             "observeAuthority",
+            "maxResults",
+            "maxCaptureBytes",
             "observeAccount"
           ],
           "async": false
@@ -160673,6 +160675,28 @@
         {
           "name": "bindNodeValuesPublicationInstallation/withPublicationScope/withPublicationScope/withPublicationScope/withPublicationScope/raw/raw",
           "parameters": [
+            "cost"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPublicationInstallation/withPublicationScope/withPublicationScope/withPublicationScope/withPublicationScope/raw/raw/raw",
+          "parameters": [
+            "low",
+            "high"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPublicationInstallation/withPublicationScope/withPublicationScope/withPublicationScope/withPublicationScope/raw/raw#2",
+          "parameters": [
+            "reserveBody"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPublicationInstallation/withPublicationScope/withPublicationScope/withPublicationScope/withPublicationScope/raw/raw#3",
+          "parameters": [
             "owner",
             "view",
             "index"
@@ -160787,6 +160811,9 @@
             "bindNodeValuesPublicationInstallation/withPublicationScope/withPublicationScope/withPublicationScope",
             "bindNodeValuesPublicationInstallation/withPublicationScope/withPublicationScope/withPublicationScope/withPublicationScope",
             "bindNodeValuesPublicationInstallation/withPublicationScope/withPublicationScope/withPublicationScope/withPublicationScope/raw/raw",
+            "bindNodeValuesPublicationInstallation/withPublicationScope/withPublicationScope/withPublicationScope/withPublicationScope/raw/raw/raw",
+            "bindNodeValuesPublicationInstallation/withPublicationScope/withPublicationScope/withPublicationScope/withPublicationScope/raw/raw#2",
+            "bindNodeValuesPublicationInstallation/withPublicationScope/withPublicationScope/withPublicationScope/withPublicationScope/raw/raw#3",
             "bindNodeValuesPublicationInstallation/withPublicationScope/withPublicationScope/withPublicationScope/withPublicationScope/scopedCurrent/scopedCurrent",
             "capturedContract",
             "physicalPayloadRead/physicalPayloadRead",
