@@ -14,16 +14,20 @@ test "Native static direct11 uses shared ordinary input selection without compil
   reserve_request_native_intake_wire(owner, input, document.length()).unwrap()
   assert_eq(owner.snapshot_units, 0L)
   assert_eq(owner.snapshot_values, 0L)
-  let result = prepare_request_native_document_check(
-    owner,
-    input,
-    document,
-    @frontend.Sql,
-    None,
-    None,
-    environment,
-    publication,
-  )
+  let result = Ok(
+    prepare_request_native_document_check(
+      owner,
+      input,
+      document,
+      @frontend.Sql,
+      None,
+      None,
+      environment,
+      publication,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   let calls = request_preparation_work_calls(owner)
   let verified = owner.program_check is Some(check) &&
     check.check_outcome is Some(@checked.Checked(_))
@@ -63,7 +67,7 @@ test "Request actual work calls distinguish checking compilation getters and ret
     None,
     environment,
     publication,
-  ).unwrap()
+  )
   assert_eq(request_preparation_work_calls(owner), (1L, 1L, 1L, 0L))
   let child = owner.program_check.unwrap()
   assert_true(

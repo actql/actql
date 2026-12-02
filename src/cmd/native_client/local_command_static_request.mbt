@@ -128,17 +128,21 @@ fn LocalCheckContext::project_request(
     .map(body => @utf8.encode(body).length())
     .unwrap_or(0)
   let report = original.with_business_request(capture, () => {
-    let checked = @local_values.prepare_request_native_document_check(
-      parent,
-      producer,
-      input.document,
-      input.format,
-      input.parameters,
-      input.declarations,
-      self.environment,
-      publication,
-      static_check=!explain,
-    )
+    let checked = Ok(
+      @local_values.prepare_request_native_document_check(
+        parent,
+        producer,
+        input.document,
+        input.format,
+        input.parameters,
+        input.declarations,
+        self.environment,
+        publication,
+        static_check=!explain,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     if explain {
       match checked {
         Err(issue) =>
@@ -235,19 +239,17 @@ fn LocalCheckContext::project_request(
           }
           native_static_explanation_value(report)
         } else {
-          match
-            @local_values.request_prepared_static_plan_view(
-              parent,
-              producer,
-              native_request_manifests,
-              65536,
-              8192,
-              64,
-              infers~,
-            ) {
-            Err(issue) =>
+          @local_values.request_prepared_static_plan_view(
+            parent,
+            producer,
+            native_request_manifests,
+            65536,
+            8192,
+            64,
+            infers~,
+          ) catch {
+            issue =>
               local_stop_submitted_preparation(@local_host.Request(issue))
-            Ok(value) => value
           }
         }
         @local_host.return_native_client_submitted_request_body(body).unwrap_or_else(() => {
@@ -349,13 +351,11 @@ fn LocalCheckContext::project_request(
         business.request_body = None
         reply
       } else {
-        match
-          @local_values.request_prepared_static_plan_view(
-            parent, producer, native_request_manifests, 65536, 8192, 64,
-          ) {
-          Err(issue) =>
+        @local_values.request_prepared_static_plan_view(
+          parent, producer, native_request_manifests, 65536, 8192, 64,
+        ) catch {
+          issue =>
             local_stop_submitted_preparation(@local_host.Request(issue))
-          Ok(value) => value
         }
       }
       if explanation_current is Some(_) {

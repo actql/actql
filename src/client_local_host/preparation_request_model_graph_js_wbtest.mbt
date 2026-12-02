@@ -4439,15 +4439,19 @@ test "static Model Plan consumes only the same original graph and retains its in
   let checks = parent._observed_semantic_check_calls
   for graphs in [[], [foreign_graph]] {
     assert_true(
-      request_prepared_static_plan_view(
-        parent,
-        input,
-        request_program_module_manifests(),
-        65536,
-        8192,
-        64,
-        infers=graphs,
-      )
+      (Ok(
+        request_prepared_static_plan_view(
+          parent,
+          input,
+          request_program_module_manifests(),
+          65536,
+          8192,
+          64,
+          infers=graphs,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Policy)),
     )
     assert_true(parent.phase == EffectPlanReserved)
@@ -4466,7 +4470,7 @@ test "static Model Plan consumes only the same original graph and retains its in
     8192,
     64,
     infers=[graph],
-  ).unwrap()
+  )
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))
   assert_eq(parent._observed_semantic_check_calls, checks)
   assert_true(parent.effect_plan is None)
@@ -4541,7 +4545,7 @@ test "static Model inventory keeps the ordinary non-Model Effect path" {
     65536,
     8192,
     64,
-  ).unwrap()
+  )
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))
   assert_true(
     physical_equal(

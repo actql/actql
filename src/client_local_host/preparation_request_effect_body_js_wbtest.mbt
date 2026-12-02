@@ -860,14 +860,18 @@ test "static Effect Request Plan uses the same checked compiler without body Run
   let checks = parent._observed_semantic_check_calls
   let compiles = parent._observed_program_compile_calls
   action.val = Some(() => {
-    if request_prepared_static_plan_view(
+    if (Ok(
+      request_prepared_static_plan_view(
         parent,
         input,
         request_program_module_manifests(),
         65536,
         8192,
         64,
-      )
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
       is Err(Preparation(WrongPhase)) {
       reentry.val += 1
     }
@@ -879,7 +883,7 @@ test "static Effect Request Plan uses the same checked compiler without body Run
     65536,
     8192,
     64,
-  ).unwrap()
+  )
   action.val = None
   assert_true(reentry.val > 0)
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"), msg=wire)
@@ -893,14 +897,18 @@ test "static Effect Request Plan uses the same checked compiler without body Run
   assert_eq(parent._observed_semantic_check_calls, checks)
   assert_eq(parent._observed_program_compile_calls, compiles)
   assert_true(
-    request_prepared_static_plan_view(
-      parent,
-      input,
-      request_program_module_manifests(),
-      16,
-      8192,
-      64,
-    )
+    (Ok(
+      request_prepared_static_plan_view(
+        parent,
+        input,
+        request_program_module_manifests(),
+        16,
+        8192,
+        64,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Policy)),
   )
   assert_true(parent.phase == EffectCompiled)
@@ -918,27 +926,35 @@ test "static Effect Request Plan refuses foreign or noncurrent originals before 
   })
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
-    request_prepared_static_plan_view(
-      parent,
-      input.copy(),
-      request_program_module_manifests(),
-      65536,
-      8192,
-      64,
-    )
+    (Ok(
+      request_prepared_static_plan_view(
+        parent,
+        input.copy(),
+        request_program_module_manifests(),
+        65536,
+        8192,
+        64,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   current.val = false
   assert_true(
-    request_prepared_static_plan_view(
-      parent,
-      input,
-      request_program_module_manifests(),
-      65536,
-      8192,
-      64,
-    )
+    (Ok(
+      request_prepared_static_plan_view(
+        parent,
+        input,
+        request_program_module_manifests(),
+        65536,
+        8192,
+        64,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   assert_true(parent.phase == EffectCompiled)
@@ -1691,7 +1707,7 @@ test "prepared static Effect reader issues one Plan with both structural facets"
     value.plan,
     request_prepared_static_plan_view(
       legacy, legacy_input, manifests, 65536, 8192, 64,
-    ).unwrap(),
+    ),
   )
   let parse = (name, wire) => {
     @publication.parse_interactive_run_control_shape(
@@ -1939,14 +1955,18 @@ test "static Effect Plan retains its same borrowed original without constructing
   let borrow = borrow_request_effect_plan_input(parent, input).unwrap()
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
-    request_prepared_static_plan_view(
-      parent,
-      input.copy(),
-      request_program_module_manifests(),
-      65536,
-      8192,
-      64,
-    )
+    (Ok(
+      request_prepared_static_plan_view(
+        parent,
+        input.copy(),
+        request_program_module_manifests(),
+        65536,
+        8192,
+        64,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
@@ -1957,7 +1977,7 @@ test "static Effect Plan retains its same borrowed original without constructing
     65536,
     8192,
     64,
-  ).unwrap()
+  )
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))
   assert_true(parent.phase == EffectPlanReserved)
   assert_true(parent.effect_plan is None)

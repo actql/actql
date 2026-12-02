@@ -304,17 +304,21 @@ fn native_mock_readme_static_explain(
     document.length().to_int64() + 32L,
     document.length().to_int64() + 32L,
   ).unwrap()
-  let checked = @local_values.prepare_request_native_document_check(
-    facility.parent,
-    facility.input,
-    document,
-    @frontend.Text,
-    None,
-    None,
-    environment,
-    publication,
-    static_check=false,
-  )
+  let checked = Ok(
+    @local_values.prepare_request_native_document_check(
+      facility.parent,
+      facility.input,
+      document,
+      @frontend.Text,
+      None,
+      None,
+      environment,
+      publication,
+      static_check=false,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   match checked {
     Err(issue) =>
       return Some(native_mock_readme_request_issue(@local_host.Request(issue)))
@@ -361,15 +365,19 @@ fn native_mock_readme_static_explain(
   ) is ModelsPrepared(models) else {
     fail("expected the original Model plan")
   }
-  let result = @local_values.request_prepared_static_plan_view(
-    facility.parent,
-    facility.input,
-    native_request_manifests,
-    65536,
-    8192,
-    64,
-    infers=models.map(value => value.graph),
-  )
+  let result = Ok(
+    @local_values.request_prepared_static_plan_view(
+      facility.parent,
+      facility.input,
+      native_request_manifests,
+      65536,
+      8192,
+      64,
+      infers=models.map(value => value.graph),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   @local_host.return_native_client_submitted_request_body(body).unwrap()
   |> ignore
   match result {

@@ -1935,7 +1935,7 @@ test "static JOIN Plan describes the original Sources without preparing a Run" {
     65536,
     8192,
     64,
-  ).unwrap()
+  )
   assert_true(wire.contains("actql-plan-view/0.1"), msg=wire)
   assert_true(wire.contains("\"compiled_plan_cid\""), msg=wire)
   assert_true(!wire.contains("\"run_ref\""), msg=wire)

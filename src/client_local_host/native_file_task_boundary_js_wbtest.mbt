@@ -61,7 +61,7 @@ test "normal File boundary fixture retains thirty three checked tasks in thirty 
     None,
     environment,
     publication,
-  ).unwrap()
+  )
   let report = project_request_completed_check_outcome(
       owner,
       input,

@@ -70,37 +70,37 @@ pub fn[I] prepare_request_native_document_check(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   static_check? : Bool = true,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   guard owner.phase == Open &&
     !owner.native_parameters_ready &&
     owner.program_json is None &&
     owner.query_syntax is None &&
     request_intent_input_ready(owner) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let standard = match
     request_default_program_preparation_limits(owner, input) {
-    Err(issue) => return Err(issue)
+    Err(issue) => raise issue
     Ok(limits) => limits
   }
   let limits = match
     request_native_document_limits(document, standard.checking.input) {
-    None => return Err(Preparation(Policy))
+    None => raise Preparation(Policy)
     Some(value) => value
   }
   if parameters is Some(body) {
     let (source, tree) = @local_preparation.local_parameter_input_limits()
     let selected = match
       request_native_document_limits(body, { source, tree, max_stages: 0, }) {
-      None => return Err(Preparation(Policy))
+      None => raise Preparation(Policy)
       Some(value) => value
     }
     let selected = { ..selected, tree, }
     match reserve_request_native_document_read(owner, input, body, selected) {
-      Err(issue) => return Err(Preparation(issue))
+      Err(issue) => raise Preparation(issue)
       Ok(_) => ()
     }
     owner.native_parameters = match
@@ -111,7 +111,7 @@ pub fn[I] prepare_request_native_document_check(
       ) {
       Err(issue) => {
         owner.phase = ProgramJsonFailed
-        return Err(Preparation(Parameters(issue)))
+        raise Preparation(Parameters(issue))
       }
       Ok(value) => Some(value)
     }
@@ -121,17 +121,17 @@ pub fn[I] prepare_request_native_document_check(
   if declarations is Some(body) {
     if format != @frontend.Sql && format != @frontend.Text {
       owner.phase = ProgramJsonFailed
-      return Err(Preparation(Parameters(@local_preparation.InvalidFormat)))
+      raise Preparation(Parameters(@local_preparation.InvalidFormat))
     }
     let (source, tree) = @source_publication.source_publication_input_limits()
     let selected = match
       request_native_document_limits(body, { source, tree, max_stages: 0, }) {
-      None => return Err(Preparation(Policy))
+      None => raise Preparation(Policy)
       Some(value) => value
     }
     let selected = { ..selected, tree, }
     match reserve_request_native_document_read(owner, input, body, selected) {
-      Err(issue) => return Err(Preparation(issue))
+      Err(issue) => raise Preparation(issue)
       Ok(_) => ()
     }
     owner.native_query_declarations = match
@@ -142,7 +142,7 @@ pub fn[I] prepare_request_native_document_check(
       ) {
       Err(issue) => {
         owner.phase = ProgramJsonFailed
-        return Err(Publication(@source_publication.Publication(issue)))
+        raise Publication(@source_publication.Publication(issue))
       }
       Ok(value) => Some(value)
     }
@@ -163,9 +163,7 @@ pub fn[I] prepare_request_native_document_check(
         @syntax.Yaml
       },
       limits,
-    ) catch {
-      issue => return Err(issue)
-    }
+    )
   } else {
     owner.computation_limits = Some(program_limits)
     match
@@ -176,7 +174,7 @@ pub fn[I] prepare_request_native_document_check(
         format,
         lexical_work=request_source_lexical_work(document),
       ) {
-      Err(issue) => return Err(QuerySyntax(issue))
+      Err(issue) => raise QuerySyntax(issue)
       Ok(_) => ()
     }
     match
@@ -189,7 +187,7 @@ pub fn[I] prepare_request_native_document_check(
         public_primary=false,
         binding_limits=Some(request_query_binding_limits(standard.checking)),
       ) {
-      Err(issue) => return Err(QueryLowering(issue))
+      Err(issue) => raise QueryLowering(issue)
       Ok(_) => ()
     }
   }
@@ -197,7 +195,7 @@ pub fn[I] prepare_request_native_document_check(
     @source_publication.prepared_published_query_catalog(
       publication, environment,
     ) {
-    Err(issue) => return Err(Publication(issue))
+    Err(issue) => raise Publication(issue)
     Ok(value) => value
   }
   let program_limits = request_default_lowered_program_limits(owner, program_limits)
@@ -246,15 +244,13 @@ pub fn[I] prepare_request_native_document_check(
         let outcome = @checked.original_check_diagnostic_outcome(diagnostic)
         child.check_outcome = Some(outcome)
         child.phase = PreparationRejected
-        return Err(CheckOutcome(outcome))
+        raise CheckOutcome(outcome)
       }
-      checked
+      checked.unwrap_or_error()
     }
     Ok(_) if static_check =>
-      Ok(prepare_request_static_effect_check(owner, input, publication)) catch {
-        issue => Err(issue)
-      }
-    _ => checked
+      prepare_request_static_effect_check(owner, input, publication)
+    _ => checked.unwrap_or_error()
   }
 }
 
@@ -426,12 +422,10 @@ pub fn[I] request_native_static_plan_view(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   manifests : @publication_host.ClientCompilationManifests,
-) -> Result[String, ClientRequestTerminalIssue] {
-  match
-    finish_request_checked_computation(owner, input, environment, publication) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+) -> String raise ClientRequestTerminalIssue {
+  ignore(
+    finish_request_checked_computation(owner, input, environment, publication).unwrap_or_error(),
+  )
   request_prepared_static_plan_view(owner, input, manifests, 65536, 8192, 64)
 }
 
@@ -449,9 +443,9 @@ pub fn[I] request_prepared_static_plan_view(
   infers? : Array[@publication_host.ClientInferPlanGraph] = [],
   inspect_installed? : Bool = false,
   effect_debug_entry_installed? : Bool = false,
-) -> Result[String, ClientRequestTerminalIssue] {
+) -> String raise ClientRequestTerminalIssue {
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   let bytes = Int::min(max_bytes, 65536)
   let nodes = Int::min(max_nodes, 8192)
@@ -462,7 +456,7 @@ pub fn[I] request_prepared_static_plan_view(
     // The original Plan-input borrow can prepare its metadata-only Model
     // graphs on this SAME capacity. It has not constructed an executable body.
     guard owner.input is Some(original) && physical_equal(original, input) else {
-      return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
     }
     Effect
   } else if owner.phase == ProgramPlanReserved &&
@@ -470,20 +464,20 @@ pub fn[I] request_prepared_static_plan_view(
     !owner.program_body_attempted {
     // Node retains the original inventory borrow during this metadata read.
     guard owner.input is Some(original) && physical_equal(original, input) else {
-      return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
     }
     Pure
   } else {
     match request_prepared_computation_kind(owner, input) {
-      Err(issue) => return Err(Preparation(issue))
+      Err(issue) => raise Preparation(issue)
       Ok(value) => value
     }
   }
   if kind == Pure && !infers.is_empty() {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let data = match owner.program_data {
-    None => return Err(Preparation(WrongPhase))
+    None => raise Preparation(WrongPhase)
     Some(value) => value
   }
   let phase = owner.phase
@@ -593,7 +587,7 @@ pub fn[I] request_prepared_static_plan_view(
     },
     () => owner.phase = phase,
   )
-  result
+  result.unwrap_or_error()
 }
 
 ///|

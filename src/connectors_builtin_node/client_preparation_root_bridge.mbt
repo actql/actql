@@ -3083,7 +3083,7 @@ pub fn client_program_read_request_checked_static_plan(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.request_prepared_static_plan_view(
+  let wire = @client_local_host.request_prepared_static_plan_view(
     parent,
     input,
     manifests,
@@ -3092,8 +3092,11 @@ pub fn client_program_read_request_checked_static_plan(
     max_depth,
     infers~,
     inspect_installed~,
-  ).map_err(issue => ClientRequestStaticPlanBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(Err(ClientRequestStaticPlanBridgeIssue::Preparation(issue)))
+  }
+  ClientNodeReply(Ok(wire))
 }
 
 ///|
