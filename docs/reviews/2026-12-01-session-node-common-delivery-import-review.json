@@ -477,6 +477,39 @@
           "sha256": "c1b5057a3d58d31d0468e7f5631209dade78cb6d96136c3534565506b3ef462f"
         }
       ]
+    },
+    {
+      "revision": "9e5004e383fcd378e0c4a98a5ef78db0be99bfa3",
+      "inputs": [
+        {
+          "path": "adapters/host-node/client-values-publication-installation.mts",
+          "mode": "100644",
+          "object": "f0a148eedd81d846f3b42dd5735ec29bc83f277c",
+          "bytes": 58416,
+          "sha256": "3043dddf48ae8340b5ebf32b3fbc0ca284e507e792c6092370352089966c9d73"
+        },
+        {
+          "path": "src/client_local_run/sdk_node_values_availability.mbt",
+          "mode": "100644",
+          "object": "f23b9b750e14f4cd282ab55adca30ab61328c9fc",
+          "bytes": 5205,
+          "sha256": "d042c0065d6cc90a11eb9bdbd0559c1f6839e1d6cfbb4a9d18c250f00691acc0"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_stored_publication.mbt",
+          "mode": "100644",
+          "object": "a89d700dbd08d09b42755969204afaa02af7166d",
+          "bytes": 16493,
+          "sha256": "a4c8b00b0b2b94e57f125b1eaa15609a09ac8c137c5a8911056948f805447c00"
+        },
+        {
+          "path": "src/connectors_builtin_node/pkg.generated.mbti",
+          "mode": "100644",
+          "object": "b6d5fe196fc904b384aebb237bfb9646668e8eb1",
+          "bytes": 786236,
+          "sha256": "d229e78a3f103f5f29d180e34cbcf0e9c76c19255683f052c2181065fd3b981d"
+        }
+      ]
     }
   ],
   "calls": [
