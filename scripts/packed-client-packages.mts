@@ -104,20 +104,6 @@ export async function normalPackSourceInputs(repository: string, listed: readonl
     return actual;
   };
   for (const path of explicitTypeScriptInputs(root)) selectReference(path);
-  const {interfaceOwnerDeclarations} = await import('./interface-owner-discovery.mjs');
-  const {assertInterfaceCoverage} = await import('./interface-inventory.mjs');
-  const readReference = (path: string) => readFileSync(selectReference(path), 'utf8');
-  const checked = new Set();
-  for (;;) {
-    const owners = interfaceOwnerDeclarations(root, [...selected]).filter(owner => !checked.has(owner.id));
-    if (!owners.length) break;
-    for (const owner of owners) {
-      // Use the same attribute/reference checks as normal prepack. The real
-      // module/primary/generation check still runs in that original entrance.
-      assertInterfaceCoverage({root, modules: [], declarations: owner.declarations as Parameters<typeof assertInterfaceCoverage>[0]['declarations'], readReference});
-      checked.add(owner.id);
-    }
-  }
   return [...selected];
 }
 

@@ -403,14 +403,6 @@ test('runtime preparation preserves physical cwd and output through a symlinked 
   assert.equal(consumer.status, 0, consumer.stderr);
 });
 
-test('runtime preparation refuses missing fixture ownership before compiling', t => {
-  const {result, calls} = run(t, ['transfer-core'], {missingInterfaceOwner: true});
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Unregistered distributed interfaces/);
-  assert.equal(calls.some(value => value.command === 'moon'), false);
-  assert.equal(calls.some(value => value.done), false);
-});
-
 
 for (const names of [[], ...Object.keys(packages).map(name => [name]),
   ['local-node', 'run-host-core'], ['run-host-core', 'coordinator-core'],

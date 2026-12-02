@@ -682,20 +682,12 @@ target/
 /scripts/distribution-interface-roots.mjs
 /scripts/distribution-interface-roots.d.mts
 
-/scripts/interface-owner-discovery.mjs
-/scripts/interface-owner-discovery.d.mts
 
-/scripts/interface-owner-coverage.mjs
-/scripts/interface-owner-coverage.d.mts
 
 /scripts/distribution-interface-roots.test.mjs
 /scripts/distribution-interface-roots.test.d.mts
 
-/scripts/interface-owner-discovery.test.mjs
-/scripts/interface-owner-discovery.test.d.mts
 
-/scripts/interface-owner-coverage.test.mjs
-/scripts/interface-owner-coverage.test.d.mts
 
 /adapters/host-common/http-exchange.mjs
 /adapters/host-common/http-exchange.d.mts
@@ -754,8 +746,6 @@ target/
 /scripts/native-cli-project-staging.test.mjs
 /scripts/native-cli-project-staging.test.d.mts
 
-/scripts/local-table-data-interface.test.mjs
-/scripts/local-table-data-interface.test.d.mts
 
 /scripts/installed-interface-inventory.mjs
 /scripts/installed-interface-inventory.d.mts
@@ -856,8 +846,6 @@ target/
 /scripts/source-interface-closure.mjs
 /scripts/source-interface-closure.d.mts
 
-/scripts/update-selection-interface.test.mjs
-/scripts/update-selection-interface.test.d.mts
 
 /scripts/runtime-package-inputs.test.mjs
 /scripts/runtime-package-inputs.test.d.mts
@@ -3352,8 +3340,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/sheets-packed-cases.d.mts
 /scripts/sheets-packed-cases.test.mjs
 /scripts/sheets-packed-cases.test.d.mts
-/scripts/sheets-interface-boundaries.test.mjs
-/scripts/sheets-interface-boundaries.test.d.mts
 /scripts/test-packed-sheets.mjs
 /scripts/test-packed-sheets.d.mts
 /adapters/connectors/github/site/github-comment-create.mjs
@@ -4223,8 +4209,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/query-boundary-behavior.fixture.d.mts
 /scripts/query-host-boundary.fixture.mjs
 /scripts/query-host-boundary.fixture.d.mts
-/scripts/interface-owner-source-projection.test.mjs
-/scripts/interface-owner-source-projection.test.d.mts
 
 
 /scripts/node-operation-fs-trace.mjs

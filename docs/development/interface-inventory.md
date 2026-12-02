@@ -43,81 +43,6 @@ become production authority merely because they occur in the same manifest.
 Existing dispatch, backend, connector-addition, owned-contract, generation and
 distribution checks retain their individual policies and actual target tests.
 
-## Owner reference projection
-
-Each owner supplies a projection of existing declarations, rather than another
-copy of types, action numbers, state transitions, or permission rules. A module
-record has the following fields:
-
-- `module`, `sha256`: the discovered module and reviewed implementation bytes.
-- `role`: one of `common-semantics`, `connector-semantics`, `physical-io`,
-  `generated-binding`, `public-wire-codec`, `observation-presentation`.
-- `owner`: the existing responsible owner.
-- `responsibilityFacet`: `primary` for the original functional responsibility,
-  or `supplemental` for an additional representation reference. A supplemental
-  facet cannot replace a missing primary responsibility.
-- `exports`, `operations`: generated syntax inventory, including private helpers.
-- `contracts`: explicit groups of operation names and exports with references.
-
-Each contract group explicitly lists `operations` and `exports`. The special
-`<module>` operation covers initialization and module-level data. An operation
-or export must occur in exactly one group; a module-level reference is not an
-implicit contract for every operation in that file. Helpers sharing the same
-existing contract may be grouped, with their names enumerated. The ten entries
-under `attributes` are:
-
-`responsibility`, `inputsOutputs`, `identity`, `ownership`, `synchronization`,
-`failure`, `cancellation`, `resources`, `extension`, `verification`.
-
-Each value is a nonempty array of `{path, anchor}` references into the owner's
-existing source, contract, documentation or test. An inapplicable attribute is
-instead `{notApplicable: "specific reason"}`. Referenced paths and anchors must
-exist. Semantic adequacy, including whether a real owner was exercised, remains
-subject to the independent tests and review; an anchor match proves neither.
-
-New modules, exports, helpers and changes within existing functions require an
-updated owner projection. Refreshing inventory after a safe extraction or rename
-does not change an independent behavior oracle. Never regenerate expected values
-or accept Unknown as success to make inventory fresh.
-
-`projectOwnerSources(root, {source, base, paths})` already reads immutable Git
-objects with the shared JS/TS/Moon/Python syntax readers. Owners need not copy
-hashes, exports or private operation signatures by hand. For an existing single
-Owner facet, `projectOwnerSourceUpdates(root, options, declarations)` additionally
-returns mechanical candidates and exact added/removed/changed export/operation
-names. It reports removed sources from the same Git comparison, including a
-deletion-only diff. Both revisions must be full Git object names. No product
-module is imported and no declaration file is written.
-
-Candidates preserve existing responsibility classification and all ten semantic
-reference groups. They never assign new helpers or exports to a group, infer an
-Owner for an outside-directory module, approve anchors, or issue trusted
-generation evidence. A new module has only its syntax fields; removed modules
-require an explicit retirement or relocation review. Every implementation change
-still requests semantic and independent-boundary review, even when the only
-mechanical change is its hash. A candidate is not an approval receipt: the lead
-must review the classification, all ten references and group membership before
-applying it, then run the ordinary strict command. Missing/stale references,
-primary responsibilities, new operation membership and generated qualifications
-remain refusals of that command. Diagnostic empty candidate diffs do not change
-ordinary source projection's default nonempty requirement or normal admission.
-
-Compiler representation access additionally requires the generated-binding role
-and a matching owner-verified generated output digest, generator reference and
-read-only freshness reference. A `.generated` filename or comment is not proof.
-The caller must execute `interfaceGenerationFreshness(root)`. Only that actual,
-immutable result in the same process and for the same source root can qualify
-compiler outputs. Omitted, `undefined`, or `null` input supplies no qualification;
-serialized sidecar DATA, copied proof records, and generator/freshness references
-cannot approve themselves. The reader does not execute commands embedded in
-declarations. Existing generated action projections retain their own original
-Owner references and actual action-generator freshness.
-
-Module-union `complete` and `primaryComplete` are distinct. Diagnostic
-`requireComplete: false` may report an incomplete set. Required admission uses
-`requireComplete: true` and refuses either missing registration or missing primary
-responsibility, even if a supplemental facet still mentions every module.
-
 ## Required normal commands
 
 Run `npm run check:interfaces` for source-side admission from actual package and
@@ -128,12 +53,11 @@ installed-product or all-interface completion receipt. A normal library build
 must precede a dependent application check when the ordinary export resolves a
 compiled library; a stale existing output is refused rather than silently used.
 
-The command requires exact reviewed source hashes, exports, all private
-operations, ten-attribute references and primary responsibilities. A newly
-reachable helper, new Python distribution, unresolved dependency, stale source,
-missing export or operation, and removal of a primary facet are failures of the
-ordinary command itself. Safe extraction may update the existing Owner's
-projection without changing its independent behavior oracle.
+The command discovers the actual source closure and refuses an unresolved
+entrance, a conflicting module, a stale compiled output or stale generated
+bindings. It does not compare the sources with a hand-maintained declaration
+file: changes are reviewed in the pull request diff, and behaviour is covered by
+tests.
 
 `check:spec`, runtime-package builds and normal npm prepack paths require this
 admission. Python's ordinary product-wheel builder and the Native CLI artifact
@@ -148,7 +72,7 @@ directories to its committed Git original. A self-consistent RECORD cannot
 authorize a changed implementation, a missing module, or an additional helper.
 Private external runtime bindings retain the exact member/digest results of the
 existing runtime-component validator; neither a directory prefix nor a name
-grants that qualification. Source Owner coverage, component provenance, wheel
+grants that qualification. Source discovery, component provenance, wheel
 correspondence and actual installed execution remain separate requirements.
 Public wheel entry points are compared with the same committed project manifest.
 Bootstrap and script members without a normal source mapping stay explicitly
@@ -164,7 +88,7 @@ artifact Source only when it also matches the current checked source input;
 this is not current-Source Native execution or compiler-provenance evidence.
 
 Installed TypeScript declarations (`.d.ts`, `.d.mts`, `.d.cts`) retain their
-authored-member discovery, exact source comparison and primary Owner coverage.
+authored-member discovery and exact source comparison.
 They do not emit runtime code and are not separate runtime bundler entrances.
 Actual value imports still pass through the runtime resolver; a runtime import
 of a declaration does not gain a dependency exemption. Dormant runtime helpers

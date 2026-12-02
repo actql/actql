@@ -32,7 +32,6 @@ export function buildConnectorAuthoring(root: string, packageRoot: string) {
   // inventory used to build those archives remains with the producer.
   const modules = localModuleGraphInputs(root, entries, {external: [
     join(root, 'scripts/connector-host-bundles.mjs'),
-    join(root, 'scripts/interface-owner-discovery.mjs'),
     join(root, 'scripts/interface-inventory.mjs'),
   ]});
   const inputs = [...new Set([...modules, referenceDefinition, ...recordInputs])].sort();

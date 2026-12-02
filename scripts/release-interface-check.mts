@@ -10,7 +10,6 @@ import {dirname, join, relative} from 'node:path';
 import {checkoutState} from './packed-client-packages.mjs';
 import {verifyPackageRelease, inventory, unpack} from './package-release.mjs';
 import {npmInterfaceRoots} from './distribution-interface-roots.mjs';
-import {interfaceOwnerDeclarations} from './interface-owner-discovery.mjs';
 import {checkInterfaceOwners} from './check-interface-owners.mjs';
 import {installedInterfaceInventory} from './installed-interface-inventory.mjs';
 import {installedInterfaceCorrespondence, assertInstalledDependencyClosure, installedDeclarationEmits,
@@ -46,7 +45,6 @@ export async function releaseInterfaceCheck({repository, directory}: {repository
   assert.equal(manifest.recipeSha256, hash(readFileSync(join(repository, 'scripts/package-release.mjs'))),
     'Release interface recipe differs from original source');
   const roots = npmInterfaceRoots(repository), plans = runtimePackageInputs(repository);
-  const owners = interfaceOwnerDeclarations(repository);
   const manifestSha256 = hash(readFileSync(join(directory, 'release.json')));
   const members = manifest.packages.flatMap(item => {
     const root = roots.find(value => value.name === item.name);
@@ -225,7 +223,7 @@ export async function releaseInterfaceCheck({repository, directory}: {repository
         modules: actual.modules, artifacts: installedArtifacts, runtimeBindings});
       reports.push({...installedInterfaceCorrespondence({repository, directory: installed,
         source: before.revision, bindings: [...bindings.values()], artifacts: installedArtifacts,
-        owners, generated: checkedSource.generatedQualification, checkedSource}), dependencies});
+        checkedSource}), dependencies});
     }
     assert.deepEqual(checkoutState(repository), before, 'Release interface source changed during verification');
     return {qualification: 'normal release/source/installed interface correspondence; not runtime or all-I6 acceptance',
