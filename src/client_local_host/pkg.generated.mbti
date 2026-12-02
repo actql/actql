@@ -634,7 +634,7 @@ pub fn finish_program_snapshot(ClientProgramSnapshot) -> Result[@run_publication
 
 pub fn finish_program_validation(ClientProgramValidation) -> Result[Unit, ClientProgramValidationIssue]
 
-pub fn[I] finish_request_checked_computation(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue]
+pub fn[I] finish_request_checked_computation(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment) -> ClientRequestComputationKind raise ClientRequestTerminalIssue
 
 pub fn[I] finish_request_checked_debug_plan(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment) -> Unit raise ClientRequestTerminalIssue
 
@@ -1058,7 +1058,7 @@ pub fn logical_observation_record_phase(ClientLogicalObservationRecord) -> Resul
 
 pub fn logical_observation_record_state(ClientLogicalObservationRecord) -> Result[String, ClientLogicalObservationIssue]
 
-pub fn[I] lower_request_published_query(ClientRequestPreparation[I], I, @client_source_publication.PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment, String?, public_primary? : Bool, binding_limits? : @value_admission.Limits?) -> Result[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source), ClientRequestQueryLoweringIssue]
+pub fn[I] lower_request_published_query(ClientRequestPreparation[I], I, @client_source_publication.PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment, String?, public_primary? : Bool, binding_limits? : @value_admission.Limits?) -> (@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source) raise ClientRequestQueryLoweringIssue
 
 pub fn mark_installed_effect_operation_transfer_uncertain(ClientInstalledEffectOperationBorrow, Int64) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -1110,7 +1110,7 @@ pub fn[I] original_effect_run_explanation_facets(ClientRequestEffectRunExplanati
 
 pub fn original_recursive_result_snapshot_capacity(@execution_relation.ManagedResultOccurrence, Int32, Int32, Int32) -> (Int64, Int64)?
 
-pub fn[I] parse_request_query_syntax(ClientRequestPreparation[I], I, String, @source_frontend.Format, source_path? : String, lexical_work? : Int32?) -> Result[@query_syntax.Query, ClientRequestQuerySyntaxIssue]
+pub fn[I] parse_request_query_syntax(ClientRequestPreparation[I], I, String, @source_frontend.Format, source_path? : String, lexical_work? : Int32?) -> @query_syntax.Query raise ClientRequestQuerySyntaxIssue
 
 pub fn pin_installed_effect_model_unit_results(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, Int32) -> Result[@physical_strategy_host.CapturedEffectLocalUnitInputs, ClientEffectUnitPreparationIssue]
 
@@ -1538,7 +1538,7 @@ pub fn prepared_request_model_input_prefix(ClientInstalledManagedCapturePlan) ->
 
 pub fn prepared_request_model_input_suffix(ClientInstalledManagedCapturePlan) -> Result[@execution_relation.GeneratedSequence?, ClientInstalledManagedRunIssue]
 
-pub fn[I] prepared_request_query_lowering(ClientRequestPreparation[I], I) -> Result[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source), ClientRequestQueryLoweringIssue]
+pub fn[I] prepared_request_query_lowering(ClientRequestPreparation[I], I) -> (@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source) raise ClientRequestQueryLoweringIssue
 
 pub fn[I] prepared_request_query_syntax(ClientRequestPreparation[I], I) -> @query_syntax.Query raise ClientRequestQuerySyntaxIssue
 
