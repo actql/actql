@@ -7,7 +7,7 @@ fn registration_local_groups_fixture(
   Array[Int],
 ) raise {
   let (parent, owner, input) = registration_local_index_fixture(current~)
-  inspect_program_check_source_local_index(owner).unwrap()
+  inspect_program_check_source_local_index(owner)
   prepare_program_check_source_local_index(owner) |> ignore
   reconcile_program_check_source_local_index(owner)
   (parent, owner, input)

@@ -42,7 +42,9 @@ test "same parent funds original Local Index metadata and body across both one-s
         limits.execution_bytes - before.1 - 4696L + 1L
       },
     ).unwrap()
-    let refused = inspect_program_check_source_local_index(owner)
+    let refused = Ok(inspect_program_check_source_local_index(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -54,7 +56,7 @@ test "same parent funds original Local Index metadata and body across both one-s
       @context.source_registration_local_index_inspection_work(read) is None,
     )
     @resources.settle_capacity(parent.ledger, short).unwrap()
-    inspect_program_check_source_local_index(owner).unwrap()
+    inspect_program_check_source_local_index(owner)
     let observed = @context.source_registration_local_index_inspection_work(
       read,
     )
@@ -171,7 +173,7 @@ test "Local Index body observes current once and retains metadata when stopped o
     }
     !stop.val
   })
-  inspect_program_check_source_local_index(owner).unwrap()
+  inspect_program_check_source_local_index(owner)
   reconcile_program_check_source_local_index_inspection(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),

@@ -3,11 +3,9 @@
 /// observing the original Local Source index geometry. No index or name admission runs here.
 pub fn[I, P] inspect_program_check_source_local_index(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalEntryPrepared {
-    reconcile_program_check_source_local_entry(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_source_local_entry(owner)
   }
   if !owner.busy && owner.phase == SourceLocalEntryRetained {
     owner.source_body_quote = None
@@ -20,20 +18,17 @@ pub fn[I, P] inspect_program_check_source_local_index(
     ) &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    inspect_program_check_source_local_index_owned(
-      owner,
-      input,
-      @checked.parsed_source_registration_read(original),
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  inspect_program_check_source_local_index_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|
