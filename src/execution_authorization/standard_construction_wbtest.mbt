@@ -28,3 +28,17 @@ test "prepared standard materializer supports original generated Account beyond 
   assert_true(wire.length() > 1000000)
   assert_eq(wire, local_standard_account_configuration(subjects).unwrap())
 }
+
+///|
+test "prepared standard Account observes original dynamic subjects after funding" {
+  let subjects = standard_profile_subjects()
+  let calls = Ref(0)
+  let wire = local_standard_account_configuration_prepared(subjects, _ => {
+    calls.val += 1
+    subjects.configured_connections.push("added-source")
+    subjects.model_tasks.push(("added-provider", "sha256:" + "b".repeat(64)))
+    true
+  }).unwrap()
+  assert_eq(calls.val, 1)
+  assert_eq(wire, local_standard_account_configuration(subjects))
+}

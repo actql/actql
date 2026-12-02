@@ -130,8 +130,8 @@ pub fn local_standard_account_configuration_prepared(
   subjects : LocalStandardAccountSubjects,
   prepare : (AccountConfigurationConstruction) -> Bool,
 ) -> Result[String, LocalStandardProfileIssue]? {
-  local_standard_account_configuration_prepared_from_view(
-    subjects.borrow_view(),
+  local_standard_account_configuration_prepared_observing(
+    () => subjects.borrow_view(),
     prepare,
   )
 }
@@ -141,11 +141,22 @@ pub fn local_standard_account_configuration_prepared_from_view(
   subjects : LocalStandardAccountSubjectsView,
   prepare : (AccountConfigurationConstruction) -> Bool,
 ) -> Result[String, LocalStandardProfileIssue]? {
-  guard local_standard_account_construction(subjects) is Some(request) &&
+  local_standard_account_configuration_prepared_observing(
+    () => subjects,
+    prepare,
+  )
+}
+
+///|
+fn local_standard_account_configuration_prepared_observing(
+  subjects : () -> LocalStandardAccountSubjectsView,
+  prepare : (AccountConfigurationConstruction) -> Bool,
+) -> Result[String, LocalStandardProfileIssue]? {
+  guard local_standard_account_construction(subjects()) is Some(request) &&
     prepare(request) else {
     return None
   }
-  Some(local_standard_account_configuration_original(subjects))
+  Some(local_standard_account_configuration_original(subjects()))
 }
 
 ///|
@@ -180,15 +191,17 @@ pub fn local_standard_file_account_configuration_prepared(
     request_target: None,
     signing_key_resource: None,
   }
-  let subjects = subjects.borrow_view()
-  guard local_standard_account_construction(subjects, file_sources=sources)
+  guard local_standard_account_construction(
+      subjects.borrow_view(),
+      file_sources=sources,
+    )
     is Some(quote) &&
     prepare(quote) else {
     return None
   }
   Some(
     local_standard_account_configuration_original(
-      subjects,
+      subjects.borrow_view(),
       file_sources=Some(sources),
     ).map(wire => (control, wire)),
   )
