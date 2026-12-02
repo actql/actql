@@ -1056,7 +1056,9 @@ pub fn client_program_prepare_program_check_values(
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  let result = @client_local_host.prepare_program_check_values(owner)
+  let result = Ok(@client_local_host.prepare_program_check_values(owner)) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
@@ -2335,15 +2337,20 @@ pub fn client_program_prepare_request_serialization_compilation(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_serialization_compilation(
+  let compilation = @client_local_host.prepare_request_serialization_compilation(
     parent,
     input,
     component,
     contracts,
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(compilation))
 }
 
 ///|
@@ -2363,15 +2370,20 @@ pub fn client_program_prepare_request_keyed_serialization_compilation(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_keyed_serialization_compilation(
+  let compilation = @client_local_host.prepare_request_keyed_serialization_compilation(
     parent,
     input,
     selected,
     component,
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(compilation))
 }
 
 ///|
