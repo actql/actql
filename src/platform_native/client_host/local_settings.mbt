@@ -340,6 +340,7 @@ fn select_native_local_configuration(
   names : Array[String],
   managed_path : String?,
   crypto : @crypto.Library,
+  retained_managed? : @host.ClientLocalOriginalManagedRoot? = None,
   custody? : NativeLocalAdoptionOpenFailure? = None,
   root_opening? : NativeLocalAdoptionRootOpening = LegacyPrivateRoots,
   operator_host? : NativeLocalOperatorHostOriginal? = None,
@@ -484,11 +485,15 @@ fn select_native_local_configuration(
     ) {
     return Err(ConfigurationLimit)
   }
-  let original_managed : @host.ClientLocalOriginalManagedRoot? = managed.map(root => {
-    device: root.ownership.device,
-    inode: root.ownership.inode,
-    path: root.path,
-  })
+  let original_managed : @host.ClientLocalOriginalManagedRoot? = match managed {
+    Some(root) =>
+      Some({
+        device: root.ownership.device,
+        inode: root.ownership.inode,
+        path: root.path,
+      })
+    None => retained_managed
+  }
   let original = match
     @host.prepare_client_local_journal_settings_original(
       files.map(file => file.original),

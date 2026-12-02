@@ -16,6 +16,8 @@ priv struct NativeLocalRetainedProductPhysical {
 /// classification. On admission these are moved into the ordinary capture.
 struct NativeLocalRetainedProductOpening {
   parent_path : String
+  reference_status : Bool
+  reference_source : (String, String)?
   diagnostic_ceiling : Int
   resources : NativeLocalJournalOriginalResources
   acquisition : NativeLocalAdoptionOpenFailure
@@ -24,7 +26,10 @@ struct NativeLocalRetainedProductOpening {
   mut physical : NativeLocalRetainedProductPhysical?
   mut db : @sqlite.Database?
   mut db_failure : @sqlite.NativeSqliteOpenFailure?
-  mut settings : (Bytes, @host.ClientLocalRetainedProductSettings)?
+  mut settings : (
+    @host.ClientLocalRetainedSettingsManifest,
+    @host.ClientLocalRetainedProductSettings?,
+  )?
 }
 
 ///|
@@ -36,9 +41,13 @@ pub fn prepare_native_local_retained_product_opening(
   read : @arena.InstalledArenaOriginalRead,
   crypto : @crypto.Library,
   metadata_retained : Int64,
+  reference_status? : Bool = false,
+  reference_source? : (String, String)? = None,
 ) -> NativeLocalRetainedProductOpening {
   {
     parent_path,
+    reference_status,
+    reference_source,
     diagnostic_ceiling,
     resources: native_local_journal_original_resources(
       host, pair, read, metadata_retained,
@@ -76,8 +85,21 @@ fn NativeLocalRetainedProductOpening::observe_physical(
   let opening = CurrentOriginalReadRoots(self.diagnostic_ceiling)
   let state_name = @host.client_local_journal_state_directory()
   let state_path = self.parent_path + "/" + state_name
-  let source_path = self.parent_path + "/source"
-  let source_name = @host.client_local_product_sdk_settings().account
+  let (source_path, source_name) = match self.reference_source {
+    None =>
+      (
+        self.parent_path + "/source",
+        @host.client_local_product_sdk_settings().account,
+      )
+    Some((path, name)) => {
+      guard self.reference_status &&
+        path.length() <= 4096 &&
+        local_adoption_name(name) else {
+        return Err(InvalidInput)
+      }
+      (path, name)
+    }
+  }
   let prepare = Some(value => self.resources.prepare_account_construction(value))
   try {
     let parent = retained_product_value(
@@ -215,9 +237,9 @@ fn NativeLocalRetainedProductOpening::observe_physical(
 }
 
 ///|
-pub fn NativeLocalRetainedProductOpening::observe(
+fn NativeLocalRetainedProductOpening::observe_original(
   self : NativeLocalRetainedProductOpening,
-) -> Result[@host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue] {
+) -> Result[@host.ClientLocalRetainedProductSettings?, NativeLocalAdoptionIssue] {
   if self.attempted {
     return Err(CustodyLost)
   }
@@ -317,8 +339,8 @@ pub fn NativeLocalRetainedProductOpening::observe(
             let adoption = retained_product_value(
               queries.match_canonical_adoption(expected),
             )
-            let role = retained_product_value(
-              @host.select_client_local_retained_product_settings(
+            let original = retained_product_value(
+              @host.select_client_local_retained_settings_manifest(
                 installed,
                 physical.markers,
                 Some({
@@ -329,7 +351,16 @@ pub fn NativeLocalRetainedProductOpening::observe(
                 manifest,
               ).map_err(_ => CustodyLost),
             )
-            Ok((manifest.body, role))
+            let role = if self.reference_source is None {
+              Some(
+                retained_product_value(
+                  original.product_settings().map_err(_ => CustodyLost),
+                ),
+              )
+            } else {
+              None
+            }
+            Ok((original, role))
           } catch {
             RetainedProductOpeningStop(issue) => Err(issue)
           }
@@ -341,6 +372,31 @@ pub fn NativeLocalRetainedProductOpening::observe(
   } catch {
     RetainedProductOpeningStop(issue) => Err(issue)
   }
+}
+
+///|
+pub fn NativeLocalRetainedProductOpening::observe(
+  self : NativeLocalRetainedProductOpening,
+) -> Result[@host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue] {
+  guard self.reference_source is None else { return Err(InvalidInput) }
+  self
+  .observe_original()
+  .bind(role => {
+    match role {
+      Some(role) => Ok(role)
+      None => Err(CustodyLost)
+    }
+  })
+}
+
+///|
+pub fn NativeLocalRetainedProductOpening::observe_reference_status(
+  self : NativeLocalRetainedProductOpening,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.reference_status && self.reference_source is Some(_) else {
+    return Err(InvalidInput)
+  }
+  self.observe_original().map(_ => ())
 }
 
 ///|

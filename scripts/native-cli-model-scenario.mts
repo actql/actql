@@ -26,17 +26,6 @@ import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/proje
 type FileModelEffect = ReturnType<typeof nativeFileModelEffect>;
 type FileEffectPolicy = ReturnType<typeof nativeFileModelEffectPolicy>;
 type ModelAssets = Readonly<Record<string, string>> & {'result-policy': string};
-// Known regression: the unified adoption path requires the installed Result
-// Store directory before it opens an existing adoption (the managed "results"
-// directory must exist), so `status --ref-file` is refused as lost adoption
-// custody while that Store is unavailable, for the matching and the foreign
-// reference alike. Only the ordinary reference control that hides the Store is
-// affected; it asserts the unchanged reference status with the Store present,
-// then that refusal with the Store hidden. Restore Store-independent reference
-// status with the shared operation layer, then set this to false and delete its
-// branches.
-const knownReferenceStatusRequiresResultStore = true;
-
 type PrepareProject = (path: string) => Promise<{configuration: readonly string[]}>;
 type DependentMode = 'completed' | 'rate-limited' | 'lost-reply';
 type ModelSelection = {
@@ -802,16 +791,16 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
     }
     const referenceArgs = (file: string) =>
       ['status', '--ref-file', file, '--submission-ref-file', 'submission.json', '--json'];
-    async function referenceStatus(lookup: Lookup) {
+    async function referenceStatus(lookup: Lookup, phaseSuffix = '') {
       await write(join(project, 'foreign-run-ref.json'), {
         ...lookup.ref, runDefinitionCid: cid('different original definition'),
       });
       const args = referenceArgs;
       const before = calls.length;
-      const foreign = await cli('status-foreign-ref', args('foreign-run-ref.json'),
+      const foreign = await cli(`status-foreign-ref${phaseSuffix}`, args('foreign-run-ref.json'),
         {expectedFailure: {code: 'ACTQL_E_COMMAND_FAILED', message: 'LocalOriginalRunReferenceMismatch'}});
       assert.equal(foreign.physicalRequests, before);
-      const saved = await cli('status-ref', args('run-ref.json'));
+      const saved = await cli(`status-ref${phaseSuffix}`, args('run-ref.json'));
       assert.equal(saved.physicalRequests, before);
       assert.deepEqual(foreign.events, []);
       assert.deepEqual(saved.events, []);
@@ -1092,35 +1081,21 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
         const lookup = await recoverReference(selected);
         const store = join(project, 'results');
         const excluded = join(project, 'results-reference-control');
-        if (knownReferenceStatusRequiresResultStore) {
-          // With the Store available the reference status itself is unchanged;
-          // only its independence from the Store is not asserted below.
-          const {wrapper} = await referenceStatus(lookup);
-          assert.equal(wrapper.state.run_id, state.run_id);
-          assert.equal(wrapper.state.status, 'succeeded');
-          assert.deepEqual(wrapper.state, state);
-          requireSends(sends);
-        }
+        const present = await referenceStatus(lookup);
+        assert.deepEqual(present.wrapper.state, state);
+        requireSends(sends);
         await rename(store, excluded);
         try {
-          if (knownReferenceStatusRequiresResultStore) {
-            // Both references are refused before any reference comparison, without
-            // a physical request and without recreating the unavailable Store.
-            const before = calls.length;
-            for (const [phase, file] of [['status-foreign-ref-without-store', 'foreign-run-ref.json'],
-              ['status-ref-without-store', 'run-ref.json']] as const) {
-              const refused = await cli(phase, referenceArgs(file), {expectedFailure: {code: 'ACTQL_E_COMMAND_FAILED',
-                message: 'LocalCommandPreparationUnavailable:adoption-open:adoption-capture:AdoptionOriginal:CustodyLost'}});
-              assert.equal(refused.physicalRequests, before);
-              assert.deepEqual(refused.events, []);
-            }
-          } else {
-            const {wrapper, opened, foreignOpened} = await referenceStatus(lookup);
-            assert.equal(wrapper.state.run_id, state.run_id);
-            assert.equal(wrapper.state.status, 'succeeded');
-            assert.deepEqual(wrapper.state, state);
-            assert.equal(opened, foreignOpened, 'Ordinary reference status opened the unavailable Result Store');
-          }
+          const missing = await referenceStatus(lookup, '-without-store');
+          assert.deepEqual(missing.wrapper.state, state);
+          assert.deepEqual([present.opened, present.foreignOpened, missing.opened, missing.foreignOpened],
+            [1, 1, 1, 1], 'Reference status must open only its original Journal');
+          const refused = await cli('result-without-store',
+            ['result', state.run_id, '--result', 'answer', '--format', 'jsonl'],
+            {expectedFailure: {code: 'ACTQL_E_COMMAND_FAILED',
+              message: 'LocalCommandPreparationUnavailable:adoption-open:adoption-capture:AdoptionOriginal:CustodyLost'}});
+          assert.equal(refused.sqliteOpenCalls, 0);
+          assert.deepEqual(refused.events, []);
           await assert.rejects(lstat(store), {code: 'ENOENT'});
           requireSends(sends);
         } finally { await rename(excluded, store); }

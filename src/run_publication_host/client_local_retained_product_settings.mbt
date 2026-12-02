@@ -19,9 +19,9 @@ pub(all) enum ClientLocalRetainedProductSettings {
 } derive(Eq, Debug)
 
 ///|
-fn local_product_manifest_names(
+fn local_product_manifest_object(
   body : Bytes,
-) -> Result[Array[String], ClientLocalOriginalCodecIssue] {
+) -> Result[@decode.ObjectView, ClientLocalOriginalCodecIssue] {
   let bindings = client_local_model_configuration_limit()
   let model_files = client_local_model_configuration_file_limit(bindings)
   guard client_local_configuration_selection_limits(model_files, bindings)
@@ -49,12 +49,29 @@ fn local_product_manifest_names(
     Ok(value) => value
     Err(_) => return Err(InvalidOriginal)
   }
-  guard @decode.lookup(object, "files") is Some(files) &&
-    @decode.elements(files) is Ok(files) &&
-    files.length() <= 11 + model_files &&
-    @decode.lookup(object, "version") is Some(version) &&
+  guard @decode.lookup(object, "version") is Some(version) &&
     @decode.text(version) is Ok(version) &&
     version == CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION else {
+    return Err(InvalidOriginal)
+  }
+  Ok(object)
+}
+
+///|
+fn local_product_manifest_names(
+  body : Bytes,
+) -> Result[Array[String], ClientLocalOriginalCodecIssue] {
+  let object = match local_product_manifest_object(body) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @decode.lookup(object, "files") is Some(files) &&
+    @decode.elements(files) is Ok(files) &&
+    files.length() <=
+    11 +
+    client_local_model_configuration_file_limit(
+      client_local_model_configuration_limit(),
+    ) else {
     return Err(InvalidOriginal)
   }
   let names : Array[String] = []
@@ -126,14 +143,56 @@ pub fn client_local_retained_journal_initialization_interrupted(
 }
 
 ///|
+/// An authenticated retained manifest is installation data and supplies no
+/// authority to open a managed directory or a Publication Store.
+pub struct ClientLocalRetainedSettingsManifest {
+  priv body : Bytes
+}
+
+///|
+pub fn ClientLocalRetainedSettingsManifest::original_bytes(
+  self : ClientLocalRetainedSettingsManifest,
+) -> Bytes {
+  self.body
+}
+
+///|
+pub fn ClientLocalRetainedSettingsManifest::managed_root(
+  self : ClientLocalRetainedSettingsManifest,
+) -> Result[ClientLocalOriginalManagedRoot, ClientLocalOriginalCodecIssue] {
+  guard local_product_manifest_object(self.body) is Ok(object) &&
+    @decode.lookup(object, "managed_root") is Some(managed) &&
+    @decode.closed_object(managed, ["device", "inode", "path"]) is Ok(fields) &&
+    @decode.lookup(fields, "device") is Some(device) &&
+    @decode.text(device) is Ok(device) &&
+    @decode.lookup(fields, "inode") is Some(inode) &&
+    @decode.text(inode) is Ok(inode) &&
+    @decode.lookup(fields, "path") is Some(path) &&
+    @decode.text(path) is Ok(path) &&
+    !path.is_empty() else {
+    return Err(InvalidOriginal)
+  }
+  try {
+    let device_value = @string.parse_uint64(device)
+    let inode_value = @string.parse_uint64(inode)
+    if device_value.to_string() != device || inode_value.to_string() != inode {
+      return Err(InvalidOriginal)
+    }
+    Ok({ device: device_value, inode: inode_value, path, })
+  } catch {
+    _ => Err(InvalidOriginal)
+  }
+}
+
+///|
 /// Accept only the current retained adoption singleton and its generation-zero
 /// manifest. Candidate files and the caller's Project do not enter selection.
-pub fn select_client_local_retained_product_settings(
+pub fn select_client_local_retained_settings_manifest(
   installation : ClientLocalJournalInstallationOriginal,
   markers : ClientLocalRetainedJournalMarkers,
   adoption_row : ClientJournalPhysicalRow?,
   manifest : ClientJournalPhysicalRow,
-) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue] {
+) -> Result[ClientLocalRetainedSettingsManifest, ClientLocalOriginalCodecIssue] {
   guard select_client_local_journal_adoption(
       installation,
       markers.state_identity,
@@ -152,7 +211,26 @@ pub fn select_client_local_retained_product_settings(
     expected == "sha256:" + @sha.hex(manifest.body) else {
     return Err(InvalidOriginal)
   }
-  let names = match local_product_manifest_names(manifest.body) {
+  Ok({ body: manifest.body, })
+}
+
+///|
+pub fn select_client_local_retained_product_settings(
+  installation : ClientLocalJournalInstallationOriginal,
+  markers : ClientLocalRetainedJournalMarkers,
+  adoption_row : ClientJournalPhysicalRow?,
+  manifest : ClientJournalPhysicalRow,
+) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue] {
+  select_client_local_retained_settings_manifest(
+    installation, markers, adoption_row, manifest,
+  ).bind(ClientLocalRetainedSettingsManifest::product_settings)
+}
+
+///|
+pub fn ClientLocalRetainedSettingsManifest::product_settings(
+  self : ClientLocalRetainedSettingsManifest,
+) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue] {
+  let names = match local_product_manifest_names(self.body) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

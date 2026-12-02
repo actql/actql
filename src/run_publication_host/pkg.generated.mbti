@@ -3695,6 +3695,8 @@ pub fn select_client_local_publication_store(ClientLocalJournalInstallationOrigi
 
 pub fn select_client_local_retained_product_settings(ClientLocalJournalInstallationOriginal, ClientLocalRetainedJournalMarkers, ClientJournalPhysicalRow?, ClientJournalPhysicalRow) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue]
 
+pub fn select_client_local_retained_settings_manifest(ClientLocalJournalInstallationOriginal, ClientLocalRetainedJournalMarkers, ClientJournalPhysicalRow?, ClientJournalPhysicalRow) -> Result[ClientLocalRetainedSettingsManifest, ClientLocalOriginalCodecIssue]
+
 pub fn select_client_node_submission_epoch_clock(ClientSubmissionEpochCustody, ClientSubmissionEpochToken, Int64, ClientNodeSubmissionEpochClock?) -> Result[ClientNodeSubmissionEpochClock, ClientNodeSubmissionEpochClockIssue]
 
 pub fn select_client_project_model_task(ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, Int) -> Result[ClientProjectModelTaskSelection, ClientProjectModelTaskSelectionIssue]
@@ -6069,6 +6071,13 @@ pub(all) enum ClientLocalRetainedProductSettings {
   SdkEffectProduct(Array[String])
   OperatorProduct(String)
 } derive(Eq, @debug.Debug)
+
+pub struct ClientLocalRetainedSettingsManifest {
+  // private fields
+}
+pub fn ClientLocalRetainedSettingsManifest::managed_root(Self) -> Result[ClientLocalOriginalManagedRoot, ClientLocalOriginalCodecIssue]
+pub fn ClientLocalRetainedSettingsManifest::original_bytes(Self) -> Bytes
+pub fn ClientLocalRetainedSettingsManifest::product_settings(Self) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue]
 
 type ClientLocalRunPolicyOriginal
 

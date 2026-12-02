@@ -283,7 +283,9 @@ fn local_command_preparation_operation_selected(
 fn LocalCommandPreparationOriginal::retained_product_settings(
   self : LocalCommandPreparationOriginal,
   parent : String,
-) -> @run_host.ClientLocalRetainedProductSettings raise ClientStop {
+  reference_status? : Bool = false,
+  reference_source? : (String, String)? = None,
+) -> @run_host.ClientLocalRetainedProductSettings? raise ClientStop {
   guard self.host is Some(host) &&
     self.pair is Some(pair) &&
     self.read is Some(read) &&
@@ -302,6 +304,8 @@ fn LocalCommandPreparationOriginal::retained_product_settings(
     read,
     crypto,
     self.metadata_retained,
+    reference_status~,
+    reference_source~,
   )
   self.retained_product = Some(original)
   command_preparation_result(
@@ -309,7 +313,11 @@ fn LocalCommandPreparationOriginal::retained_product_settings(
     stage=Some("installation-read-return"),
   )
   let selected = command_preparation_result(
-    original.observe().map_err(issue => CommandAdoption(issue)),
+    (if reference_source is Some(_) {
+      original.observe_reference_status().map(_ => None)
+    } else {
+      original.observe().map(role => Some(role))
+    }).map_err(issue => CommandAdoption(issue)),
     stage=Some("retained-installation"),
   )
   self.metadata_retained = original.metadata_retained()
@@ -370,9 +378,15 @@ fn LocalCommandPreparationOriginal::execute_product_command(
   let configuration_name = if first {
     None
   } else {
-    match self.retained_product_settings(configuration_root) {
-      @run_host.SdkProduct | @run_host.SdkEffectProduct(_) => None
-      @run_host.OperatorProduct(name) => Some(name)
+    match
+      self.retained_product_settings(
+        configuration_root,
+        reference_status=operation == "status" &&
+          local_status_uses_reference_files(selected_child),
+      ) {
+      Some(@run_host.SdkProduct | @run_host.SdkEffectProduct(_)) => None
+      Some(@run_host.OperatorProduct(name)) => Some(name)
+      None => stop("LocalProductCustodyUnavailable")
     }
   }
   let declared_mock = self.project is Some(project) &&
@@ -733,6 +747,14 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
   // are command diagnostics, never a legacy Run/Unknown response container.
   if operation == "status" {
     command_preparation_diagnostic.val = RunObservationFailed
+    if local_status_uses_reference_files(child) && self.retained_product is None {
+      self.retained_product_settings(
+        settings.state_parent,
+        reference_status=true,
+        reference_source=Some((root, settings.account_file)),
+      )
+      |> ignore
+    }
   }
   let session = command_preparation_result(
     self.prepare_adoption(

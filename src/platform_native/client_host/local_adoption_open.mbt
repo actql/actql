@@ -1,4 +1,45 @@
 ///|
+// This is the directory's authenticated manifest material, not an open Root.
+fn retained_status_managed_original(
+  manifest : @host.ClientLocalRetainedSettingsManifest,
+  path : String,
+  prepare : ((@authorization.AccountConfigurationConstruction) -> Bool)?,
+) -> Result[@host.ClientLocalOriginalManagedRoot, NativeLocalAdoptionIssue] {
+  let bindings = @host.client_local_model_configuration_limit()
+  let files = @host.client_local_model_configuration_file_limit(bindings)
+  let extent = manifest.original_bytes().length()
+  guard prepare is Some(prepare) &&
+    @host.client_local_configuration_selection_limits(files, bindings)
+    is Some((bytes, nodes, depth)) &&
+    native_model_http_configuration_parse(extent, bytes, nodes, depth)
+    is Some(working) else {
+    return Err(ConfigurationLimit)
+  }
+  if !prepare({
+      retained: {
+        ..local_account_construction_zero,
+        record_headers: 2L,
+        reference_slots: 1L,
+        scalar_words: 2L,
+        owned_utf16_units: extent.to_int64(),
+      },
+      execution: {
+        record_headers: working.record_headers + 12L,
+        reference_slots: working.reference_slots + 20L,
+        scalar_words: working.scalar_words + 12L,
+        owned_utf16_units: working.owned_utf16_units + 80L,
+        owned_wire_bytes: working.owned_wire_bytes,
+      },
+    }) {
+    return Err(ConfigurationLimit)
+  }
+  guard manifest.managed_root() is Ok(original) && original.path == path else {
+    return Err(CustodyLost)
+  }
+  Ok(original)
+}
+
+///|
 // The original Adoption constructor owns the acquisition order, original
 // selection and refusal paths. Transport adapters do not reproduce this body.
 fn begin_native_local_host_adoption_original(
@@ -163,16 +204,20 @@ fn begin_native_local_host_adoption_original(
   }
   let configuration_files = match borrowed {
     Some((original, _)) if original.settings
-      is Some((_, @host.SdkEffectProduct(names))) => names
+      is Some((_, Some(@host.SdkEffectProduct(names)))) => names
     _ => configuration_files
   }
-  fn select_settings(managed_path : String?) {
+  fn select_settings(
+    managed_path : String?,
+    retained_managed : @host.ClientLocalOriginalManagedRoot?,
+  ) {
     select_native_local_configuration(
       source_root,
       source_name,
       configuration_files,
       managed_path,
       crypto,
+      retained_managed~,
       custody~,
       root_opening~,
       operator_host~,
@@ -185,7 +230,7 @@ fn begin_native_local_host_adoption_original(
   let fresh_legacy_settings = if !canonical_journal &&
     original is None &&
     !existing_only {
-    match select_settings(managed_root_path) {
+    match select_settings(managed_root_path, None) {
       Ok(value) => Some(value)
       Err(issue) => return Err(issue)
     }
@@ -225,36 +270,46 @@ fn begin_native_local_host_adoption_original(
       Err(issue) => return Err(Filesystem(issue))
     }
   }
-  let managed_path = if canonical_journal {
+  let (managed_path, retained_managed) = if canonical_journal {
     let results = @host.client_local_publication_results_directory()
     let path = parent_path + "/" + results
     if managed_root_path != Some(path) {
       return Err(InvalidInput)
     }
     match parent.inspect_directory(results) {
-      Ok(Some(_)) => ()
+      Ok(Some(_)) => (Some(path), None)
       Ok(None) if original is None && !existing_only =>
         match parent.create_directory(results) {
-          Ok(_) => ()
+          Ok(_) => (Some(path), None)
           Err(issue) => return Err(Filesystem(issue))
         }
-      Ok(None) => return Err(CustodyLost)
+      Ok(None) => {
+        guard borrowed is Some((opening, _)) &&
+          opening.reference_status &&
+          opening.settings is Some((manifest, _)) else {
+          return Err(CustodyLost)
+        }
+        match retained_status_managed_original(manifest, path, construction) {
+          Ok(original) => (None, Some(original))
+          Err(issue) => return Err(issue)
+        }
+      }
       Err(issue) => return Err(Filesystem(issue))
     }
-    Some(path)
   } else {
-    managed_root_path
+    (managed_root_path, None)
   }
   let settings = match fresh_legacy_settings {
     Some(value) => value
     None =>
-      match select_settings(managed_path) {
+      match select_settings(managed_path, retained_managed) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
   }
   if borrowed is Some((original, _)) &&
-    !(original.settings is Some((body, _)) && body == settings.manifest) {
+    !(original.settings is Some((manifest, _)) &&
+    manifest.original_bytes() == settings.manifest) {
     return Err(SourceChanged)
   }
   if staged_product is Some(staged) &&
