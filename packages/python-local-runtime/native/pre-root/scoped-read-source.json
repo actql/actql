@@ -3,7 +3,7 @@
   "parent_source": "7cc1866bbea6ee1c3128a39cca5495a02901ffc1",
   "target": "aarch64-apple-darwin",
   "deployment_target": "11.0",
-  "moonbit": "0.10.12+1634b282e",
+  "moonbit": "1.0.0-rc1+3c0520448",
   "required_defines": [
     "MOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC",
     "ACTQL_SCOPED_READ_ALLOCATOR"
@@ -46,15 +46,15 @@
       "root": "moonbit",
       "path": "include/moonbit_runtime.h",
       "output": "moonbit_runtime.h",
-      "bytes": 14310,
-      "sha256": "965b08c86c2d1fe40cf5c6ec0f42a0d3897f19f5212c840cf63af52c71d5dffb"
+      "bytes": 17909,
+      "sha256": "b13838093287d9979f8fb29e6f4b4e9a1c56cacfc945a1e42f0d49c8fe292885"
     },
     {
       "root": "moonbit",
       "path": "include/moonbit.h",
       "output": "moonbit.h",
-      "bytes": 9955,
-      "sha256": "c713a6a0f3f5f73508099bc5678ca3c1171ea988da01fb8463cfd98469a7fd8d"
+      "bytes": 10567,
+      "sha256": "36196f493a6457c381ea4d391f289216ffb8aa44032271c62e19e238b7e0ccea"
     },
     {
       "root": "moonbit",
@@ -81,22 +81,22 @@
       "root": "moonbit",
       "path": "lib/runtime/backtrace.c",
       "output": "backtrace.c",
-      "bytes": 30967,
-      "sha256": "cefacf238ba336912a37e20cfb550dea4c76d04dbfd7d0d939e178a04dd94c1d"
+      "bytes": 28117,
+      "sha256": "8d2fa5b7a2f968fa17a121546f93d9688ddc481adcb6437eee8a6b06159e6d0d"
     },
     {
       "root": "moonbit",
       "path": "lib/runtime/env.c",
       "output": "env.c",
-      "bytes": 19449,
-      "sha256": "30b236c56b4374bdaa87af5b380de71835e511eab701e52741ab90fb9c1e8dee"
+      "bytes": 20891,
+      "sha256": "d41227b4aeae63aab116c3eda137ee1e1509d22a0c73f6a3fad9fd1c8c4e4dea"
     },
     {
       "root": "moonbit",
       "path": "lib/runtime/runtime.c",
       "output": "runtime.c",
-      "bytes": 38961,
-      "sha256": "1f4e1bc297835605be01298370f1bff7d0f8ec2a23c86371bb20db89356e2369"
+      "bytes": 57971,
+      "sha256": "be462b73946e28981ce792a0b214fef7cdd74847f89f0f86d990f677038ec693"
     },
     {
       "root": "moonbit",
@@ -124,7 +124,7 @@
       "path": "lib/libbacktrace.a",
       "output": "libbacktrace.a",
       "bytes": 281872,
-      "sha256": "a0ed98ead4be023f2840063c0e1c016fe581895c936759e68fd6e0e23dfaf9b7"
+      "sha256": "345dbd0cfcedb8c168e08e17fde41fb4ad03d94c3a359e823a38ccdc0f0a66eb"
     },
     {
       "root": "provider",
