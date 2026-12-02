@@ -58,10 +58,10 @@ fn[I, O] grow_request_authoring(
   capacity : @resources.PreparationCapacity[I, O],
   retained : Int64,
   execution : Int64,
-) -> Result[Unit, ClientRequestAuthoringIssue] {
+) -> Unit raise ClientRequestAuthoringIssue {
   if state.work is Some(work) && !state.returned {
     match @resources.return_preparation_phase_work_continuation64(work) {
-      Err(issue) => return Err(Preparation(Work(issue)))
+      Err(issue) => raise Preparation(Work(issue))
       Ok(_) => state.returned = true
     }
   }
@@ -69,36 +69,36 @@ fn[I, O] grow_request_authoring(
     @resources.reserve_working_preparation_phase(
       capacity, input, retained, execution,
     ) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(_) => ()
   }
   if state.work is Some(work) && state.returned {
     match @resources.resume_preparation_phase_work_continuation64(work) {
-      Err(issue) => return Err(Preparation(Work(issue)))
+      Err(issue) => raise Preparation(Work(issue))
       Ok(_) => state.returned = false
     }
   }
-  Ok(())
 }
 
 ///|
 fn authoring_spend(
   state : ClientRequestProgramAuthoring,
   units : Int64,
-) -> Result[Unit, ClientRequestAuthoringIssue] {
-  guard state.work is Some(work) else { return Err(Preparation(WrongPhase)) }
+) -> Unit raise ClientRequestAuthoringIssue {
+  guard state.work is Some(work) else { raise Preparation(WrongPhase) }
   guard @execution.checked_preparation_add_product(
       state.charged_work,
       units,
       1L,
     )
     is Some(total) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   state.charged_work = total
-  @resources.spend_preparation_phase_work_continuation64(work, units).map_err(issue => {
-    Preparation(Work(issue))
-  })
+  match @resources.spend_preparation_phase_work_continuation64(work, units) {
+    Err(issue) => raise Preparation(Work(issue))
+    Ok(_) => ()
+  }
 }
 
 ///|
@@ -243,13 +243,17 @@ fn[I, O] prepare_request_program_authoring_owned(
     if result is Ok(original) {
       state.inventory = Some(original)
     }
-    let charged = authoring_spend(state, known)
+    let charged = try {
+      authoring_spend(state, known)
+      None
+    } catch {
+      issue => Some(issue)
+    }
     if result is Err(issue) {
       return Err(Authoring(issue))
     }
-    match charged {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    if charged is Some(issue) {
+      return Err(issue)
     }
   }
   let inventory = state.inventory.unwrap()
@@ -262,9 +266,8 @@ fn[I, O] prepare_request_program_authoring_owned(
   }
   if state.preparation is None {
     let quote = state.collection_quote.unwrap()
-    match grow_request_authoring(input, state, capacity, quote.0, quote.1) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    grow_request_authoring(input, state, capacity, quote.0, quote.1) catch {
+      issue => return Err(issue)
     }
     // Declared original visit/path construction dimensions, not VM/CPU time.
     guard @execution.checked_preparation_add_product(0L, inventory.work, 2L)
@@ -279,9 +282,8 @@ fn[I, O] prepare_request_program_authoring_owned(
       is Some(work) else {
       return Err(Preparation(Policy))
     }
-    match authoring_spend(state, work) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    authoring_spend(state, work) catch {
+      issue => return Err(issue)
     }
     let original = match
       @publication_host.prepare_client_authoring_context(
@@ -307,9 +309,8 @@ fn[I, O] prepare_request_program_authoring_owned(
       construction.body.nodes.to_int64() +
       construction.complete.bytes.to_int64() +
       construction.complete.nodes.to_int64()
-    match authoring_spend(state, known) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    authoring_spend(state, known) catch {
+      issue => return Err(issue)
     }
   }
   let construction = state.construction.unwrap()
@@ -327,13 +328,11 @@ fn[I, O] prepare_request_program_authoring_owned(
     state.publication_quote = Some((r, e, output))
   }
   let quote = state.publication_quote.unwrap()
-  match grow_request_authoring(input, state, capacity, quote.0, quote.1) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  grow_request_authoring(input, state, capacity, quote.0, quote.1) catch {
+    issue => return Err(issue)
   }
-  match authoring_spend(state, construction.body.bytes.to_int64() * 4L) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  authoring_spend(state, construction.body.bytes.to_int64() * 4L) catch {
+    issue => return Err(issue)
   }
   match @publication_host.finish_prepared_client_authoring_context(original) {
     Err(issue) => return Err(Authoring(issue))
