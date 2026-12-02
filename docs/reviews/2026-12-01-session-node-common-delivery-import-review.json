@@ -465,6 +465,18 @@
           "sha256": "5e43fa9dc2f3a2c294eb952909a790daf3e9ff7cb15cd6a97d5c6369ed824466"
         }
       ]
+    },
+    {
+      "revision": "72b5acedaaf1ae6c2cd715e742b25fe91a7a6775",
+      "inputs": [
+        {
+          "path": "src/client_local_run/sdk_read_payload_codecs.mbt",
+          "mode": "100644",
+          "object": "a693d0302700bb8cd449e94b373cfdb40e59d634",
+          "bytes": 7210,
+          "sha256": "c1b5057a3d58d31d0468e7f5631209dade78cb6d96136c3534565506b3ef462f"
+        }
+      ]
     }
   ],
   "calls": [
