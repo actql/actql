@@ -24,6 +24,8 @@ import {
 }
 
 // Values
+pub fn client_publication_capacity_fits(Array[Int64]) -> Bool
+
 pub fn physical_manifest_admit(String, String, String, String, Int, Array[String], Array[Int64], Array[Int], Int, Int, Int64) -> Array[String]
 
 pub fn physical_representation_contracts(String, Array[Int], Int) -> Array[String]

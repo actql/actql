@@ -120,17 +120,81 @@ fn retained_sdk_read_request(
   value : Instance,
   record : StoredPublicationCommitExport,
 ) -> SDKReadRequest? {
-  guard record.state_borrow is Some(input) &&
-    record.sdk_read_request is Some((slot, request)) &&
-    physical_equal(input.slot, slot) &&
-    @buffers.filled_raw_input_available(
-      value.pool,
-      slot,
-      SDK_READ_REQUEST_LIMIT,
-    ) else {
+  guard record.sdk_read_request is Some((slot, request)) &&
+    sdk_read_request_slot(value, record, slot) else {
     return None
   }
   Some(request)
+}
+
+///|
+fn saved_sdk_read_driver(
+  value : Instance,
+  record : StoredPublicationCommitExport,
+  slot : @buffers.BufferSlot,
+) -> @local_run.LocalSavedReadPlan? {
+  guard saved_result_export_parent(value, record.publication)
+    is Some((parent, saved)) &&
+    parent.borrow is Ok(original) &&
+    physical_equal(original.slot, slot) &&
+    @buffers.buffer_source(value.pool, slot) is Some(_) &&
+    saved.planning is Some(plan) else {
+    return None
+  }
+  Some(plan)
+}
+
+///|
+fn sdk_read_request_slot(
+  value : Instance,
+  record : StoredPublicationCommitExport,
+  slot : @buffers.BufferSlot,
+) -> Bool {
+  guard record.sdk_read_request is Some((original, _)) &&
+    physical_equal(original, slot) else {
+    return false
+  }
+  if value.publications.get(record.publication) is None {
+    return saved_sdk_read_driver(value, record, slot) is Some(_)
+  }
+  record.state_borrow is Some(input) &&
+  physical_equal(input.slot, slot) &&
+  @buffers.filled_raw_input_available(value.pool, slot, SDK_READ_REQUEST_LIMIT)
+}
+
+///|
+fn sdk_first_delivery(
+  record : StoredPublicationCommitExport,
+) -> @local_run.LocalSDKReadDeliveryPreparation? {
+  match record.sdk_saved_driver {
+    Some(driver) => driver.first_delivery()
+    None => record.sdk_delivery_first
+  }
+}
+
+///|
+fn sdk_delivery_encoding(
+  record : StoredPublicationCommitExport,
+) -> @local_run.LocalSDKPayloadEncoding? {
+  match record.sdk_saved_driver {
+    Some(driver) => driver.encoding()
+    None =>
+      if record.sdk_payload_outcome is Some(Ok(encoding)) {
+        Some(encoding)
+      } else {
+        None
+      }
+  }
+}
+
+///|
+fn sdk_delivery_terminal(
+  record : StoredPublicationCommitExport,
+) -> @local_run.LocalSDKDeliveryTerminal? {
+  match record.sdk_saved_driver {
+    Some(driver) => driver.terminal()
+    None => record.sdk_payload_terminal
+  }
 }
 
 ///|

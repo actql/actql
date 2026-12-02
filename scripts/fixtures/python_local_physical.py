@@ -44,7 +44,6 @@ class PhysicalFixture:
                 ('native_cleaned', [i32], self.native_cleaned),
                 ('publisher_current', [i32], self.publisher_current),
                 ('journal_current', [i32], self.journal_refuse),
-                ('journal_begin_saved_read', [i32], self.journal_refuse),
                 ('journal_schema', [i32], self.journal_refuse)):
 
                 self.linker.define_func('actql_host', name,

@@ -135,7 +135,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: The checker could not establish a classified conclusion. Ask the checking-context owner to investigate.
 
-Independent acceptance: [Independent envelope admission and unknown-code handling; no currently executable public-input example is claimed for this fallback.](../../packages/client-wire/index.test.mjs).
+Independent acceptance: [Independent envelope admission and unknown-code handling; no currently executable public-input example is claimed for this fallback.](../../packages/client-wire/index.test.mts).
 
 ## checking_context_missing
 
@@ -435,7 +435,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: The supplied parameter input is invalid. Correct the supplied parameter map.
 
-Independent acceptance: [Independent envelope admission and unknown-code handling; no currently executable public-input example is claimed for this fallback.](../../packages/client-wire/index.test.mjs).
+Independent acceptance: [Independent envelope admission and unknown-code handling; no currently executable public-input example is claimed for this fallback.](../../packages/client-wire/index.test.mts).
 
 ## supplied_value_constraint_violation
 

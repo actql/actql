@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
 import {observeOriginalClientRequestJournalCustody} from './client-request-journal.mjs';
+import {publicationCapacityTestControl} from '../host-common/publication-contract-control.fixture.mjs';
 
 type EffectRequirements = Parameters<typeof prepareOrdinaryHostResult>[3];
 
@@ -16,9 +17,9 @@ async function fixture(effectRequirements?: EffectRequirements) {
   const journal = prepareOrdinaryHostJournal(originals);
   await journal.admitRootFormat(root);
   const native = await journal.openRequestJournal(join(root, 'requests'), {});
-  const control = Object.freeze(Object.fromEntries(['admit', 'recordTransition', 'deliveryTransition',
+  const control = Object.freeze({...Object.fromEntries(['admit', 'recordTransition', 'deliveryTransition',
     'deliverySuccessValid', 'trustedClockNotBefore', 'recordAllowsCommit', 'effectFreeCommitValid']
-    .map(name => [name, () => assert.fail(name + ' unused')])));
+    .map(name => [name, () => assert.fail(name + ' unused')])), publicationCapacityFits: publicationCapacityTestControl});
   const subject = Object.freeze({root, principalId: 'ordinary-test', control,
     storeAuthorityCid: 'sha256:' + 'a'.repeat(64)});
   const prepared = Object.freeze({});

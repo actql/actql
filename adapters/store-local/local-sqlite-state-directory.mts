@@ -27,6 +27,7 @@ export type LocalSqliteProjectSourceFiles = Readonly<{
 }>;
 type LocalSqliteProjectSourceBootstrap = LocalSqliteProjectSourceFiles & Readonly<{
   create(name: SourceFileName, body: Uint8Array): StartupFile;
+  createCurrentAccount(body: Uint8Array): StartupFile;
 }>;
 
 function fail(code: string): never {
@@ -44,7 +45,7 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
     Reflect.apply(methods[name] as NativeMethod, native, args);
   const identity = Object.freeze({device: original.device, inode: original.inode});
   let root: unknown, state: unknown, source: unknown, closing = false, closeFailed = false;
-  let file: unknown, results: unknown, lending = false;
+  let file: unknown, results: unknown, account: unknown, lending = false;
   let closeFailure: unknown, closeOutcome: CloseOutcome;
 
   const closeOne = (handle: unknown) => {
@@ -63,7 +64,7 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
     if (lending) fail('LocalSqliteStateDirectoryScopeActive');
     closing = true;
     if (closeFailed) throw closeFailure;
-    if (file !== undefined || source !== undefined || results !== undefined) fail('LocalSqliteStateDirectoryCloseUnknown');
+    if (file !== undefined || source !== undefined || results !== undefined || account !== undefined) fail('LocalSqliteStateDirectoryCloseUnknown');
     if (state !== undefined) {closeOne(state); state = undefined;}
     if (root !== undefined) {closeOne(root); root = undefined;}
     return true;
@@ -78,7 +79,7 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
       {kind: 'first-project-source'; use(files: LocalSqliteProjectSourceBootstrap): Data},
   ): Data {
     assertCurrent();
-    if (lending || file !== undefined || source !== undefined || results !== undefined || closeFailed) fail('LocalSqliteStateDirectoryScopeActive');
+    if (lending || file !== undefined || source !== undefined || results !== undefined || account !== undefined || closeFailed) fail('LocalSqliteStateDirectoryScopeActive');
     const operations = ['openFileDirectory', 'openRootFile', 'fileRootStat', 'fileRootRead',
       'openRootFileWriter', 'openStateSourceFileWriter', 'fileRootWrite', 'fileRootPublish',
       'createPayloadArea', 'syncPayloadArea'] as const;
@@ -94,7 +95,8 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
       if (!active || closeFailed) fail('LocalSqliteStateDirectoryScopeUnavailable');
       assertCurrent();
       if ((source !== undefined && call('fileRootCurrent', source) !== undefined) ||
-          (results !== undefined && call('fileRootCurrent', results) !== undefined)) {
+          (results !== undefined && call('fileRootCurrent', results) !== undefined) ||
+          (account !== undefined && call('fileRootCurrent', account) !== undefined)) {
         fail('LocalFileOriginalChanged');
       }
     };
@@ -211,6 +213,15 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
       });
       if (selected.kind === 'project-source') return selected.use(original);
       return selected.use(Object.freeze({...original,
+        createCurrentAccount(body: Uint8Array) {
+          current();
+          if (account !== undefined) return fail('LocalSqliteStateFileUnavailable');
+          account = perform('createPayloadArea', root, 'account');
+          if (account === undefined || perform('syncPayloadArea', account) !== undefined)
+            return fail('LocalSqliteStateFileUnavailable');
+          return create(maximum => perform('openStateSourceFileWriter', account, '.account-' + randomUUID(),
+            'account.json', maximum, state), body);
+        },
         create(name: SourceFileName, body: Uint8Array) {
           if (!localSqliteProjectSourceFileNames.includes(name)) return fail('LocalSqliteStateFileUnavailable');
           return create(maximum => perform('openStateSourceFileWriter', source, '.source-' + randomUUID(), name,
@@ -219,6 +230,7 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
       }));
     }
     function closeChildren() {
+      if (account !== undefined) {closeOne(account); account = undefined;}
       if (results !== undefined) {closeOne(results); results = undefined;}
       if (source !== undefined) {closeOne(source); source = undefined;}
     }

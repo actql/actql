@@ -1,5 +1,6 @@
 """Original Core delivery CAS to physical SQLite; not a Read/Run Owner."""
 from collections.abc import Callable
+from contextlib import nullcontext as _nullcontext
 from typing import TypeVar
 
 from ._local_core import _Input, _Output, _Workspace, LocalCoreError
@@ -423,10 +424,14 @@ class OriginalSDKDeliveryStore:
                                 take()
                             lend(reader, prepare)
 
-                        return observation._store.compare_exchange_projected_inspected(
-                            count, project, observation._originals, (), inspect=inspect,
-                            current=binding._current_observer, before_commit=before_commit,
-                            _sdk_delivery_prewrite=True, _sdk_terminal_precommit=True)
+                        store = observation._store
+                        predecessor = (fact is not None and store._ordinary
+                                       and binding._returned_publication_reader > 0)
+                        with store._observe_sqlite_write() if predecessor else _nullcontext():
+                            return store.compare_exchange_projected_inspected(
+                                count, project, observation._originals, (), inspect=inspect,
+                                current=binding._current_observer, before_commit=before_commit,
+                                _sdk_delivery_prewrite=True, _sdk_terminal_precommit=True)
 
                     generations = binding.with_publication_write(
                         apply, _lend_journal_facts=observation._saved_current is not None)
@@ -464,7 +469,7 @@ class OriginalSDKDeliveryStore:
                 return False
             return self._close_payload_output(request.ticket)
 
-    def persist(self, request: _Input, original_run: int) -> tuple[int, ...]:
+    def persist(self, request: _Input, original_run: int, *, observed_at_ms: int = 0) -> tuple[int, ...]:
         with self._core._lock:
             self._nominal()
             self._core._owned_input(request)
@@ -566,15 +571,20 @@ class OriginalSDKDeliveryStore:
                                 precommit_frame = require_frame
                                 try:
                                     observation._projection.project_sdk_read_delivery_storage(
-                                        request, original_run, transfer, require_frame=require_frame)
+                                        request, original_run, transfer, require_frame=require_frame,
+                                        observed_at_ms=observed_at_ms)
                                 finally:
                                     precommit_frame = None
                             lend(reader, prepare)
 
-                        return observation._store.compare_exchange_projected_inspected(
-                            7, project, observation._originals, (), inspect=inspect,
-                            current=binding._current_observer, before_commit=before_commit,
-                            _sdk_delivery_prewrite=True, _sdk_first_evidence=True)
+                        store = observation._store
+                        predecessor = (saved_fact is not None and store._ordinary
+                                       and binding._returned_publication_reader > 0)
+                        with store._observe_sqlite_write() if predecessor else _nullcontext():
+                            return store.compare_exchange_projected_inspected(
+                                7, project, observation._originals, (), inspect=inspect,
+                                current=binding._current_observer, before_commit=before_commit,
+                                _sdk_delivery_prewrite=True, _sdk_first_evidence=True)
 
                     try:
                         generations = binding.with_publication_write(apply, _lend_journal_facts=saved_fact is not None)

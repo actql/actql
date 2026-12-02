@@ -143,8 +143,34 @@ fn[T] with_sdk_original_journal_read(
 }
 
 ///|
-// One closed delivery read. The Host refuses effects until this export exits.
-fn physical_journal_begin_saved_read(ticket : Int) -> Int = "actql_host" "journal_begin_saved_read"
+// The closed Saved scope can also lend DATA for the old generation of its
+// Publication writer. This does not enter a Publication Read or ACK a write.
+fn physical_saved_journal_scope(
+  scope : StoredHostCurrent,
+  lend_predecessor : Bool,
+) -> (Int64, InstalledJournalRead?) {
+  let packet : FixedArray[Byte] = FixedArray::make(48, 0)
+  let status = physical_journal_read_scope(scope.physical, 3, packet)
+  if status != 1L || !lend_predecessor {
+    return (status, None)
+  }
+  let wire = packet.unsafe_reinterpret_as_bytes()
+  let serial = reader_evidence_word(wire, 0).reinterpret_as_int64()
+  if serial <= 0L {
+    return (status, None)
+  }
+  let predecessor = sdk_live_run_read_mark(
+    scope,
+    serial,
+    reader_evidence_word(wire, 8),
+    reader_evidence_word(wire, 16),
+    reader_evidence_word(wire, 24).reinterpret_as_int64(),
+    reader_evidence_word(wire, 32).reinterpret_as_int64(),
+    reader_evidence_word(wire, 40).reinterpret_as_int64(),
+    publication=true,
+  ).map(pair => (serial, pair.0, pair.1))
+  (status, predecessor)
+}
 
 ///|
 fn physical_journal_saved_reader_status(ticket : Int) -> Int64 {

@@ -1,12 +1,18 @@
 ///|
-/// Synchronous framing and sink-progress calls for the selected payload. The
+/// Framing, funded encoding, and sink-progress calls for the selected payload. The
 /// Host must call the sink with a separate buffer and report its actual return.
 #export_name("clientNodeValuesSdkPayloadSteps")
 pub fn client_node_values_sdk_payload_steps(
   payload : @client_local_run.LocalNodeValuesSDKPayload,
 ) -> (
   () -> Result[Unit, @client_local_run.LocalSDKPayloadEncodingIssue],
-  (Bytes, Bool) -> Result[Bytes, @client_local_run.LocalSDKPayloadEncodingIssue],
+  (Bytes, Bool) -> Result[
+    (
+      Array[String],
+      () -> Result[Bytes, @client_local_run.LocalSDKPayloadEncodingIssue],
+    ),
+    @client_local_run.LocalSDKPayloadEncodingIssue,
+  ],
   (Bool) -> Result[
     Array[Double],
     @client_local_run.LocalSDKPayloadEncodingIssue,
@@ -19,7 +25,11 @@ pub fn client_node_values_sdk_payload_steps(
   let encoding = payload.encoder()
   (
     () => encoding.prepare_input(),
-    (chunk, eof) => encoding.feed(chunk, eof),
+    (chunk, eof) => {
+      encoding
+      .stage_chunk(chunk, eof)
+      .map(original => (original.rows(), () => original.encode()))
+    },
     empty => {
       let result = if empty {
         encoding.observe_empty_output()

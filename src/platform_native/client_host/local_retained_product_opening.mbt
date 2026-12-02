@@ -155,11 +155,10 @@ fn NativeLocalRetainedProductOpening::observe_physical(
     )
     guard marker == journal &&
       source.verify_generation(source_name, source_generation) &&
-      database is Some(database) &&
-      database.size > 0L else {
+      database is Some(database) else {
       return Err(CustodyLost)
     }
-    Ok({
+    let physical : NativeLocalRetainedProductPhysical = {
       state,
       state_path,
       database,
@@ -192,7 +191,21 @@ fn NativeLocalRetainedProductOpening::observe_physical(
         configuration,
         journal,
       },
-    })
+    }
+    if database.size <= 0L {
+      if @host.client_local_retained_journal_initialization_interrupted(
+          account,
+          account_original,
+          physical.initialization_physical,
+          initialization,
+          physical.markers,
+          marker,
+        ) {
+        return Err(InterruptedInitialization)
+      }
+      return Err(CustodyLost)
+    }
+    Ok(physical)
   } catch {
     RetainedProductOpeningStop(issue) => {
       self.acquisition.original_issue = issue

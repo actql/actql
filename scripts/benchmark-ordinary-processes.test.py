@@ -831,6 +831,10 @@ def chain_failure():
         self.assertEqual(result.returncode, 0, result.stderr)
         series, = report['latency']
         self.assertTrue(report['protocol']['releasePreflight'])
+        self.assertEqual(report['protocol']['resultName'], 'answer')
+        config = json.loads((output/'0-config.json').read_bytes())
+        self.assertEqual(config['resultName'], 'answer')
+        self.assertIsNone(config['originalRun'])
         self.assertEqual(series['mode'], 'diagnostic')
         self.assertFalse(series['stoppedEarly'])
         self.assertEqual(len(series['samples']), 3)
@@ -839,6 +843,24 @@ def chain_failure():
         child = json.loads((output/'0-child.json').read_text())
         self.assertTrue(child['cleanup']['closed'])
         self.assertEqual([row['pid'] for row in series['samples']], [child['pid']] * 3)
+
+    def test_release_short_preflight_keeps_the_named_cold_seed_and_reader(self):
+        result, report, output = self.collect('python', self.python(runtime_image=True), 'cold-existing',
+            extra=['--mode','diagnostic','--load','isolated','--release-preflight'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(report['protocol']['resultName'], 'answer')
+        self.assertEqual(len(report['latency'][0]['samples']), 3)
+        self.assertFalse(report['fullAcceptance'])
+        seed = report['seed']
+        labels = ('seed', '0', '1', '2')
+        children = (seed, *report['observations'])
+        self.assertEqual(len({child['pid'] for child in children}), len(labels))
+        for position, (label, child) in enumerate(zip(labels, children, strict=True)):
+            config = json.loads((output/f'{label}-config.json').read_bytes())
+            self.assertEqual(config['resultName'], 'answer')
+            self.assertEqual(config['originalRun'], seed['originalRun'] if position else None)
+            self.assertEqual(child['originalRun'], seed['originalRun'])
+            self.assertTrue(child['cleanup']['closed'])
 
     def test_release_short_preflight_refuses_wrong_version_mode_and_operation(self):
         fixture = self.python(runtime_image=True)

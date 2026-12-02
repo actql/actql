@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, TypeVar
 import httpx
 
 from ._local_commit_projection import OriginalCommitProjection
-from ._local_core import _Input, _Output, _Workspace, _sdk_read_request_bytes
+from ._local_core import _Output, _SavedPayloadDescriptor, _Workspace
 from ._local_files import (LocalAreaAcquisitionError, LocalFileRoot,
     LocalOriginalAcquisitionError, _AllocationArea, _OriginalFileReader)
 from ._local_reader_facts import OriginalReaderFacts
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
 _T = TypeVar('_T')
 _SavedPayloadSelection = tuple[ByteFence, CapacityReservation, str, str, int, int]
+_SavedPayloadBorrow = tuple[_Output, _SavedPayloadDescriptor]
 
 
 class OriginalSavedResultRead:
@@ -47,7 +48,6 @@ class OriginalSavedResultRead:
         self._fact: OriginalReaderFacts | None = None
         self._observation: OriginalStoreReconciliation | None = None
         self._delivery: OriginalSDKDeliveryStore | None = None
-        self._request: _Input | None = None
         self._payload_selection: _SavedPayloadSelection | None = None
         self._return_deadline: int | None = None
         self._preparing = self._closing = self._closed = False
@@ -134,20 +134,26 @@ class OriginalSavedResultRead:
 
     async def _prepare_incremental_metadata(
             self, scope: object, reference: object, name: str,
-            finish: Callable[[_Output, _NamespaceReader, _Output], _T]) -> _T:
+            format: str, attempt_id: str,
+            finish: Callable[[_Output, _NamespaceReader, _SavedPayloadBorrow | None], _T],
+            *, descriptor: bool) -> _T:
         host = self._host
+        core = host._core
+        accepted: list[_T] = []
+
+        def drive(reader: _NamespaceReader, current: _Output) -> None:
+            progress, payload = core.advance_saved_read_operation(
+                source, current, descriptor=descriptor)
+            if progress == 0:
+                accepted.append(finish(source, reader, payload))
+
         async with host._operation_lock():
             self._prepare_turn(scope)
             self._ensure_physical_preparation()
-            source = host._reserve_original_result_read(reference, name)
+            operation = 'read' if descriptor else 'delivery-attempt'
+            source = host._reserve_original_result_read(reference, name, format, attempt_id, operation)
             self._source = source
-            accepted: list[_T] = []
-
-            def begin(reader: _NamespaceReader, current: _Output) -> None:
-                if host._core.begin_saved_result(source, current):
-                    accepted.append(finish(source, reader, current))
-
-            self._inspect_preparation(begin)
+            self._inspect_preparation(drive)
             if accepted:
                 return accepted[0]
 
@@ -155,10 +161,11 @@ class OriginalSavedResultRead:
             await _asyncio.sleep(0)
             async with host._operation_lock():
                 self._prepare_turn(scope)
-                if host._core.advance_saved_result(source):
-                    self._inspect_preparation(
-                        lambda reader, current: accepted.append(finish(source, reader, current)))
-                    return accepted[0]
+                progress, _ = core.advance_saved_read_operation(source, descriptor=descriptor)
+                if progress == 2:
+                    self._inspect_preparation(drive)
+                    if accepted:
+                        return accepted[0]
 
     def _inspect_preparation(
             self, consume: Callable[[_NamespaceReader, _Output], None]) -> None:
@@ -179,8 +186,15 @@ class OriginalSavedResultRead:
             raise ValueError('Original saved Result incremental preparation is unavailable')
         self._preparing = True
         try:
+            def finish(source: _Output, original: _NamespaceReader,
+                       payload: _SavedPayloadBorrow | None) -> _SavedPayloadSelection:
+                if payload is None:
+                    raise ValueError('Original Saved Read did not return its payload descriptor')
+                self._record, descriptor = payload
+                return self._prepare_payload_projection(source, original, descriptor)
+
             selection = await self._prepare_incremental_metadata(
-                scope, reference, name, self._prepare_payload_projection)
+                scope, reference, name, format, attempt_id, finish, descriptor=True)
             source = self._source
             assert source is not None
             reader = self._reader
@@ -195,7 +209,7 @@ class OriginalSavedResultRead:
                     await _asyncio.sleep(0)
             async with host._operation_lock():
                 self._prepare_turn(scope)
-                return self._finish_payload(source, selection, name, format, attempt_id)
+                return self._finish_payload(source, selection)
         finally:
             self._preparing = False
 
@@ -208,21 +222,23 @@ class OriginalSavedResultRead:
             raise ValueError('Original saved delivery lookup preparation is unavailable')
         self._preparing = True
         try:
-            def finish(source: _Output, _: _NamespaceReader, current: _Output) -> _Output:
-                host._core.finish_saved_result(source, current)
+            def finish(source: _Output, _: _NamespaceReader,
+                       payload: _SavedPayloadBorrow | None) -> _Output:
+                if payload is not None:
+                    raise ValueError('Original saved delivery lookup returned a payload')
                 return source
 
-            source = await self._prepare_incremental_metadata(scope, reference, name, finish)
+            source = await self._prepare_incremental_metadata(
+                scope, reference, name, 'jsonl', attempt_id, finish, descriptor=False)
             async with host._operation_lock():
                 self._prepare_turn(scope)
-                stream = self._lookup_response(source, name, attempt_id)
+                stream = self._lookup_response(source)
                 self._preparing = False
                 return self._finish_lookup(stream)
         finally:
             self._preparing = False
 
-    def _lookup_response(self, source: _Output, name: str,
-                         attempt_id: str) -> OriginalLocalResponseStream:
+    def _lookup_response(self, source: _Output) -> OriginalLocalResponseStream:
         # This only projects existing attempt metadata. No File Reader, grant,
         # attempt or Store write belongs to this continuation.
         host, core = self._host, self._host._core
@@ -233,12 +249,11 @@ class OriginalSavedResultRead:
             configuration.handle, cleanup=lambda: True)
         self._projection = projection
         observed_at_ms = host._original_physical_observed_at_ms()
-        request = host._fill_original_input(
-            _sdk_read_request_bytes(name, 'jsonl', attempt_id, observed_at_ms))
-        self._request = request
+        request = host._append_sources[source.ticket]
         streams: list[OriginalLocalResponseStream] = []
         self._current(lambda: projection.project_sdk_delivery_lookup(request,
-            source.handle, lambda raw: streams.append(OriginalLocalResponseStream(host, raw))))
+            source.handle, lambda raw: streams.append(OriginalLocalResponseStream(host, raw)),
+            observed_at_ms=observed_at_ms))
         if len(streams) != 1:
             raise ValueError('Incomplete original saved delivery lookup')
         return streams[0]
@@ -255,15 +270,15 @@ class OriginalSavedResultRead:
         return response
 
     def _prepare_payload_projection(self, source: _Output, reader: _NamespaceReader,
-                                    current: _Output) -> _SavedPayloadSelection:
-        selection = self._prepare_payload(source, reader, current)
+                                    descriptor: _SavedPayloadDescriptor) -> _SavedPayloadSelection:
+        selection = self._prepare_payload(source, reader, descriptor)
         self._payload_selection = selection
         if self._small_payload_workspace is not None:
             self._admit_verified_reader(selection)
         return selection
 
     def _prepare_payload(self, source: _Output, reader: _NamespaceReader,
-                         current: _Output) -> _SavedPayloadSelection:
+                         descriptor: _SavedPayloadDescriptor) -> _SavedPayloadSelection:
         host, core = self._host, self._host._core
         installation, configuration = host._active(), host._configuration
         if configuration is None or not configuration.sdk:
@@ -271,11 +286,7 @@ class OriginalSavedResultRead:
         store, results = installation._publication_store, installation._results
         if store is None or results is None:
             raise ValueError('Original saved Result physical installation is unavailable')
-        record = host._reserve(lambda: core.reserve_saved_payload_record(source,
-            cleanup=lambda: True))
-        self._record = record
         self._ensure_active()
-        descriptor = core.project_saved_payload_descriptor(record, current)
         self._return_deadline = descriptor.deadline
         self._projection = OriginalCommitProjection.from_saved_read(core, source,
             configuration.handle, cleanup=lambda: True)
@@ -339,8 +350,7 @@ class OriginalSavedResultRead:
         self._fact = fact
         fact.validate()
 
-    def _finish_payload(self, source: _Output, selection: _SavedPayloadSelection,
-                        name: str, format: str, attempt_id: str) -> httpx.Response:
+    def _finish_payload(self, source: _Output, selection: _SavedPayloadSelection) -> httpx.Response:
         host, core = self._host, self._host._core
         installation = host._active()
         store = installation._publication_store
@@ -358,10 +368,8 @@ class OriginalSavedResultRead:
             self._delivery = failure.cleanup_storage
             raise
         observed_at_ms = host._original_physical_observed_at_ms()
-        request = host._fill_original_input(
-            _sdk_read_request_bytes(name, format, attempt_id, observed_at_ms))
-        self._request = request
-        self._delivery.persist(request, source.handle)
+        request = host._append_sources[source.ticket]
+        self._delivery.persist(request, source.handle, observed_at_ms=observed_at_ms)
         try:
             payload = OriginalSDKPayloadReader(self._delivery, request, observed_at_ms, fact)
         except SDKPayloadReaderCleanupPending as failure:
@@ -420,12 +428,6 @@ class OriginalSavedResultRead:
             if not core.close_payload_record(self._record):
                 return False
             self._record = None
-        if (request := self._request) is not None:
-            if not core.close_input(request):
-                return False
-            self._request = None
-            if request in host._inputs:
-                host._inputs.remove(request)
         if self._source is not None:
             if not self._source_closed:
                 if not core.close_submission_lookup(self._source):

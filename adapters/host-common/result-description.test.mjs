@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {describeAuthorizedResult, installResultAccessAuthority,
+import {describeAuthorizedResult, installResultAccessAuthority, installResultDescription,
   installResultAccessService} from './result-access.mjs';
 import * as packaged from '../../packages/run-host-core/result-access.mjs';
 import {openResultDeliveryControl} from '../../packages/run-host-core/index.mjs';
@@ -78,11 +78,50 @@ function fixture({authorize = async () => true, admit,
     authorizeResultDescription: authorize,
     admitResultDescription: admit ?? (async () => admission),
   });
-  return {calls, store, service: api.installResultAccessService({store, control, authority,
+  return {calls, store, control, authority, now, service: api.installResultAccessService({store, control, authority,
     now, createDigest() {},
     limits: {maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64},
     frameLimits: {maxRowBytes: 1024, maxDepth: 64, maxFrameBytes: 4096}})};
 }
+
+test('description uses the same selected evidence for grant consumption and response confirmation', async () => {
+  const order = [];
+  const {control, authority, now} = fixture({authorize(facts) {
+    order.push(facts.stage);
+    return true;
+  }});
+  const original = Object.freeze({index: {}, manifest: {}, retention: {},
+    evidence: {bindings: [], definition: {}, schemaWire: '{}'}});
+  let readRequest, current = true, consumeFailure;
+  const describe = installResultDescription({authority, control, now,
+    limits: {maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64},
+    sampleClock(clock) {assert.equal(clock, cid('5')); order.push('clock'); return now();},
+    store: {
+      read(request) {readRequest = request; order.push('select'); return original;},
+      consume(selected, grant, request) {
+        assert.strictEqual(selected, original);
+        assert.strictEqual(request, readRequest);
+        assert.equal(grant.wire, 'manifest grant');
+        order.push('consume');
+        if (consumeFailure !== undefined) throw consumeFailure;
+      },
+      current(selected, request) {
+        assert.strictEqual(selected, original);
+        assert.strictEqual(request, readRequest);
+        order.push('confirm');
+        return current;
+      },
+    },
+  });
+  assert.deepEqual(await describe(request()), {ref: key, ...projected});
+  assert.deepEqual(order.splice(0), ['request', 'select', 'clock', 'read', 'consume', 'response', 'confirm']);
+  current = false;
+  await assert.rejects(describe(request()), {code: 'ResultDescriptionUnavailable'});
+  assert.deepEqual(order.splice(0), ['request', 'select', 'clock', 'read', 'consume', 'response', 'confirm']);
+  consumeFailure = new Error('UnconfirmedConsumption');
+  await assert.rejects(describe(request()), failure => failure === consumeFailure);
+  assert.deepEqual(order, ['request', 'select', 'clock', 'read', 'consume']);
+});
 
 test('description resolution consumes its selected publication without an Index reread', async () => {
   const {service, calls, store} = fixture({selectedPublication: true});

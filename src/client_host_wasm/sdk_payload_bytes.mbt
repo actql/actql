@@ -30,15 +30,13 @@ fn sdk_payload_access_current(
   observed_at_ms : Int64,
   current_configuration : Int,
 ) -> Result[Unit, Int] {
-  guard first.sdk_delivery_first is Some(original) else { return Err(-30) }
+  guard sdk_first_delivery(first) is Some(original) else { return Err(-30) }
   fn validate(
     context : OriginalSDKReadContext,
     read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
     saved_read : (
       @local_run.LocalSDKPayloadEncoding,
-      Int64,
-      @host.ClientJournalOriginalDataStamp,
-      Int64,
+      @local_run.LocalSDKSavedRead,
     )?,
   ) -> Result[Unit, Int] {
     guard retained_sdk_read_request(value, first) is Some(request) &&
@@ -69,11 +67,10 @@ fn sdk_payload_access_current(
   }
   if value.publications.get(first.publication) is None &&
     first.sdk_payload_record is Some((payload_handle, _, _)) {
-    if first.sdk_payload_outcome is Some(Ok(encoding)) &&
+    if sdk_delivery_encoding(first) is Some(encoding) &&
       value.run_configurations.get(current_configuration) is Some(current) &&
-      configuration_host_current(value, current)
-      is Some({ installed_read: Some((reader, stamp, returned)), .. }) &&
-      encoding.matches_saved_read(reader, stamp, returned) {
+      saved_sdk_delivery_read(value, current) is Some(read) &&
+      encoding.matches_saved_read(read) {
       let context = match
         saved_sdk_read_context(
           value,
@@ -89,7 +86,7 @@ fn sdk_payload_access_current(
               value,
               parent,
               configuration,
-              saved.result_name,
+              saved.request.result_name,
             ).map(_ => true)
           }),
         ) {
@@ -104,11 +101,7 @@ fn sdk_payload_access_current(
       }
       // Both the physical continuity and the encoder's nominal first holder
       // are checked in Common. The supplier cannot silently read on this path.
-      return validate(
-        context,
-        (_, _) => Err(-41),
-        Some((encoding, reader, stamp, returned)),
-      )
+      return validate(context, (_, _) => Err(-41), Some((encoding, read)))
     }
     return with_saved_sdk_delivery_body(
       value,
@@ -118,7 +111,16 @@ fn sdk_payload_access_current(
       current_configuration,
       @local_run.sdk_read_delivery_phase_rows(original),
       TerminalDeliveryPayload,
-      (context, read) => validate(context, read, None),
+      (context, read) => {
+        let observed = if context.closed_saved_read &&
+          sdk_delivery_encoding(first) is Some(encoding) &&
+          saved_sdk_delivery_read(value, context.current) is Some(mark) {
+          Some((encoding, mark))
+        } else {
+          None
+        }
+        validate(context, read, observed)
+      },
       mode=ExactRead,
     )
   }
@@ -197,7 +199,7 @@ pub fn prepare_publication_sdk_payload_input(
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(first_handle) is Some(first) &&
-    first.sdk_payload_outcome is Some(Ok(encoding)) &&
+    sdk_delivery_encoding(first) is Some(encoding) &&
     first.projection is Some(SDKReadDeliveryStorage(_, run)) else {
     return -2
   }
@@ -235,7 +237,7 @@ pub fn produce_publication_sdk_payload_chunk(
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(output) &&
     value.commit_exports.get(first_handle) is Some(first) &&
-    first.sdk_payload_outcome is Some(Ok(encoding)) &&
+    sdk_delivery_encoding(first) is Some(encoding) &&
     first.projection is Some(SDKReadDeliveryStorage(_, run)) &&
     value.copies.get(handle) is Some((slot, physical)) &&
     physical_equal(output.slot, slot) else {
@@ -328,7 +330,7 @@ pub fn confirm_publication_sdk_payload_chunk(
     output.projection is Some(SDKPayloadChunk(first_handle, _, _)) &&
     output.sdk_payload_parent == Some(first_handle) &&
     value.commit_exports.get(first_handle) is Some(first) &&
-    first.sdk_payload_outcome is Some(Ok(encoding)) else {
+    sdk_delivery_encoding(first) is Some(encoding) else {
     return -2L
   }
   if output.sdk_payload_confirmed is Some(original) {

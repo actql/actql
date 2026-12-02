@@ -162,6 +162,12 @@ class LocalSubmissionAuthority:
         assert self._custody_fence is not None
         return self._custody_fence
 
+    def _lend_custody_fence(self, store: LocalByteStore) -> ByteFence | None:
+        """Borrow already held epoch material after the caller proves the current Read."""
+        if self._original is not self or self._store is not store:
+            raise LocalSubmissionIdentityError('Foreign Local Submission authentication custody')
+        return self._custody_fence
+
     def _model_evidence_key(self, fence: ByteFence, preimage: bytes) -> bytes:
         """Derive a domain-separated key only for the original snapshot."""
         with self._store._lock:

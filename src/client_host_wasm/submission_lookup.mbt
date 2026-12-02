@@ -43,6 +43,7 @@ priv struct SavedJournalReadPhase {
   check : () -> Result[Unit, Int]
   finish : (() -> Result[Unit, Int])?
   closed_points : Bool
+  publication_predecessor : InstalledJournalRead?
 }
 
 ///|
@@ -53,6 +54,7 @@ fn open_saved_journal_read_phase(
   permission : () -> Result[Unit, Int],
   eligible : Bool,
   grouped_points? : Bool = false,
+  lend_publication_predecessor? : Bool = false,
   retained_result? : Ref[StoredSavedResultRead?]? = None,
 ) -> Result[SavedJournalReadPhase, Int] {
   match permission() {
@@ -60,21 +62,31 @@ fn open_saved_journal_read_phase(
     Ok(_) => ()
   }
   if !eligible {
-    return Ok({ check: permission, finish: None, closed_points: false, })
+    return Ok({
+      check: permission,
+      finish: None,
+      closed_points: false,
+      publication_predecessor: None,
+    })
   }
   guard configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) else {
     return Err(-32)
   }
-  let serial = if grouped_points {
-    physical_journal_begin_saved_read(current.physical).to_int64()
+  let (serial, publication_predecessor) = if grouped_points {
+    physical_saved_journal_scope(current, lend_publication_predecessor)
   } else if current.installed_read is Some((reader, _, _)) {
-    reader
+    (reader, None)
   } else {
-    physical_journal_saved_reader(current.physical)
+    (physical_journal_saved_reader(current.physical), None)
   }
   if serial == 0L {
-    return Ok({ check: permission, finish: None, closed_points: false, })
+    return Ok({
+      check: permission,
+      finish: None,
+      closed_points: false,
+      publication_predecessor: None,
+    })
   }
   if serial < 0L {
     return Err(-41)
@@ -92,7 +104,12 @@ fn open_saved_journal_read_phase(
   if grouped_points || current.installed_read is Some(_) {
     // The actual Host guard forbids effects for the remainder of this export
     // and checks the original Reader again before returning its result.
-    return Ok({ check, finish: Some(check), closed_points: true, })
+    return Ok({
+      check,
+      finish: Some(check),
+      closed_points: true,
+      publication_predecessor,
+    })
   }
   let finish = () => {
     check().bind(_ => {
@@ -103,7 +120,12 @@ fn open_saved_journal_read_phase(
       }
     })
   }
-  Ok({ check, finish: Some(finish), closed_points: false, })
+  Ok({
+    check,
+    finish: Some(finish),
+    closed_points: false,
+    publication_predecessor: None,
+  })
 }
 
 ///|
@@ -259,34 +281,24 @@ fn read_saved_lookup_rows(
   targets : Array[(String, String, Int)],
   oversized_code : (Int) -> Int,
 ) -> Result[Array[SavedLookupRow], Int] {
-  let (keys, request, maximum) = match sdk_body_bundle_geometry(targets) {
-    Err(code) => return Err(code)
-    Ok(geometry) => geometry
+  guard @local_run.local_sdk_ordered_body_window(targets)
+    is Some((keys, request, maximum)) else {
+    return Err(-4)
   }
-  let capacity = Int::min(16384, maximum)
-  match
-    read_sdk_delivery_body_bundle(
-      physical,
-      { targets: keys, exact: [], max_response_bytes: capacity.to_int64(), },
-      request,
-      oversized_code,
-      mode=PublicationLookup,
-    ) {
-    Err(code) if code < -1048576 => {
-      let required = -1048576 - code
-      if required <= capacity || required > maximum {
-        return Err(-41)
-      }
-      read_sdk_delivery_body_bundle(
+  @local_run.read_local_sdk_saved_points(
+    keys,
+    Int::min(16384, maximum).to_int64(),
+    maximum.to_int64(),
+    batch => {
+      read_journal_physical_body_batch(
         physical,
-        { targets: keys, exact: [], max_response_bytes: required.to_int64(), },
+        batch,
         request,
         oversized_code,
         mode=PublicationLookup,
       )
-    }
-    result => result
-  }
+    },
+  ).map_err(saved_read_window_code)
 }
 
 ///|
@@ -420,13 +432,9 @@ fn observe_submission_lookup(
   // saved source. Initial inventory rows and selected revalidation rows are
   // still physically read; foreign/changed identity takes full admission.
   // Nested policies/evidence and all current/cancellation checks remain fresh.
-  let identity = record.saved_result.bind(saved => {
-    if saved.metadata is Available {
-      saved.source.map(@local_run.local_sdk_read_source_run_identity)
-    } else {
-      None
-    }
-  })
+  let identity = record.saved_result
+    .bind(saved => saved.planning.bind(plan => plan.source()))
+    .map(@local_run.local_sdk_read_source_run_identity)
   let inspect_run = (row : @host.ClientJournalPhysicalRow) => {
     if effect_read_fences is Some(fences) &&
       configuration.mock_project is Some(_) &&
@@ -466,11 +474,12 @@ fn observe_submission_lookup(
     record.kind == 10 ||
     record.kind == 11 ||
     record.kind == 12 {
-    guard @decode.closed_object(
+    let input = if saved_result_projection_kind(record.kind) {
+      saved_read_request_object(cursor)
+    } else {
+      @decode.closed_object(
         cursor,
-        if saved_result_projection_kind(record.kind) {
-          ["namespaceId", "authorityScopeCid", "runDefinitionCid", "resultName"]
-        } else if record.kind == 10 {
+        if record.kind == 10 {
           [
             "namespaceId", "authorityScopeCid", "runDefinitionCid", "cancelId", "expectedRevision",
             "attemptId",
@@ -486,8 +495,9 @@ fn observe_submission_lookup(
         } else {
           ["namespaceId", "authorityScopeCid", "runDefinitionCid"]
         },
-      )
-      is Ok(object) &&
+      ).map_err(_ => -31)
+    }
+    guard input is Ok(object) &&
       required_text(object, "namespaceId") is Some(run_namespace) &&
       required_text(object, "authorityScopeCid") is Some(scope) &&
       required_text(object, "runDefinitionCid") is Some(definition) else {
@@ -912,8 +922,8 @@ fn produce_submission_lookup(
   if (record.kind == 7 || record.kind == 8) && configuration.sdk is None {
     return -32
   }
-  if record.kind == INCREMENTAL_SAVED_RESULT_KIND && !record.produced {
-    return produce_incremental_saved_result(value, record, configuration)
+  if record.kind == INCREMENTAL_SAVED_RESULT_KIND {
+    return -32
   }
   match submission_lookup_current(value, record, configuration) {
     Ok(_) => ()
