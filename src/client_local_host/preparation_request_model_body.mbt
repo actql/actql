@@ -71,15 +71,19 @@ pub fn[I] prepare_request_model_compilation(
   @publication_host.ClientTaskCompilation,
   ClientRequestProgramPlanIssue,
 ] {
-  prepare_request_model_compilation_owned(
-    owner,
-    input,
-    graph,
-    contracts,
-    manifests,
-    compilation_limits,
-    reserve_invocation_metadata=true,
-  )
+  Ok(
+    prepare_request_model_compilation_owned(
+      owner,
+      input,
+      graph,
+      contracts,
+      manifests,
+      compilation_limits,
+      reserve_invocation_metadata=true,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -91,10 +95,7 @@ fn[I] prepare_request_model_compilation_owned(
   manifests : @publication_host.ClientCompilationManifests,
   compilation_limits : @publication_host.ClientPureCompilationLimits,
   reserve_invocation_metadata~ : Bool,
-) -> Result[
-  @publication_host.ClientTaskCompilation,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
   guard owner.phase == ModelPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -105,7 +106,7 @@ fn[I] prepare_request_model_compilation_owned(
     !owner.program_body_attempted &&
     owner.program_artifact_work is None &&
     owner.program_artifact_work_issue is None else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   if !installed_managed_run_shape_supported(prepared, true) {
     // A selected component must come from this SAME Request's backed Graph
@@ -123,7 +124,7 @@ fn[I] prepare_request_model_compilation_owned(
         true,
         model=Some(graph),
       ) else {
-      return Err(Installed(Unsupported))
+      raise Installed(Unsupported)
     }
   }
   match owner.program_domain_compilation_inputs {
@@ -132,7 +133,7 @@ fn[I] prepare_request_model_compilation_owned(
         old_limits == compilation_limits &&
         physical_equal(old_contracts, contracts) &&
         physical_equal(original, graph) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       owner.program_domain_compilation_inputs = Some(
         RequestModelCompilation(manifests, compilation_limits, contracts, graph),
@@ -143,15 +144,15 @@ fn[I] prepare_request_model_compilation_owned(
         old_manifests,
         old_limits,
         old_contracts,
-        component
-      )
+        component,
+      ),
     ) => {
       guard physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
         physical_equal(old_contracts, contracts) &&
         graph.serialization is Some(original) &&
         physical_equal(original, component) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       owner.program_domain_compilation_inputs = Some(
         RequestModelCompilation(manifests, compilation_limits, contracts, graph),
@@ -162,24 +163,27 @@ fn[I] prepare_request_model_compilation_owned(
         old_manifests,
         old_limits,
         old_contracts,
-        old_model
-      )
+        old_model,
+      ),
     ) => {
       guard physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
         physical_equal(old_contracts, contracts) &&
         physical_equal(old_model, graph) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
-    Some(_) => return Err(Preparation(ForeignOriginal))
+    Some(_) => raise Preparation(ForeignOriginal)
     None =>
       owner.program_domain_compilation_inputs = Some(
         RequestModelCompilation(manifests, compilation_limits, contracts, graph),
       )
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[
+    @publication_host.ClientTaskCompilation,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       match
         @publication_host.bind_prepared_client_compiler_contracts(
@@ -217,6 +221,10 @@ fn[I] prepare_request_model_compilation_owned(
       }
     },
   )
+  match result {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }
 
 ///|
@@ -236,15 +244,19 @@ pub fn[I] prepare_request_models_compilation(
   @publication_host.ClientTaskCompilation,
   ClientRequestProgramPlanIssue,
 ] {
-  prepare_request_models_compilation_owned(
-    owner,
-    input,
-    selected,
-    contracts,
-    manifests,
-    compilation_limits,
-    reserve_invocation_metadata=true,
-  )
+  Ok(
+    prepare_request_models_compilation_owned(
+      owner,
+      input,
+      selected,
+      contracts,
+      manifests,
+      compilation_limits,
+      reserve_invocation_metadata=true,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -256,10 +268,7 @@ fn[I] prepare_request_models_compilation_owned(
   manifests : @publication_host.ClientCompilationManifests,
   compilation_limits : @publication_host.ClientPureCompilationLimits,
   reserve_invocation_metadata~ : Bool,
-) -> Result[
-  @publication_host.ClientTaskCompilation,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
   guard owner.phase == ModelPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -269,11 +278,11 @@ fn[I] prepare_request_models_compilation_owned(
     !owner.program_body_attempted &&
     owner.program_artifact_work is None &&
     owner.program_artifact_work_issue is None else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let graphs = match owner.program_domain_compilation_inputs {
     Some(
-      RequestModelGraphs(old_manifests, old_limits, old_contracts, originals)
+      RequestModelGraphs(old_manifests, old_limits, old_contracts, originals),
     ) => {
       guard physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
@@ -283,7 +292,7 @@ fn[I] prepare_request_models_compilation_owned(
         occurrences.length() > 1 &&
         originals.length() == occurrences.length() &&
         selected.length() == originals.length() else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       for index, graph in originals {
         if !physical_equal(graph, selected[index]) ||
@@ -292,18 +301,21 @@ fn[I] prepare_request_models_compilation_owned(
             occurrences[index],
             graph,
           ) {
-          return Err(Preparation(ForeignOriginal))
+          raise Preparation(ForeignOriginal)
         }
       }
       originals
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   owner.program_domain_compilation_inputs = Some(
     RequestModelsCompilation(manifests, compilation_limits, contracts, graphs),
   )
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[
+    @publication_host.ClientTaskCompilation,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       match
         @publication_host.bind_prepared_client_compiler_contracts(
@@ -341,6 +353,10 @@ fn[I] prepare_request_models_compilation_owned(
       }
     },
   )
+  match result {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }
 
 ///|
@@ -365,7 +381,7 @@ pub fn[I] prepare_request_portable_model_artifact(
       is Some(RequestModelCompilation(_, _, _, _)) else {
       return Err(Preparation(ForeignOriginal))
     }
-    prepare_request_model_compilation_owned(
+    let _ = prepare_request_model_compilation_owned(
       owner,
       input,
       graphs[0],
@@ -373,9 +389,12 @@ pub fn[I] prepare_request_portable_model_artifact(
       manifests,
       compilation_limits,
       reserve_invocation_metadata=false,
-    ).map(_ => ())
+    ) catch {
+      issue => return Err(issue)
+    }
+    Ok(())
   } else {
-    prepare_request_models_compilation_owned(
+    let _ = prepare_request_models_compilation_owned(
       owner,
       input,
       graphs,
@@ -383,7 +402,10 @@ pub fn[I] prepare_request_portable_model_artifact(
       manifests,
       compilation_limits,
       reserve_invocation_metadata=false,
-    ).map(_ => ())
+    ) catch {
+      issue => return Err(issue)
+    }
+    Ok(())
   }
 }
 
