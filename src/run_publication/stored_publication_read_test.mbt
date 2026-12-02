@@ -373,7 +373,9 @@ test "funded stored capture reads only the indexed original within remaining byt
     let outcome = stored_publication_test_load(
       fixture,
       cid => {
-        assert_true(cid != capture_cid)
+        guard cid != capture_cid else {
+          abort("ordinary read copied the indexed Capture")
+        }
         if capture_calls != 0 {
           ordinary_calls_after_capture += 1
         }
@@ -385,9 +387,11 @@ test "funded stored capture reads only the indexed original within remaining byt
       max_total_bytes~,
       read_captured_run=Some((cid, remaining) => {
         capture_calls += 1
-        assert_eq(cid, capture_cid)
-        assert_eq(remaining, max_total_bytes - consumed)
-        assert_true(remaining >= capture_body.length())
+        guard cid == capture_cid &&
+          remaining == max_total_bytes - consumed &&
+          remaining >= capture_body.length() else {
+          abort("expected the indexed Capture and remaining graph extent")
+        }
         match mode {
           0 => Ok(Some(capture_body))
           1 => Err(77)
@@ -438,7 +442,9 @@ test "separately bounded stored Capture requires construction funding after its 
     let outcome = stored_publication_test_load(
       fixture,
       cid => {
-        assert_true(cid != capture_cid)
+        guard cid != capture_cid else {
+          abort("ordinary read copied the indexed Capture")
+        }
         if capture_reads != 0 {
           later_reads += 1
         }
@@ -446,8 +452,9 @@ test "separately bounded stored Capture requires construction funding after its 
       },
       () => if current { Ok(()) } else { Err(79) },
       read_captured_run=Some((cid, limit) => {
-        assert_eq(cid, capture_cid)
-        assert_eq(limit, extent)
+        guard cid == capture_cid && limit == extent else {
+          abort("expected the indexed Capture and its separate extent")
+        }
         capture_reads += 1
         if mode == 3 {
           current = false
@@ -458,10 +465,14 @@ test "separately bounded stored Capture requires construction funding after its 
         (
           extent,
           inventory => {
-            assert_true(current)
-            assert_eq(capture_reads, 1)
-            assert_true(inventory.record_headers > 0L)
-            assert_true(inventory.owned_wire_bytes >= body.length().to_int64())
+            guard current &&
+              capture_reads == 1 &&
+              inventory.record_headers > 0L &&
+              inventory.owned_wire_bytes >= body.length().to_int64() else {
+              abort(
+                "expected the funded constructor for the same current Capture",
+              )
+            }
             construction_calls += 1
             mode != 1
           },
