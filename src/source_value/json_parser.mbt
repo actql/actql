@@ -75,7 +75,7 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
               issue: DuplicateKey(text),
               source_path: self.source_path,
               location: Source(span),
-              path: Some(self.path.copy()),
+              path: Some(FixedArray::from_array(self.path)),
             })
           }
         }

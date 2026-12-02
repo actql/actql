@@ -28,32 +28,32 @@ pub fn transfer_request_cid(
 #export_name("transferRequestProjection")
 pub fn transfer_request_projection(
   request : @transfer.RemoteTransferRequest,
-) -> Array[String] {
-  @transfer.request_projection(request)
+) -> FixedArray[String] {
+  FixedArray::from_array(@transfer.request_projection(request))
 }
 
 ///|
 #export_name("transferRequestJournalKey")
 pub fn transfer_request_journal_key(
   request : @transfer.RemoteTransferRequest,
-) -> Array[String] {
-  @transfer.request_journal_key(request)
+) -> FixedArray[String] {
+  FixedArray::from_array(@transfer.request_journal_key(request))
 }
 
 ///|
 #export_name("transferChunkCids")
 pub fn transfer_chunk_cids(
   request : @transfer.RemoteTransferRequest,
-) -> Array[String] {
-  @transfer.request_chunk_cids(request)
+) -> FixedArray[String] {
+  @transfer.request_chunk_cids_fixed(request)
 }
 
 ///|
 #export_name("transferChunkByteLengths")
 pub fn transfer_chunk_byte_lengths(
   request : @transfer.RemoteTransferRequest,
-) -> Array[Int64] {
-  @transfer.request_chunk_byte_lengths(request)
+) -> FixedArray[Int64] {
+  @transfer.request_chunk_byte_lengths_fixed(request)
 }
 
 ///|

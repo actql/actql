@@ -349,6 +349,23 @@ pub fn slack_channel_list_rows_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, SlackChannelListIssue] {
+  slack_channel_list_rows_wire_view(
+    page,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn slack_channel_list_rows_wire_view(
+  page : SlackChannelListPage,
+  names : ArrayView[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, SlackChannelListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }

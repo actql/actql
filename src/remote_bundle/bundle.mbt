@@ -244,6 +244,23 @@ pub fn prepare_bundle_manifest_components(
   connector_revision : String,
   strategy_revision : String,
 ) -> Result[RemoteBundleManifest, RemoteBundleIssue] {
+  prepare_bundle_manifest_components_view(
+    issuer_authority, bundle_name, revision, target_triple, components, connector_registration,
+    connector_revision, strategy_revision,
+  )
+}
+
+///|
+pub fn prepare_bundle_manifest_components_view(
+  issuer_authority : String,
+  bundle_name : String,
+  revision : String,
+  target_triple : String,
+  components : ArrayView[RemoteBundleComponent],
+  connector_registration : String,
+  connector_revision : String,
+  strategy_revision : String,
+) -> Result[RemoteBundleManifest, RemoteBundleIssue] {
   let mut primary : RemoteBundleComponent? = None
   for component in components {
     if component.role == "runtime_executable" {
@@ -258,7 +275,7 @@ pub fn prepare_bundle_manifest_components(
     target_triple,
     component_cid: executable.cid,
     component_bytes: executable.bytes,
-    components: components.copy(),
+    components: Array::makei(components.length(), index => components[index]),
     connector_registration,
     connector_revision,
     strategy_revision,
@@ -421,18 +438,36 @@ pub fn admit_bundle_manifest_json(
 pub fn bundle_manifest_projection(
   value : RemoteBundleManifest,
 ) -> Array[String] {
-  [
-    value.runtime_bundle_cid,
-    value.issuer_authority,
-    value.bundle_name,
-    value.revision,
-    value.target_triple,
-    value.component_cid,
-    value.component_bytes.to_string(),
-    value.connector_registration,
-    value.connector_revision,
-    value.strategy_revision,
-  ]
+  project_bundle_manifest(value, Array::makei)
+}
+
+///|
+pub fn bundle_manifest_projection_fixed(
+  value : RemoteBundleManifest,
+) -> FixedArray[String] {
+  project_bundle_manifest(value, FixedArray::makei)
+}
+
+///|
+fn[Projection] project_bundle_manifest(
+  value : RemoteBundleManifest,
+  collect : (Int32, (Int32) -> String) -> Projection,
+) -> Projection {
+  collect(10, index => {
+    match index {
+      0 => value.runtime_bundle_cid
+      1 => value.issuer_authority
+      2 => value.bundle_name
+      3 => value.revision
+      4 => value.target_triple
+      5 => value.component_cid
+      6 => value.component_bytes.to_string()
+      7 => value.connector_registration
+      8 => value.connector_revision
+      9 => value.strategy_revision
+      _ => panic()
+    }
+  })
 }
 
 ///|
@@ -457,7 +492,22 @@ pub fn bundle_manifest_component_count(value : RemoteBundleManifest) -> Int32 {
 pub fn bundle_component_projection(
   value : RemoteBundleComponent,
 ) -> Array[String] {
-  [value.role, value.cid, value.bytes.to_string()]
+  project_bundle_component(value, (role, cid, bytes) => [role, cid, bytes])
+}
+
+///|
+pub fn bundle_component_projection_fixed(
+  value : RemoteBundleComponent,
+) -> FixedArray[String] {
+  project_bundle_component(value, (role, cid, bytes) => [role, cid, bytes])
+}
+
+///|
+fn[Projection] project_bundle_component(
+  value : RemoteBundleComponent,
+  collect : (String, String, String) -> Projection,
+) -> Projection {
+  collect(value.role, value.cid, value.bytes.to_string())
 }
 
 ///|
@@ -465,6 +515,15 @@ pub fn bundle_manifest_components_projection(
   value : RemoteBundleManifest,
 ) -> Array[Array[String]] {
   value.components.map(bundle_component_projection)
+}
+
+///|
+pub fn bundle_manifest_components_projection_fixed(
+  value : RemoteBundleManifest,
+) -> FixedArray[FixedArray[String]] {
+  FixedArray::makei(value.components.length(), index => {
+    bundle_component_projection_fixed(value.components[index])
+  })
 }
 
 ///|
@@ -807,17 +866,52 @@ pub fn commit_bundle_activation(
 pub fn bundle_transition_projection(
   value : RemoteBundleTransition,
 ) -> (Array[String], Array[String]) {
+  project_bundle_transition(value, (revision, phase, owners) => {
+    [revision, phase, owners]
+  })
+}
+
+///|
+pub fn bundle_transition_projection_fixed(
+  value : RemoteBundleTransition,
+) -> (FixedArray[String], FixedArray[String]) {
+  project_bundle_transition(value, (revision, phase, owners) => {
+    [revision, phase, owners]
+  })
+}
+
+///|
+fn[State] project_bundle_transition(
+  value : RemoteBundleTransition,
+  collect : (String, String, String) -> State,
+) -> (State, State) {
   (
-    [
-      value.before_revision.to_string(),
-      phase_code(value.before_phase).to_string(),
-      value.before_owners.to_string(),
-    ],
-    [
-      value.after_revision.to_string(),
-      phase_code(value.after_phase).to_string(),
-      value.after_owners.to_string(),
-    ],
+    project_bundle_state(
+      value.before_revision,
+      value.before_phase,
+      value.before_owners,
+      collect,
+    ),
+    project_bundle_state(
+      value.after_revision,
+      value.after_phase,
+      value.after_owners,
+      collect,
+    ),
+  )
+}
+
+///|
+fn[State] project_bundle_state(
+  revision : Int32,
+  phase : RemoteBundlePhase,
+  owners : Int32,
+  collect : (String, String, String) -> State,
+) -> State {
+  collect(
+    revision.to_string(),
+    phase_code(phase).to_string(),
+    owners.to_string(),
   )
 }
 
@@ -853,11 +947,22 @@ pub fn commit_bundle_transition(
 
 ///|
 pub fn bundle_record_projection(value : RemoteBundleRecord) -> Array[String] {
-  [
-    value.record_revision.to_string(),
-    phase_code(value.phase).to_string(),
-    value.owners.to_string(),
-  ]
+  project_bundle_state(value.record_revision, value.phase, value.owners, (
+    revision,
+    phase,
+    owners,
+  ) => [revision, phase, owners])
+}
+
+///|
+pub fn bundle_record_projection_fixed(
+  value : RemoteBundleRecord,
+) -> FixedArray[String] {
+  project_bundle_state(value.record_revision, value.phase, value.owners, (
+    revision,
+    phase,
+    owners,
+  ) => [revision, phase, owners])
 }
 
 ///|

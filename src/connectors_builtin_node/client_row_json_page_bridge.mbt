@@ -295,7 +295,7 @@ pub fn client_program_row_source_get_read_author_limits(
   query_units : Int32,
   header_name_bytes : Int32,
   header_value_bytes : Int32,
-) -> Array[Int32]? {
+) -> FixedArray[Int32]? {
   if query_pairs < 0 ||
     query_units < 1 ||
     header_name_bytes < 1 ||

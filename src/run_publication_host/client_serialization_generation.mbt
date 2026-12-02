@@ -313,6 +313,41 @@ pub fn client_serialization_generation_recovery_bindings(
   run : ClientCompiledRun,
   store_authority_cid : String,
 ) -> Array[(String, String, String, String)]? {
+  client_serialization_generation_recovery_bindings_with(
+    generation, run, store_authority_cid,
+    (input, evidence, generation) => {
+      let bindings : Array[(String, String, String, String)] = [input, evidence, generation]
+      bindings
+    },
+  )
+}
+
+///|
+pub fn client_serialization_generation_recovery_bindings_fixed(
+  generation : ClientSerializationGeneration,
+  run : ClientCompiledRun,
+  store_authority_cid : String,
+) -> FixedArray[(String, String, String, String)]? {
+  client_serialization_generation_recovery_bindings_with(
+    generation, run, store_authority_cid,
+    (input, evidence, generation) => {
+      let bindings : FixedArray[(String, String, String, String)] = [input, evidence, generation]
+      bindings
+    },
+  )
+}
+
+///|
+fn[Bindings] client_serialization_generation_recovery_bindings_with(
+  generation : ClientSerializationGeneration,
+  run : ClientCompiledRun,
+  store_authority_cid : String,
+  select : (
+    (String, String, String, String),
+    (String, String, String, String),
+    (String, String, String, String),
+  ) -> Bindings,
+) -> Bindings? {
   guard client_serialization_generation_available_for(generation, run) &&
     @publication.bound_content_generation_value(generation.evidence)
     is Some(evidence) &&
@@ -325,30 +360,37 @@ pub fn client_serialization_generation_recovery_bindings(
     store == store_authority_cid else {
     return None
   }
-  let output = []
-  for
-    (name, value) in [
-      ("content_input_artifact", input),
-      ("content_evidence", derivation),
-      ("content_generation", evidence),
-    ] {
-    guard @publication.content_generation_private_holding_cid(
-        generation.definition,
-        store_authority_cid,
-        node_id,
-        name,
-      )
-      is Some(holding_cid) else {
-      return None
-    }
-    output.push(
-      (
-        name,
-        @publication.run_evidence_value_identity(value),
-        @publication.run_evidence_value_json(value),
-        holding_cid,
-      ),
-    )
+  guard client_serialization_recovery_binding(
+      generation.definition, store_authority_cid, node_id, "content_input_artifact", input,
+    ) is Some(input_binding) &&
+    client_serialization_recovery_binding(
+      generation.definition, store_authority_cid, node_id, "content_evidence", derivation,
+    ) is Some(evidence_binding) &&
+    client_serialization_recovery_binding(
+      generation.definition, store_authority_cid, node_id, "content_generation", evidence,
+    ) is Some(generation_binding) else {
+    return None
   }
-  Some(output)
+  Some(select(input_binding, evidence_binding, generation_binding))
+}
+
+///|
+fn client_serialization_recovery_binding(
+  definition : @publication.PublicationContract,
+  store_authority_cid : String,
+  node_id : String,
+  name : String,
+  value : @publication.RunEvidenceValue,
+) -> (String, String, String, String)? {
+  guard @publication.content_generation_private_holding_cid(
+      definition, store_authority_cid, node_id, name,
+    ) is Some(holding_cid) else {
+    return None
+  }
+  Some((
+    name,
+    @publication.run_evidence_value_identity(value),
+    @publication.run_evidence_value_json(value),
+    holding_cid,
+  ))
 }

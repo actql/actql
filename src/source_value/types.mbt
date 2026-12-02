@@ -109,7 +109,7 @@ pub(all) struct ParseError {
   issue : ParseIssue
   source_path : String
   location : ParseLocation
-  path : Array[PathSegment]?
+  path : FixedArray[PathSegment]?
 }
 
 ///|

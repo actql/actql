@@ -402,7 +402,7 @@ fn Parser::yaml_document(self : Parser) -> Node raise ParseAbort {
               issue: DuplicateKey(key),
               source_path: self.source_path,
               location: Source(key_span),
-              path: Some(self.path.copy()),
+              path: Some(FixedArray::from_array(self.path)),
             })
           }
         _ => ()

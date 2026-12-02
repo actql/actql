@@ -271,11 +271,11 @@ pub fn compute_resident_commit(
 #export_name("computeResidentCleanupSql")
 pub fn compute_resident_cleanup_sql(
   run : ComputeNodeRun,
-) -> Array[String] raise NodeHostFailure {
+) -> FixedArray[String] raise NodeHostFailure {
   guard run.strategy is Some((graph, _, task_handle)) else {
     raise InvalidCommand
   }
-  match @duckdb_driver.captured_duckdb_cleanup_sql(graph, task_handle) {
+  match @duckdb_driver.captured_duckdb_cleanup_sql_fixed(graph, task_handle) {
     Ok(value) => value
     Err(issue) => raise Strategy(issue)
   }

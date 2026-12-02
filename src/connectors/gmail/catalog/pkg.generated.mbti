@@ -23,6 +23,8 @@ pub fn gmail_label_list_row_count(GmailLabelListPage) -> Int32
 
 pub fn gmail_label_list_rows_wire(GmailLabelListPage, Array[String], Int32, Int32, Int32) -> Result[String, GmailLabelListIssue]
 
+pub fn gmail_label_list_rows_wire_view(GmailLabelListPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, GmailLabelListIssue]
+
 pub fn gmail_label_list_schema_wire(Int32, Int32, Int32) -> Result[String, GmailLabelListIssue]
 
 pub fn gmail_thread_column_names() -> Array[String]
@@ -52,6 +54,8 @@ pub fn gmail_thread_request_page_token(GmailThreadRequest) -> String?
 pub fn gmail_thread_request_target_id(GmailThreadRequest) -> String?
 
 pub fn gmail_thread_rows_wire(GmailThreadProjection, Array[String], Int32, Int32, Int32) -> Result[String, GmailThreadIssue]
+
+pub fn gmail_thread_rows_wire_view(GmailThreadProjection, ArrayView[String], Int32, Int32, Int32) -> Result[String, GmailThreadIssue]
 
 pub fn gmail_thread_schema_wire(Int32, Int32, Int32) -> Result[String, GmailThreadIssue]
 

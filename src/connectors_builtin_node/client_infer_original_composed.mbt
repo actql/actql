@@ -64,7 +64,7 @@ pub fn client_program_start_original_restored_composed_infer_execution(
   provider : @model.ModelProvider,
   binding : String,
   descriptor_wire : String,
-  rows : Array[String],
+  rows : FixedArray[String],
   custody_available : () -> Bool,
   saved_scope : @publication_host.ClientInferSavedCallScope,
   compiled : @publication_host.ClientCompiledRun,
@@ -77,7 +77,7 @@ pub fn client_program_start_original_restored_composed_infer_execution(
   reference_issuer : @admitted.ReferenceIssuer?,
   input_body_read : @publication_host.ClientModelReadPreparation?,
 ) -> Result[@infer_host.Execution, @infer_host.Issue] {
-  @infer_host.start_original_restored_composed(
+  @infer_host.start_original_restored_composed_rows(
     occurrence,
     graph,
     prefix,

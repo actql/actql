@@ -150,7 +150,7 @@ fn metadata(cursor : @decode.Cursor) -> Unit raise Abort {
           raise Abort(
             ParameterIssue(
               ReservedMetadataKey,
-              path=issue.path,
+              path=Array::from_fixed_array(issue.path),
               span=issue.span,
             ),
           )

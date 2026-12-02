@@ -251,7 +251,7 @@ fn combine_installed_mock_model_run_requirements(
 #export_name("clientProgramComposedInferRetainedLimits")
 pub fn client_program_composed_infer_retained_limits(
   selected : @infer_host.Limits,
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   let retained = selected.mapping.logical.max_live_value_bytes
   let execution = selected.identity.wire.max_bytes.to_int64()
   [
@@ -346,8 +346,8 @@ pub fn client_program_node_local_content_run_prepare(
 #export_name("clientProgramInstalledManagedKeyedContentRequirements")
 pub fn client_program_installed_managed_keyed_content_requirements(
   value : @client_local_host.ClientInstalledManagedKeyedPreparation,
-) -> Array[Int64] {
-  @client_local_host.installed_managed_keyed_content_requirements(value)
+) -> FixedArray[Int64] {
+  @client_local_host.installed_managed_keyed_content_requirements_fixed(value)
 }
 
 ///|

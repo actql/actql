@@ -21,8 +21,8 @@ pub fn client_program_effect_keyed_original_source_evidence_facts(
   original : @publication_host.ClientEffectKeyedOriginal,
   owner : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-) -> Result[Array[String], @publication_host.ClientEffectCommandContentIssue] {
-  @publication_host.client_effect_keyed_original_source_evidence_facts(
+) -> Result[FixedArray[String], @publication_host.ClientEffectCommandContentIssue] {
+  @publication_host.client_effect_keyed_original_source_evidence_facts_fixed(
     original, owner, request,
   )
 }

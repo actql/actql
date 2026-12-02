@@ -176,6 +176,23 @@ pub fn gmail_label_list_rows_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, GmailLabelListIssue] {
+  gmail_label_list_rows_wire_view(
+    page,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn gmail_label_list_rows_wire_view(
+  page : GmailLabelListPage,
+  names : ArrayView[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, GmailLabelListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }

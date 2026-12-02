@@ -2,7 +2,7 @@
 package "actql/actql/interface_action_probe"
 
 // Values
-pub fn action_codes() -> Array[Array[String]]
+pub fn action_codes() -> FixedArray[FixedArray[String]]
 
 pub fn holding_confirmed_close() -> Int32
 

@@ -67,6 +67,30 @@ pub fn plan_site_candidate(
   retained_bytes : Array[Int64],
   execution_bytes : Array[Int64],
 ) -> SiteCandidatePlanResult {
+  plan_site_candidate_view(
+    duration_milliseconds, startup_milliseconds, capacity_supported, accepts_site_transfer,
+    transfer_provider_available, transfer_milliseconds, transfer_required, shared_transfer,
+    source_revoked, estimate_available, transfer_bytes, retained_bytes, execution_bytes,
+  )
+}
+
+///|
+/// Plan from borrowed placement facts, including fixed arrays at JS entry.
+pub fn plan_site_candidate_view(
+  duration_milliseconds : Int64?,
+  startup_milliseconds : Int64?,
+  capacity_supported : Bool,
+  accepts_site_transfer : Bool,
+  transfer_provider_available : Bool,
+  transfer_milliseconds : Int64?,
+  transfer_required : ArrayView[Bool],
+  shared_transfer : ArrayView[Bool],
+  source_revoked : ArrayView[Bool],
+  estimate_available : ArrayView[Bool],
+  transfer_bytes : ArrayView[Int64],
+  retained_bytes : ArrayView[Int64],
+  execution_bytes : ArrayView[Int64],
+) -> SiteCandidatePlanResult {
   let length = transfer_required.length()
   if shared_transfer.length() != length ||
     source_revoked.length() != length ||
@@ -168,6 +192,16 @@ pub(all) enum ManagedCandidateFallbackResult {
 pub fn classify_managed_candidate_fallback(
   retained_input_count : Int32,
   exclusion_codes : Array[Int32],
+) -> ManagedCandidateFallbackResult {
+  classify_managed_candidate_fallback_view(
+    retained_input_count, exclusion_codes,
+  )
+}
+
+///|
+pub fn classify_managed_candidate_fallback_view(
+  retained_input_count : Int32,
+  exclusion_codes : ArrayView[Int32],
 ) -> ManagedCandidateFallbackResult {
   if retained_input_count < 0 {
     return ManagedCandidateFallbackInvalid

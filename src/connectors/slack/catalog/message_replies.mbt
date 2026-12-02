@@ -412,6 +412,23 @@ pub fn slack_message_replies_page_rows_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, SlackMessagePageIssue] {
+  slack_message_replies_page_rows_wire_view(
+    page,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn slack_message_replies_page_rows_wire_view(
+  page : SlackMessageRepliesPage,
+  names : ArrayView[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, SlackMessagePageIssue] {
   message_rows_wire(page.rows, names, max_bytes, max_nodes, max_depth)
 }
 

@@ -30,7 +30,7 @@ pub fn coordinator_issue_output_plan_poll_json(
   transfer_origin : String,
 ) -> Result[String, @remote.DispatchIssue] {
   match coordinator_accepted_site_output(durable) {
-    Ok(Some(_)) => ()
+    Ok(fields) if !fields.is_empty() => ()
     _ => return Err(@remote.InvalidJournal)
   }
   let request = @remote.durable_coordinator_dispatch_record_request(durable)
@@ -113,7 +113,7 @@ pub fn coordinator_checked_output_intent_cid(
 #export_name("coordinatorCheckedOutputPublicationFacts")
 pub fn coordinator_checked_output_publication_facts(
   checked : CoordinatorCheckedOutputPlan,
-) -> Array[String] {
+) -> FixedArray[String] {
   let request = @remote.remote_output_plan_payload_request(checked.plan)
   [
     @payload.publication_payload_request_result_definition(request),
@@ -165,8 +165,8 @@ pub fn coordinator_commit_output_intent(
 #export_name("coordinatorOutputRecordStatus")
 pub fn coordinator_output_record_status(
   record : @remote.CoordinatorOutputRecord,
-) -> Array[String] {
-  @remote.coordinator_output_record_status(record)
+) -> FixedArray[String] {
+  FixedArray::from_array(@remote.coordinator_output_record_status(record))
 }
 
 ///|
@@ -274,7 +274,7 @@ pub fn coordinator_output_transfer_request_cid(
 #export_name("coordinatorDurableOutputPublicationFacts")
 pub fn coordinator_durable_output_publication_facts(
   durable : @remote.DurableCoordinatorOutputRecord,
-) -> Array[String] {
+) -> FixedArray[String] {
   let facts = @remote.durable_coordinator_output_publication_facts(durable)
   [
     facts.store_authority_cid,

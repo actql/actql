@@ -81,11 +81,11 @@ pub fn client_captured_content_generation_storage(
   store : String,
   index : Int32,
 ) -> Result[
-  (String, String, String, Int64, Array[(String, String, String, String)]),
+  (String, String, String, Int64, FixedArray[(String, String, String, String)]),
   String,
 ] {
   match
-    @publication.captured_content_generation_storage(
+    @publication.captured_content_generation_storage_fixed(
       captured, definition, store, index,
     ) {
     Some(value) => Ok(value)
@@ -572,8 +572,8 @@ pub fn client_program_prepare_request_keyed_content_plan(
 #export_name("clientProgramPreparedInstalledSerializationPrefixRequirements")
 pub fn client_program_prepared_installed_serialization_prefix_requirements(
   selected : @client_local_host.ClientInstalledManagedSerializationPreparation,
-) -> Array[Int64] {
-  @client_local_host.prepared_installed_managed_serialization_prefix_requirements(
+) -> FixedArray[Int64] {
+  @client_local_host.prepared_installed_managed_serialization_prefix_requirements_fixed(
     selected,
   )
 }
@@ -582,8 +582,8 @@ pub fn client_program_prepared_installed_serialization_prefix_requirements(
 #export_name("clientProgramPreparedInstalledKeyedPrefixRequirements")
 pub fn client_program_prepared_installed_keyed_prefix_requirements(
   selected : @client_local_host.ClientInstalledManagedKeyedPreparation,
-) -> Result[Array[Int64], @client_local_host.ClientInstalledManagedRunIssue] {
-  @client_local_host.prepared_installed_managed_keyed_prefix_requirements(
+) -> Result[FixedArray[Int64], @client_local_host.ClientInstalledManagedRunIssue] {
+  @client_local_host.prepared_installed_managed_keyed_prefix_requirements_fixed(
     selected,
   )
 }
@@ -1168,9 +1168,9 @@ pub fn client_program_serialization_recovery_bindings(
   generation : @publication_host.ClientSerializationGeneration,
   run : @publication_host.ClientCompiledRun,
   store_authority_cid : String,
-) -> Result[Array[(String, String, String, String)], String] {
+) -> Result[FixedArray[(String, String, String, String)], String] {
   match
-    @publication_host.client_serialization_generation_recovery_bindings(
+    @publication_host.client_serialization_generation_recovery_bindings_fixed(
       generation, run, store_authority_cid,
     ) {
     Some(bindings) => Ok(bindings)

@@ -195,7 +195,7 @@ fn[T] decoded(
       raise Stop({
         source,
         kind: Decode(e.kind),
-        path: e.path.copy(),
+        path: Array::from_fixed_array(e.path),
         span: e.span,
       })
   }

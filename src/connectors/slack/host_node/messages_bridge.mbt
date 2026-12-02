@@ -166,20 +166,24 @@ pub fn slack_message_page_row_count(page : @catalog.SlackMessagePage) -> Int32 {
 #export_name("slackMessagePageRowsWire")
 pub fn slack_message_page_rows_wire(
   page : @catalog.SlackMessagePage,
-  names : Array[String],
+  names : FixedArray[String],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, @catalog.SlackMessagePageIssue] {
-  @catalog.slack_message_page_rows_wire(
-    page, names, max_bytes, max_nodes, max_depth,
+  @catalog.slack_message_page_rows_wire_view(
+    page,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
   )
 }
 
 ///|
 #export_name("slackMessageColumnNames")
-pub fn slack_message_column_names() -> Array[String] {
-  @catalog.slack_message_column_names()
+pub fn slack_message_column_names() -> FixedArray[String] {
+  FixedArray::from_array(@catalog.slack_message_column_names())
 }
 
 ///|

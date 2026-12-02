@@ -408,6 +408,16 @@ pub fn store_use_transition_projection(
 }
 
 ///|
+pub fn store_use_transition_projection_fixed(
+  transition : RemoteTransferStoreUseTransition,
+) -> (FixedArray[String], FixedArray[String]) {
+  (
+    fixed_transition_state(transition.expected),
+    fixed_transition_state(transition.next),
+  )
+}
+
+///|
 pub fn store_use_transition_journal_key(
   transition : RemoteTransferStoreUseTransition,
 ) -> Array[String] {

@@ -1,7 +1,17 @@
 ///|
 fn issue(cursor : Cursor, kind : IssueKind) -> Issue {
   let node = cursor.tree[cursor.index]
-  at(cursor.tree, node.parent, node.edge, node.span, kind)
+  {
+    kind,
+    path: issue_path_at(
+      cursor.tree,
+      node.parent,
+      node.edge,
+      node.path_depth,
+      None,
+    ),
+    span: node.span,
+  }
 }
 
 ///|
@@ -31,6 +41,16 @@ pub fn cursor_key_span(cursor : Cursor) -> @span.Span? {
 pub fn cursor_path(cursor : Cursor) -> Array[PathSegment] {
   let node = cursor.tree[cursor.index]
   path_at(cursor.tree, node.parent, node.edge)
+}
+
+///|
+/// Return the detached path for an issue, including a final key if supplied.
+pub fn cursor_issue_path(
+  cursor : Cursor,
+  key? : String,
+) -> FixedArray[PathSegment] {
+  let node = cursor.tree[cursor.index]
+  issue_path_at(cursor.tree, node.parent, node.edge, node.path_depth, key)
 }
 
 ///|

@@ -634,7 +634,7 @@ test "errors keep original nested source spans and separate calls have fresh bud
       assert_eq(span.start_byte, 14)
       assert_eq(span.end_byte, 26)
       assert_eq(span.source_path, "value.json")
-      path.push(@source.Index(99))
+      path[0] = @source.Index(99)
     }
     _ => assert_true(false)
   }
@@ -642,7 +642,16 @@ test "errors keep original nested source spans and separate calls have fresh bud
     outcome(@value_admission.admit(c, owned(parsed("[]")), limits())),
     "accepted",
   )
-  assert_eq(outcome(@value_admission.admit(c, cursor, limits())), "InvalidDate")
+  assert_true(
+    @value_admission.admit(c, cursor, limits())
+    is Err(
+      @value_admission.ValueIssue(
+        @value_admission.InvalidDate,
+        path=[@source.Index(1)],
+        ..
+      ),
+    ),
+  )
 }
 
 ///|

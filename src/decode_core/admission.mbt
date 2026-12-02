@@ -29,6 +29,45 @@ fn path_at(
 }
 
 ///|
+fn path_segment(edge : Edge) -> PathSegment {
+  match edge {
+    Element(index) => @source.Index(index)
+    Field(key, _) => @source.Key(key)
+    Root => abort("root has no path segment")
+  }
+}
+
+///|
+/// Use the admission depth to write the error's array in source order with one
+/// ancestry walk. The optional key is the diagnostic's final segment.
+fn issue_path_at(
+  tree : Array[OwnedNode],
+  parent : Int32,
+  edge : Edge,
+  depth : Int32,
+  key : String?,
+) -> FixedArray[PathSegment] {
+  if depth == 0 {
+    return match key {
+      Some(key) => [@source.Key(key)]
+      None => []
+    }
+  }
+  let length = depth + (if key is Some(_) { 1 } else { 0 })
+  let path = FixedArray::make(length, path_segment(edge))
+  if key is Some(key) {
+    path[depth] = @source.Key(key)
+  }
+  let mut ancestor = parent
+  for index = depth - 2; index >= 0; index = index - 1 {
+    let node = tree[ancestor]
+    path[index] = path_segment(node.edge)
+    ancestor = node.parent
+  }
+  path
+}
+
+///|
 fn at(
   tree : Array[OwnedNode],
   parent : Int32,
@@ -36,7 +75,8 @@ fn at(
   span : @span.Span,
   kind : IssueKind,
 ) -> Issue {
-  { kind, path: path_at(tree, parent, edge), span, }
+  let depth = if parent < 0 { 0 } else { tree[parent].path_depth + 1 }
+  { kind, path: issue_path_at(tree, parent, edge, depth, None), span, }
 }
 
 ///|
@@ -238,7 +278,13 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
           }
         }
         let index = tree.length()
-        tree.push({ value, span: node.span, parent, edge, })
+        tree.push({
+          value,
+          span: node.span,
+          parent,
+          edge,
+          path_depth: parent_depth,
+        })
         if parent >= 0 {
           match (tree[parent].value, edge) {
             (ArrayValue(items), Element(_)) => items.push(index)

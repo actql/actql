@@ -119,8 +119,8 @@ pub fn client_calendar_events_matches_query(
 
 ///|
 #export_name("calendarEventsColumnNames")
-pub fn client_calendar_events_column_names() -> Array[String] {
-  @calendar_catalog.calendar_events_column_names()
+pub fn client_calendar_events_column_names() -> FixedArray[String] {
+  @calendar_catalog.calendar_events_column_names_fixed()
 }
 
 ///|

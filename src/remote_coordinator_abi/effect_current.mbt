@@ -20,7 +20,7 @@ pub fn coordinator_effect_current_query_prepare(
 #export_name("coordinatorEffectCurrentQueryProjection")
 pub fn coordinator_effect_current_query_projection(
   query : @remote.RemoteEffectCurrentQuery,
-) -> Array[String] {
+) -> FixedArray[String] {
   let report = @remote.remote_effect_current_query_report(query)
   [
     @remote.remote_effect_current_query_json(query),
@@ -56,7 +56,7 @@ pub fn coordinator_effect_current_reply_admit(
 #export_name("coordinatorEffectCurrentReplyProjection")
 pub fn coordinator_effect_current_reply_projection(
   reply : @remote.RemoteEffectCurrentReply,
-) -> Array[String] {
+) -> FixedArray[String] {
   let (head, action, saved) = @remote.remote_effect_current_reply_facts(reply)
   [
     @remote.remote_effect_current_reply_json(reply),

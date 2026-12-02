@@ -21,6 +21,8 @@ pub fn close_slack_message_replies(SlackMessageReplies) -> Unit
 
 pub fn coalesce_slack_message_originals(SlackMessageHistory, Array[SlackMessageReplies], SlackMessageProjectionLimits) -> Result[SlackMessageProjection, SlackMessagePageIssue]
 
+pub fn coalesce_slack_message_originals_view(SlackMessageHistory, ArrayView[SlackMessageReplies], SlackMessageProjectionLimits) -> Result[SlackMessageProjection, SlackMessagePageIssue]
+
 pub fn next_slack_message_history_request(SlackMessageHistory, SlackMessagePage) -> Result[SlackMessageHistoryRequest?, SlackMessagePageIssue]
 
 pub fn next_slack_message_replies_request(SlackMessageReplies, SlackMessageRepliesPage) -> Result[SlackMessageRepliesRequest?, SlackMessagePageIssue]
@@ -54,6 +56,8 @@ pub fn slack_channel_list_ids(SlackChannelListPage) -> Array[String]
 pub fn slack_channel_list_row_count(SlackChannelListPage) -> Int32
 
 pub fn slack_channel_list_rows_wire(SlackChannelListPage, Array[String], Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
+
+pub fn slack_channel_list_rows_wire_view(SlackChannelListPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
 
 pub fn slack_channel_list_schema_wire(Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
 
@@ -93,9 +97,13 @@ pub fn slack_message_page_row_count(SlackMessagePage) -> Int32
 
 pub fn slack_message_page_rows_wire(SlackMessagePage, Array[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
 
+pub fn slack_message_page_rows_wire_view(SlackMessagePage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
+
 pub fn slack_message_projection_row_count(SlackMessageProjection) -> Int32
 
 pub fn slack_message_projection_rows_wire(SlackMessageProjection, Array[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
+
+pub fn slack_message_projection_rows_wire_view(SlackMessageProjection, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
 
 pub fn slack_message_replies_matches_original(SlackMessageReplies, SlackMessagePage, Int32) -> Bool
 
@@ -106,6 +114,8 @@ pub fn slack_message_replies_page_response_sha256(SlackMessageRepliesPage) -> St
 pub fn slack_message_replies_page_row_count(SlackMessageRepliesPage) -> Int32
 
 pub fn slack_message_replies_page_rows_wire(SlackMessageRepliesPage, Array[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
+
+pub fn slack_message_replies_page_rows_wire_view(SlackMessageRepliesPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
 
 pub fn slack_message_replies_request_channel(SlackMessageRepliesRequest) -> String
 
@@ -132,6 +142,8 @@ pub fn slack_user_list_ids(SlackUserListPage) -> Array[String]
 pub fn slack_user_list_row_count(SlackUserListPage) -> Int32
 
 pub fn slack_user_list_rows_wire(SlackUserListPage, Array[String], Int32, Int32, Int32) -> Result[String, SlackUserListIssue]
+
+pub fn slack_user_list_rows_wire_view(SlackUserListPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackUserListIssue]
 
 pub fn slack_user_list_schema_wire(Int32, Int32, Int32) -> Result[String, SlackUserListIssue]
 

@@ -135,19 +135,37 @@ pub fn bundle_hold_scope_json(
 pub fn bundle_hold_scope_projection(
   value : RemoteBundleHoldScope,
 ) -> Array[String] {
-  [
-    value.scope_cid,
-    value.coordinator_authority,
-    value.workspace_id,
-    value.authority_scope_cid,
-    value.environment,
-    value.set_revision_cid,
-    value.distribution.distribution_cid,
-    value.runtime_bundle_cid,
-    value.site_key,
-    value.site_generation.to_string(),
-    value.attempt_id,
-  ]
+  project_bundle_hold_scope(value, Array::makei)
+}
+
+///|
+pub fn bundle_hold_scope_projection_fixed(
+  value : RemoteBundleHoldScope,
+) -> FixedArray[String] {
+  project_bundle_hold_scope(value, FixedArray::makei)
+}
+
+///|
+fn[Projection] project_bundle_hold_scope(
+  value : RemoteBundleHoldScope,
+  collect : (Int32, (Int32) -> String) -> Projection,
+) -> Projection {
+  collect(11, index => {
+    match index {
+      0 => value.scope_cid
+      1 => value.coordinator_authority
+      2 => value.workspace_id
+      3 => value.authority_scope_cid
+      4 => value.environment
+      5 => value.set_revision_cid
+      6 => value.distribution.distribution_cid
+      7 => value.runtime_bundle_cid
+      8 => value.site_key
+      9 => value.site_generation.to_string()
+      10 => value.attempt_id
+      _ => panic()
+    }
+  })
 }
 
 ///|

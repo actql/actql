@@ -581,7 +581,7 @@ fn check_program_diagnostic(
         if location is Some(location) &&
           @checked.diagnostic_location_path(location) is Some(path) &&
           path.get(0) is Some(Key("params")) {
-          let relative = path[1:].to_owned()
+          let relative = path[1:]
           findings.push(
             check_default_type_finding(
               issue, params, relative, original_pointer,
@@ -654,7 +654,7 @@ fn check_program_original_pointer(
     return None
   }
   for length = path.length(); length >= 0; length = length - 1 {
-    let parent = path[:length].to_owned()
+    let parent = path[:length]
     if check_original_pointer(document, root, parent, format~) is Some(pointer) {
       return Some(pointer)
     }

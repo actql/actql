@@ -815,10 +815,10 @@ pub fn client_program_finish_installed_effect_dependency_capture(
 
 ///|
 #export_name("clientProgramInstalledLocalFileStoreInitialConstructorCapacities")
-pub fn client_program_installed_local_file_store_initial_constructor_capacities() -> Array[
+pub fn client_program_installed_local_file_store_initial_constructor_capacities() -> FixedArray[
   @execution.ExecutionCapacity,
 ] {
-  @client_local_host.installed_local_file_store_initial_constructor_capacities()
+  @client_local_host.installed_local_file_store_initial_constructor_capacities_fixed()
 }
 
 ///|
@@ -831,10 +831,10 @@ pub fn client_program_installed_local_file_store_observed_constructor_capacities
   request_nodes : Int32,
   recovery_bytes : Int32,
 ) -> Result[
-  Array[@execution.ExecutionCapacity],
+  FixedArray[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  @client_local_host.installed_local_file_store_observed_constructor_capacities(
+  @client_local_host.installed_local_file_store_observed_constructor_capacities_fixed(
     bytes, nodes, depth, request_bytes, request_nodes, recovery_bytes,
   )
 }
@@ -846,10 +846,10 @@ pub fn client_program_installed_local_file_store_observed_recovery_capacities(
   nodes : Int32,
   depth : Int32,
 ) -> Result[
-  Array[@execution.ExecutionCapacity],
+  FixedArray[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  @client_local_host.installed_local_file_store_observed_recovery_capacities(
+  @client_local_host.installed_local_file_store_observed_recovery_capacities_fixed(
     bytes, nodes, depth,
   )
 }

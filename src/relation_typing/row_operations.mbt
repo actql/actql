@@ -193,7 +193,7 @@ fn row_order(
           raise Stop({
             source: e.source,
             kind: InvalidOrder,
-            path: d.path.copy(),
+            path: Array::from_fixed_array(d.path),
             span: d.span,
             range: None,
           })

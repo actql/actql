@@ -15,6 +15,7 @@ priv enum DiagnosticPosition {
   Parsed(@source.ParseError)
   Located(Array[@decode.PathSegment], @source.Span)
   Retained(String)
+  LocatedFixed(FixedArray[@decode.PathSegment], @source.Span)
 }
 
 ///|
@@ -124,7 +125,7 @@ pub fn diagnostic_location(value : CheckDiagnostic) -> DiagnosticLocation? {
   }
   let position = match value.cause {
     Program(Parse(error)) => Parsed(error)
-    Program(Decode(error)) => Located(error.path, error.span)
+    Program(Decode(error)) => LocatedFixed(error.path, error.span)
     Program(Structure(_, path~, span~)) => Located(path, span)
     Program(RetentionLimit(_, source_path~)) => Retained(source_path)
     Source(UnsupportedBindings(cursor) | UnsupportedEffects(cursor)) =>
@@ -219,12 +220,15 @@ pub fn diagnostic_expression_range(
 ///|
 fn parameter_issue_position(issue : @parameters.Issue) -> DiagnosticPosition? {
   match issue {
-    @parameters.Decode(error) => Some(Located(error.path, error.span))
-    @parameters.Contract(Decode(error)) => Some(Located(error.path, error.span))
+    @parameters.Decode(error) => Some(LocatedFixed(error.path, error.span))
+    @parameters.Contract(Decode(error)) =>
+      Some(LocatedFixed(error.path, error.span))
     @parameters.Contract(ContractIssue(_, path~, span~)) =>
       Some(Located(path, span))
-    @parameters.Value(Decode(error)) => Some(Located(error.path, error.span))
-    @parameters.Value(ValueIssue(_, path~, span~)) => Some(Located(path, span))
+    @parameters.Value(Decode(error)) =>
+      Some(LocatedFixed(error.path, error.span))
+    @parameters.Value(ValueIssue(_, path~, span~)) =>
+      Some(LocatedFixed(path, span))
     @parameters.ParameterIssue(_, path~, span~) => Some(Located(path, span))
     @parameters.InvalidLimits
     | @parameters.Contract(InvalidLimits)
@@ -260,7 +264,7 @@ pub fn diagnostic_location_source_path(value : DiagnosticLocation) -> String {
   match value.position {
     Cursor(cursor) => @decode.cursor_span(cursor).source_path
     Parsed(error) => error.source_path
-    Located(_, span) => span.source_path
+    Located(_, span) | LocatedFixed(_, span) => span.source_path
     Retained(path) => path
   }
 }
@@ -273,7 +277,7 @@ pub fn diagnostic_location_position(
   match value.position {
     Cursor(cursor) => @source.Source(@decode.cursor_span(cursor))
     Parsed(error) => error.location
-    Located(_, span) => @source.Source(span)
+    Located(_, span) | LocatedFixed(_, span) => @source.Source(span)
     Retained(_) => @source.Unavailable
   }
 }
@@ -286,8 +290,9 @@ pub fn diagnostic_location_path(
 ) -> Array[@decode.PathSegment]? {
   match value.position {
     Cursor(cursor) => Some(@decode.cursor_path(cursor))
-    Parsed(error) => error.path.map(path => path.copy())
+    Parsed(error) => error.path.map(Array::from_fixed_array)
     Located(path, _) => Some(path.copy())
+    LocatedFixed(path, _) => Some(Array::from_fixed_array(path))
     Retained(_) => None
   }
 }

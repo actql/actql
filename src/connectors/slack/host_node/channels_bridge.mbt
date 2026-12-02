@@ -48,13 +48,17 @@ pub fn slack_project_history_conversation_list(
 #export_name("slackChannelListRowsWire")
 pub fn slack_channel_list_rows_wire(
   page : @catalog.SlackChannelListPage,
-  names : Array[String],
+  names : FixedArray[String],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, @catalog.SlackChannelListIssue] {
-  @catalog.slack_channel_list_rows_wire(
-    page, names, max_bytes, max_nodes, max_depth,
+  @catalog.slack_channel_list_rows_wire_view(
+    page,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
   )
 }
 
@@ -76,8 +80,8 @@ pub fn slack_channel_list_metadata_json(
 
 ///|
 #export_name("slackChannelListColumnNames")
-pub fn slack_channel_list_column_names() -> Array[String] {
-  @catalog.slack_channel_list_column_names()
+pub fn slack_channel_list_column_names() -> FixedArray[String] {
+  FixedArray::from_array(@catalog.slack_channel_list_column_names())
 }
 
 ///|
@@ -100,6 +104,6 @@ pub fn slack_channel_list_relation_facts_wire() -> String {
 #export_name("slackChannelListIds")
 pub fn slack_channel_list_ids(
   page : @catalog.SlackChannelListPage,
-) -> Array[String] {
-  @catalog.slack_channel_list_ids(page)
+) -> FixedArray[String] {
+  FixedArray::from_array(@catalog.slack_channel_list_ids(page))
 }

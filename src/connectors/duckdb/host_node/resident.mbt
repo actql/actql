@@ -47,7 +47,7 @@ pub fn resident_close(
 pub fn resident_borrow_setup(
   setup : @duckdb_driver.StrategyComputeHostConfiguration,
   env : @duckdb_driver.DuckDBResidentStore,
-  tables : Array[@duckdb_driver.DuckDBResidentTable],
+  tables : FixedArray[@duckdb_driver.DuckDBResidentTable],
   entries : Int32,
   names : Int32,
   sql : Int32,
@@ -56,7 +56,9 @@ pub fn resident_borrow_setup(
     @duckdb_driver.borrow_configured_resident_inputs(
       setup,
       env,
-      tables.map(@duckdb_driver.resident_table_handle),
+      Array::makei(tables.length(), index => {
+        @duckdb_driver.resident_table_handle(tables[index])
+      }),
       entries,
       names,
       sql,

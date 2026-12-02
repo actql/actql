@@ -179,13 +179,13 @@ pub fn client_program_prepare_retained_content_output(
   store : String,
   binding : String,
   descriptor : String,
-  rows : Array[String],
+  rows : FixedArray[String],
   available : () -> Bool,
 ) -> Result[
   @client_local_host.ClientRetainedContentOutput,
   @client_local_host.ClientInferRetainedInputIssue,
 ] {
-  @client_local_host.prepare_client_retained_content_output(
+  @client_local_host.prepare_client_retained_content_output_rows(
     generation, run, definition, store, binding, descriptor, rows, available,
   )
 }
@@ -317,7 +317,7 @@ pub fn client_program_export_content_generation_output(
   definition : @publication.PublicationContract,
   store_cid : String,
 ) -> Result[
-  (String, String, Array[String]),
+  (String, String, FixedArray[String]),
   @client_local_host.ClientInferRetainedInputIssue,
 ] {
   match
@@ -331,7 +331,9 @@ pub fn client_program_export_content_generation_output(
           @client_local_host.client_infer_retained_input_export_descriptor(
             value,
           ),
-          @client_local_host.client_infer_retained_input_export_rows(value),
+          @client_local_host.client_infer_retained_input_export_rows_fixed(
+            value,
+          ),
         ),
       )
     Err(issue) => Err(issue)

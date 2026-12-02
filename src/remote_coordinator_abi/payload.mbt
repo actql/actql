@@ -26,7 +26,7 @@ pub fn coordinator_payload_request_from_durable(
 #export_name("coordinatorPayloadRequestFacts")
 pub fn coordinator_payload_request_facts(
   request : @payload.PublicationPayloadRequest,
-) -> Array[String] {
+) -> FixedArray[String] {
   [
     @payload.publication_payload_request_store_authority(request),
     @payload.publication_payload_request_attempt(request),

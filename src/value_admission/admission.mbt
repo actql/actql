@@ -10,7 +10,7 @@ fn[T] fail(cursor : @decode.Cursor, kind : IssueKind) -> T raise Abort {
   raise Abort(
     ValueIssue(
       kind,
-      path=@decode.cursor_path(cursor),
+      path=@decode.cursor_issue_path(cursor),
       span=@decode.cursor_span(cursor),
     ),
   )
@@ -148,11 +148,11 @@ fn cursor_key_text(
   identifier~ : Bool = true,
 ) -> Unit raise Abort {
   ignore(text_size(name, child, budget, identifier~)) catch {
-    Abort(ValueIssue(kind, ..)) =>
+    Abort(ValueIssue(kind, path~, ..)) =>
       raise Abort(
         ValueIssue(
           kind,
-          path=@decode.cursor_path(child),
+          path~,
           span=@decode.cursor_key_span(child).unwrap_or(
             @decode.cursor_span(child),
           ),
@@ -248,7 +248,7 @@ pub fn admit_number_usage(
     return Err(
       ValueIssue(
         InvalidLimits,
-        path=@decode.cursor_path(cursor),
+        path=@decode.cursor_issue_path(cursor),
         span=@decode.cursor_span(cursor),
       ),
     )
@@ -257,7 +257,7 @@ pub fn admit_number_usage(
     return Err(
       ValueIssue(
         BudgetExceeded,
-        path=@decode.cursor_path(cursor),
+        path=@decode.cursor_issue_path(cursor),
         span=@decode.cursor_span(cursor),
       ),
     )
@@ -272,7 +272,7 @@ pub fn admit_number_usage(
         return Err(
           ValueIssue(
             InvalidNumber,
-            path=@decode.cursor_path(cursor),
+            path=@decode.cursor_issue_path(cursor),
             span=@decode.cursor_span(cursor),
           ),
         )

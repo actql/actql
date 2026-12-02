@@ -34,11 +34,16 @@ fn literal(
       raise Stop({
         kind: Decode(e.kind),
         source,
-        path: e.path.copy(),
+        path: Array::from_fixed_array(e.path),
         span: e.span,
       })
     Err(@value.ValueIssue(kind, path~, span~)) =>
-      raise Stop({ kind: Value(kind), source, path: path.copy(), span, })
+      raise Stop({
+        kind: Value(kind),
+        source,
+        path: Array::from_fixed_array(path),
+        span,
+      })
   }
   Literal(checked, source~)
 }
@@ -135,7 +140,7 @@ pub fn check(
           raise Stop({
             kind: Decode(e.kind),
             source: s,
-            path: e.path.copy(),
+            path: Array::from_fixed_array(e.path),
             span: e.span,
           })
         Err(@contract.ContractIssue(kind, path~, span~)) =>

@@ -13,7 +13,7 @@ pub fn coordinator_holder_terminal_report_admit(
 #export_name("coordinatorHolderTerminalReportProjection")
 pub fn coordinator_holder_terminal_report_projection(
   report : @remote.RemoteHolderTerminalReport,
-) -> Array[String] {
+) -> FixedArray[String] {
   [
     @remote.remote_holder_terminal_report_identity(report),
     @remote.dispatch_request_identity(
@@ -26,8 +26,8 @@ pub fn coordinator_holder_terminal_report_projection(
 #export_name("coordinatorHolderTerminalReportDispatches")
 pub fn coordinator_holder_terminal_report_dispatches(
   report : @remote.RemoteHolderTerminalReport,
-) -> Array[@remote.DispatchRequest] {
-  @remote.remote_holder_terminal_report_requests(report)
+) -> FixedArray[@remote.DispatchRequest] {
+  @remote.remote_holder_terminal_report_requests_fixed(report)
 }
 
 ///|

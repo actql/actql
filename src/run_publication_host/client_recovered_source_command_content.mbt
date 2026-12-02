@@ -40,12 +40,37 @@ pub fn client_effect_keyed_original_source_evidence_facts(
   owner : PreparedClientEffectComputation,
   request : ClientRequestIdentity,
 ) -> Result[Array[String], ClientEffectCommandContentIssue] {
+
+  client_effect_keyed_original_source_evidence_facts_into(
+    original, owner, request, @planning.query_source_evidence_fact_values,
+  )
+}
+
+///|
+pub fn client_effect_keyed_original_source_evidence_facts_fixed(
+  original : ClientEffectKeyedOriginal,
+  owner : PreparedClientEffectComputation,
+  request : ClientRequestIdentity,
+) -> Result[FixedArray[String], ClientEffectCommandContentIssue] {
+
+  client_effect_keyed_original_source_evidence_facts_into(
+    original, owner, request, @planning.query_source_evidence_fact_values_fixed,
+  )
+}
+
+///|
+fn[A] client_effect_keyed_original_source_evidence_facts_into(
+  original : ClientEffectKeyedOriginal,
+  owner : PreparedClientEffectComputation,
+  request : ClientRequestIdentity,
+  project : (@planning.QuerySourceEvidenceFacts) -> A,
+) -> Result[A, ClientEffectCommandContentIssue] {
   guard recovered_source_context_current(original, owner, request) &&
     client_keyed_acquisition_source_evidence_facts(original.keyed)
     is Some(facts) else {
     return Err(ForeignInput)
   }
-  Ok(@planning.query_source_evidence_fact_values(facts))
+  Ok(project(facts))
 }
 
 ///|

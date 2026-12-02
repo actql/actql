@@ -14,15 +14,15 @@ pub fn slack_begin_message_history(@catalog.SlackMessageHistory) -> Result[@cata
 
 pub fn slack_begin_message_replies(@catalog.SlackMessageReplies) -> Result[@catalog.SlackMessageRepliesRequest, @catalog.SlackMessagePageIssue]
 
-pub fn slack_channel_list_column_names() -> Array[String]
+pub fn slack_channel_list_column_names() -> FixedArray[String]
 
-pub fn slack_channel_list_ids(@catalog.SlackChannelListPage) -> Array[String]
+pub fn slack_channel_list_ids(@catalog.SlackChannelListPage) -> FixedArray[String]
 
 pub fn slack_channel_list_metadata_json(@catalog.SlackChannelListPage) -> String
 
 pub fn slack_channel_list_relation_facts_wire() -> String
 
-pub fn slack_channel_list_rows_wire(@catalog.SlackChannelListPage, Array[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackChannelListIssue]
+pub fn slack_channel_list_rows_wire(@catalog.SlackChannelListPage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackChannelListIssue]
 
 pub fn slack_channel_list_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.SlackChannelListIssue]
 
@@ -30,13 +30,13 @@ pub fn slack_close_message_history(@catalog.SlackMessageHistory) -> Unit
 
 pub fn slack_close_message_replies(@catalog.SlackMessageReplies) -> Unit
 
-pub fn slack_coalesce_message_originals(@catalog.SlackMessageHistory, Array[@catalog.SlackMessageReplies], Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackMessageProjection, @catalog.SlackMessagePageIssue]
+pub fn slack_coalesce_message_originals(@catalog.SlackMessageHistory, FixedArray[@catalog.SlackMessageReplies], Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackMessageProjection, @catalog.SlackMessagePageIssue]
 
 pub fn slack_finish_message_history(@catalog.SlackMessageHistory, @catalog.SlackMessagePage) -> Result[Unit, @catalog.SlackMessagePageIssue]
 
 pub fn slack_finish_message_replies(@catalog.SlackMessageReplies, @catalog.SlackMessageRepliesPage) -> Result[Unit, @catalog.SlackMessagePageIssue]
 
-pub fn slack_message_column_names() -> Array[String]
+pub fn slack_message_column_names() -> FixedArray[String]
 
 pub fn slack_message_history_matches_channel(@catalog.SlackMessageHistory, @catalog.SlackChannelListPage, Int32) -> Bool
 
@@ -48,11 +48,11 @@ pub fn slack_message_history_request_matches(@catalog.SlackMessageHistory, @cata
 
 pub fn slack_message_page_row_count(@catalog.SlackMessagePage) -> Int32
 
-pub fn slack_message_page_rows_wire(@catalog.SlackMessagePage, Array[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackMessagePageIssue]
+pub fn slack_message_page_rows_wire(@catalog.SlackMessagePage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackMessagePageIssue]
 
 pub fn slack_message_projection_row_count(@catalog.SlackMessageProjection) -> Int32
 
-pub fn slack_message_projection_rows_wire(@catalog.SlackMessageProjection, Array[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackMessagePageIssue]
+pub fn slack_message_projection_rows_wire(@catalog.SlackMessageProjection, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackMessagePageIssue]
 
 pub fn slack_message_relation_facts_wire() -> String
 
@@ -62,7 +62,7 @@ pub fn slack_message_replies_page_has_next(@catalog.SlackMessageRepliesPage) -> 
 
 pub fn slack_message_replies_page_row_count(@catalog.SlackMessageRepliesPage) -> Int32
 
-pub fn slack_message_replies_page_rows_wire(@catalog.SlackMessageRepliesPage, Array[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackMessagePageIssue]
+pub fn slack_message_replies_page_rows_wire(@catalog.SlackMessageRepliesPage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackMessagePageIssue]
 
 pub fn slack_message_replies_request_json(@catalog.SlackMessageRepliesRequest) -> String
 
@@ -90,15 +90,15 @@ pub fn slack_project_user_list(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, 
 
 pub fn slack_project_workspace_identity(Bytes, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackWorkspaceIdentity, @catalog.SlackUserListIssue]
 
-pub fn slack_user_list_column_names() -> Array[String]
+pub fn slack_user_list_column_names() -> FixedArray[String]
 
-pub fn slack_user_list_ids(@catalog.SlackUserListPage) -> Array[String]
+pub fn slack_user_list_ids(@catalog.SlackUserListPage) -> FixedArray[String]
 
 pub fn slack_user_list_metadata_json(@catalog.SlackUserListPage) -> String
 
 pub fn slack_user_list_relation_facts_wire() -> String
 
-pub fn slack_user_list_rows_wire(@catalog.SlackUserListPage, Array[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackUserListIssue]
+pub fn slack_user_list_rows_wire(@catalog.SlackUserListPage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackUserListIssue]
 
 pub fn slack_user_list_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.SlackUserListIssue]
 

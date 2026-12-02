@@ -399,7 +399,11 @@ pub(all) enum IssueKind {
 #derive(Eq, Debug)
 pub(all) enum Issue {
   Decode(@decode.Issue)
-  ValueIssue(IssueKind, path~ : Array[@decode.PathSegment], span~ : @span.Span)
+  ValueIssue(
+    IssueKind,
+    path~ : FixedArray[@decode.PathSegment],
+    span~ : @span.Span,
+  )
 }
 
 ///|

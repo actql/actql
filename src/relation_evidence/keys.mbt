@@ -149,7 +149,11 @@ fn[T] decoded(value : Result[T, @decode.Issue]) -> T raise Stop {
   match value {
     Ok(v) => v
     Err(e) =>
-      raise Stop({ kind: Decode(e.kind), path: e.path.copy(), span: e.span, })
+      raise Stop({
+        kind: Decode(e.kind),
+        path: Array::from_fixed_array(e.path),
+        span: e.span,
+      })
   }
 }
 

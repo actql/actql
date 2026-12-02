@@ -217,7 +217,7 @@ fn[T] decoded(
         Authored =>
           raise Stop({
             kind: Decode(issue.kind),
-            path: issue.path,
+            path: Array::from_fixed_array(issue.path),
             span: issue.span,
             range: None,
           })

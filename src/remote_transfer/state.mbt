@@ -392,6 +392,21 @@ pub fn transition_projection(
 }
 
 ///|
+pub fn transition_projection_fixed(
+  transition : RemoteTransferTransition,
+) -> (FixedArray[Int32], FixedArray[Int32]) {
+  (
+    fixed_transition_state(transition.expected),
+    fixed_transition_state(transition.next),
+  )
+}
+
+///|
+fn[T] fixed_transition_state(state : Array[T]) -> FixedArray[T] {
+  FixedArray::makei(state.length(), index => state[index])
+}
+
+///|
 pub fn transition_journal_key(
   transition : RemoteTransferTransition,
 ) -> Array[String] {

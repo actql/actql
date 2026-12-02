@@ -455,8 +455,8 @@ pub fn client_program_installed_effect_managed_plan_prepare_at_query_time(
 #export_name("clientProgramInstalledEffectManagedPlanRequirements")
 pub fn client_program_installed_effect_managed_plan_requirements(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-) -> Array[Int64] {
-  @client_local_host.prepared_installed_effect_managed_requirements(plan)
+) -> FixedArray[Int64] {
+  @client_local_host.prepared_installed_effect_managed_requirements_fixed(plan)
 }
 
 ///|

@@ -148,13 +148,17 @@ pub fn slack_message_replies_page_row_count(
 #export_name("slackMessageRepliesPageRowsWire")
 pub fn slack_message_replies_page_rows_wire(
   page : @catalog.SlackMessageRepliesPage,
-  names : Array[String],
+  names : FixedArray[String],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, @catalog.SlackMessagePageIssue] {
-  @catalog.slack_message_replies_page_rows_wire(
-    page, names, max_bytes, max_nodes, max_depth,
+  @catalog.slack_message_replies_page_rows_wire_view(
+    page,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
   )
 }
 

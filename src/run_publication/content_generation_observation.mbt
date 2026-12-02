@@ -343,6 +343,43 @@ pub fn captured_content_generation_storage(
   store_authority_cid : String,
   index : Int32,
 ) -> (String, String, String, Int64, Array[(String, String, String, String)])? {
+  captured_content_generation_storage_with_bindings(
+    captured, definition, store_authority_cid, index,
+    (input, evidence, generation) => {
+      let bindings : Array[(String, String, String, String)] = [input, evidence, generation]
+      bindings
+    },
+  )
+}
+
+///|
+pub fn captured_content_generation_storage_fixed(
+  captured : PublicationContract,
+  definition : PublicationContract,
+  store_authority_cid : String,
+  index : Int32,
+) -> (String, String, String, Int64, FixedArray[(String, String, String, String)])? {
+  captured_content_generation_storage_with_bindings(
+    captured, definition, store_authority_cid, index,
+    (input, evidence, generation) => {
+      let bindings : FixedArray[(String, String, String, String)] = [input, evidence, generation]
+      bindings
+    },
+  )
+}
+
+///|
+fn[Bindings] captured_content_generation_storage_with_bindings(
+  captured : PublicationContract,
+  definition : PublicationContract,
+  store_authority_cid : String,
+  index : Int32,
+  select : (
+    (String, String, String, String),
+    (String, String, String, String),
+    (String, String, String, String),
+  ) -> Bindings,
+) -> (String, String, String, Int64, Bindings)? {
   if captured.name != "captured_run" || definition.name != "run_definition" {
     return None
   }
@@ -375,28 +412,41 @@ pub fn captured_content_generation_storage(
     is Some(holding) else {
     return None
   }
-  let bindings = []
-  for
-    (proof, name) in [
-      (2, "content_input_artifact"),
-      (0, "content_evidence"),
-      (1, "content_generation"),
-    ] {
-    guard content_capture_proof(record, proof) is Some((value, identity_field)) &&
-      evidence_string(value, identity_field) is Some(identity) &&
-      content_generation_private_holding_cid(
-        definition, store_authority_cid, node, name,
-      )
-      is Some(private_holding) else {
-      return None
-    }
-    // Only fixed metadata proofs, never the actual input rows or byte payload.
-    let wire = @json.stringify_value(value, 16384, 256, 16) catch {
-      _ => return None
-    }
-    bindings.push((name, identity, wire, private_holding))
+  guard captured_content_storage_binding(
+      record, definition, store_authority_cid, node, 2, "content_input_artifact",
+    ) is Some(input) &&
+    captured_content_storage_binding(
+      record, definition, store_authority_cid, node, 0, "content_evidence",
+    ) is Some(evidence) &&
+    captured_content_storage_binding(
+      record, definition, store_authority_cid, node, 1, "content_generation",
+    ) is Some(generation_binding) else {
+    return None
   }
-  Some((holding, manifest, content, byte_count, bindings))
+  Some((holding, manifest, content, byte_count, select(input, evidence, generation_binding)))
+}
+
+///|
+fn captured_content_storage_binding(
+  record : @json.CanonicalValue,
+  definition : PublicationContract,
+  store_authority_cid : String,
+  node : String,
+  proof : Int32,
+  name : String,
+) -> (String, String, String, String)? {
+  guard content_capture_proof(record, proof) is Some((value, identity_field)) &&
+    evidence_string(value, identity_field) is Some(identity) &&
+    content_generation_private_holding_cid(
+      definition, store_authority_cid, node, name,
+    ) is Some(private_holding) else {
+    return None
+  }
+  // Only fixed metadata proofs, never the actual input rows or byte payload.
+  let wire = @json.stringify_value(value, 16384, 256, 16) catch {
+    _ => return None
+  }
+  Some((name, identity, wire, private_holding))
 }
 
 ///|

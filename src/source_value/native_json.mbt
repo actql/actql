@@ -112,7 +112,12 @@ pub fn[T] admit_captured_json(
   let mut key_offset = 0L
   let mut key_column = 1L
   fn failure(issue : ParseIssue) -> Result[ParsedSource, ParseError] {
-    Err({ issue, source_path, location: Unavailable, path: Some(path.copy()), })
+    Err({
+      issue,
+      source_path,
+      location: Unavailable,
+      path: Some(FixedArray::from_array(path)),
+    })
   }
   while true {
     if completed is None {

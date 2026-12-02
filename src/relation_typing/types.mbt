@@ -290,8 +290,10 @@ priv suberror Stop {
 fn[T] fail(source : @decode.Cursor, kind : IssueKind) -> T raise Stop {
   let (path, span, range) = match kind {
     Syntax(issue) => (issue.path.copy(), issue.span, issue.range)
-    FillValue(@value.ValueIssue(_, path~, span~)) => (path.copy(), span, None)
-    FillValue(@value.Decode(issue)) => (issue.path.copy(), issue.span, None)
+    FillValue(@value.ValueIssue(_, path~, span~)) =>
+      (Array::from_fixed_array(path), span, None)
+    FillValue(@value.Decode(issue)) =>
+      (Array::from_fixed_array(issue.path), issue.span, None)
     _ => (@decode.cursor_path(source), @decode.cursor_span(source), None)
   }
   raise Stop({ source, kind, path, span, range, })

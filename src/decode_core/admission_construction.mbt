@@ -57,7 +57,8 @@ pub fn admission_construction_inventory(
   let indexed : AdmissionConstructionUnits = {
     record_headers: 2L * n + e + f + 2L * c + 4L,
     reference_slots: 6L * n + 2L * e + 4L * f + c + 8L * o + 11L,
-    scalar_words: 3L * n + 4L * e + f + 2L * c + 8L * a + 7L,
+    // Each node retains the depth already known by its admission step.
+    scalar_words: 4L * n + 4L * e + f + 2L * c + 8L * a + 7L,
   }
   // Work retains active ancestry and one current Visit, never all siblings.
   // Its source references borrow the input. Indexed/child backing replacement

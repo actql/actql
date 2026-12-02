@@ -255,8 +255,8 @@ pub fn client_program_whole_source_is_listing(
 #export_name("clientProgramWholeSourceFacts")
 pub fn client_program_whole_source_facts(
   acquisition : @client_row_source_host.RowInputAcquisition,
-) -> Array[String] {
-  @planning.query_source_evidence_fact_values(
+) -> FixedArray[String] {
+  @planning.query_source_evidence_fact_values_fixed(
     @client_row_source_host.row_input_acquisition_facts(acquisition),
   )
 }

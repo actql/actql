@@ -191,21 +191,39 @@ pub fn bundle_hold_binding_json(
 pub fn bundle_hold_binding_projection(
   value : RemoteBundleHoldBinding,
 ) -> Array[String] {
-  [
-    value.binding_cid,
-    value.catalog_incarnation,
-    value.coordinator_authority,
-    value.workspace_id,
-    value.authority_scope_cid,
-    value.environment,
-    value.set_revision_cid,
-    value.distribution_cid,
-    value.runtime_bundle_cid,
-    value.site_key,
-    value.site_generation.to_string(),
-    value.initial_revision.to_string(),
-    value.attempt_id,
-  ]
+  project_bundle_hold_binding(value, Array::makei)
+}
+
+///|
+pub fn bundle_hold_binding_projection_fixed(
+  value : RemoteBundleHoldBinding,
+) -> FixedArray[String] {
+  project_bundle_hold_binding(value, FixedArray::makei)
+}
+
+///|
+fn[Projection] project_bundle_hold_binding(
+  value : RemoteBundleHoldBinding,
+  collect : (Int32, (Int32) -> String) -> Projection,
+) -> Projection {
+  collect(13, index => {
+    match index {
+      0 => value.binding_cid
+      1 => value.catalog_incarnation
+      2 => value.coordinator_authority
+      3 => value.workspace_id
+      4 => value.authority_scope_cid
+      5 => value.environment
+      6 => value.set_revision_cid
+      7 => value.distribution_cid
+      8 => value.runtime_bundle_cid
+      9 => value.site_key
+      10 => value.site_generation.to_string()
+      11 => value.initial_revision.to_string()
+      12 => value.attempt_id
+      _ => panic()
+    }
+  })
 }
 
 ///|

@@ -3344,8 +3344,8 @@ pub fn client_program_infer_prepared_input_export_descriptor(
 #export_name("clientProgramInferPreparedInputExportRows")
 pub fn client_program_infer_prepared_input_export_rows(
   value : @client_local_host.ClientInferRetainedInputExport,
-) -> Array[String] {
-  @client_local_host.client_infer_retained_input_export_rows(value)
+) -> FixedArray[String] {
+  @client_local_host.client_infer_retained_input_export_rows_fixed(value)
 }
 
 ///|
@@ -3380,14 +3380,14 @@ pub fn client_program_start_restored_infer_input(
   provider : @model.ModelProvider,
   binding : String,
   descriptor : String,
-  rows : Array[String],
+  rows : FixedArray[String],
   custody : () -> Bool,
   saved_scope : @publication_host.ClientInferSavedCallScope,
   fragment : String,
   ordered : String,
   reference_issuer : @admitted.ReferenceIssuer?,
 ) -> Result[@infer_host.Execution, @infer_host.Issue] {
-  @infer_host.start_restored_input(
+  @infer_host.start_restored_input_rows(
     prepared,
     step,
     sequence_contracts,
@@ -3429,12 +3429,12 @@ pub fn client_program_start_restored_generated_infer_input(
   provider : @model.ModelProvider,
   binding : String,
   descriptor : String,
-  rows : Array[String],
+  rows : FixedArray[String],
   custody : () -> Bool,
   fragment : String,
   ordered : String,
 ) -> Result[@infer_host.Execution, @infer_host.Issue] {
-  @infer_host.start_restored_generated_input(
+  @infer_host.start_restored_generated_input_rows(
     prepared,
     compiled,
     definition,
@@ -3510,14 +3510,14 @@ pub fn client_program_start_restored_composed_infer_input(
   provider : @model.ModelProvider,
   binding : String,
   descriptor : String,
-  rows : Array[String],
+  rows : FixedArray[String],
   custody : () -> Bool,
   saved_scope : @publication_host.ClientInferSavedCallScope,
   reference_issuer : @admitted.ReferenceIssuer?,
   root_ledger : @resources.Ledger?,
   suffix : @execution.GeneratedSequence?,
 ) -> Result[@infer_host.Execution, @infer_host.Issue] {
-  @infer_host.start_restored_composed_input(
+  @infer_host.start_restored_composed_input_rows(
     occurrence,
     graph,
     prefix,

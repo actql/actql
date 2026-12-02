@@ -124,6 +124,40 @@ fn local_file_store_grant_capacity() -> @execution.ExecutionCapacity? {
 }
 
 ///|
+fn local_file_store_recovery_array(
+  first : @execution.ExecutionCapacity,
+  second : @execution.ExecutionCapacity,
+) -> Array[@execution.ExecutionCapacity] {
+  [first, second]
+}
+
+///|
+fn local_file_store_recovery_fixed_array(
+  first : @execution.ExecutionCapacity,
+  second : @execution.ExecutionCapacity,
+) -> FixedArray[@execution.ExecutionCapacity] {
+  [first, second]
+}
+
+///|
+fn local_file_store_constructor_array(
+  first : @execution.ExecutionCapacity,
+  second : @execution.ExecutionCapacity,
+  third : @execution.ExecutionCapacity,
+) -> Array[@execution.ExecutionCapacity] {
+  [first, second, third]
+}
+
+///|
+fn local_file_store_constructor_fixed_array(
+  first : @execution.ExecutionCapacity,
+  second : @execution.ExecutionCapacity,
+  third : @execution.ExecutionCapacity,
+) -> FixedArray[@execution.ExecutionCapacity] {
+  [first, second, third]
+}
+
+///|
 // The warm File capture initially retains only its proposal-reference Array;
 // generated proposal Strings remain borrowed from the original completed Read.
 // Reserve its wrapper/backing, four spare references and geometric-growth
@@ -131,6 +165,20 @@ fn local_file_store_grant_capacity() -> @execution.ExecutionCapacity? {
 pub fn installed_local_file_store_initial_constructor_capacities() -> Array[
   @execution.ExecutionCapacity,
 ] {
+  installed_local_file_store_initial_constructor_capacities_into(local_file_store_constructor_array)
+}
+
+///|
+pub fn installed_local_file_store_initial_constructor_capacities_fixed() -> FixedArray[
+  @execution.ExecutionCapacity,
+] {
+  installed_local_file_store_initial_constructor_capacities_into(local_file_store_constructor_fixed_array)
+}
+
+///|
+fn[A] installed_local_file_store_initial_constructor_capacities_into(
+  project : (@execution.ExecutionCapacity, @execution.ExecutionCapacity, @execution.ExecutionCapacity) -> A,
+) -> A {
   let fixed = @execution.preparation_representation_cost({
     // Proposal Array plus its two installing-code member task callbacks.
     // These retain at most 36 existing context references and four
@@ -164,11 +212,11 @@ pub fn installed_local_file_store_initial_constructor_capacities() -> Array[
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
-  [
+  project(
     @execution.execution_capacity(fixed, fixed).unwrap(),
     @execution.execution_capacity(row, row_growth).unwrap(),
     @execution.execution_capacity(request, request).unwrap(),
-  ]
+  )
 }
 
 ///|
@@ -186,6 +234,31 @@ pub fn installed_local_file_store_observed_constructor_capacities(
   request_nodes : Int32,
   recovery_bytes : Int32,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
+  installed_local_file_store_observed_constructor_capacities_into(body_bytes, body_nodes, body_depth, request_bytes, request_nodes, recovery_bytes, local_file_store_constructor_array)
+}
+
+///|
+pub fn installed_local_file_store_observed_constructor_capacities_fixed(
+  body_bytes : Int32,
+  body_nodes : Int32,
+  body_depth : Int32,
+  request_bytes : Int32,
+  request_nodes : Int32,
+  recovery_bytes : Int32,
+) -> Result[FixedArray[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
+  installed_local_file_store_observed_constructor_capacities_into(body_bytes, body_nodes, body_depth, request_bytes, request_nodes, recovery_bytes, local_file_store_constructor_fixed_array)
+}
+
+///|
+fn[A] installed_local_file_store_observed_constructor_capacities_into(
+  body_bytes : Int32,
+  body_nodes : Int32,
+  body_depth : Int32,
+  request_bytes : Int32,
+  request_nodes : Int32,
+  recovery_bytes : Int32,
+  project : (@execution.ExecutionCapacity, @execution.ExecutionCapacity, @execution.ExecutionCapacity) -> A,
+) -> Result[A, ClientInstalledManagedRunIssue] {
   if recovery_bytes < 1 {
     return Err(Unsupported)
   }
@@ -256,7 +329,7 @@ pub fn installed_local_file_store_observed_constructor_capacities(
     is Some(recovery) else {
     return Err(Unsupported)
   }
-  Ok([recovery, row, request])
+  Ok(project(recovery, row, request))
 }
 
 ///|
@@ -273,6 +346,25 @@ pub fn installed_local_file_store_observed_recovery_capacities(
   nodes : Int32,
   depth : Int32,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
+  installed_local_file_store_observed_recovery_capacities_into(bytes, nodes, depth, local_file_store_recovery_array)
+}
+
+///|
+pub fn installed_local_file_store_observed_recovery_capacities_fixed(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> Result[FixedArray[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
+  installed_local_file_store_observed_recovery_capacities_into(bytes, nodes, depth, local_file_store_recovery_fixed_array)
+}
+
+///|
+fn[A] installed_local_file_store_observed_recovery_capacities_into(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  project : (@execution.ExecutionCapacity, @execution.ExecutionCapacity) -> A,
+) -> Result[A, ClientInstalledManagedRunIssue] {
   guard local_file_store_json_capacity(bytes, nodes, depth) is Some(saved) &&
     local_file_store_json_capacity(bytes, nodes, depth) is Some(clone) &&
     standard_create_sum_capacities([saved, clone], sequential_workspace=true)
@@ -295,7 +387,7 @@ pub fn installed_local_file_store_observed_recovery_capacities(
     @execution.execution_capacity(control, control) is Some(row) else {
     return Err(Unsupported)
   }
-  Ok([fixed, row])
+  Ok(project(fixed, row))
 }
 
 ///|

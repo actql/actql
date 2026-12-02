@@ -9,19 +9,29 @@ pub fn coordinator_plan_site_candidate(
   accepts_transfer : Bool,
   transfer_provider_available : Bool,
   transfer_duration : Int64?,
-  transfer_required : Array[Bool],
-  shared_transfer : Array[Bool],
-  source_revoked : Array[Bool],
-  estimate_available : Array[Bool],
-  transfer_bytes : Array[Int64],
-  retained_bytes : Array[Int64],
-  execution_bytes : Array[Int64],
+  transfer_required : FixedArray[Bool],
+  shared_transfer : FixedArray[Bool],
+  source_revoked : FixedArray[Bool],
+  estimate_available : FixedArray[Bool],
+  transfer_bytes : FixedArray[Int64],
+  retained_bytes : FixedArray[Int64],
+  execution_bytes : FixedArray[Int64],
 ) -> (Int32, Int64) {
   @site.site_candidate_plan_projection(
-    @site.plan_site_candidate(
-      duration, startup, capacity_supported, accepts_transfer, transfer_provider_available,
-      transfer_duration, transfer_required, shared_transfer, source_revoked, estimate_available,
-      transfer_bytes, retained_bytes, execution_bytes,
+    @site.plan_site_candidate_view(
+      duration,
+      startup,
+      capacity_supported,
+      accepts_transfer,
+      transfer_provider_available,
+      transfer_duration,
+      transfer_required.exact_view(),
+      shared_transfer.exact_view(),
+      source_revoked.exact_view(),
+      estimate_available.exact_view(),
+      transfer_bytes.exact_view(),
+      retained_bytes.exact_view(),
+      execution_bytes.exact_view(),
     ),
   )
 }
@@ -29,8 +39,8 @@ pub fn coordinator_plan_site_candidate(
 ///|
 #export_name("coordinatorSelectSiteCandidate")
 pub fn coordinator_select_site_candidate(
-  durations : Array[Int64],
-  keys : Array[String],
+  durations : FixedArray[Int64],
+  keys : FixedArray[String],
 ) -> Int32 {
-  @site.select_site_candidate_index(durations, keys)
+  @site.select_site_candidate_index(durations.exact_view(), keys.exact_view())
 }

@@ -281,7 +281,7 @@ fn decode_retained_presence_cells_at(
               column,
               @admitted.ValueIssue(
                 @admitted.InvalidReference,
-                path=@decode.cursor_path(cell),
+                path=@decode.cursor_issue_path(cell),
                 span=@decode.cursor_span(cell),
               ),
             ),

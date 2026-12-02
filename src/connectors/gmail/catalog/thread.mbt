@@ -418,6 +418,17 @@ pub fn gmail_thread_rows_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, GmailThreadIssue] {
+  gmail_thread_rows_wire_view(thread, names[:], max_bytes, max_nodes, max_depth)
+}
+
+///|
+pub fn gmail_thread_rows_wire_view(
+  thread : GmailThreadProjection,
+  names : ArrayView[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, GmailThreadIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }

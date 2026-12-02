@@ -20,7 +20,7 @@ pub fn coordinator_effect_checkpoint_report_admit(
 #export_name("coordinatorEffectCheckpointReportProjection")
 pub fn coordinator_effect_checkpoint_report_projection(
   report : @remote.RemoteEffectCheckpointReport,
-) -> Array[String] {
+) -> FixedArray[String] {
   let artifact = @remote.remote_effect_checkpoint_report_checkpoint(report)
   [
     @remote.remote_effect_checkpoint_report_identity(report),
@@ -55,7 +55,7 @@ pub fn coordinator_effect_checkpoint_refused_json(
 pub fn coordinator_effect_checkpoint_reply_admit(
   report : @remote.RemoteEffectCheckpointReport,
   body : String,
-) -> Result[Array[String], @remote.DispatchIssue] {
+) -> Result[FixedArray[String], @remote.DispatchIssue] {
   match @remote.admit_remote_effect_checkpoint_reply_json(body, report) {
     Ok(@remote.Accepted) => Ok(["accepted", ""])
     Ok(@remote.Refused(reason)) => Ok(["refused", reason])

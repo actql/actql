@@ -49,7 +49,10 @@ pub fn gmail_prepare_thread_read(
 #export_name("gmailNextThreadRequest")
 pub fn gmail_next_thread_request(
   read : @catalog.GmailThreadRead,
-) -> Result[Array[@catalog.GmailThreadRequest], @catalog.GmailThreadReadIssue] {
+) -> Result[
+  FixedArray[@catalog.GmailThreadRequest],
+  @catalog.GmailThreadReadIssue,
+] {
   match @catalog.next_gmail_thread_request(read) {
     Ok(Some(request)) => Ok([request])
     Ok(None) => Ok([])
@@ -134,13 +137,17 @@ pub fn gmail_close_thread_read(read : @catalog.GmailThreadRead) -> Unit {
 #export_name("gmailThreadRowsWire")
 pub fn gmail_thread_rows_wire(
   thread : @catalog.GmailThreadProjection,
-  names : Array[String],
+  names : FixedArray[String],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, @catalog.GmailThreadIssue] {
-  @catalog.gmail_thread_rows_wire(
-    thread, names, max_bytes, max_nodes, max_depth,
+  @catalog.gmail_thread_rows_wire_view(
+    thread,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
   )
 }
 
@@ -156,8 +163,8 @@ pub fn gmail_thread_schema_wire(
 
 ///|
 #export_name("gmailThreadColumnNames")
-pub fn gmail_thread_column_names() -> Array[String] {
-  @catalog.gmail_thread_column_names()
+pub fn gmail_thread_column_names() -> FixedArray[String] {
+  FixedArray::from_array(@catalog.gmail_thread_column_names())
 }
 
 ///|

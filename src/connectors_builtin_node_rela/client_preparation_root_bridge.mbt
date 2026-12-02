@@ -16,7 +16,7 @@ pub struct ClientNodeReply[T, E](Result[T, E])
 /// Pure Node constructor DATA, not a reservation, limit or permission. Only an
 /// explicit physical deadline adds it to the same original Model/read demand.
 #export_name("clientProgramInstalledNodeModelDeadlineCapacity")
-pub fn client_program_installed_node_model_deadline_capacity() -> Array[Int64] {
+pub fn client_program_installed_node_model_deadline_capacity() -> FixedArray[Int64] {
   match @client_local_host.installed_node_model_deadline_capacity() {
     None => []
     Some(value) =>
@@ -35,7 +35,7 @@ pub fn client_program_installed_node_model_sdk_v4_request_capacity(
   max_request_bytes : Int32,
   projection_nodes : Int32,
   projection_depth : Int32,
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   match
     @client_local_host.installed_node_model_sdk_v4_request_capacity(
       max_rows, max_request_bytes, projection_nodes, projection_depth,

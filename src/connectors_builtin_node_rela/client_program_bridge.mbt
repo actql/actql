@@ -2213,12 +2213,12 @@ pub fn client_program_effect_prepare_keyed_acquisition(
 #export_name("clientProgramKeyedAcquisitionSourceEvidenceFacts")
 pub fn client_program_keyed_acquisition_source_evidence_facts(
   acquisition : @publication_host.ClientKeyedAcquisition,
-) -> Result[Array[String], String] {
+) -> Result[FixedArray[String], String] {
   match
     @publication_host.client_keyed_acquisition_source_evidence_facts(
       acquisition,
     ) {
-    Some(facts) => Ok(@planning.query_source_evidence_fact_values(facts))
+    Some(facts) => Ok(@planning.query_source_evidence_fact_values_fixed(facts))
     None => Err("CheckedSourceEvidenceFactsUnavailable")
   }
 }
@@ -2377,9 +2377,9 @@ pub fn client_program_query_requirement_output_contract_cid(
 #export_name("clientProgramQueryRequirementSourceEvidenceFacts")
 pub fn client_program_query_requirement_source_evidence_facts(
   requirement : @planning.QueryRequirement,
-) -> Result[Array[String], String] {
+) -> Result[FixedArray[String], String] {
   match @planning.query_requirement_source_evidence_facts(requirement) {
-    Some(facts) => Ok(@planning.query_source_evidence_fact_values(facts))
+    Some(facts) => Ok(@planning.query_source_evidence_fact_values_fixed(facts))
     None => Err("CheckedSourceEvidenceFactsUnavailable")
   }
 }

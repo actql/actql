@@ -92,6 +92,31 @@ pub fn start_restored_generated_input(
   fragment_body~ : String? = None,
   ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
+  start_restored_generated_input_rows(
+    prepared, run, definition, generation, plan, sequence_contracts, values, provider, expected_binding, saved_binding, descriptor_wire, rows, custody_available,
+    limits, fragment_body~, ordered_body~,
+  )
+}
+
+///|
+pub fn[R : @input.ClientInferRetainedRows] start_restored_generated_input_rows(
+  prepared : @publication_host.PreparedClientProgram,
+  run : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  generation : @publication_host.ClientSerializationGeneration,
+  plan : @publication_host.ClientInferPlanGraph,
+  sequence_contracts : @input.ClientInstalledSequenceContracts,
+  values : String,
+  provider : @model.ModelProvider,
+  expected_binding : String,
+  saved_binding : String,
+  descriptor_wire : String,
+  rows : R,
+  custody_available : () -> Bool,
+  limits : Limits,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
+) -> Result[Execution, Issue] {
   guard @publication_host.client_serialization_generation_infer_occurrence(
       generation, run, plan,
     )
@@ -115,7 +140,7 @@ pub fn start_restored_generated_input(
     limits,
     Some(plan),
     bounds => {
-      @input.start_client_restored_serialized_infer_input(
+      @input.start_client_restored_serialized_infer_input_rows(
         prepared,
         run,
         definition,
@@ -311,6 +336,32 @@ pub fn start_restored_input(
   ordered_body~ : String? = None,
   reference_issuer? : @admitted.ReferenceIssuer,
 ) -> Result[Execution, Issue] {
+  start_restored_input_rows(
+    prepared, step, sequence_contracts, values, provider, plan, expected_binding, saved_binding, descriptor_wire, rows, custody_available,
+    limits, acquired_input~, saved_scope~, fragment_body~, ordered_body~, reference_issuer?,
+  )
+}
+
+///|
+pub fn[R : @input.ClientInferRetainedRows] start_restored_input_rows(
+  prepared : @publication_host.PreparedClientProgram,
+  step : Int32,
+  sequence_contracts : @input.ClientInstalledSequenceContracts,
+  values : String,
+  provider : @model.ModelProvider,
+  plan : @publication_host.ClientInferPlanGraph,
+  expected_binding : String,
+  saved_binding : String,
+  descriptor_wire : String,
+  rows : R,
+  custody_available : () -> Bool,
+  limits : Limits,
+  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
+  saved_scope~ : @publication_host.ClientInferSavedCallScope? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
+  reference_issuer? : @admitted.ReferenceIssuer,
+) -> Result[Execution, Issue] {
   guard @publication_host.prepared_client_infer_execution_occurrence(
       prepared, step,
     )
@@ -347,7 +398,7 @@ pub fn start_restored_input(
     limits,
     Some(plan),
     bounds => {
-      @input.start_client_restored_infer_input(
+      @input.start_client_restored_infer_input_rows(
         prepared,
         0,
         step,
@@ -393,6 +444,30 @@ pub fn start_restored_composed_input(
   root~ : (@relation.GeneratedSequence?, @resources.Ledger)? = None,
   original_read~ : @input.ClientInferOriginalInputRead? = None,
 ) -> Result[Execution, Issue] {
+  start_restored_composed_input_rows(
+    occurrence, plan, prefix, provider, expected_binding, saved_binding, descriptor_wire, rows, custody_available,
+    limits, sources~, saved_scope~, reference_issuer?, root~, original_read~,
+  )
+}
+
+///|
+pub fn[R : @input.ClientInferRetainedRows] start_restored_composed_input_rows(
+  occurrence : @publication_host.ClientInferOccurrence,
+  plan : @publication_host.ClientInferPlanGraph,
+  prefix : @relation.GeneratedSequence,
+  provider : @model.ModelProvider,
+  expected_binding : String,
+  saved_binding : String,
+  descriptor_wire : String,
+  rows : R,
+  custody_available : () -> Bool,
+  limits : Limits,
+  sources~ : @publication_host.ClientInferComposedSources? = None,
+  saved_scope~ : @publication_host.ClientInferSavedCallScope? = None,
+  reference_issuer? : @admitted.ReferenceIssuer,
+  root~ : (@relation.GeneratedSequence?, @resources.Ledger)? = None,
+  original_read~ : @input.ClientInferOriginalInputRead? = None,
+) -> Result[Execution, Issue] {
   if sources is Some(value) &&
     !@publication_host.client_infer_composed_sources_matches(value, occurrence) {
     return Err(CallScope(ForeignInput))
@@ -419,7 +494,7 @@ pub fn start_restored_composed_input(
     limits,
     Some(plan),
     bounds => {
-      @input.start_client_restored_composed_infer_input(
+      @input.start_client_restored_composed_infer_input_rows(
         occurrence,
         prefix,
         expected_binding,

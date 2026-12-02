@@ -155,6 +155,21 @@ pub fn query_source_evidence_fact_values(
 }
 
 ///|
+/// Project the original six evidence values as the installed JS wire.
+pub fn query_source_evidence_fact_values_fixed(
+  facts : QuerySourceEvidenceFacts,
+) -> FixedArray[String] {
+  [
+    facts.source_ref,
+    facts.source_contract_cid,
+    facts.carrier_schema_contract_cid,
+    facts.source_data_policy_cid,
+    facts.data_classification,
+    facts.source_view_contract_cid,
+  ]
+}
+
+///|
 /// Select evidence from the same checked Catalog environment as the Query.
 /// A caller cannot substitute an unrelated environment with matching names.
 pub fn query_requirement_source_evidence_members(

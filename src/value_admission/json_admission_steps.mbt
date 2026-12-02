@@ -43,7 +43,7 @@ pub fn start_json_admission(
     return Err(
       ValueIssue(
         InvalidLimits,
-        path=@decode.cursor_path(root),
+        path=@decode.cursor_issue_path(root),
         span=@decode.cursor_span(root),
       ),
     )
@@ -212,7 +212,7 @@ pub fn advance_json_admission(admission : JsonAdmission) -> JsonAdmissionPoll {
       return JsonAdmissionFailed(
         ValueIssue(
           WrongType,
-          path=@decode.cursor_path(root),
+          path=@decode.cursor_issue_path(root),
           span=@decode.cursor_span(root),
         ),
       )

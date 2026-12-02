@@ -140,6 +140,13 @@ pub fn remote_holder_terminal_report_requests(
 }
 
 ///|
+pub fn remote_holder_terminal_report_requests_fixed(
+  report : RemoteHolderTerminalReport,
+) -> FixedArray[DispatchRequest] {
+  FixedArray::from_array(report.requests)
+}
+
+///|
 pub fn remote_holder_terminal_report_json(
   report : RemoteHolderTerminalReport,
 ) -> String {

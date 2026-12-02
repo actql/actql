@@ -463,7 +463,7 @@ pub fn physical_representation_contracts(String, Array[Int32], Int32) -> Array[S
 
 pub fn resident_begin(@physical_strategy_host.CapturedDAG, Int32, Int64) -> @driver.DuckDBResidentStore raise NodeHostFailure
 
-pub fn resident_borrow_setup(@driver.StrategyComputeHostConfiguration, @driver.DuckDBResidentStore, Array[@driver.DuckDBResidentTable], Int32, Int32, Int32) -> @driver.DuckDBResidentInputs raise NodeHostFailure
+pub fn resident_borrow_setup(@driver.StrategyComputeHostConfiguration, @driver.DuckDBResidentStore, FixedArray[@driver.DuckDBResidentTable], Int32, Int32, Int32) -> @driver.DuckDBResidentInputs raise NodeHostFailure
 
 pub fn resident_cancel_inputs(@driver.DuckDBResidentInputs) -> Unit raise NodeHostFailure
 

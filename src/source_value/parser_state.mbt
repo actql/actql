@@ -130,7 +130,7 @@ fn Parser::failure_at(
     issue,
     source_path: self.source_path,
     location: Source(self.span(start)),
-    path: Some(path.copy()),
+    path: Some(FixedArray::from_array(path)),
   })
 }
 

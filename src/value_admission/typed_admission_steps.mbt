@@ -87,7 +87,7 @@ pub fn start_typed_admission(
     return Err(
       ValueIssue(
         InvalidLimits,
-        path=@decode.cursor_path(root),
+        path=@decode.cursor_issue_path(root),
         span=@decode.cursor_span(root),
       ),
     )
@@ -130,7 +130,7 @@ pub fn start_host_typed_admission(
     return Err(
       ValueIssue(
         InvalidLimits,
-        path=@decode.cursor_path(root),
+        path=@decode.cursor_issue_path(root),
         span=@decode.cursor_span(root),
       ),
     )
@@ -150,10 +150,7 @@ fn typed_object_issue(
   kind : @decode.IssueKind,
   name? : String,
 ) -> Unit raise Abort {
-  let path = @decode.cursor_path(cursor)
-  if name is Some(name) {
-    path.push(Key(name))
-  }
+  let path = @decode.cursor_issue_path(cursor, key?=name)
   let span = if kind == @decode.UnknownField || kind == @decode.DuplicateField {
     @decode.cursor_key_span(cursor).unwrap_or(@decode.cursor_span(cursor))
   } else {
@@ -509,7 +506,7 @@ pub fn advance_typed_admission(
       let root = admission.root.unwrap()
       let issue = ValueIssue(
         WrongType,
-        path=@decode.cursor_path(root),
+        path=@decode.cursor_issue_path(root),
         span=@decode.cursor_span(root),
       )
       cancel_typed_admission(admission)

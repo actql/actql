@@ -24,6 +24,23 @@ pub fn prepare_client_retained_content_output(
   rows : Array[String],
   available : () -> Bool,
 ) -> Result[ClientRetainedContentOutput, ClientInferRetainedInputIssue] {
+  prepare_client_retained_content_output_rows(
+    generation, run, definition, store_cid, binding, descriptor_wire,
+    rows, available,
+  )
+}
+
+///|
+pub fn[R : ClientInferRetainedRows] prepare_client_retained_content_output_rows(
+  generation : @publication_host.ClientSerializationGeneration,
+  run : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  store_cid : String,
+  binding : String,
+  descriptor_wire : String,
+  rows : R,
+  available : () -> Bool,
+) -> Result[ClientRetainedContentOutput, ClientInferRetainedInputIssue] {
   guard client_content_completion_binding(
       generation, run, definition, store_cid,
     ) ==
@@ -43,8 +60,8 @@ pub fn prepare_client_retained_content_output(
   if descriptor.output_step != component.step ||
     descriptor.rows != 1 ||
     descriptor.columns != 5 ||
-    rows.length() != 1 ||
-    rows[0].length() > 1000000 {
+    rows.infer_retained_row_count() != 1 ||
+    rows.infer_retained_row_at(0).length() > 1000000 {
     return Err(BindingMismatch)
   }
   if !available() {
@@ -57,7 +74,7 @@ pub fn prepare_client_retained_content_output(
     store_cid,
     binding,
     descriptor_wire,
-    rows: rows.copy(),
+    rows: rows.copy_infer_retained_rows(),
     available,
   })
 }

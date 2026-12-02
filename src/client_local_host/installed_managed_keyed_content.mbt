@@ -211,15 +211,14 @@ fn installed_managed_keyed_content_limits(
 pub fn installed_managed_keyed_content_requirements(
   value : ClientInstalledManagedKeyedPreparation,
 ) -> Array[Int64] {
-  let limits = value.limits
-  [
-    limits.planning_work.to_int64(),
-    limits.attempts.to_int64(),
-    limits.holdings.to_int64(),
-    limits.transfer_bytes,
-    limits.retained_bytes,
-    limits.execution_bytes,
-  ]
+  installed_effect_requirements(value.limits)
+}
+
+///|
+pub fn installed_managed_keyed_content_requirements_fixed(
+  value : ClientInstalledManagedKeyedPreparation,
+) -> FixedArray[Int64] {
+  installed_effect_requirements_fixed(value.limits)
 }
 
 ///|

@@ -106,7 +106,7 @@ fn[T] decoded(result : Result[T, @decode.Issue]) -> T raise Stop {
       raise Stop({
         source: None,
         kind: Decode(e.kind),
-        path: e.path.copy(),
+        path: Array::from_fixed_array(e.path),
         span: e.span,
       })
   }

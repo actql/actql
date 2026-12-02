@@ -108,7 +108,7 @@ pub fn check_dedupe(
           if e.diagnostic is Some(d) {
             raise Stop({
               kind: Decode(d.kind),
-              path: d.path.copy(),
+              path: Array::from_fixed_array(d.path),
               span: d.span,
             })
           }

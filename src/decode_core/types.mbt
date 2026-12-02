@@ -21,7 +21,7 @@ pub type PathSegment = @source.PathSegment
 #derive(Eq, Debug)
 pub(all) struct Issue {
   kind : IssueKind
-  path : Array[PathSegment]
+  path : FixedArray[PathSegment]
   span : @span.Span
 }
 
@@ -107,6 +107,7 @@ priv struct OwnedNode {
   span : @span.Span
   parent : Int32
   edge : Edge
+  path_depth : Int32
 }
 
 ///|

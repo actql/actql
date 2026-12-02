@@ -25,13 +25,17 @@ pub fn slack_project_user_list(
 #export_name("slackUserListRowsWire")
 pub fn slack_user_list_rows_wire(
   page : @catalog.SlackUserListPage,
-  names : Array[String],
+  names : FixedArray[String],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, @catalog.SlackUserListIssue] {
-  @catalog.slack_user_list_rows_wire(
-    page, names, max_bytes, max_nodes, max_depth,
+  @catalog.slack_user_list_rows_wire_view(
+    page,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
   )
 }
 
@@ -53,8 +57,8 @@ pub fn slack_user_list_metadata_json(
 
 ///|
 #export_name("slackUserListColumnNames")
-pub fn slack_user_list_column_names() -> Array[String] {
-  @catalog.slack_user_list_column_names()
+pub fn slack_user_list_column_names() -> FixedArray[String] {
+  FixedArray::from_array(@catalog.slack_user_list_column_names())
 }
 
 ///|
@@ -75,8 +79,10 @@ pub fn slack_user_list_relation_facts_wire() -> String {
 
 ///|
 #export_name("slackUserListIds")
-pub fn slack_user_list_ids(page : @catalog.SlackUserListPage) -> Array[String] {
-  @catalog.slack_user_list_ids(page)
+pub fn slack_user_list_ids(
+  page : @catalog.SlackUserListPage,
+) -> FixedArray[String] {
+  FixedArray::from_array(@catalog.slack_user_list_ids(page))
 }
 
 ///|

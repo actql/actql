@@ -79,7 +79,7 @@ fn order_key(
         raise Stop({
           source: e.source,
           kind: Decode(d.kind),
-          path: d.path.copy(),
+          path: Array::from_fixed_array(d.path),
           span: d.span,
         })
       }

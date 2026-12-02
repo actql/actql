@@ -809,10 +809,10 @@ fn check_declarations(
       let path = match issue {
         Decode({ path, .. })
         | Contract(Decode({ path, .. }))
-        | Value(Decode({ path, .. })) => Some(path)
-        Contract(ContractIssue(_, path~, ..))
-        | Value(ValueIssue(_, path~, ..))
-        | ParameterIssue(_, path~, ..) => Some(path)
+        | Value(Decode({ path, .. }))
+        | Value(ValueIssue(_, path~, ..)) => Some(path[:])
+        Contract(ContractIssue(_, path~, ..)) | ParameterIssue(_, path~, ..) =>
+          Some(path[:])
         _ => None
       }
       // The declaration reader owns these paths. A missing member or an
@@ -2353,7 +2353,7 @@ fn check_type_name(source : @decode.Cursor) -> String? {
 ///|
 /// RFC 6901 encoding of an owned input path. Oversized paths are omitted rather
 /// than truncated; no source spelling is normalized to construct a location.
-fn check_supplied_pointer(path : Array[@decode.PathSegment]) -> String? {
+fn check_supplied_pointer(path : ArrayView[@decode.PathSegment]) -> String? {
   guard path.length() <= 65 else { return None }
   let mut pointer = ""
   for segment in path {
@@ -2394,7 +2394,7 @@ fn check_parse_original_pointer(
         preserved.location == original.location else {
         return None
       }
-      preserved.path.bind(check_supplied_pointer)
+      preserved.path.bind(path => check_supplied_pointer(path[:]))
     }
     Ok(_) => None
   }
@@ -2408,7 +2408,7 @@ fn check_parse_original_pointer(
 fn check_original_pointer(
   body : String,
   root : @decode.Cursor,
-  path : Array[@decode.PathSegment],
+  path : ArrayView[@decode.PathSegment],
   format~ : @syntax.Format = Json,
 ) -> String? {
   guard path.length() <= 65 else { return None }
@@ -2474,7 +2474,7 @@ fn check_original_pointer(
 /// cursor's existing children; declaration-only paths are not input locations.
 fn check_supplied_cursor(
   root : @decode.Cursor,
-  path : Array[@decode.PathSegment],
+  path : ArrayView[@decode.PathSegment],
 ) -> @decode.Cursor? {
   guard path.length() <= 65 else { return None }
   let mut cursor = root
@@ -2510,10 +2510,10 @@ fn check_supplied_type_finding(
   parameters : String?,
 ) -> CheckFinding {
   let path = match issue {
-    BindingInput(Supplied, Value(ValueIssue(_, path~, ..))) => path
-    BindingInput(Supplied, Value(Decode({ path, .. })))
-    | BindingInput(Supplied, Decode({ path, .. })) => path
-    BindingInput(Supplied, ParameterIssue(_, path~, ..)) => path
+    BindingInput(Supplied, Value(ValueIssue(_, path~, ..)))
+    | BindingInput(Supplied, Value(Decode({ path, .. })))
+    | BindingInput(Supplied, Decode({ path, .. })) => path[:]
+    BindingInput(Supplied, ParameterIssue(_, path~, ..)) => path[:]
     _ => return Violation("supplied_value_invalid")
   }
   let pointer = if supplied is Some(cursor) &&
@@ -2583,7 +2583,7 @@ fn check_supplied_type_finding(
 fn check_default_type_finding(
   issue : @parameters.Issue,
   root : @decode.Cursor,
-  path : Array[@decode.PathSegment],
+  path : ArrayView[@decode.PathSegment],
   pointer : String?,
 ) -> CheckFinding? {
   guard issue
@@ -2610,7 +2610,7 @@ fn check_default_type_finding(
 fn check_type_facts(
   root_source : @decode.Cursor,
   root_value : @decode.Cursor,
-  path : Array[@decode.PathSegment],
+  path : ArrayView[@decode.PathSegment],
   offset : Int32,
 ) -> (String, String)? {
   let mut value = root_value

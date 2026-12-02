@@ -80,7 +80,13 @@ pub fn admit_raw_json(
           }
         }
         let index = tree.length()
-        tree.push({ value: owned, span, parent, edge, })
+        tree.push({
+          value: owned,
+          span,
+          parent,
+          edge,
+          path_depth: parent_depth,
+        })
         if parent >= 0 {
           match (tree[parent].value, edge) {
             (ArrayValue(items), Element(_)) => items.push(index)
@@ -171,7 +177,13 @@ pub fn admit_raw_scalar_column(
     return Err(at(tree, -1, Root, span, BudgetExceeded))
   }
   let children : Array[Int32] = []
-  tree.push({ value: ArrayValue(children), span, parent: -1, edge: Root, })
+  tree.push({
+    value: ArrayValue(children),
+    span,
+    parent: -1,
+    edge: Root,
+    path_depth: 0,
+  })
   let mut remaining_text = limits.max_total_string_bytes
   let mut largest_string = 0
   let mut texts = 0
@@ -195,7 +207,7 @@ pub fn admit_raw_scalar_column(
       _ => return Err(at(tree, 0, Element(index), span, WrongType))
     }
     children.push(tree.length())
-    tree.push({ value, span, parent: 0, edge: Element(index), })
+    tree.push({ value, span, parent: 0, edge: Element(index), path_depth: 1, })
   }
   Ok({
     tree,

@@ -1,4 +1,4 @@
-import {runtimeField, runtimeIsError, runtimeIsBoxedNone, runtimeIsOk, runtimeIsBoxedSome} from './compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsError, runtimeIsOk} from './compiler-binding.generated.mjs';
 import * as owner from './dist/remote_coordinator_abi.js';
 
 declare const ownerHandle: unique symbol;
@@ -620,11 +620,10 @@ export const durableRevision: (durable: DurableRecord) => number = owner.coordin
 export const durableDispatchCid: (durable: DurableRecord) => string = owner.coordinatorDurableDispatchCid;
 export const durableRequest: (durable: DurableRecord) => DispatchRequest = owner.coordinatorDurableRequest;
 export const acceptedSiteOutput: (durable: DurableRecord) => Readonly<AcceptedSiteOutput> | undefined = durable => {
-  const option = checked(owner.coordinatorAcceptedSiteOutput(durable));
-  if (runtimeIsBoxedNone(option)) return undefined;
-  if (!runtimeIsBoxedSome(option) || !Array.isArray(runtimeField(option, 0)) ||
-      (runtimeField(option, 0) as readonly unknown[]).length !== 14 ||
-      !(runtimeField(option, 0) as readonly unknown[]).every(value => typeof value === 'string')) {
+  const fields = checked(owner.coordinatorAcceptedSiteOutput(durable));
+  if (Array.isArray(fields) && fields.length === 0) return undefined;
+  if (!Array.isArray(fields) || fields.length !== 14 ||
+      !fields.every(value => typeof value === 'string')) {
     throw Object.assign(new Error('InvalidCoordinatorOutputProjection'),
       {code: 'InvalidCoordinatorOutputProjection'});
   }
@@ -632,7 +631,7 @@ export const acceptedSiteOutput: (durable: DurableRecord) => Readonly<AcceptedSi
     materialGeneration, holdingEvidenceCid, managedProfileCid,
     resultSchemaCid, logicalViewCid, representationCodecCid,
     physicalManifestCid, measurementEvidenceCid, rowCount,
-    retainedBytes, subjectCid] = runtimeField(option, 0) as readonly string[];
+    retainedBytes, subjectCid] = fields;
   return Object.freeze({evidenceCid, measurementCid, dispatchRequestCid,
     materialGeneration, holdingEvidenceCid, managedProfileCid,
     resultSchemaCid, logicalViewCid, representationCodecCid,
@@ -644,15 +643,14 @@ export const acceptedSiteOutput: (durable: DurableRecord) => Readonly<AcceptedSi
 export const acceptedSourceObservation: (durable: DurableRecord) => Readonly<{taskOrdinal: number; sourceEvidenceWire: string;
     inputLogicalWire: string; captureStartedAt: string;
     captureCompletedAt: string}> | undefined = durable => {
-  const option = owner.coordinatorAcceptedSourceObservation(durable);
-  if (runtimeIsBoxedNone(option)) return undefined;
-  if (!runtimeIsBoxedSome(option) || !Array.isArray(runtimeField(option, 0)) ||
-      (runtimeField(option, 0) as readonly unknown[]).length !== 5 ||
-      !(runtimeField(option, 0) as readonly unknown[]).every(value => typeof value === 'string')) {
+  const fields = owner.coordinatorAcceptedSourceObservation(durable);
+  if (Array.isArray(fields) && fields.length === 0) return undefined;
+  if (!Array.isArray(fields) || fields.length !== 5 ||
+      !fields.every(value => typeof value === 'string')) {
     throw new Error('InvalidCoordinatorSourceObservationProjection');
   }
   const [ordinal, sourceEvidenceWire, inputLogicalWire,
-    captureStartedAt, captureCompletedAt] = runtimeField(option, 0) as readonly string[];
+    captureStartedAt, captureCompletedAt] = fields;
   const taskOrdinal = Number(ordinal);
   if (!Number.isSafeInteger(taskOrdinal) || taskOrdinal < 0 ||
       String(taskOrdinal) !== ordinal) {

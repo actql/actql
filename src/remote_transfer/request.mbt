@@ -572,6 +572,22 @@ pub fn request_chunk_byte_lengths(
 }
 
 ///|
+pub fn request_chunk_cids_fixed(
+  request : RemoteTransferRequest,
+) -> FixedArray[String] {
+  let chunks = request.physical.chunks
+  FixedArray::makei(chunks.length(), index => chunks[index].cid)
+}
+
+///|
+pub fn request_chunk_byte_lengths_fixed(
+  request : RemoteTransferRequest,
+) -> FixedArray[Int64] {
+  let chunks = request.physical.chunks
+  FixedArray::makei(chunks.length(), index => chunks[index].byte_length)
+}
+
+///|
 pub fn request_chunk_row_counts(
   request : RemoteTransferRequest,
 ) -> Array[Int32] {

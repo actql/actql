@@ -512,6 +512,20 @@ fn installed_effect_requirements(
 }
 
 ///|
+fn installed_effect_requirements_fixed(
+  limits : @resources.LedgerLimits,
+) -> FixedArray[Int64] {
+  [
+    limits.planning_work.to_int64(),
+    limits.attempts.to_int64(),
+    limits.holdings.to_int64(),
+    limits.transfer_bytes,
+    limits.retained_bytes,
+    limits.execution_bytes,
+  ]
+}
+
+///|
 fn installed_effect_plan_matches(
   plan : ClientInstalledEffectManagedPlan,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -1471,6 +1485,13 @@ pub fn prepared_installed_effect_managed_requirements(
   plan : ClientInstalledEffectManagedPlan,
 ) -> Array[Int64] {
   installed_effect_requirements(plan.limits)
+}
+
+///|
+pub fn prepared_installed_effect_managed_requirements_fixed(
+  plan : ClientInstalledEffectManagedPlan,
+) -> FixedArray[Int64] {
+  installed_effect_requirements_fixed(plan.limits)
 }
 
 ///|

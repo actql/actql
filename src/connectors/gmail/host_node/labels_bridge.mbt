@@ -23,13 +23,17 @@ pub fn gmail_project_label_list(
 #export_name("gmailLabelListRowsWire")
 pub fn gmail_label_list_rows_wire(
   page : @catalog.GmailLabelListPage,
-  names : Array[String],
+  names : FixedArray[String],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, @catalog.GmailLabelListIssue] {
-  @catalog.gmail_label_list_rows_wire(
-    page, names, max_bytes, max_nodes, max_depth,
+  @catalog.gmail_label_list_rows_wire_view(
+    page,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
   )
 }
 
@@ -43,8 +47,8 @@ pub fn gmail_label_list_metadata_json(
 
 ///|
 #export_name("gmailLabelListColumnNames")
-pub fn gmail_label_list_column_names() -> Array[String] {
-  @catalog.gmail_label_list_column_names()
+pub fn gmail_label_list_column_names() -> FixedArray[String] {
+  FixedArray::from_array(@catalog.gmail_label_list_column_names())
 }
 
 ///|
