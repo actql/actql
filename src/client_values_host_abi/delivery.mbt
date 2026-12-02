@@ -580,7 +580,7 @@ pub fn client_values_host_feed_durable_result_row_frames(
 #export_name("clientValuesHostFinishDurableResultRowFrames")
 pub fn client_values_host_finish_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
-) -> Array[Int] raise ClientValuesHostDeliveryIssue {
+) -> FixedArray[Int] raise ClientValuesHostDeliveryIssue {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(_) => raise Rejected
