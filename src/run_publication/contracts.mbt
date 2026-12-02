@@ -1587,6 +1587,23 @@ pub fn validate_run_publication_chain(
 }
 
 ///|
+pub fn validate_run_publication_chain_from_views(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : ArrayView[PublicationContract],
+  artifacts : ArrayView[PublicationContract],
+  manifest : PublicationContract,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[Unit, RunPublicationChainIssue] {
+  validate_run_publication_chain_lists(
+    run_definition, invocation, definitions, artifacts, manifest, max_wire_bytes,
+    max_nodes, max_depth,
+  )
+}
+
+///|
 fn[List : PublicationContractList] validate_run_publication_chain_lists(
   run_definition : PublicationContract,
   invocation : PublicationContract,

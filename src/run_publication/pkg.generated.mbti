@@ -751,6 +751,8 @@ pub fn issue_effect_free_captured_run(PublicationContract, PublicationContract, 
 
 pub fn issue_effect_free_run_receipt(RunPublicationAdmission, PublicationContract, PublicationContract, RunEvidenceValue, Array[PublicationContract], Array[PublicationContract], PublicationContract, RunEvidenceValue, Array[String], Array[String], Array[RunEvidenceValue], Array[RunEvidenceValue], Array[String], Int32, Int32, Int32, content_generations? : Array[BoundContentGeneration], funding? : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)?) -> Result[PublicationContract, RunReceiptIssuanceIssue]
 
+pub fn issue_effect_free_run_receipt_from_views(RunPublicationAdmission, PublicationContract, PublicationContract, RunEvidenceValue, PublicationContract, RunEvidenceValue, EffectFreeRunReceiptViews, Int32, Int32, Int32) -> Result[PublicationContract, RunReceiptIssuanceIssue]
+
 pub fn issue_effect_free_unpublished_run_state_wire(String, String, Array[String], Bool, Bool, Int32, Int32, Int32, cancelled_before_start? : Bool, observed_terminal_outcome? : RunOutcomeStatus?, execution_unknown? : Bool) -> Result[String, RunStateIssue]
 
 pub fn issue_effect_reconciliation_run_state_wire(EffectPreviewIdentity, String, Array[String], String, String, Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
@@ -1545,6 +1547,8 @@ pub fn validate_retained_effectful_publication_materials(EffectfulFinalRunEviden
 
 pub fn validate_run_publication_chain(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, Int32, Int32, Int32) -> Result[Unit, RunPublicationChainIssue]
 
+pub fn validate_run_publication_chain_from_views(PublicationContract, PublicationContract, ArrayView[PublicationContract], ArrayView[PublicationContract], PublicationContract, Int32, Int32, Int32) -> Result[Unit, RunPublicationChainIssue]
+
 pub fn validate_run_state(RunOutcomeStatus, Array[String], Array[ResultAvailability], Bool, RunNextAction, Bool) -> Result[Unit, RunStateIssue]
 
 pub fn verify_model_attempt_reported_raw(BoundModelAttemptEvidence, BoundModelInvocationScope, RunEvidenceValue?) -> Result[Unit, RunEvidenceValueIssue]
@@ -2015,6 +2019,17 @@ pub struct EffectFileOperationReceipt {
 }
 
 type EffectFileReplacementEvidence
+
+pub(all) struct EffectFreeRunReceiptViews {
+  definitions : ArrayView[PublicationContract]
+  artifacts : ArrayView[PublicationContract]
+  binding_names : ArrayView[String]
+  binding_digests : ArrayView[String]
+  source_evidence : ArrayView[RunEvidenceValue]
+  model_evidence : ArrayView[RunEvidenceValue]
+  barrier_attempt_receipt_cids : ArrayView[String]
+  content_generations : ArrayView[BoundContentGeneration]
+}
 
 pub struct EffectLocalOperation {
   effect_preview_cid : String

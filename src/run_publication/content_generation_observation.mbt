@@ -563,7 +563,7 @@ fn content_generation_observation_policy_matches(
 /// Receipt and capture share the authored occurrence inventory; matching bytes
 /// never deduplicates two distinct generation occurrences.
 fn receipt_content_identities(
-  generations : Array[BoundContentGeneration],
+  generations : ArrayView[BoundContentGeneration],
   template_cid : String,
   definition_cid : String,
   observation : RunEvidenceValue,

@@ -717,39 +717,41 @@ pub fn strategy_issue_effect_free_run_receipt(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
+  definitions : FixedArray[@publication.PublicationContract],
+  artifacts : FixedArray[@publication.PublicationContract],
   manifest : @publication.PublicationContract,
   normalization_journal : @publication.RunEvidenceValue,
-  binding_names : Array[String],
-  binding_digests : Array[String],
-  source_evidence : Array[@publication.RunEvidenceValue],
-  model_evidence : Array[@publication.RunEvidenceValue],
-  barrier_attempt_receipt_cids : Array[String],
+  binding_names : FixedArray[String],
+  binding_digests : FixedArray[String],
+  source_evidence : FixedArray[@publication.RunEvidenceValue],
+  model_evidence : FixedArray[@publication.RunEvidenceValue],
+  barrier_attempt_receipt_cids : FixedArray[String],
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
-  content_generations : Array[@publication.BoundContentGeneration],
+  content_generations : FixedArray[@publication.BoundContentGeneration],
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
-    @publication.issue_effect_free_run_receipt(
+    @publication.issue_effect_free_run_receipt_from_views(
       admission,
       run_definition,
       invocation,
       observation,
-      definitions,
-      artifacts,
       manifest,
       normalization_journal,
-      binding_names,
-      binding_digests,
-      source_evidence,
-      model_evidence,
-      barrier_attempt_receipt_cids,
+      {
+        definitions: definitions[:],
+        artifacts: artifacts[:],
+        binding_names: binding_names[:],
+        binding_digests: binding_digests[:],
+        source_evidence: source_evidence[:],
+        model_evidence: model_evidence[:],
+        barrier_attempt_receipt_cids: barrier_attempt_receipt_cids[:],
+        content_generations: content_generations[:],
+      },
       max_wire_bytes,
       max_nodes,
       max_depth,
-      content_generations~,
     ) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
@@ -1613,15 +1615,15 @@ pub fn strategy_durable_payload_failure_action(
 pub fn strategy_run_publication_chain_valid(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
+  definitions : FixedArray[@publication.PublicationContract],
+  artifacts : FixedArray[@publication.PublicationContract],
   manifest : @publication.PublicationContract,
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
 ) -> Bool {
-  @publication.validate_run_publication_chain(
-    run_definition, invocation, definitions, artifacts, manifest, max_wire_bytes,
+  @publication.validate_run_publication_chain_from_views(
+    run_definition, invocation, definitions[:], artifacts[:], manifest, max_wire_bytes,
     max_nodes, max_depth,
   )
   is Ok(_)
