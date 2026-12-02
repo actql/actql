@@ -30,7 +30,7 @@ pub fn client_local_preparation_resource_limits(
   policy : @client_local_host.ClientLocalResourcePolicy,
   retained_bytes : Int64?,
   execution_bytes : Int64?,
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   guard @client_local_host.client_local_preparation_initial_limits(
       policy,
       retained_bytes~,
