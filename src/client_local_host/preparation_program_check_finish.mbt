@@ -230,18 +230,18 @@ fn[I, P] finish_effect_program_check_preparation_owned(
 /// reservation release, or physical cleanup acknowledgement.
 pub fn[I, P] take_program_check_preparation_outcome(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[(@checked.CheckOutcome, Bool), ClientProgramCheckPreparationIssue] {
+) -> (@checked.CheckOutcome, Bool) raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     (
       owner.phase == SemanticCheckComplete ||
       owner.phase == SemanticCheckRejected
     ) &&
     owner.check_outcome is Some(outcome) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let complete = owner.check_work_complete
   transfer_program_check_input(owner)
-  Ok((outcome, complete))
+  (outcome, complete)
 }
 
 ///|

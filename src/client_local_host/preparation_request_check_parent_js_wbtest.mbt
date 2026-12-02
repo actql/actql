@@ -305,7 +305,7 @@ test "request Check parent transferred output stays fenced after controller DATA
   ).unwrap()
   prepare_program_check_input(child).unwrap()
   {
-    let output = take_program_check_input(child).unwrap()
+    let output = take_program_check_input(child)
     let held = @resources.ledger_usage(parent.ledger)
     clear_program_check_preparation(child).unwrap()
     clear_program_check_preparation(child).unwrap()

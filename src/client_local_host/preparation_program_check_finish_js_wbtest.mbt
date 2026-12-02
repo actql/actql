@@ -168,14 +168,17 @@ test "completed check handoff retains original Program and backing while the par
     parent.capacity,
     input,
   ).unwrap()
-  let (taken, complete) = take_program_check_preparation_outcome(owner).unwrap()
+  let (taken, complete) = take_program_check_preparation_outcome(owner)
   assert_true(physical_equal(outcome, taken) && complete)
   assert_true(
     owner.check_outcome is None &&
     owner.input is None &&
     owner.phase == Transferred,
   )
-  assert_true(take_program_check_preparation_outcome(owner) is Err(WrongPhase))
+  let refused = Ok(take_program_check_preparation_outcome(owner)) catch {
+    issue => Err(issue)
+  }
+  assert_true(refused is Err(WrongPhase))
   clear_program_check_preparation(owner).unwrap()
   assert_true(
     abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),

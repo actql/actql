@@ -223,7 +223,10 @@ test "later domain foreign input and typed binder refusal retain the original pa
   assert_true(
     owner.phase == Failed && owner.work is None && owner.check_input is None,
   )
-  assert_true(take_program_check_input(owner) is Err(WrongPhase))
+  let refused = Ok(take_program_check_input(owner)) catch {
+    issue => Err(issue)
+  }
+  assert_true(refused is Err(WrongPhase))
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   clear_program_check_preparation(owner).unwrap()
   assert_eq(

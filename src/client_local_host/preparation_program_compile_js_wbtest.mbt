@@ -383,7 +383,9 @@ test "same Request compiles its retained check and declared Results without a se
     if compile_program_check_preparation(owner, limits) is Err(WrongPhase) {
       flags.val += 1
     }
-    if take_program_check_preparation_outcome(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_preparation_outcome(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase) {
       flags.val += 2
     }
     if clear_program_check_preparation(owner) is Err(WrongPhase) {

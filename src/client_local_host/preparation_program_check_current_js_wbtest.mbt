@@ -83,11 +83,14 @@ test "actual original binder current boundaries reject synchronous controller re
   assert_eq(calls.val - before, 2)
   assert_eq(flags.val, 4)
   let next = calls.val
-  let prepared = take_program_check_input(owner).unwrap()
+  let prepared = take_program_check_input(owner)
   assert_eq(calls.val - next, 1)
   assert_eq(flags.val, 6)
   assert_eq(prepared.program.id, "p")
-  assert_true(take_program_check_input(owner) is Err(WrongPhase))
+  let refused = Ok(take_program_check_input(owner)) catch {
+    issue => Err(issue)
+  }
+  assert_true(refused is Err(WrongPhase))
   clear_program_check_preparation(owner).unwrap()
   assert_true(
     @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),

@@ -7,7 +7,7 @@ test "Check clear retains actual parsed-input handoff fact" {
   prepare_program_check_input(owner).unwrap()
   let before = @resources.ledger_usage(ledger)
   {
-    let original = take_program_check_input(owner).unwrap()
+    let original = take_program_check_input(owner)
     let work = @checked.parsed_check_input_binding_work(original)
     clear_program_check_preparation(owner).unwrap()
     clear_program_check_preparation(owner).unwrap()
@@ -15,7 +15,11 @@ test "Check clear retains actual parsed-input handoff fact" {
     assert_true(physical_equal(original.program, program))
     assert_eq(@checked.parsed_check_input_binding_work(original), work)
     assert_eq(@resources.ledger_usage(ledger), before)
-    assert_true(take_program_check_input(owner) is Err(WrongPhase))
+    assert_true(
+      (Ok(take_program_check_input(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase),
+    )
   }
   assert_true(
     @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
@@ -70,7 +74,11 @@ test "Check clear untransferred controls keep typed constructor refusal retired"
   assert_true(owner.phase == Retired)
   assert_true(owner.arguments is None && owner.check_input is None)
   assert_eq(@resources.ledger_usage(ledger), before)
-  assert_true(take_program_check_input(owner) is Err(WrongPhase))
+  assert_true(
+    (Ok(take_program_check_input(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase),
+  )
   assert_true(
     @resources.begin_preparation_phase_work64(
       capacity,

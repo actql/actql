@@ -283,21 +283,18 @@ fn[I, P] prepare_program_check_input_owned(
 /// backing and binder peak; a later complete semantic phase must fund itself.
 pub fn[I, P] take_program_check_input(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[@checked.ParsedCheckInput, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckInput raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     owner.phase == CheckPrepared &&
     owner.check_input is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
   let current = Ok(current_program_check_preparation(owner)) catch {
     issue => Err(issue)
   }
   owner.busy = false
-  match current {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  current.unwrap_or_error()
   transfer_program_check_input(owner)
-  Ok(original)
+  original
 }
