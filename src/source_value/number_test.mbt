@@ -40,7 +40,7 @@ test "JSON decimal tokens round to nearest even binary64 across targets" {
     ] {
     guard parsed(text).value is Number(number) else { fail("expected number") }
     assert_eq(number.reinterpret_as_uint64(), bits)
-    guard parse_json_bytes(@utf8.encode(text), limits()).unwrap().value
+    guard @source_value.parse_json_bytes(@utf8.encode(text), limits()).unwrap().value
       is Number(from_bytes) else {
       fail("expected number from bytes")
     }
@@ -71,7 +71,7 @@ test "long fractional significands do not cancel a truncated exponent" {
         number.reinterpret_as_uint64(),
         expected.reinterpret_as_uint64(),
       )
-      guard parse_json_bytes(@utf8.encode(source), limits()).unwrap().value
+      guard @source_value.parse_json_bytes(@utf8.encode(source), limits()).unwrap().value
         is Number(from_bytes) else {
         fail("expected byte input number")
       }

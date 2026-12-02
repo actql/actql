@@ -10,7 +10,7 @@ test "issued captured envelope matches the unchanged external sealer byte for by
   }
   assert_true(done)
   let contract = preparation.finish().unwrap()
-  let wire = publication_contract_json(contract)
+  let wire = @run_publication.publication_contract_json(contract)
   let source = @source.parse_json(wire, {
     max_input_bytes: 65536,
     max_nodes: 4096,
@@ -21,15 +21,15 @@ test "issued captured envelope matches the unchanged external sealer byte for by
   }
   let body = @json.object_without_field(
     value,
-    publication_contract_identity_field(contract),
+    @run_publication.publication_contract_identity_field(contract),
   ).unwrap()
   let preimage = @json.stringify_value(body, 65536, 4095, 32)
-  let external = seal_publication_contract(
+  let external = @run_publication.seal_publication_contract(
     "captured_run", preimage, 65536, 4096, 32,
   ).unwrap()
-  assert_eq(publication_contract_json(external), wire)
+  assert_eq(@run_publication.publication_contract_json(external), wire)
   assert_eq(
-    publication_contract_identity(external),
-    publication_contract_identity(contract),
+    @run_publication.publication_contract_identity(external),
+    @run_publication.publication_contract_identity(contract),
   )
 }

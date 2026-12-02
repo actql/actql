@@ -6,7 +6,7 @@ fn window_group_source_seed() -> String {
 }
 
 ///|
-fn window_group_source_context() -> Context {
+fn window_group_source_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       window_group_source_seed(),

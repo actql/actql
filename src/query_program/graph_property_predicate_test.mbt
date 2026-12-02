@@ -2,7 +2,7 @@
 // Extract the actual existing common pipeline refusal at WITH static admission.
 // This helper performs no typing and does not manufacture an invalid Program.
 fn with_graph_predicate_refusal(
-  result : Result[@program.Program, Issue],
+  result : Result[@program.Program, @query_program.Issue],
 ) -> @pipeline.IssueKind raise {
   match result {
     Err(BindingPreparation(LocalProgram(Pipeline(_, issue)))) => issue.kind
@@ -13,7 +13,7 @@ fn with_graph_predicate_refusal(
 }
 
 ///|
-fn graph_property_predicate_context() -> Context {
+fn graph_property_predicate_context() -> @query_program.Context {
   let values = @wire.admit(
     @source.parse_json(
       (
@@ -81,7 +81,7 @@ test "Graph property predicate independent Program passes the ordinary checker" 
 ///|
 test "Graph property predicate lowers to an independent complete Program" {
   let actual = match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         graph_property_predicate_source("(a:Person WHERE a.payload.score > 10)"),
         syntax_limits(),
@@ -102,7 +102,7 @@ test "Graph property predicate receivers retain qualified quoted and local scope
     pattern in [
       "(a:Person WHERE payload.score > 10)", "(a:Person WHERE `A`.`PAYLOAD`.`score` > 10)",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_property_predicate_source(pattern),
         syntax_limits(),
@@ -116,7 +116,7 @@ test "Graph property predicate receivers retain qualified quoted and local scope
 
 ///|
 test "Graph property predicate supports an anonymous node without creating a variable" {
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(
       graph_property_predicate_source(
         "(:Person WHERE payload.score > 10)",
@@ -137,7 +137,7 @@ test "Graph property predicate keeps scalar and property-map constraints connect
       "(a:Person WHERE a.id > 0)", "(a:Person {id: payload.score / 20})", "(a:Person WHERE payload.score IS NULL OR payload.score > 10)",
       "(a:Person WHERE COALESCE(payload.score, 0) = 0)",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_property_predicate_source(pattern),
         syntax_limits(),
@@ -163,7 +163,7 @@ test "Graph property predicate keeps scalar and property-map constraints connect
 test "Graph property predicate refuses foreign receivers and output aliases at lowering" {
   for
     predicate in ["missing.score > 0", "other.payload.score > 0", "chosen > 0"] {
-    let result = compile_query_script(
+    let result = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_property_predicate_source(
           "(a:Person WHERE " + predicate + ")",
@@ -191,7 +191,7 @@ test "Graph property predicate delegates missing members and scalar receivers to
       ("payload.missing > 0", true),
       ("id.score > 0", false),
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_property_predicate_source("(a:Person WHERE " + predicate + ")"),
         syntax_limits(),
@@ -213,7 +213,7 @@ test "Graph property predicate delegates missing members and scalar receivers to
 
 ///|
 test "Graph property predicate retains expression work limits and source positions" {
-  let result = compile_query_script(
+  let result = @query_program.compile_query_script(
     @query.parse_query_script(
       graph_property_predicate_source("(a:Person WHERE payload.score > 10)"),
       syntax_limits(),

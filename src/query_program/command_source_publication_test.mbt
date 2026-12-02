@@ -37,36 +37,36 @@ test "Host Command publication keeps exact fixed or identifier declaration and i
       )
       .unwrap()
       .unwrap()
-    let selected = resolve_command_target_binding(
+    let selected = @query_program.resolve_command_target_binding(
       publication,
       command_publication_alias().name,
       100,
     ).unwrap()
     assert_eq(
       @environment.published_command_binding_mode(
-        resolved_command_target_binding(selected).unwrap(),
+        @query_program.resolved_command_target_binding(selected).unwrap(),
       ),
       expected,
     )
     assert_true(
       physical_equal(
-        command_target_publication_environment(publication),
+        @query_program.command_target_publication_environment(publication),
         @check.checking_environment_wire(environment),
       ),
     )
     assert_eq(
-      resolved_command_target(selected),
+      @query_program.resolved_command_target(selected),
       (
         command_publication_alias().target_ref,
         command_publication_alias().command_ref,
       ),
     )
     assert_eq(
-      resolved_command_target_identity(selected).2,
+      @query_program.resolved_command_target_identity(selected).2,
       command_publication_alias().installation_binding_cid,
     )
     assert_eq(
-      resolved_command_target_identity(selected).3,
+      @query_program.resolved_command_target_identity(selected).3,
       command_publication_alias().installation_owner_cid,
     )
     assert_true(
@@ -171,13 +171,13 @@ test "Host Command publication refuses foreign environment and keeps legacy fiel
     )
     .unwrap()
     .unwrap()
-  let selected = resolve_command_target_binding(
+  let selected = @query_program.resolve_command_target_binding(
     original,
     command_publication_alias().name,
     100,
   ).unwrap()
-  assert_true(resolved_command_target_binding(selected) is None)
-  let contract = resolved_command_target_contract(selected)
+  assert_true(@query_program.resolved_command_target_binding(selected) is None)
+  let contract = @query_program.resolved_command_target_contract(selected)
   assert_eq(@environment.command_target_resource_kind(contract), "mailbox")
   assert_true(
     physical_equal(

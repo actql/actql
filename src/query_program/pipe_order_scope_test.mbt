@@ -1,6 +1,6 @@
 ///|
 test "Pipe ORDER evaluates a rebound alias against its selected value" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AS original |> SELECT -x AS x |> ORDER BY -x",
       syntax_limits(),
@@ -72,7 +72,7 @@ test "Pipe ORDER shares hidden expressions without reevaluating SELECT" {
 ///|
 test "Pipe ORDER cannot recover a displaced input range" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM t AS before |> AS original |> SELECT -x AS x |> ORDER BY -before.x",
         syntax_limits(),
@@ -86,7 +86,7 @@ test "Pipe ORDER cannot recover a displaced input range" {
 
 ///|
 test "RESULT supplies the only projection after a hidden scoped ORDER expression" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AS original |> SELECT DISTINCT -x AS x |> ORDER BY -x |> RESULT answer",
       syntax_limits(),
@@ -114,7 +114,7 @@ test "RESULT supplies the only projection after a hidden scoped ORDER expression
 
 ///|
 test "a continuing RESULT keeps its checkpoint after hidden ORDER projection" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AS original |> SELECT DISTINCT -x AS x |> ORDER BY -x |> RESULT prefix |> WHERE x < 0 |> RESULT answer",
       syntax_limits(),
@@ -143,7 +143,7 @@ test "a continuing RESULT keeps its checkpoint after hidden ORDER projection" {
 
 ///|
 test "intervening LIMIT keeps immediate hidden ORDER cleanup" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AS original |> SELECT DISTINCT -x AS x |> ORDER BY -x |> LIMIT 1 |> RESULT answer",
       syntax_limits(),

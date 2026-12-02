@@ -5,7 +5,7 @@ test "row expression projects evaluated slots through the common object form" {
     @query.expression_document(ast),
     limits().construction,
   ).unwrap()
-  let root = append_with_properties(
+  let root = @query_expression.append_with_properties(
     ast,
     _ => None,
     builder,
@@ -39,7 +39,7 @@ test "field resolution wins without invoking the row callback" {
     limits().construction,
   ).unwrap()
   let mut calls = 0
-  let root = append_with_properties(
+  let root = @query_expression.append_with_properties(
     ast,
     _ => Some("actual_value"),
     builder,
@@ -60,7 +60,7 @@ test "wide row projection preserves the compile work limit and reference origin"
     @query.expression_document(ast),
     limits().construction,
   ).unwrap()
-  let result = append_with_properties(
+  let result = @query_expression.append_with_properties(
     ast,
     _ => None,
     builder,
@@ -81,7 +81,7 @@ test "caller-owned row projection spends the same remaining Work before Object c
     ).unwrap()
     let mut calls = 0
     let mut observed = -1
-    let result = append_with_properties(
+    let result = @query_expression.append_with_properties(
       ast,
       _ => None,
       builder,
@@ -127,7 +127,7 @@ test "caller-owned row projection keeps field priority and rejects malformed Wor
       limits().construction,
     ).unwrap()
     assert_true(
-      append_with_properties(
+      @query_expression.append_with_properties(
         ast,
         _ => None,
         builder,
@@ -143,7 +143,7 @@ test "caller-owned row projection keeps field priority and rejects malformed Wor
     limits().construction,
   ).unwrap()
   let mut calls = 0
-  let field = append_with_properties(
+  let field = @query_expression.append_with_properties(
     ast,
     _ => Some("original"),
     builder,
@@ -160,7 +160,7 @@ test "caller-owned row projection keeps field priority and rejects malformed Wor
     limits().construction,
   ).unwrap()
   assert_true(
-    append_with_properties(
+    @query_expression.append_with_properties(
       ast,
       _ => None,
       missing,

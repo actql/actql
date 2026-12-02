@@ -18,7 +18,7 @@ test "GROUP not-equal spellings reuse the independent checked Boolean key" {
       grouped +
       " 1"
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -44,7 +44,7 @@ test "GROUP operator alias reuse does not equate distinct receivers or polarity"
       "SELECT COUNT(*) + IF(x < 1, 1, 0) AS n FROM pair GROUP BY x <= 1", "SELECT COUNT(*) + IF(old.x != 1, 1, 0) AS n FROM pair AS `current` GROUP BY current.x <> 1",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),

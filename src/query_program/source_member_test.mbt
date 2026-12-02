@@ -26,7 +26,7 @@ fn source_member_environment() -> @check.CheckEnvironment raise {
 }
 
 ///|
-fn source_member_context(captured? : Bool = false) -> Context raise {
+fn source_member_context(captured? : Bool = false) -> @query_program.Context raise {
   let environment = source_member_environment()
   let prepared = match
     @check.prepare_source_catalog(environment, {
@@ -215,7 +215,7 @@ test "Source Graph members retain the real Source and independent Program" {
     tail in [
       "SELECT a.id AS id, a.payload.SCORE AS score", "SELECT `A`.`ID` AS id, `A`.`PAYLOAD`.`ScOrE` AS score",
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_projection_property_source(tail),
         syntax_limits(),
@@ -261,7 +261,7 @@ test "Source Graph member binding checks a derived nullable parameter receiver" 
     parameter_declarations: Some(declarations),
   }
   for spelling in ["score", "SCORE", "`ScOrE`"] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(
         "WITH projected AS (SELECT id, @p AS payload FROM objects), g AS (GRAPH (NODE TABLES (projected AS N KEY (id) LABEL Person PROPERTIES (id, payload)))) FROM GRAPH g |> MATCH WALK (a:Person) |> SELECT a.id AS id, a.payload." +
         spelling +
@@ -341,7 +341,7 @@ test "Source member Context rejects a foreign generation or ModelTask owner" {
 
 ///|
 test "Source member binding retains the expression work refusal" {
-  let result = compile_query_script(
+  let result = @query_program.compile_query_script(
     @query.parse_query_script(
       graph_projection_property_source("SELECT a.payload.SCORE AS score"),
       syntax_limits(),

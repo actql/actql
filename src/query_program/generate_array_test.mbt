@@ -12,7 +12,7 @@ test "GENERATE_ARRAY checks the original scalar and value-table entrances" {
       Err(issue) => fail(text + ": " + @debug.to_string(issue.issue))
     }
     let program = match
-      compile(
+      @query_program.compile(
         parsed,
         { ..fixture_context(), inputs: [], },
         construction_limits(),

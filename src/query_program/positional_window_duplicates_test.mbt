@@ -4,7 +4,7 @@ test "terminal positional repeated window aliases preserve opposing order keys" 
   // incorrectly make both outputs equal. The left operand names a/b.
   let source = "WITH r AS (SELECT 1 AS x UNION ALL SELECT 2 AS x) SELECT 0 AS a, 0 AS b UNION ALL SELECT ROW_NUMBER() OVER (ORDER BY x) AS n, ROW_NUMBER() OVER (ORDER BY x DESC) AS `N` FROM r ORDER BY a, b"
   let actual = match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -36,7 +36,7 @@ test "terminal positional windows retain function identity and empty input" {
       "WITH r AS (SELECT 1 AS x UNION ALL SELECT 2 AS x) SELECT 0 AS a, 0 AS b UNION ALL SELECT SUM(x) OVER (ORDER BY x ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS n, COUNT(x) OVER (ORDER BY x ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS n FROM r ORDER BY a, b",
       "WITH r AS (SELECT 1 AS x WHERE FALSE) SELECT 0 AS a, 0 AS b WHERE FALSE UNION ALL SELECT ROW_NUMBER() OVER (ORDER BY x) AS n, ROW_NUMBER() OVER (ORDER BY x DESC) AS n FROM r ORDER BY a, b",
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -58,7 +58,7 @@ test "terminal positional windows retain function identity and empty input" {
       NeedsInputs(_) => fail("the window input uses closed local Values")
     }
   }
-  let ordinary = compile(
+  let ordinary = @query_program.compile(
     @query.parse_query(
       "SELECT 0 AS a, 0 AS b UNION ALL SELECT ROW_NUMBER() OVER (ORDER BY amount) AS n, ROW_NUMBER() OVER (ORDER BY amount DESC) AS n FROM orders ORDER BY a, b",
       syntax_limits(),
@@ -84,7 +84,7 @@ test "positional window slots do not authorize ambiguous or private receivers" {
   let head = "WITH r AS (SELECT 1 AS x) SELECT 0 AS a, 0 AS b UNION ALL SELECT ROW_NUMBER() OVER (ORDER BY x) AS n, ROW_NUMBER() OVER (ORDER BY x DESC) AS `N` FROM r QUALIFY "
   for predicate in ["n > 0", "`N` > 0", "n.member = 1"] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(head + predicate, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -94,7 +94,7 @@ test "positional window slots do not authorize ambiguous or private receivers" {
     )
   }
   match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         head + "aql_analytic_output_3 > 0",
         syntax_limits(),
@@ -112,7 +112,7 @@ test "positional window slots do not authorize ambiguous or private receivers" {
       "WITH r AS (SELECT 1 AS x) SELECT 0 AS n UNION ALL BY NAME SELECT ROW_NUMBER() OVER (ORDER BY x) AS n, ROW_NUMBER() OVER (ORDER BY x DESC) AS n FROM r",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),

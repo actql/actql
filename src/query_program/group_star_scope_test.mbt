@@ -1,6 +1,6 @@
 ///|
 test "GROUP star retains the input column order before aggregation" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query("SELECT * FROM t GROUP BY y, x", syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -31,7 +31,7 @@ test "GROUP star cannot silently drop an ungrouped input column" {
       "SELECT *, COUNT(*) AS n FROM t", "SELECT *, -y AS y FROM t GROUP BY x, y",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -56,7 +56,7 @@ test "GROUP star keeps SELECT list placement and CTE input order" {
 ///|
 test "GROUP star resolves scoped JOIN columns without exposing private slots" {
   let source = "WITH a AS (SELECT 1 AS x, 20 AS y), b AS (SELECT 1 AS k), c AS (SELECT 1 AS z) SELECT *, COUNT(*) AS n FROM a JOIN b ON a.x = b.k JOIN c ON b.k = c.z GROUP BY c.z, b.k, a.y, a.x"
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -71,7 +71,7 @@ test "GROUP star resolves scoped JOIN columns without exposing private slots" {
     _ => fail("scoped grouped JOIN Values must be closed")
   }
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         "WITH a AS (SELECT 1 AS x, 20 AS y), b AS (SELECT 1 AS k), c AS (SELECT 1 AS z) SELECT * FROM a JOIN b ON a.x = b.k JOIN c ON b.k = c.z GROUP BY c.z, b.k, a.x",
         syntax_limits(),

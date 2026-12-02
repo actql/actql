@@ -36,7 +36,7 @@ test "unary ROUND and TRUNC preserve complete independent literal Programs" {
       )
       for name in names {
         let source = "SELECT " + name + "(" + argument + ") AS value"
-        let actual = compile(
+        let actual = @query_program.compile(
           @query.parse_query(source, syntax_limits()).unwrap(),
           { ..fixture_context(), inputs: [], },
           construction_limits(),
@@ -75,7 +75,7 @@ test "ROUND and TRUNC SQL and Pipe field calls match an independent Program" {
       "SELECT ROUND(amount) AS rounded, TRUNC(amount) AS truncated FROM orders",
       "FROM orders |> SELECT ROUND(amount) AS rounded, TRUNC(amount) AS truncated",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       fixture_context(),
       construction_limits(),
@@ -98,7 +98,7 @@ test "ROUND and TRUNC refuse unsupported arity and rounding mode before checking
     for argument in ["", "2.5, 0, 'ROUND_HALF_EVEN'"] {
       let source = "SELECT " + name + "(" + argument + ") AS value"
       assert_true(
-        compile(
+        @query_program.compile(
           @query.parse_query(source, syntax_limits()).unwrap(),
           { ..fixture_context(), inputs: [], },
           construction_limits(),
@@ -116,7 +116,7 @@ test "ROUND and TRUNC reject strings Unicode booleans and decimals" {
     for
       argument in ["'2.5'", "'😀é'", "TRUE", "CAST('1.25' AS DECIMAL(8,3))"] {
       let source = "SELECT " + name + "(" + argument + ") AS value"
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -149,7 +149,7 @@ test "ROUND and TRUNC parameter contracts admit NULL and reject invalid bindings
       max_text_bytes: 10000,
     },
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT ROUND(@p) AS nullable_round, TRUNC(@p) AS nullable_trunc, ROUND(@q) AS required_round, TRUNC(@q) AS required_trunc",
       syntax_limits(),
@@ -206,7 +206,7 @@ test "unary rounding preserves demanded and skipped division children" {
       ),
     ] {
     let expected = round_trunc_literal_control(expression)
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query("SELECT " + source + " AS value", syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

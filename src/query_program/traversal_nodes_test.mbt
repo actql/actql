@@ -86,7 +86,7 @@ test "Graph traversal retains malformed authored bodies for common refusal" {
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         parsed,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -104,7 +104,7 @@ test "Graph traversal missing selector field is refused by operand name resoluti
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       parsed,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

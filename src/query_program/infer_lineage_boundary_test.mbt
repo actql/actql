@@ -1,6 +1,6 @@
 ///|
 fn assert_infer_label_refusal_origin(
-  result : Result[@program.Program, Issue],
+  result : Result[@program.Program, @query_program.Issue],
   offset : Int,
 ) -> Unit raise {
   guard result is Err(InferKeyLabel(DuplicateLabel, Some(at))) else {
@@ -39,7 +39,7 @@ test "case-colliding historical labels refuse at their original INFER" {
 ///|
 // Authored Number identity and time fields; the Model and Common checker use
 // the existing task context. No physical Source or Model is executed.
-fn infer_lineage_watermark_context() -> (@check.CheckEnvironment, Context) {
+fn infer_lineage_watermark_context() -> (@check.CheckEnvironment, @query_program.Context) {
   let environment = infer_member_environment()
   let source = @wire.admit(
     @source.parse_json(

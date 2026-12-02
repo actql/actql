@@ -14,7 +14,7 @@ test "Pipe aggregate shorthand ordering matches an independent checked Program" 
     _ =>
       fail("the common group and sort accept the independent shorthand control")
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP AND ORDER BY x AS bucket",
       syntax_limits(),
@@ -43,7 +43,7 @@ test "Pipe aggregate shorthand ordering puts suffixed keys before aggregate outp
         "independent keyed and aggregate ordering uses existing checked slots",
       )
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AGGREGATE COUNT(*) AS n ASC GROUP BY x, y DESC",
       syntax_limits(),
@@ -69,7 +69,7 @@ test "Pipe aggregate shorthand ordering never re-expands a renamed computed key"
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the computed grouped slot is evaluated once")
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 AS x DESC",
       syntax_limits(),

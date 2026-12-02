@@ -1,8 +1,8 @@
 ///|
 test "single JOIN GROUP public input retains one captured shared source" {
-  let formats : Array[Format] = [Sql, Text]
+  let formats : Array[@source_frontend.Format] = [Sql, Text]
   for format in formats {
-    let lowered = lower(
+    let lowered = @source_frontend.lower(
       "SELECT l.id, COUNT(*) AS n FROM records AS l JOIN records AS r ON l.id = r.id MAX_OUTPUT_ROWS 20 WHERE l.id > 0 GROUP BY l.id HAVING n > 1 ORDER BY id",
       format,
       Some(registered_test_context()),
@@ -23,7 +23,7 @@ test "single JOIN GROUP public input retains one captured shared source" {
 
 ///|
 test "single JOIN GROUP public input preserves raw source with derived right input" {
-  let lowered = lower(
+  let lowered = @source_frontend.lower(
     "SELECT COUNT(*) AS n FROM records CROSS JOIN (SELECT 1 AS k) AS s MAX_OUTPUT_ROWS 10 WHERE records.id > 0 HAVING COUNT(*) > 1",
     Sql,
     Some(registered_test_context()),

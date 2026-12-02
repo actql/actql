@@ -18,13 +18,13 @@ fn frontend_table_write_fixture() -> @query.TableWriteBinding {
 test "Table SQL and Text use the same explicitly published write binding" {
   let binding = frontend_table_write_fixture()
   let context = { ..test_context(), inputs: [], captured_stage: None, }
-  let sql = lower(
+  let sql = @source_frontend.lower(
     "CREATE TABLE analytics.report AS SELECT 1 AS id",
     Sql,
     Some(context),
     table_writes=[binding],
   ).unwrap()
-  let pipe = lower(
+  let pipe = @source_frontend.lower(
     "SELECT 1 AS id |> CREATE TABLE analytics.report",
     Text,
     Some(context),
@@ -33,7 +33,7 @@ test "Table SQL and Text use the same explicitly published write binding" {
   assert_eq(sql.document, pipe.document)
   assert_eq(@program.export_count(sql.program.unwrap()), 0)
   assert_true(
-    lower(
+    @source_frontend.lower(
       "CREATE TABLE analytics.report AS SELECT 1 AS id",
       Sql,
       Some(test_context()),
@@ -46,13 +46,13 @@ test "Table SQL and Text use the same explicitly published write binding" {
 test "Table frontend keeps operation intent separate from selected action" {
   let binding = frontend_table_write_fixture()
   let context = { ..test_context(), inputs: [], captured_stage: None, }
-  let create = lower(
+  let create = @source_frontend.lower(
     "CREATE TABLE analytics.report AS SELECT 1 AS id",
     Sql,
     Some(context),
     table_writes=[binding],
   ).unwrap()
-  let replace = lower(
+  let replace = @source_frontend.lower(
     "CREATE OR REPLACE TABLE analytics.report AS SELECT 1 AS id",
     Sql,
     Some(context),
@@ -68,7 +68,7 @@ test "Table frontend keeps operation intent separate from selected action" {
     ),
   }
   assert_true(
-    lower(
+    @source_frontend.lower(
       "CREATE TABLE analytics.report AS SELECT 1 AS id",
       Sql,
       Some(context),

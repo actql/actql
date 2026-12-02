@@ -24,7 +24,7 @@ test "analytic alias collision lowers to an independent checked Program" {
       "FROM orders |> SELECT id, ROW_NUMBER() OVER (ORDER BY amount DESC, id) AS amount",
       "FROM orders |> AS original |> SELECT id, ROW_NUMBER() OVER (ORDER BY amount DESC, id) AS amount",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -35,7 +35,7 @@ test "analytic alias collision lowers to an independent checked Program" {
 
 ///|
 test "SELECT star sees analytic input columns without duplicating the new output" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT *, ROW_NUMBER() OVER (ORDER BY amount, id) AS pos FROM orders",
       syntax_limits(),
@@ -58,7 +58,7 @@ test "SELECT star sees analytic input columns without duplicating the new output
 ///|
 test "analytic output alias is not a sibling SELECT expression input" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT ROW_NUMBER() OVER (ORDER BY amount, id) AS pos, pos + 1 AS later FROM orders",
         syntax_limits(),
@@ -73,7 +73,7 @@ test "analytic output alias is not a sibling SELECT expression input" {
 ///|
 test "qualifying an analytic alias cannot recover a nonexistent input column" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT ROW_NUMBER() OVER (ORDER BY amount, id) AS pos FROM orders ORDER BY orders.pos",
         syntax_limits(),

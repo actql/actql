@@ -17,7 +17,7 @@ test "GoogleSQL BOOLEAN is the same checked cast target as BOOL" {
       "SELECT CAST(TRUE AS bOoLeAn) AS flag, CAST(NULL AS BOOL) AS missing",
     ] {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
-    let actual = compile(
+    let actual = @query_program.compile(
       query,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

@@ -1,6 +1,6 @@
 ///|
-fn join_order_context() -> Context {
-  let inputs : Array[Input] = []
+fn join_order_context() -> @query_program.Context {
+  let inputs : Array[@query_program.Input] = []
   for
     (name, fields, body) in [
       (
@@ -35,7 +35,7 @@ fn join_order_context() -> Context {
 
 ///|
 fn checked_join_order(source : String) -> String raise {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),

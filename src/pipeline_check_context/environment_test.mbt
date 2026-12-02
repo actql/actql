@@ -66,13 +66,13 @@ fn snapshot_context(
 ///|
 test "Program context retains snapshot coverage and discounts only exact source preparation" {
   let (stages, wiring, _, locals) = wired_fixture()
-  let wired = attach_result_wiring(
+  let wired = @pipeline_check_context.attach_result_wiring(
     stages,
     wiring,
     max_work=1000000,
     max_text_bytes=1000000,
   ).unwrap()
-  let inputs = attach_local_inputs(
+  let inputs = @pipeline_check_context.attach_local_inputs(
     wired,
     locals,
     max_work=1000000,
@@ -80,17 +80,17 @@ test "Program context retains snapshot coverage and discounts only exact source 
     max_local_input_nodes=100000,
   ).unwrap()
   let snapshots = snapshot_context(locals, false)
-  let result = attach_environment(
+  let result = @pipeline_check_context.attach_environment(
     inputs,
     snapshots,
     max_work=1000000,
     max_text_bytes=1000000,
     max_local_input_nodes=100000,
   ).unwrap()
-  assert_true(physical_equal(environment_inputs(result), inputs))
-  assert_true(physical_equal(environment_snapshots(result), snapshots))
-  let used = environment_usage(result)
-  let before = input_usage(inputs)
+  assert_true(physical_equal(@pipeline_check_context.environment_inputs(result), inputs))
+  assert_true(physical_equal(@pipeline_check_context.environment_snapshots(result), snapshots))
+  let used = @pipeline_check_context.environment_usage(result)
+  let before = @pipeline_check_context.input_usage(inputs)
   let evidence = @local_inputs.program_environment_usage(snapshots)
   let mut shared_work = 0
   let mut shared_nodes = 0
@@ -107,7 +107,7 @@ test "Program context retains snapshot coverage and discounts only exact source 
     text_bytes: before.text_bytes + evidence.text_bytes - shared_text,
   })
   assert_true(
-    attach_environment(
+    @pipeline_check_context.attach_environment(
       inputs,
       snapshots,
       max_work=used.work,
@@ -123,18 +123,18 @@ test "Program context retains snapshot coverage and discounts only exact source 
       (used.work, used.text_bytes, used.local_input_nodes - 1),
     ] {
     assert_true(
-      attach_environment(
+      @pipeline_check_context.attach_environment(
         inputs,
         snapshots,
         max_work=w,
         max_text_bytes=t,
         max_local_input_nodes=n,
       )
-      is Err(EnvironmentIssue::BudgetExceeded),
+      is Err(@pipeline_check_context.EnvironmentIssue::BudgetExceeded),
     )
   }
   assert_true(
-    attach_environment(
+    @pipeline_check_context.attach_environment(
       inputs,
       snapshots,
       max_work=-1,
@@ -145,7 +145,7 @@ test "Program context retains snapshot coverage and discounts only exact source 
   )
   let reread = snapshot_context(locals, true)
   assert_true(
-    attach_environment(
+    @pipeline_check_context.attach_environment(
       inputs,
       reread,
       max_work=1000000,
@@ -156,7 +156,7 @@ test "Program context retains snapshot coverage and discounts only exact source 
   )
   let (_, _, _, other) = wired_fixture()
   assert_true(
-    attach_environment(
+    @pipeline_check_context.attach_environment(
       inputs,
       snapshot_context(other, false),
       max_work=1000000,

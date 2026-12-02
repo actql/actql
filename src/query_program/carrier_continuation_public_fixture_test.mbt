@@ -1,7 +1,7 @@
 // Generated from independently declared public fixtures; do not edit.
 
 ///|
-fn carrier_continuation_public_context() -> Context {
+fn carrier_continuation_public_context() -> @query_program.Context {
   {
     ..pair_context(),
     inputs: [

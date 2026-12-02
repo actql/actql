@@ -89,7 +89,7 @@ fn request_subgraph_task_count(name : String, max_tasks : Int?) -> Int? raise {
       let cause = match issue {
         CheckOutcome(Rejected(diagnostic)) =>
           "check/" +
-          @program_check.diagnostic_category(diagnostic).to_repr().to_string()
+          @debug.Debug::to_repr(@program_check.diagnostic_category(diagnostic)).to_string()
         CheckOutcome(NeedsInputs(_)) => "needs_inputs"
         CheckOutcome(_) => "check_other"
         Preparation(ProgramCheck(Compilation(Graph(_)))) => "compilation_graph"

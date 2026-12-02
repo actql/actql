@@ -41,7 +41,7 @@ test "JOIN chain rejects ambiguous and out of scope keys" {
       "SELECT l.x FROM seed AS l JOIN seed AS r ON l.x = r.x JOIN seed AS s ON l.x > s.x",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(
           "WITH seed AS (FROM t |> SELECT x, y) " + suffix,
           syntax_limits(),
@@ -63,7 +63,7 @@ test "standalone and CTE JOIN chains use the shared column scope" {
       "WITH a AS (SELECT x, y FROM t), b AS (SELECT x, y FROM t), c AS (SELECT x, y FROM t) SELECT a.x AS y FROM a JOIN b ON a.x = b.x JOIN c ON b.x = c.x ORDER BY y + 1",
       "WITH a AS (SELECT x, y FROM t), joined AS (SELECT l.x AS y FROM a AS l JOIN a AS r ON l.x = r.x JOIN a AS s ON r.x = s.x) SELECT y FROM joined ORDER BY y + 1",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -90,7 +90,7 @@ test "JOIN chain Program agrees with an independent existing-IR fixture" {
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(
       "SELECT l.x AS y FROM t AS l JOIN t AS r ON l.x = r.x JOIN t AS s ON r.x = s.x ORDER BY y + 1",
       syntax_limits(),
@@ -116,7 +116,7 @@ test "JOIN chain preserves shared CTE capture and rejected resource ceilings" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, join_order_context(), {
+    @query_program.compile(query, join_order_context(), {
       ..construction_limits(),
       max_join_output_rows: 7L,
     })
@@ -132,7 +132,7 @@ test "JOIN chain DISTINCT reuses the selected expression after projection" {
   )
   assert_true(semantic(program).contains("\"field\":\"out\""))
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         "WITH seed AS (FROM t |> SELECT x, y) SELECT DISTINCT l.x AS out FROM seed AS l JOIN seed AS m ON l.x = m.x JOIN seed AS r ON m.x = r.x ORDER BY r.y",
         syntax_limits(),
@@ -161,7 +161,7 @@ test "JOIN chain filters original left columns before assigning private slots" {
       "FROM t AS l |> WHERE l.x > 1 |> JOIN t AS r ON l.x = r.x |> JOIN t AS s ON r.x = s.x |> SELECT l.x AS y |> ORDER BY y + 1",
       "FROM t AS `l` |> WHERE `l`.`x` > 1 |> JOIN t AS `r` ON `l`.`x` = `r`.`x` |> JOIN t AS `s` ON `r`.`x` = `s`.`x` |> SELECT `l`.`x` AS y |> ORDER BY y + 1",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -217,7 +217,7 @@ test "comma FROM joins retain the cross-join ceiling and refuse trailing outer j
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, join_order_context(), {
+    @query_program.compile(query, join_order_context(), {
       ..construction_limits(),
       max_join_output_rows: 7L,
     })

@@ -15,7 +15,7 @@ test "grouped LIMIT Parameters match the complete independently authored take Pr
       "SELECT id, amount FROM orders ORDER BY id LIMIT ((@p)) OFFSET (@p)", "FROM orders |> SELECT id, amount |> ORDER BY id |> LIMIT (@p) OFFSET ((@p))",
       "SELECT id, amount FROM orders ORDER BY id LIMIT +@p OFFSET +(@p)", "FROM orders |> SELECT id, amount |> ORDER BY id |> LIMIT (+@p) OFFSET ++((@p))",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..values_context(),
@@ -62,7 +62,7 @@ test "grouped literal LIMIT keeps count offset and complete output contracts" {
       "SELECT id, amount FROM orders ORDER BY id LIMIT +((0x1)) OFFSET ++(0X1)",
       "SELECT id, amount FROM orders ORDER BY id LIMIT +1 OFFSET +(1)", "FROM orders |> SELECT id, amount |> ORDER BY id |> LIMIT (+1) OFFSET ++((1))",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),

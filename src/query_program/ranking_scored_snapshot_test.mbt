@@ -20,7 +20,7 @@ fn scored_snapshot_environment() -> @check.CheckEnvironment {
 }
 
 ///|
-fn scored_snapshot_context() -> Context {
+fn scored_snapshot_context() -> @query_program.Context {
   let declaration = from_unpivot_public_cursor(
     "{\"carrier\":\"relation\",\"primary_key\":[\"id\"],\"schema\":{\"id\":{\"nullable\":false,\"type\":\"number\"},\"s\":{\"nullable\":false,\"type\":\"number\"}}}",
   )

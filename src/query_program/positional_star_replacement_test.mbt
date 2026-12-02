@@ -2,7 +2,7 @@
 test "positional REPLACE retains the prior anonymous value" {
   let source = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> SELECT * REPLACE (kept + 10 AS kept)) ORDER BY a, b"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -59,7 +59,7 @@ test "replacement chains preserve ordinals simultaneous inputs exclusions and du
       "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> SELECT DISTINCT * REPLACE (kept + 10 AS kept)) ORDER BY a, b",
       "SELECT 'anchor' AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> SELECT * REPLACE ('changed' AS kept)) ORDER BY a, b",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -81,7 +81,7 @@ test "replacement chains preserve ordinals simultaneous inputs exclusions and du
 ///|
 test "replacement cannot target or read an anonymous private slot" {
   let head = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> SELECT * REPLACE ("
-  let accepted = compile(
+  let accepted = @query_program.compile(
     @query.parse_query(
       head + "kept + 10 AS kept)) ORDER BY a, b",
       syntax_limits(),
@@ -96,7 +96,7 @@ test "replacement cannot target or read an anonymous private slot" {
       "COALESCE(aql_set_anonymous_4, kept) AS kept", "aql_set_anonymous_4.member AS kept",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(head + value + ")) ORDER BY a, b", syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -112,7 +112,7 @@ test "replacement checks duplicate targets and receivers against authored names"
   let head = "SELECT 0 AS a, 0 AS b, 0 AS c UNION ALL (FROM t |> SELECT x AS v, -x AS `V`, x + 10 AS kept |> SELECT * REPLACE ("
   for value in ["0 AS v", "0 AS `V`", "v + 1 AS kept", "v.member AS kept"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           head + value + ")) ORDER BY a, b, c",
           syntax_limits(),
@@ -126,7 +126,7 @@ test "replacement checks duplicate targets and receivers against authored names"
   }
   let retained = head + "kept + 1 AS kept) |> ORDER BY v) ORDER BY a, b, c"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(retained, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -139,7 +139,7 @@ test "replacement checks duplicate targets and receivers against authored names"
 test "replacement cannot revive a dropped target or an earlier input range" {
   let dropped = "SELECT 0 AS a UNION ALL (FROM t |> SELECT x AS kept, -x |> SELECT * EXCEPT (kept) REPLACE (0 AS kept)) ORDER BY a"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(dropped, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -148,7 +148,7 @@ test "replacement cannot revive a dropped target or an earlier input range" {
   )
   let old = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> AS old |> SELECT x AS kept, -x |> SELECT * REPLACE (old.x AS kept)) ORDER BY a, b"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(old, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -164,7 +164,7 @@ test "replacement reads only the current named projection and has unique targets
       receiver +
       " AS kept)) ORDER BY a, b"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -175,7 +175,7 @@ test "replacement reads only the current named projection and has unique targets
   }
   let source = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> SELECT * REPLACE (1 AS kept, 2 AS `KEPT`)) ORDER BY a, b"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

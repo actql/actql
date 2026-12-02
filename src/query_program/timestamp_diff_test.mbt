@@ -1,6 +1,6 @@
 ///|
 test "SQL TIMESTAMP_DIFF checks authored and nullable Timestamp operands" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "WITH t AS (SELECT TIMESTAMP '2026-01-02 03:04:05+00' AS a, TIMESTAMP '2026-01-02 00:00:00+00' AS b) SELECT TIMESTAMP_DIFF(a, b, hOuR) AS hours, TIMESTAMP_DIFF(NULL, a, MICROSECOND) AS missing FROM t",
       syntax_limits(),
@@ -39,7 +39,7 @@ test "SQL TIMESTAMP_DIFF requires its original static unit and Timestamp domain"
       ", " +
       stamp +
       ", HOUR) AS x"
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

@@ -38,7 +38,7 @@ test "FULL USING scope agrees with a complete independent coalesced Program" {
     syntax_limits(),
   ).unwrap()
   let generated = match
-    compile(query, join_order_context(), construction_limits()) {
+    @query_program.compile(query, join_order_context(), construction_limits()) {
     Ok(program) => program
     Err(UnsupportedJoin) =>
       fail("Frontend rejected the checked FULL USING row scope")
@@ -55,7 +55,7 @@ test "FULL USING scope agrees with a complete independent coalesced Program" {
 
 ///|
 test "FULL USING keeps authored composite order and original qualified keys" {
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(
       "WITH keyed AS (FROM t |> ASSERT UNIQUE BY (x)) SELECT *, l.x AS original, r.x AS preserved FROM keyed AS l FULL JOIN keyed AS r USING (`Y`, x) MAX_OUTPUT_ROWS 10 ORDER BY x",
       syntax_limits(),
@@ -87,7 +87,7 @@ test "FULL USING keeps authored composite order and original qualified keys" {
 
 ///|
 test "later USING joins read the merged current key without replacing old ranges" {
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(
       "WITH keyed AS (FROM t |> ASSERT UNIQUE BY (x)) SELECT x, l.x AS original, r.x AS preserved FROM keyed AS l FULL JOIN keyed AS r USING (x) MAX_OUTPUT_ROWS 10 JOIN keyed AS s USING (x) MAX_OUTPUT_ROWS 10 ORDER BY x",
       syntax_limits(),

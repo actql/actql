@@ -32,7 +32,7 @@ test "SQL INNER correlated expansion preserves the parent and element ON predica
       "SELECT p.id, element, position FROM parents p INNER JOIN UNNEST(p.items) element WITH OFFSET position ON element = p.id ORDER BY p.id, position",
       "SELECT `p`.id, `element`, `position` FROM parents `p` JOIN UNNEST(`p`.items) `element` WITH OFFSET `position` ON `element` = `p`.id ORDER BY `p`.id, `position`",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       correlated_unnest_context(),
       construction_limits(),
@@ -50,7 +50,7 @@ test "INNER correlation retains ordinary continuations and immutable ranges" {
       "FROM parents p |> SELECT id, items |> UNION ALL (FROM parents p |> SELECT id, items) |> JOIN UNNEST(items) element ON element = id |> SELECT id, element",
       "SELECT p.id, element FROM parents p INNER JOIN UNNEST(p.items) element", "FROM parents p |> INNER JOIN UNNEST(p.items) element |> SELECT p.id, element",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       correlated_unnest_context(),
       construction_limits(),
@@ -79,7 +79,7 @@ test "INNER correlation does not reinterpret unsupported join clauses" {
 
 ///|
 test "Pipe INNER correlated expansion preserves the parent and element ON predicate" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM parents p |> JOIN UNNEST(p.items) element WITH OFFSET position ON element = p.id |> SELECT p.id, element, position |> ORDER BY p.id, position",
       syntax_limits(),

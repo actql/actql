@@ -1,6 +1,6 @@
 ///|
 fn assert_expired_select_range(source : String) -> Unit raise {
-  let result = compile(
+  let result = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     pair_context(),
     construction_limits(),
@@ -14,7 +14,7 @@ fn assert_expired_select_range(source : String) -> Unit raise {
 
 ///|
 fn assert_current_select_output(source : String) -> Unit raise {
-  let result = compile(
+  let result = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     pair_context(),
     construction_limits(),
@@ -158,7 +158,7 @@ test "SELECT range lifetime permits a current Object column with the old range s
     tail in [
       "WHERE old.score > 0 |> SELECT old", "ORDER BY old.score |> WHERE old.score > 0 |> SELECT old",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "FROM objects AS old |> SELECT payload AS old |> " + tail,
         syntax_limits(),

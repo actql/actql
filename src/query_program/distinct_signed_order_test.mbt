@@ -28,7 +28,7 @@ test "DISTINCT signed argument qualification preserves independent ordinary Prog
       "FROM objects AS o |> ASSERT UNIQUE BY (id) |> AGGREGATE ARRAY_AGG(DISTINCT -o.id IGNORE NULLS ORDER BY -(`o`.`ID`) DESC) AS items",
       "FROM objects AS o |> ASSERT UNIQUE BY (id) |> AGGREGATE ARRAY_AGG(DISTINCT -id IGNORE NULLS ORDER BY -o.id DESC) AS items",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       aggregate_property_order_context(),
       construction_limits(),
@@ -52,7 +52,7 @@ test "DISTINCT signed property receivers retain equivalent static members" {
       ("-(payload).score", "-o.payload.`SCORE`"),
       ("-o.payload.score", "-((payload)).score"),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "FROM objects AS o |> ASSERT UNIQUE BY (id) |> AGGREGATE ARRAY_AGG(DISTINCT " +
         argument +
@@ -78,7 +78,7 @@ test "DISTINCT signed order still refuses different operators and input bindings
       "FROM objects AS old |> SET payload = other |> AGGREGATE ARRAY_AGG(DISTINCT -payload.score IGNORE NULLS ORDER BY -old.payload.score) AS items",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         aggregate_property_order_context(),
         construction_limits(),
@@ -96,7 +96,7 @@ test "DISTINCT signed order preserves the complete nested sign sequence" {
       ("+id", "+o.id", "{\"negate\":{\"negate\":{\"field\":\"id\"}}}"),
       ("-(-id)", "-(-o.id)", "{\"negate\":{\"negate\":{\"field\":\"id\"}}}"),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "FROM objects AS o |> ASSERT UNIQUE BY (id) |> AGGREGATE ARRAY_AGG(DISTINCT " +
         argument +
@@ -123,7 +123,7 @@ test "DISTINCT signed order distinguishes a range field from an explicit object 
     ).unwrap(),
     construction_limits().source.tree,
   ).unwrap()
-  let context : Context = {
+  let context : @query_program.Context = {
     ..pair_context(),
     inputs: [
       {
@@ -136,7 +136,7 @@ test "DISTINCT signed order distinguishes a range field from an explicit object 
     ],
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM objects AS payload |> ASSERT UNIQUE BY (id) |> AGGREGATE ARRAY_AGG(DISTINCT -(payload.payload).score IGNORE NULLS ORDER BY -payload.score) AS items",
         syntax_limits(),

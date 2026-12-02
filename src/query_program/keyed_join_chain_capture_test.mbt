@@ -61,7 +61,7 @@ fn chain_right_context(
   direct~ : Bool,
   captured~ : Bool,
   parameters~ : Bool,
-) -> Context {
+) -> @query_program.Context {
   let declaration = @wire.admit(
     @source.parse_json(
       if direct {
@@ -134,7 +134,7 @@ fn chain_right_queries() -> Array[String] {
 fn check_keyed_chain_right(query : String) -> Unit raise {
   for captured in [false, true] {
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(query, syntax_limits()).unwrap(),
         chain_right_context(
           direct=false,
@@ -158,7 +158,7 @@ fn check_keyed_chain_right(query : String) -> Unit raise {
 fn check_direct_chain_right(query : String) -> Unit raise {
   for captured in [false, true] {
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(query, syntax_limits()).unwrap(),
         chain_right_context(
           direct=true,
@@ -209,7 +209,7 @@ test "fully supplied right Source keeps preserved object scope capture" {
 test "near WITH producer shadows the same-named outer keyed Source" {
   let query = "WITH remote AS (SELECT 1 AS id) FROM (SELECT 1 AS id) AS l |> JOIN remote AS r ON l.id = r.id MAX_OUTPUT_ROWS 4 |> JOIN (SELECT 1 AS id) AS s ON r.id = s.id MAX_OUTPUT_ROWS 4 |> SELECT l.id AS id"
   let program = with_demand_program(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(query, syntax_limits()).unwrap(),
       chain_right_context(direct=false, captured=true, parameters=false),
       construction_limits(),

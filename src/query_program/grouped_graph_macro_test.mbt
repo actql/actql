@@ -19,7 +19,7 @@ test "grouping a Graph binding preserves the independently checked identity pred
       ") IS NOT NULL AND a.payload.score > 10 |> SELECT a.id AS id, a.payload.score AS score",
     )
     let actual = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         graph_projection_property_context(),
         construction_limits(),
@@ -48,7 +48,7 @@ test "grouped Graph arguments retain typed kind arity and scope refusals" {
       ("SELECT NODE_ID((a), (a)) AS score", false),
       ("SELECT a.id AS id |> WHERE NODE_ID((a)) IS NOT NULL", false),
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_projection_property_source(tail),
         syntax_limits(),

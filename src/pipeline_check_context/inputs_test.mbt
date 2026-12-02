@@ -1,23 +1,23 @@
 ///|
 test "all local stage inputs join Result wiring under exact shared owners and budgets" {
   let (stages, wiring, _, locals) = wired_fixture()
-  let wired = attach_result_wiring(
+  let wired = @pipeline_check_context.attach_result_wiring(
     stages,
     wiring,
     max_work=1000000,
     max_text_bytes=1000000,
   ).unwrap()
-  let joined = attach_local_inputs(
+  let joined = @pipeline_check_context.attach_local_inputs(
     wired,
     locals,
     max_work=1000000,
     max_text_bytes=1000000,
     max_local_input_nodes=10000,
   ).unwrap()
-  assert_true(physical_equal(input_wiring(joined), wired))
-  assert_true(physical_equal(local_inputs_at(joined, 0).unwrap(), locals[0]))
-  let used = input_usage(joined)
-  let (prior_work, prior_text) = wired_usage(wired)
+  assert_true(physical_equal(@pipeline_check_context.input_wiring(joined), wired))
+  assert_true(physical_equal(@pipeline_check_context.local_inputs_at(joined, 0).unwrap(), locals[0]))
+  let used = @pipeline_check_context.input_usage(joined)
+  let (prior_work, prior_text) = @pipeline_check_context.wired_usage(wired)
   let mut work = prior_work
   let mut text = prior_text
   let mut nodes = 0
@@ -31,7 +31,7 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
   }
   assert_eq(used, { work, text_bytes: text, local_input_nodes: nodes, })
   assert_true(
-    attach_local_inputs(
+    @pipeline_check_context.attach_local_inputs(
       wired,
       locals,
       max_work=used.work,
@@ -41,7 +41,7 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
     is Ok(_),
   )
   assert_true(
-    attach_local_inputs(
+    @pipeline_check_context.attach_local_inputs(
       wired,
       locals,
       max_work=used.work - 1,
@@ -51,7 +51,7 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
     is Err(BudgetExceeded(1)),
   )
   assert_true(
-    attach_local_inputs(
+    @pipeline_check_context.attach_local_inputs(
       wired,
       locals,
       max_work=used.work,
@@ -61,7 +61,7 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
     is Err(BudgetExceeded(0)),
   )
   assert_true(
-    attach_local_inputs(
+    @pipeline_check_context.attach_local_inputs(
       wired,
       locals,
       max_work=used.work,
@@ -71,7 +71,7 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
     is Err(BudgetExceeded(0)),
   )
   assert_true(
-    attach_local_inputs(
+    @pipeline_check_context.attach_local_inputs(
       wired,
       [locals[0]],
       max_work=used.work,
@@ -81,7 +81,7 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
     is Err(StageCount),
   )
   assert_true(
-    attach_local_inputs(
+    @pipeline_check_context.attach_local_inputs(
       wired,
       [locals[1], locals[0]],
       max_work=used.work,
@@ -97,7 +97,7 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
       (1000000, 1000000, -1),
     ] {
     assert_true(
-      attach_local_inputs(
+      @pipeline_check_context.attach_local_inputs(
         wired,
         locals,
         max_work=w,
@@ -127,7 +127,7 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
     max_work=100000,
   ).unwrap()
   assert_true(
-    attach_local_inputs(
+    @pipeline_check_context.attach_local_inputs(
       wired,
       [locals[0], repeated_attachment],
       max_work=1000000,
@@ -137,7 +137,7 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
     is Err(ForeignStage(1)),
   )
   assert_true(
-    attach_local_inputs(
+    @pipeline_check_context.attach_local_inputs(
       wired,
       [locals[0], other[1]],
       max_work=1000000,
@@ -148,7 +148,7 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
   )
   let first = locals[0]
   locals.clear()
-  assert_true(physical_equal(local_inputs_at(joined, 0).unwrap(), first))
-  assert_true(local_inputs_at(joined, -1) is None)
-  assert_true(local_inputs_at(joined, 2) is None)
+  assert_true(physical_equal(@pipeline_check_context.local_inputs_at(joined, 0).unwrap(), first))
+  assert_true(@pipeline_check_context.local_inputs_at(joined, -1) is None)
+  assert_true(@pipeline_check_context.local_inputs_at(joined, 2) is None)
 }

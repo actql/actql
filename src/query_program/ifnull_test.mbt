@@ -17,7 +17,7 @@ test "IFNULL produces an independently authored and normally checked Program" {
     text in [
       "SELECT IFNULL(NULL, 7) AS value", "SELECT ifnull(NULL, 7) AS value",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

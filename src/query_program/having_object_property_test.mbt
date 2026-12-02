@@ -55,7 +55,7 @@ test "HAVING object properties match an independent checked Program" {
         "the independent ordinary Program must be closed before probing source",
       )
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT x, @assessment AS assessment, COUNT(*) AS n FROM t GROUP BY x HAVING assessment.score > 10 ORDER BY x",
       syntax_limits(),
@@ -71,7 +71,7 @@ test "HAVING object properties match an independent checked Program" {
 
 ///|
 fn checked_having_object(text : String) -> @program.Program raise {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     {
       ..join_order_context(),
@@ -134,7 +134,7 @@ test "HAVING object properties retain grouping scope and typed refusals" {
       "SELECT x, @assessment AS assessment, COUNT(*) AS n FROM t GROUP BY x HAVING assessment.score > 0 |> SELECT old.score",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         {
           ..join_order_context(),
@@ -147,7 +147,7 @@ test "HAVING object properties retain grouping scope and typed refusals" {
     )
   }
   for path in ["assessment.missing", "x.score"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT x, @assessment AS assessment, COUNT(*) AS n FROM t GROUP BY x HAVING " +
         path +
@@ -176,7 +176,7 @@ test "HAVING object properties retain grouping scope and typed refusals" {
 ///|
 test "HAVING object properties retain source origins and work bounds" {
   let text = "SELECT x, @assessment AS assessment, COUNT(*) AS n FROM t GROUP BY x HAVING missing.score > 0"
-  guard compile(
+  guard @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..join_order_context(),
@@ -192,7 +192,7 @@ test "HAVING object properties retain source origins and work bounds" {
   assert_eq(@origin.start(origin).utf16_offset, 76)
   assert_eq(@origin.end(origin).utf16_offset, 89)
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT x, @assessment AS assessment, COUNT(*) AS n FROM t GROUP BY x HAVING assessment.score > 0",
         syntax_limits(),

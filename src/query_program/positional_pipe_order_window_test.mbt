@@ -2,7 +2,7 @@
 test "positional Pipe ORDER window retains evaluated anonymous columns" {
   let source = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> ORDER BY ROW_NUMBER() OVER (ORDER BY kept DESC) |> LIMIT 1) ORDER BY a, b"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -55,7 +55,7 @@ test "positional ORDER windows preserve current columns and immutable range rece
       "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS aql_order_window_0,-x |> ORDER BY ROW_NUMBER() OVER (ORDER BY aql_order_window_0 DESC) |> LIMIT 1) ORDER BY a,b",
       "SELECT 0 AS a,0 AS b WHERE FALSE UNION ALL (FROM t |> SELECT x AS kept,CAST(NULL AS FLOAT64) |> ORDER BY ROW_NUMBER() OVER (ORDER BY kept DESC) |> LIMIT 1) ORDER BY a,b NULLS LAST",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -78,7 +78,7 @@ test "positional ORDER windows preserve current columns and immutable range rece
 test "positional ORDER window cannot read private anonymous or ambiguous values" {
   let head = "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS kept,-x |> ORDER BY ROW_NUMBER() OVER (ORDER BY "
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         head + "aql_set_anonymous_4) |> LIMIT 1) ORDER BY a,b",
         syntax_limits(),
@@ -89,7 +89,7 @@ test "positional ORDER window cannot read private anonymous or ambiguous values"
     is Err(UnknownColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS v,-x AS `V` |> ORDER BY ROW_NUMBER() OVER (ORDER BY v) |> LIMIT 1) ORDER BY a,b",
         syntax_limits(),
@@ -115,7 +115,7 @@ test "positional ORDER window cannot read private anonymous or ambiguous values"
         false,
       ),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

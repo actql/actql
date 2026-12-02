@@ -11,12 +11,12 @@ test "description projects exact retained evidence and rejects substitutions" {
   let (definition, evidence, artifact) = manifest_test_result(
     "answer", schema_cid, invocation, retention, policy,
   )
-  let binding = issue_durable_result_binding(
+  let binding = @run_publication.issue_durable_result_binding(
     run,
     definition,
     invocation,
     artifact,
-    result_ordering_evidence_contract(evidence),
+    @run_publication.result_ordering_evidence_contract(evidence),
     retention,
     ordering_test_cid("1"),
     ["answer"],
@@ -30,7 +30,7 @@ test "description projects exact retained evidence and rejects substitutions" {
     256,
     8,
   ).unwrap()
-  let manifest = issue_result_manifest(
+  let manifest = @run_publication.issue_result_manifest(
     run,
     invocation,
     [definition],
@@ -45,24 +45,24 @@ test "description projects exact retained evidence and rejects substitutions" {
     "\"namespace_id\":\"description\",\"authority_scope_cid\":\"" +
     ordering_test_cid("4") +
     "\",\"run_definition_cid\":\"" +
-    publication_contract_identity(run) +
+    @run_publication.publication_contract_identity(run) +
     "\",\"invocation_cid\":\"" +
-    publication_contract_identity(invocation) +
+    @run_publication.publication_contract_identity(invocation) +
     "\",\"result_manifest_cid\":\"" +
-    publication_contract_identity(manifest) +
+    @run_publication.publication_contract_identity(manifest) +
     "\",\"run_receipt_cid\":\"" +
     ordering_test_cid("5") +
     "\",\"captured_run_cid\":\"" +
     ordering_test_cid("6") +
     "\",\"durable_result_binding_cids\":[\"" +
-    publication_contract_identity(binding) +
+    @run_publication.publication_contract_identity(binding) +
     "\"],\"publication_request_cid\":\"" +
     ordering_test_cid("7") +
     "\",\"publication_attempt_cid\":\"" +
     ordering_test_cid("8") +
     "\",\"committed_at\":\"2026-09-30T00:00:00.000Z\"}",
   )
-  let description = describe_committed_result(
+  let description = @run_publication.describe_committed_result(
     index,
     manifest,
     "answer",
@@ -88,7 +88,7 @@ test "description projects exact retained evidence and rejects substitutions" {
     ),
   )
   assert_true(
-    describe_committed_result(
+    @run_publication.describe_committed_result(
       index,
       manifest,
       "answer",
@@ -102,11 +102,11 @@ test "description projects exact retained evidence and rejects substitutions" {
     )
     is Err(DeliveryIssuanceReferenceMismatch("index.bindings")),
   )
-  let foreign = result_definition_contract(
-    prepare_result_definition(ordering_test_cid("0"), "answer").unwrap(),
+  let foreign = @run_publication.result_definition_contract(
+    @run_publication.prepare_result_definition(ordering_test_cid("0"), "answer").unwrap(),
   )
   assert_true(
-    describe_committed_result(
+    @run_publication.describe_committed_result(
       index,
       manifest,
       "answer",
@@ -121,7 +121,7 @@ test "description projects exact retained evidence and rejects substitutions" {
     is Err(DeliveryIssuanceReferenceMismatch("description.definition")),
   )
   assert_true(
-    describe_committed_result(
+    @run_publication.describe_committed_result(
       index,
       manifest,
       "answer",
@@ -136,7 +136,7 @@ test "description projects exact retained evidence and rejects substitutions" {
     is Err(_),
   )
   assert_true(
-    describe_committed_result(
+    @run_publication.describe_committed_result(
       index,
       manifest,
       "answer",
@@ -151,7 +151,7 @@ test "description projects exact retained evidence and rejects substitutions" {
     is Err(_),
   )
   assert_true(
-    describe_committed_result(
+    @run_publication.describe_committed_result(
       index,
       manifest,
       "answer",

@@ -30,7 +30,7 @@ test "any-direction independent ordinary Program passes common checking" {
 
 ///|
 test "any-direction MATCH retains its independent complete Program" {
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(
       graph_hop_node_source(
         "(a:Node WHERE id = 1)-[:R]-(b:Node WHERE b.payload.score > 10)",
@@ -50,7 +50,7 @@ test "any-direction fixed hops retain both endpoint definitions for property che
   // Target has score, but Source does not. The any-direction common scope
   // excludes it. WITH static admission now reaches that checker before demand.
   let refusal = with_graph_predicate_refusal(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -63,7 +63,7 @@ test "any-direction fixed hops retain both endpoint definitions for property che
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       parsed,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -83,7 +83,7 @@ test "any-direction bounded MATCH retains direction mode and finite bounds" {
     let source = graph_hop_node_source(
       "(a:Node WHERE id = 1)-[:R]-{0,2}(b:Node)",
     ).replace(old="p = WALK", new="p = " + mode)
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       graph_hop_node_context(),
       construction_limits(),

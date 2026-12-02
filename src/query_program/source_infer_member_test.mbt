@@ -33,7 +33,7 @@ fn source_infer_member_environment() -> @check.CheckEnvironment {
 ///|
 fn source_infer_member_context(
   environment : @check.CheckEnvironment,
-) -> Context raise {
+) -> @query_program.Context raise {
   let prepared = @check.prepare_source_catalog(environment, {
     max_work: 1000000,
     max_bytes: 100000,
@@ -130,7 +130,7 @@ test "Source INFER member lowering uses the common admitted prefix" {
     let text = "FROM objects |> SELECT DISTINCT id |> INFER `model-task:risk-score.v1` ITEM KEY (id) INPUT (text = 'urgent') AS assessment |> SELECT " +
       path +
       " AS risk"
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       source_infer_member_context(environment),
       construction_limits(),

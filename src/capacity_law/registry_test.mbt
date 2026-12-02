@@ -27,21 +27,21 @@ test "registered capacity laws require exact spellings" {
     "actql.host.relation-output", "actql.host.temporal-matches", "actql.host.temporal-output",
   ]
   for id in names {
-    assert_eq(name(admit(id).unwrap()), id)
-    assert_true(admit(id + " ") is None)
-    assert_true(admit(" " + id) is None)
+    assert_eq(@capacity_law.name(@capacity_law.admit(id).unwrap()), id)
+    assert_true(@capacity_law.admit(id + " ") is None)
+    assert_true(@capacity_law.admit(" " + id) is None)
   }
   for
     id in [
       "actql.guard.nested-array-items", "actql.guard.string-aggregate", "actql.guard.shortest-output",
     ] {
-    assert_eq(name(admit(id).unwrap()), id)
+    assert_eq(@capacity_law.name(@capacity_law.admit(id).unwrap()), id)
   }
-  assert_true(admit("actql.expression-fragment.capacity") is None)
+  assert_true(@capacity_law.admit("actql.expression-fragment.capacity") is None)
   for
     id in [
       "", "actql.bound.unknown", "ACTQL.bound.append", "actql.host.relation-output.v1",
     ] {
-    assert_true(admit(id) is None)
+    assert_true(@capacity_law.admit(id) is None)
   }
 }

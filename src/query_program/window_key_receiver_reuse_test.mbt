@@ -50,7 +50,7 @@ test "OVER key reuse retains distinct current and original Pipe values" {
 
 ///|
 test "OVER key reuse distinguishes explicit object and Relation range receivers" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT id, ROW_NUMBER() OVER (ORDER BY (payload.payload).score, id) AS pos, RANK() OVER (ORDER BY payload.score DESC, id) AS ranking FROM objects AS payload ORDER BY id",
       syntax_limits(),
@@ -75,7 +75,7 @@ test "OVER key reuse preserves bounded comparison and original source origin" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, values_context(), {
+    @query_program.compile(query, values_context(), {
       ..construction_limits(),
       max_expression_work: 6,
     })

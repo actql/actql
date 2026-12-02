@@ -26,7 +26,7 @@ test "UNPIVOT repeated input labels have an independent checked Program" {
 
 ///|
 test "UNPIVOT repeated input labels lower to independent occurrence slots" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM pair |> UNPIVOT INCLUDE NULLS(value FOR label IN(x AS 'first',x AS 'second')) |> ORDER BY label",
       syntax_limits(),
@@ -41,7 +41,7 @@ test "UNPIVOT repeated input labels lower to independent occurrence slots" {
 test "UNPIVOT integer row labels distinguish exact syntax from unsupported lowering" {
   for label in ["1", "9007199254740991", "0x1fffffffffffff"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "FROM pair |> UNPIVOT(value FOR label IN(x AS " + label + ",y AS 1))",
           syntax_limits(),
@@ -72,7 +72,7 @@ test "UNPIVOT integer row labels distinguish exact syntax from unsupported lower
 
 ///|
 test "UNPIVOT row labels preserve arbitrary String values and current column defaults" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM pair |> RENAME y AS kept |> UNPIVOT INCLUDE NULLS(value FOR label IN(x AS 'e\\u0301\\r',kept))",
       syntax_limits(),

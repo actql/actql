@@ -10,7 +10,7 @@ fn graph_row_set_continuation_program(
     prefix + body + " |> ORDER BY value"
   }
   match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -39,7 +39,7 @@ test "Graph row WITH continuation leaves exactly one append to the set owner" {
 ///|
 test "Graph row Carrier continuation keeps the original set head ownership" {
   let source = "WITH n AS (SELECT 1 AS node_key, 0 AS occurred_ms), g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) PROPERTIES (occurred_ms)))) FROM g |> node_rows() |> to_events(id: node_key, time: occurred_ms) |> events() |> SELECT node_key, occurred_ms |> UNION ALL (FROM n |> SELECT node_key, occurred_ms) |> ORDER BY node_key"
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),

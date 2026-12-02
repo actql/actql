@@ -2,7 +2,7 @@
 fn p2_sga_compile(text : String) -> @program.Program raise {
   let script = @query.parse_query_script(text, syntax_limits()).unwrap()
   match
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -66,7 +66,7 @@ test "P2 selector cannot borrow another producer or nonexistent column" {
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -108,7 +108,7 @@ test "P2 nullable property paths reach the existing Graph expression checker" {
     syntax_limits(),
   ).unwrap()
   let actual = match
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       graph_property_predicate_context(),
       construction_limits(),

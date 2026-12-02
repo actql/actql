@@ -4,7 +4,7 @@ test "observed Result read selects original complete stored chain without replac
   let owner = fixture.preparation
   commit_read_complete(owner, 64) |> ignore
   let view = owner.finish_view().unwrap()
-  let names = manifest_result_names(fixture.originals[2]).unwrap()
+  let names = @run_publication.manifest_result_names(fixture.originals[2]).unwrap()
   let name = names[0]
   assert_true(
     owner.observed_result_read_materials(view, name, 16)
@@ -37,15 +37,15 @@ test "observed Result read selects original complete stored chain without replac
   assert_eq(selected.read.byte_count, 13L)
   assert_eq(selected.read.physical_sha256, "4".repeat(64))
   assert_eq(
-    publication_contract_identity(selected.retention),
+    @run_publication.publication_contract_identity(selected.retention),
     selected.read.effective_retention_policy_cid,
   )
   assert_eq(
-    publication_contract_identity(selected.definition),
+    @run_publication.publication_contract_identity(selected.definition),
     selected.read.result_definition_cid,
   )
   assert_eq(
-    publication_contract_identity(selected.artifact),
+    @run_publication.publication_contract_identity(selected.artifact),
     selected.read.result_artifact_cid,
   )
   owner.release_observed_commit(view).unwrap()

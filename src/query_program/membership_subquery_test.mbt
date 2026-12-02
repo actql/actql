@@ -7,7 +7,7 @@ test "standalone WHERE membership lowers to a null-rejecting left-only semi join
     inputs: [],
     captured_stage: Some("capture"),
   }
-  let program = compile(query, context, construction_limits()).unwrap()
+  let program = @query_program.compile(query, context, construction_limits()).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"kind\":\"semi\""))
   assert_true(wire.contains("\"null_key\":\"no_match\""))
@@ -38,7 +38,7 @@ test "WHERE membership hides its right columns and requires one projected member
   }
   let source = "WITH t AS (SELECT 1 AS n) SELECT n FROM t WHERE n IN (SELECT 1 AS n, 2 AS other)"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -49,7 +49,7 @@ test "WHERE membership hides its right columns and requires one projected member
     text in [
       "WITH t AS (SELECT 1 AS n) SELECT n FROM t WHERE n IN (1, 2)", "WITH t AS (SELECT 1 AS n) SELECT n FROM t WHERE n IN UNNEST([1, 2])",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -78,7 +78,7 @@ test "the original WHERE EXISTS queries preserve a checked left-only result" {
         "\"left\":\"n\",\"right\":\"n\"",
       ),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -106,7 +106,7 @@ test "the original WHERE EXISTS queries preserve a checked left-only result" {
   let leak = rows +
     "SELECT b.n FROM t AS a WHERE EXISTS (SELECT b.n FROM t AS b WHERE b.n = a.n)"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(leak, syntax_limits()).unwrap(),
       context,
       construction_limits(),

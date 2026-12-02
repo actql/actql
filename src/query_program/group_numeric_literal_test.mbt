@@ -13,7 +13,7 @@ test "GROUP reuses equivalent admitted FLOAT64 literal spellings" {
       " AS next, COUNT(*) AS n FROM t GROUP BY x + " +
       grouped +
       " ORDER BY next"
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -31,7 +31,7 @@ test "GROUP reuses equivalent admitted FLOAT64 literal spellings" {
 ///|
 test "GROUP does not equate different or inadmissible numeric literals" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT x + 2.0 AS next, COUNT(*) AS n FROM t GROUP BY x + 1e0",
         syntax_limits(),
@@ -42,7 +42,7 @@ test "GROUP does not equate different or inadmissible numeric literals" {
     is Err(Expression({ issue: @expression.UnknownReference, .. })),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT x + 9007199254740992.0 AS next, COUNT(*) AS n FROM t GROUP BY x + 9007199254740992",
         syntax_limits(),
@@ -56,7 +56,7 @@ test "GROUP does not equate different or inadmissible numeric literals" {
 
 ///|
 test "DISTINCT ORDER reuses equivalent admitted literals without reviving inputs" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT DISTINCT x + 1.0 AS next FROM t ORDER BY t.x + 1e0",
       syntax_limits(),

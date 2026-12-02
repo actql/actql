@@ -32,7 +32,7 @@ test "statistical aggregate source matches independent complete Program" {
     text in [
       "SELECT VAR_POP(amount + 1) AS v FROM orders", "FROM orders |> AGGREGATE VAR_POP(amount + 1) AS v",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -64,7 +64,7 @@ test "statistical names and GoogleSQL aliases reach the existing checker" {
         name +
         "(amount + 1) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS v FROM orders ORDER BY id",
       ] {
-      let program = compile(
+      let program = @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -86,7 +86,7 @@ test "statistical arguments retain input scope and ordinary type validation" {
       "SELECT id, VAR_POP(orders.amount) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS v FROM orders ORDER BY id",
     ] {
     check_statistical_program(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -97,7 +97,7 @@ test "statistical arguments retain input scope and ordinary type validation" {
     text in [
       "SELECT VAR_POP(status) AS v FROM orders", "SELECT VAR_SAMP(DISTINCT amount) AS v FROM orders",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -114,7 +114,7 @@ test "statistical arguments retain input scope and ordinary type validation" {
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT VAR_POP(missing) AS v FROM orders",
         syntax_limits(),
@@ -124,7 +124,7 @@ test "statistical arguments retain input scope and ordinary type validation" {
     )
     is Err(Expression({ issue: @expression.UnknownReference, .. })),
   )
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT VAR_POP(amount) OVER (ORDER BY id) AS v FROM orders",
       syntax_limits(),

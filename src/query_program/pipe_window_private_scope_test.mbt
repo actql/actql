@@ -1,7 +1,7 @@
 ///|
 fn checked_pipe_private_window(text : String, field : String) -> String raise {
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       select_window_private_context(field),
       construction_limits(),
@@ -112,7 +112,7 @@ test "Pipe consumers do not expose a private physical window to the next scope" 
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile(
+      @query_program.compile(
         query,
         select_window_private_context(field),
         construction_limits(),

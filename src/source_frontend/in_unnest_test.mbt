@@ -20,12 +20,12 @@ test "public SQL and Pipe routes preserve the UNNEST parameter reference" {
     ..test_context(),
     parameter_declarations: Some(declarations),
   }
-  let cases : Array[(String, Format)] = [
+  let cases : Array[(String, @source_frontend.Format)] = [
     ("SELECT id FROM records WHERE id IN UNNEST((@xs))", Sql),
     ("FROM records |> WHERE id IN UNNEST(@xs) |> SELECT id", Text),
   ]
   for (text, format) in cases {
-    let actual = lower(text, format, Some(context)).unwrap()
+    let actual = @source_frontend.lower(text, format, Some(context)).unwrap()
     assert_true(actual.program is Some(_))
     assert_true(
       actual.document.contains(

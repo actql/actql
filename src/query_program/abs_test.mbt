@@ -21,7 +21,7 @@ test "ABS spellings match an independent complete checked Program" {
       Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)
     }
     for function in ["ABS", "abs", "`AbS`"] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(
           "SELECT " + function + "(" + operand + ") AS value",
           syntax_limits(),
@@ -44,7 +44,7 @@ test "abs uses ordinary numeric type and parameter validation" {
     source in [
       "SELECT ABS('text') AS value", "SELECT ABS(CAST(TRUE AS BOOL)) AS value", "SELECT ABS(CAST('1.25' AS DECIMAL(8,3))) AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -54,7 +54,7 @@ test "abs uses ordinary numeric type and parameter validation" {
       is Rejected(_),
     )
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query("SELECT ABS(@p) AS value", syntax_limits()).unwrap(),
     {
       ..fixture_context(),

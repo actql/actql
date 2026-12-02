@@ -272,7 +272,7 @@ fn original_129_snapshot_fixture(
     guard polled is Continue(..) || active.phase is Model else {
       match polled {
         Failed(Model(issue), ..) => {
-          println("129 preparation Model: " + issue.to_repr().to_string())
+          println("129 preparation Model: " + @debug.Debug::to_repr(issue).to_string())
           abort("129 preparation Model")
         }
         Failed(Input(_), ..) => abort("129 preparation Input")

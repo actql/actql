@@ -2,7 +2,7 @@
 test "positional ASSERT keeps the evaluated anonymous occurrence" {
   let source = "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS kept,-y |> ASSERT UNIQUE BY(kept) |> SELECT *) ORDER BY a,b"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -56,7 +56,7 @@ test "positional ASSERT retains immutable range keys and separately evaluated va
       "SELECT 0 AS a,0 AS b,0 AS c UNION ALL (FROM t |> SELECT x AS kept,y AS v,-y AS `V` |> ASSERT UNIQUE BY(kept) |> SELECT *) ORDER BY a,b,c",
       "SELECT 0 AS a,0 AS b WHERE FALSE UNION ALL (FROM t |> WHERE FALSE |> SELECT x AS kept,-y |> ASSERT UNIQUE BY(kept) |> SELECT *) ORDER BY a,b",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -78,7 +78,7 @@ test "positional ASSERT retains immutable range keys and separately evaluated va
 ///|
 test "positional ASSERT keys cannot read internal values, dropped inputs or ambiguous aliases" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS kept,-y |> ASSERT UNIQUE BY(aql_set_anonymous_4) |> SELECT *) ORDER BY a,b",
         syntax_limits(),
@@ -89,7 +89,7 @@ test "positional ASSERT keys cannot read internal values, dropped inputs or ambi
     is Err(UnknownColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS v,-y AS `V` |> ASSERT UNIQUE BY(v) |> SELECT *) ORDER BY a,b",
         syntax_limits(),
@@ -100,7 +100,7 @@ test "positional ASSERT keys cannot read internal values, dropped inputs or ambi
     is Err(AmbiguousColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS v,-y AS `V` |> AS r |> ASSERT UNIQUE BY(r.v) |> SELECT *) ORDER BY a,b",
         syntax_limits(),
@@ -111,7 +111,7 @@ test "positional ASSERT keys cannot read internal values, dropped inputs or ambi
     is Err(AmbiguousColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS kept,-y |> ASSERT UNIQUE BY(x) |> SELECT *) ORDER BY a,b",
         syntax_limits(),
@@ -122,7 +122,7 @@ test "positional ASSERT keys cannot read internal values, dropped inputs or ambi
     is Err(UnknownColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS kept,-y |> AS before |> AS `current` |> ASSERT UNIQUE BY(before.kept) |> SELECT *) ORDER BY a,b",
         syntax_limits(),
@@ -133,7 +133,7 @@ test "positional ASSERT keys cannot read internal values, dropped inputs or ambi
     is Err(UnknownColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS kept,-y |> AS r |> ASSERT UNIQUE BY(r.aql_set_anonymous_4) |> SELECT *) ORDER BY a,b",
         syntax_limits(),

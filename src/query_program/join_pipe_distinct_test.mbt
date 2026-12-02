@@ -34,7 +34,7 @@ test "post-JOIN Pipe DISTINCT uses the complete independently checked current ro
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the independent DISTINCT JOIN control is closed")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM t AS l |> JOIN t AS r ON l.x = r.x MAX_OUTPUT_ROWS 10 |> DISTINCT |> SELECT l.x AS x, r.y AS y |> ORDER BY x",
       syntax_limits(),
@@ -47,7 +47,7 @@ test "post-JOIN Pipe DISTINCT uses the complete independently checked current ro
 
 ///|
 test "post-JOIN Pipe DISTINCT admits a CROSS JOIN without inventing a predicate" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM t AS l |> CROSS JOIN r AS rr MAX_OUTPUT_ROWS 10 |> DISTINCT |> SELECT l.x AS x, rr.k AS k |> ORDER BY x, k",
       syntax_limits(),
@@ -70,7 +70,7 @@ test "post-JOIN Pipe DISTINCT preserves ranges only until explicit projection" {
       "SELECT l.x AS x FROM t AS l JOIN t AS r ON l.x = r.x MAX_OUTPUT_ROWS 10 |> DISTINCT |> SELECT l.x",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),

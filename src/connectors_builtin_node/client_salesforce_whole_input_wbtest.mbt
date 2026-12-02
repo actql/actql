@@ -62,7 +62,7 @@ fn salesforce_whole_observation(
     ) {
     Ok(value) => value
     Err(issue) =>
-      fail("original Describe fixture: " + issue.to_repr().to_string())
+      fail("original Describe fixture: " + @debug.Debug::to_repr(issue).to_string())
   }
   (observation, binding)
 }
@@ -178,7 +178,7 @@ fn salesforce_whole_environment(
     }) {
     Ok(_) => ()
     Err(issue) =>
-      fail("original Environment fixture: " + issue.to_repr().to_string())
+      fail("original Environment fixture: " + @debug.Debug::to_repr(issue).to_string())
   }
   client_program_check_environment(
     wire, evidence, false, false, true, false, false, false, false,

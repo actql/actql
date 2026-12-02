@@ -1,5 +1,5 @@
 ///|
-fn nearest_short_program(tail : String) -> Result[@program.Program, Issue] {
+fn nearest_short_program(tail : String) -> Result[@program.Program, @query_program.Issue] {
   with_carrier_program(
     "WITH q AS (FROM queries |> ASSERT UNIQUE BY (request_id)), c AS (FROM candidates |> ASSERT UNIQUE BY (item_id)) FROM q |> NEAREST c USING embedding K 2 AS hit" +
     tail,

@@ -28,7 +28,7 @@ fn carrier_primary_control(events : Bool) -> @program.Program {
 ///|
 fn carrier_current_primary_program(source : String) -> @program.Program raise {
   match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -135,7 +135,7 @@ test "an inline Graph row star exposes its actual fields without a private range
   )
   assert_eq(semantic(program).split("\"values\":{").count() - 1, 1)
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         prefix + " |> SELECT aql_sga_3.p",
         syntax_limits(),

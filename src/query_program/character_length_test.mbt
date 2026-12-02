@@ -14,7 +14,7 @@ test "character length matches an independently authored checked Program" {
     _ => fail("the independent source-free Program must be closed")
   }
   for name in ["LENGTH", "CHAR_LENGTH", "CHARACTER_LENGTH"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT " + name + "('e\\u0301\\U0001F600') AS n",
         syntax_limits(),
@@ -34,7 +34,7 @@ test "character length matches an independently authored checked Program" {
 
 ///|
 test "character length delegates operand typing to the ordinary checker" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query("SELECT CHAR_LENGTH(1) AS n", syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),

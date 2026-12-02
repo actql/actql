@@ -26,7 +26,7 @@ test "DISTINCT ORDER reuses the same property across receiver syntax" {
       "SELECT DISTINCT (payload).score AS score FROM objects ORDER BY objects.payload.score NULLS LAST",
       "SELECT DISTINCT ((payload)).`SCORE` AS score FROM objects ORDER BY payload.score NULLS LAST",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),
@@ -57,7 +57,7 @@ test "DISTINCT ORDER reuses equivalent property subtrees without repeating arith
         "{\"negate\":{\"property\":{\"name\":\"score\",\"value\":{\"field\":\"payload\"}}}}",
       ),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),
@@ -81,7 +81,7 @@ test "ORDER reuse cannot confuse a range column with an explicit object receiver
       "SELECT DISTINCT (payload).score + 1 AS score FROM objects AS payload ORDER BY payload.score + 1",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         group_receiver_scope_context(),
         construction_limits(),
@@ -94,7 +94,7 @@ test "ORDER reuse cannot confuse a range column with an explicit object receiver
 
 ///|
 test "Pipe DISTINCT ORDER retains the evaluated equivalent property slot" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM objects AS active |> SELECT DISTINCT active.payload.score AS score |> ORDER BY (payload).score NULLS LAST",
       syntax_limits(),

@@ -55,7 +55,7 @@ test "SQL and Pipe grouped navigation offsets match the independent Program" {
       "FROM orders |> SELECT id, LAG(amount, ((2))) OVER (ORDER BY id) AS previous, LEAD(amount, (@p)) OVER (ORDER BY id) AS next |> ORDER BY id",
     ] {
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         {
           ..values_context(),
@@ -74,7 +74,7 @@ test "SQL and Pipe grouped navigation offsets match the independent Program" {
 ///|
 test "grouped navigation offsets preserve literal bounds and refuse computation" {
   for value in ["((0))", "(9007199254740991)"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT LAG(amount, " +
         value +
@@ -91,7 +91,7 @@ test "grouped navigation offsets preserve literal bounds and refuse computation"
   }
   for value in ["(9007199254740992)", "(1.5)", "('2')", "(-0)", "(-(1))"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT LEAD(amount, " +
           value +
@@ -121,7 +121,7 @@ test "navigation offsets reject nonliteral forms and proven negative integers as
         "-2", "(-9007199254740991)", "NULL", "(NULL)", "((NULL))",
       ] {
       assert_true(
-        compile(
+        @query_program.compile(
           @query.parse_query(
             "SELECT " +
             function +
@@ -147,7 +147,7 @@ test "navigation offsets reject nonliteral forms and proven negative integers as
 test "negative offset classification retains the expression work limit" {
   let limits = { ..construction_limits(), max_expression_work: 8, }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT LAG(amount, -1) OVER (ORDER BY id) AS adjacent FROM orders",
         syntax_limits(),
@@ -158,7 +158,7 @@ test "negative offset classification retains the expression work limit" {
     is Err(InvalidQuery),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT LAG(amount, -1111111111111) OVER (ORDER BY id) AS adjacent FROM orders",
         syntax_limits(),
@@ -177,7 +177,7 @@ test "valid navigation defaults and absent frames do not require offset recovery
       "SELECT FIRST_VALUE(amount) OVER (ORDER BY id) AS adjacent FROM orders", "SELECT COUNTIF(amount > 10) OVER (ORDER BY id) AS n FROM orders",
       "SELECT LAG(amount, 1, 0) OVER (ORDER BY id) AS adjacent FROM orders",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -199,7 +199,7 @@ test "grouped navigation offset traversal is bounded with its source origin" {
     syntax_limits(),
   ).unwrap()
   match
-    compile(query, values_context(), {
+    @query_program.compile(query, values_context(), {
       ..construction_limits(),
       max_expression_work: 2,
     }) {
@@ -228,7 +228,7 @@ test "grouped OFFSET composes with derived OVER ordering in SQL and Pipe" {
       "SELECT id, amount, LAG(amount, ((1))) OVER (ORDER BY -amount NULLS LAST, id) AS previous FROM orders ORDER BY id",
       "FROM orders |> SELECT id, amount, LAG(amount, (1)) OVER (ORDER BY (-amount) NULLS LAST, (id)) AS previous |> ORDER BY id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),

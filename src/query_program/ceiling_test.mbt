@@ -23,7 +23,7 @@ test "CEIL and CEILING match an independent complete checked Program" {
       Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)
     }
     for function in ["CEIL", "CEILING"] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(
           "SELECT " + function + "(" + operand + ") AS value",
           syntax_limits(),
@@ -47,7 +47,7 @@ test "ceiling uses ordinary numeric type and parameter validation" {
       "SELECT CEIL('text') AS value", "SELECT CEILING(CAST(TRUE AS BOOL)) AS value",
       "SELECT CEIL(CAST('1.25' AS DECIMAL(8,3))) AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -57,7 +57,7 @@ test "ceiling uses ordinary numeric type and parameter validation" {
       is Rejected(_),
     )
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query("SELECT CEILING(@p) AS value", syntax_limits()).unwrap(),
     {
       ..fixture_context(),

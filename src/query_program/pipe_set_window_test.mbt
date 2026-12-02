@@ -29,7 +29,7 @@ test "Pipe SET window has an independently checked ordinary Program" {
 
 ///|
 test "Pipe SET reuses its window value for the current column" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM t |> SET x = ROW_NUMBER() OVER (ORDER BY y) |> ORDER BY x",
       syntax_limits(),
@@ -79,7 +79,7 @@ test "Pipe SET missing and duplicate targets are invalid input" {
       ("FROM orders |> SET missing = 1", "UnknownColumn"),
       ("FROM orders |> SET amount = 1, amount = 2", "DuplicateOutput"),
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -104,7 +104,7 @@ test "Pipe SET window arguments cannot revive private slots or removed ranges" {
       "FROM orders |> SET amount = ROW_NUMBER() OVER (ORDER BY id) |> SELECT aql_pipe_set_window_0",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),

@@ -37,7 +37,7 @@ test "SQL and Pipe analytic STRING_AGG match the independent Program" {
       "SELECT id, " + grouped + " FROM objects ORDER BY id",
       "FROM objects |> SELECT id, " + grouped + " |> ORDER BY id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       aggregate_property_order_context(),
       construction_limits(),
@@ -52,7 +52,7 @@ test "analytic STRING_AGG preserves the caller's collection byte ceiling" {
     "SELECT STRING_AGG(name) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS names FROM objects",
     syntax_limits(),
   ).unwrap()
-  let actual = compile(query, aggregate_property_order_context(), {
+  let actual = @query_program.compile(query, aggregate_property_order_context(), {
     ..construction_limits(),
     max_collection_bytes: 17L,
   }).unwrap()
@@ -62,7 +62,7 @@ test "analytic STRING_AGG preserves the caller's collection byte ceiling" {
   assert_false(wire.contains("\"order_by\":[]"))
   for bound in [0L, -1L, 9007199254740992L] {
     assert_true(
-      compile(query, aggregate_property_order_context(), {
+      @query_program.compile(query, aggregate_property_order_context(), {
         ..construction_limits(),
         max_collection_bytes: bound,
       })
@@ -80,7 +80,7 @@ test "analytic STRING_AGG refuses aggregate-local modifiers" {
       "SELECT STRING_AGG(name ORDER BY id) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS names FROM objects",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         aggregate_property_order_context(),
         construction_limits(),
@@ -93,7 +93,7 @@ test "analytic STRING_AGG refuses aggregate-local modifiers" {
 
 ///|
 test "analytic STRING_AGG admits the original ordered default frame" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT STRING_AGG(name) OVER (ORDER BY id) AS names FROM objects",
       syntax_limits(),
@@ -118,7 +118,7 @@ test "analytic STRING_AGG keeps its SELECT input scope" {
       "FROM objects AS old |> AS `current` |> SELECT STRING_AGG(old.name) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS names",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         aggregate_property_order_context(),
         construction_limits(),

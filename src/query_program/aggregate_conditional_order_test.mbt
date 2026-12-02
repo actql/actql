@@ -18,7 +18,7 @@ test "conditional aggregate order has an independently checked ordinary Program"
 
 ///|
 test "conditional aggregate order source retains the independent complete Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT STRING_AGG(name, '|' ORDER BY COALESCE(payload.score, 0) NULLS LAST, id) AS names FROM objects",
       syntax_limits(),
@@ -71,7 +71,7 @@ test "conditional order leaves signatures properties and operand types to the ch
       "IFNULL(payload.score, 'bad')", "IF(id, 0, payload.score)", "COALESCE(payload, other).missing",
       "IFNULL(id)",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY " +
         key +
@@ -110,7 +110,7 @@ test "conditional order cannot expose removed ranges or hoist potentially failin
       "COALESCE(SQRT(id), 0)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT STRING_AGG(name, '|' WHERE FALSE ORDER BY " +
           key +
@@ -125,7 +125,7 @@ test "conditional order cannot expose removed ranges or hoist potentially failin
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM objects AS old |> AS `current` |> AGGREGATE STRING_AGG(name, '|' ORDER BY COALESCE(old.payload.score, 0), id) AS names",
         syntax_limits(),
@@ -136,7 +136,7 @@ test "conditional order cannot expose removed ranges or hoist potentially failin
     is Err(Expression(_)),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(DISTINCT name, '|' ORDER BY COALESCE(payload.score, 0)) AS names FROM objects",
         syntax_limits(),

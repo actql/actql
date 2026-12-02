@@ -49,7 +49,7 @@ fn static_topology_source(
 fn static_topology_registrations(
   source : @stages.Source,
 ) -> (@sourceviews.PipelineInputs, @local_inputs.ProgramEnvironmentInputs) raise {
-  prepare_source_registrations(
+  @pipeline_check_context.prepare_source_registrations(
     source,
     sourceview_catalog(static_topology_environment()),
     {
@@ -69,16 +69,16 @@ test "Catalog-backed check-only topology retains exact Source and pending captur
   for imported in [false, true] {
     let source = static_topology_source(imported)
     let (views, locals) = static_topology_registrations(source)
-    let (checked, used) = check_sourceview_program(
+    let (checked, used) = @pipeline_check_context.check_sourceview_program(
       views,
       locals,
       local_program_context_source_limits(),
     ).unwrap()
-    let topology = sourceview_checked_topology(checked)
+    let topology = @pipeline_check_context.sourceview_checked_topology(checked)
     assert_true(
       physical_equal(@stage_results.topology_source(topology), source),
     )
-    assert_true(physical_equal(topology_sourceviews(checked), views))
+    assert_true(physical_equal(@pipeline_check_context.topology_sourceviews(checked), views))
     assert_true(
       physical_equal(
         @stage_results.topology_local_environment(topology).unwrap(),
@@ -89,7 +89,7 @@ test "Catalog-backed check-only topology retains exact Source and pending captur
       @stage_results.topology_reconciled_input_at(topology, 0) is Some(_),
     )
     let stage = @stage_results.topology_stage_at(topology, 0).unwrap()
-    let attachment = topology_sourceview_attachment_at(checked, 0).unwrap()
+    let attachment = @pipeline_check_context.topology_sourceview_attachment_at(checked, 0).unwrap()
     assert_true(
       physical_equal(@sourceviews.attached_pipeline_inputs(attachment), views),
     )
@@ -107,7 +107,7 @@ test "Catalog-backed check-only topology retains exact Source and pending captur
       [@results.TotalDeterministicOrder],
     )
     assert_true(used.work >= @stage_results.topology_usage(topology).work)
-    guard prepare_sourceview_program(
+    guard @pipeline_check_context.prepare_sourceview_program(
         views,
         locals,
         local_program_context_source_limits(),
@@ -122,7 +122,7 @@ test "Catalog-backed check-only topology retains exact Source and pending captur
       Key("results"),
       Key("source"),
     ])
-    let (foreign, _) = prepare_source_registrations(
+    let (foreign, _) = @pipeline_check_context.prepare_source_registrations(
       source,
       @sourceviews.catalog(@sourceviews.pipeline_resolution(views)),
       {
@@ -136,7 +136,7 @@ test "Catalog-backed check-only topology retains exact Source and pending captur
       max_order_keys=100,
     ).unwrap()
     assert_true(
-      check_sourceview_program(
+      @pipeline_check_context.check_sourceview_program(
         foreign,
         locals,
         local_program_context_source_limits(),
@@ -150,7 +150,7 @@ test "Catalog-backed check-only topology retains exact Source and pending captur
 test "unused Catalog-backed pipeline remains fully typed in check-only mode" {
   let source = static_topology_source(false, bad_type=true)
   let (views, locals) = static_topology_registrations(source)
-  guard check_sourceview_program(
+  guard @pipeline_check_context.check_sourceview_program(
       views,
       locals,
       local_program_context_source_limits(),

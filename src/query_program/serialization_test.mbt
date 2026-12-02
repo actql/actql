@@ -7,7 +7,7 @@ test "SERIALIZE lowers visible names to an independently authored ordinary Progr
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> SERIALIZE FORMAT JSONL PRESERVE ORDER OPTIONS (name = 'pair.jsonl', max_rows = 1, max_bytes = 128)",
       syntax_limits(),
@@ -33,7 +33,7 @@ test "terminal RESULT binds the exact Content barrier without a synthetic Comput
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> SERIALIZE FORMAT JSONL PRESERVE ORDER OPTIONS (name = 'pair.jsonl', max_rows = 1, max_bytes = 128) |> RESULT file",
       syntax_limits(),
@@ -58,7 +58,7 @@ test "SERIALIZE profile is checked commonly and its input scope does not survive
       "FROM pair |> SERIALIZE FORMAT JSONL PRESERVE ORDER OPTIONS (name = x)", "FROM pair |> SERIALIZE FORMAT JSONL PRESERVE ORDER OPTIONS (name = 'x', max_rows = x)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -72,7 +72,7 @@ test "SERIALIZE profile is checked commonly and its input scope does not survive
       "FROM pair |> SERIALIZE FORMAT CSV PRESERVE ORDER OPTIONS (name = 'x')", "FROM pair |> SERIALIZE FORMAT JSONL PRESERVE ORDER OPTIONS (name = 'x', header = TRUE)",
       "FROM pair |> SERIALIZE FORMAT CSV PRESERVE ORDER OPTIONS (name = 'x', header = TRUE, null_marker = 'NULL')",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),

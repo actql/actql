@@ -16,7 +16,7 @@ test "JSON roots lower to an independently authored typed literal Program" {
         #|SELECT json "null" AS json_null, JSON "1.5" AS json_number, JSON r'''"x"''' AS json_string, JSON 'true' AS json_boolean, JSON '{' /* chunks */ '"a":1}' AS json_object, JSON "[null,false]" AS json_array
       ),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

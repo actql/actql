@@ -7,7 +7,7 @@ test "quoted statistical calls match the independent complete common Program" {
       "SELECT VAR_POP(amount + 1) AS v FROM orders", "SELECT `VAR_POP`(amount + 1) AS v FROM orders",
       "FROM orders |> AGGREGATE `vAr_PoP`(amount + 1) AS v", "SELECT `\\x56AR_POP`(amount + 1) AS v FROM orders",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -34,7 +34,7 @@ test "quoted COUNTIF OVER preserves the independent frame and nullable operands"
       frame +
       ") AS positive |> ORDER BY id",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       analytic_countif_context(),
       construction_limits(),
@@ -62,7 +62,7 @@ test "quoted COUNT star preserves the independent empty-input group Program" {
     text in [
       "SELECT COUNT(*) AS n WHERE FALSE", "SELECT `COUNT`(*) AS n WHERE FALSE",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

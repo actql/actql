@@ -7,7 +7,7 @@ test "PIVOT COUNT star counts NULL rows while retaining all unreferenced columns
       fail("COUNT star syntax refusal: " + reason)
     Err(_) => fail("unexpected COUNT star parse failure")
   }
-  let program = compile(
+  let program = @query_program.compile(
     query,
     { ..values_context(), inputs: [], },
     construction_limits(),
@@ -55,7 +55,7 @@ test "PIVOT COUNT star retains nullable keys empty groups range axis and authore
       "SELECT 9 AS aql_pivot_row_4,'A' AS axis |> PIVOT(COUNT(*) FOR axis IN('A'))",
       "SELECT 'A' AS axis |> PIVOT(COUNT(*) FOR axis IN('A' AS aql_pivot_row_4))",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..values_context(), inputs: [], },
       construction_limits(),
@@ -77,7 +77,7 @@ test "PIVOT COUNT star retains nullable keys empty groups range axis and authore
 ///|
 test "PIVOT COUNT star private row witness cannot become an authored expression receiver" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 'A' AS axis |> PIVOT(COUNT(*) FOR axis IN('A')) |> SELECT aql_pivot_row_4",
         syntax_limits(),

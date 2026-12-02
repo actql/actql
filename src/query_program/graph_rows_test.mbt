@@ -146,7 +146,7 @@ test "Graph row source rejects invented selection arguments and Carrier changes"
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),

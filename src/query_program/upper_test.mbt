@@ -17,7 +17,7 @@ test "UPPER source matches an independently authored checked Program" {
     text in [
       "SELECT UPPER('straße') AS value", "SELECT upper('straße') AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

@@ -1,6 +1,6 @@
 ///|
 fn with_demand_program(
-  result : Result[@program.Program, Issue],
+  result : Result[@program.Program, @query_program.Issue],
 ) -> @program.Program raise {
   match result {
     Ok(program) => program
@@ -69,7 +69,7 @@ test "valid unused WITH Source emits the independent source-free Program" {
   ).unwrap()
   for captured in [false, true] {
     let actual = with_demand_program(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(
           "WITH unused AS (SELECT id FROM objects) SELECT 1 AS id",
           syntax_limits(),
@@ -93,7 +93,7 @@ test "valid unused WITH Source emits the independent source-free Program" {
 
 ///|
 test "nested unused WITH Source is independent of the demanded outer body" {
-  let result = compile_query_script(
+  let result = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH kept AS (WITH unused AS (SELECT id FROM objects) SELECT 1 AS id) SELECT id FROM kept",
       syntax_limits(),

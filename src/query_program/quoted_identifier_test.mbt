@@ -8,7 +8,7 @@ test "escaped output identifiers match an independent complete ordinary Program"
     format=Json,
   ).unwrap()
   for source in ["SELECT 1 AS `space\\040name`", "SELECT 1 AS `space\\x20name`"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -31,7 +31,7 @@ test "escaped identifiers use normal column alias and parameter scopes" {
       "SELECT @`\\160` AS answer",
     ] {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
-    let actual = compile(
+    let actual = @query_program.compile(
       query,
       {
         ..fixture_context(),
@@ -46,7 +46,7 @@ test "escaped identifiers use normal column alias and parameter scopes" {
 ///|
 test "escaped and physical LF identifiers retain the ordinary field contract" {
   for source in ["SELECT 1 AS `line\\nname`", "SELECT 1 AS `line\r\nname`"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

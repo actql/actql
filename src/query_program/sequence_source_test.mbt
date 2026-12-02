@@ -48,7 +48,7 @@ test "sequence predicate AST reaches the unchanged common operation body" {
 ///|
 fn sequence_checked_text(
   source : String,
-  context? : Context = { ..pair_context(), inputs: [], },
+  context? : @query_program.Context = { ..pair_context(), inputs: [], },
 ) -> @program.Program raise {
   let actual = match @frontend.lower(source, Sql, Some(context)) {
     Ok(frontend) => frontend.program.unwrap()

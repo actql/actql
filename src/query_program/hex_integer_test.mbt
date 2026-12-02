@@ -8,7 +8,7 @@ test "hex SELECT agrees with an independent complete checked Program" {
     format=Json,
   ).unwrap()
   for text in ["SELECT 0x10 AS id", "SELECT +0X10 AS id"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -37,7 +37,7 @@ test "hex overflow and invalid column positions retain specific refusals" {
   for
     text in ["SELECT 0x20000000000000 AS id", "SELECT -0X20000000000000 AS id"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -47,7 +47,7 @@ test "hex overflow and invalid column positions retain specific refusals" {
   }
   for ordinal in ["0x0", "0x3", "0x20000000000000"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT y, x FROM t ORDER BY " + ordinal,
           syntax_limits(),
@@ -69,7 +69,7 @@ test "hex GROUP positions agree with an independent complete Program" {
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT y, x, COUNT(*) AS n FROM t GROUP BY 0x2, 0X1",
       syntax_limits(),
@@ -86,7 +86,7 @@ test "hex GROUP positions agree with an independent complete Program" {
 
 ///|
 test "hex navigation offset retains the independent common analytic Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT id, LAG(amount, (0x2)) OVER (ORDER BY id) AS previous, LEAD(amount, ((@p))) OVER (ORDER BY id) AS next FROM orders ORDER BY id",
       syntax_limits(),

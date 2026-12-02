@@ -1,6 +1,6 @@
 ///|
 test "RIGHT JOIN commutes into a bounded common LEFT JOIN with SQL range slots" {
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(
       "SELECT l.x, r.k FROM t AS l RIGHT OUTER JOIN r ON l.x = r.k MAX_OUTPUT_ROWS 10 ORDER BY k",
       syntax_limits(),
@@ -29,7 +29,7 @@ test "RIGHT JOIN commutes into a bounded common LEFT JOIN with SQL range slots" 
 
 ///|
 test "RIGHT USING exposes the preserved key but retains both qualified slots" {
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(
       "SELECT x, l.x AS original, r.x AS preserved FROM t AS l RIGHT JOIN t AS r USING (x) MAX_OUTPUT_ROWS 10 ORDER BY x",
       syntax_limits(),
@@ -57,7 +57,7 @@ test "RIGHT JOIN preserves later ON scopes bounds and alias ORDER" {
       "SELECT l.x, r.k FROM t AS l RIGHT JOIN r ON l.x = r.k MAX_OUTPUT_ROWS 10 LEFT JOIN r AS s ON r.k = s.k MAX_OUTPUT_ROWS 10 ORDER BY r.k",
       "FROM t AS l |> WHERE x > 0 |> RIGHT JOIN r ON l.x = r.k MAX_OUTPUT_ROWS 10 |> SELECT l.x, r.k |> ORDER BY k",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

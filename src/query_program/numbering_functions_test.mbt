@@ -6,7 +6,7 @@ test "original SQL NTILE and PERCENT_RANK reach common analytic checking" {
       ("NTILE(2)", "ntile"),
       ("PERCENT_RANK()", "percent_rank"),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         inputs + "SELECT " + function + " OVER (ORDER BY n) AS result FROM t",
         syntax_limits(),
@@ -26,7 +26,7 @@ test "original SQL NTILE and PERCENT_RANK reach common analytic checking" {
 
 ///|
 test "NTILE requires a positive whole bound parameter" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT NTILE(@p) OVER (ORDER BY id) AS result FROM orders",
       syntax_limits(),

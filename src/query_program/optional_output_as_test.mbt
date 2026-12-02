@@ -18,7 +18,7 @@ test "omitted output AS preserves the independent ordinary Program" {
       "SELECT 1 AS id, 'hello' AS label", "SELECT 1 id, 'hello' label", "SELECT 1 `id`, 'hello' `label`",
       "SELECT ALL 1 id, 'hello' label",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -37,7 +37,7 @@ test "omitted aggregate AS preserves the independent common Group" {
     format=Json,
   ).unwrap()
   for text in ["SELECT COUNT(*) n", "SELECT COUNT(*) AS n"] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

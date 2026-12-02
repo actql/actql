@@ -6,7 +6,7 @@ test "Pipe AS replaces old ranges and can rebind the same name" {
       "FROM pair AS before |> SET x = y |> AS before |> SELECT before.x AS new_x, before.y AS y",
       "FROM pair AS before |> SET x = y |> AS `BEFORE` |> SELECT `before`.`X` AS new_x, `Before`.`Y` AS y",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -37,7 +37,7 @@ test "Pipe AS removes initial and intermediate names from every reference scope"
       "FROM pair AS before |> RENAME x AS z |> AS later |> SELECT later.x",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -56,7 +56,7 @@ test "Pipe AS replacement survives SELECT with valid current column expressions"
       "FROM pair AS before |> AS later |> SELECT later.x AS x |> EXTEND x + 1 AS z |> SELECT z, x",
       "FROM pair AS before |> AS later |> SELECT later.x AS x |> SET x = x + 1 |> SELECT x",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -72,7 +72,7 @@ test "Pipe AS replacement survives SELECT with valid current column expressions"
 
 ///|
 test "Pipe AS sees only current names after DROP and RENAME" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair AS before |> DROP y |> RENAME x AS z |> AS later |> SELECT later.z AS z",
       syntax_limits(),
@@ -97,7 +97,7 @@ test "Pipe AS current columns support ORDER expressions after repeated SELECT" {
       "FROM pair |> AS t |> SELECT x AS z |> ORDER BY z + 1, z + 1 DESC", "FROM pair |> AS t |> SELECT DISTINCT x |> ORDER BY x + 1",
       "FROM pair |> AS t |> ORDER BY x + 1 |> SELECT x",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -115,7 +115,7 @@ test "Pipe AS current columns support ORDER expressions after repeated SELECT" {
       "FROM pair AS old |> AS t |> SELECT x |> ORDER BY old.x + 1", "FROM pair |> AS t |> SELECT DISTINCT x |> ORDER BY y + 1",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),

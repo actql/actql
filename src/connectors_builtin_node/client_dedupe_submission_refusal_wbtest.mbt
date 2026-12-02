@@ -98,9 +98,9 @@ test "Request quoted Dedupe missing null placement retains its typed public refu
   let original_cause = match result {
     Err(QueryLowering(issue)) => request_dedupe_original_lowering_cause(issue)
     Err(QuerySyntax(Request(issue))) =>
-      "query_syntax_request/" + issue.to_repr().to_string()
+      "query_syntax_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(QuerySyntax(Work(issue))) =>
-      "query_syntax_work/" + issue.to_repr().to_string()
+      "query_syntax_work/" + @debug.Debug::to_repr(issue).to_string()
     Err(QuerySyntax(Frontend(_))) => "query_syntax_frontend"
     Err(QuerySyntax(Overflow)) => "query_syntax_overflow"
     Err(Preparation(_)) => "preparation"
@@ -159,12 +159,12 @@ test "Request original accepted Dedupe sibling validates the same input setup" {
   client_program_abort_request_preparation(parent).unwrap()
   let reason = match result {
     Err(QueryLowering(Request(issue))) =>
-      "query_lowering_request/" + issue.to_repr().to_string()
+      "query_lowering_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(QueryLowering(Overflow)) => "query_lowering_overflow"
     Err(QueryLowering(issue)) => request_dedupe_original_lowering_cause(issue)
     Err(QuerySyntax(Request(issue))) =>
-      "query_syntax_request/" + issue.to_repr().to_string()
-    Err(Preparation(issue)) => "preparation/" + issue.to_repr().to_string()
+      "query_syntax_request/" + @debug.Debug::to_repr(issue).to_string()
+    Err(Preparation(issue)) => "preparation/" + @debug.Debug::to_repr(issue).to_string()
     Err(_) => "other preparation refusal"
     Ok(kind) => kind
   }
@@ -217,11 +217,11 @@ test "Request original scoped positional analytic prepares with ordinary limits"
   client_program_abort_request_preparation(parent).unwrap()
   let reason = match result {
     Err(QueryLowering(Request(issue))) =>
-      "query_lowering_request/" + issue.to_repr().to_string()
+      "query_lowering_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(QueryLowering(Publication(_))) => "query_lowering_publication"
     Err(Preparation(issue)) => @debug.to_string(issue)
     Err(QuerySyntax(Request(issue))) =>
-      "query_syntax_request/" + issue.to_repr().to_string()
+      "query_syntax_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(_) => "other preparation refusal"
     Ok(kind) => kind
   }
@@ -340,11 +340,11 @@ fn check_request_original_corresponding_fixture(
   client_program_abort_request_preparation(parent).unwrap()
   let reason = match result {
     Err(QueryLowering(Request(issue))) =>
-      "query_lowering_request/" + issue.to_repr().to_string()
+      "query_lowering_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(QueryLowering(Publication(_))) => "query_lowering_publication"
     Err(Preparation(issue)) => @debug.to_string(issue)
     Err(QuerySyntax(Request(issue))) =>
-      "query_syntax_request/" + issue.to_repr().to_string()
+      "query_syntax_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(CheckOutcome(Rejected(issue))) =>
       "check_rejected/" +
       @debug.to_string(@program_check.diagnostic_category(issue))

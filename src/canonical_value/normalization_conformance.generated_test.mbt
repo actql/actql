@@ -19990,39 +19990,39 @@ let normalization_conformance_cases_4 : FixedArray[(String, String, String, Stri
 ///|
 test "Unicode 16.0.0 NormalizationTest NFC" {
   for case in normalization_conformance_cases_0 {
-    assert_eq(normalize_nfc(case.0), Ok(case.1))
-    assert_eq(normalize_nfc(case.1), Ok(case.1))
-    assert_eq(normalize_nfc(case.2), Ok(case.1))
-    assert_eq(normalize_nfc(case.3), Ok(case.3))
-    assert_eq(normalize_nfc(case.4), Ok(case.3))
+    assert_eq(@canonical_value.normalize_nfc(case.0), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.1), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.2), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.3), Ok(case.3))
+    assert_eq(@canonical_value.normalize_nfc(case.4), Ok(case.3))
   }
   for case in normalization_conformance_cases_1 {
-    assert_eq(normalize_nfc(case.0), Ok(case.1))
-    assert_eq(normalize_nfc(case.1), Ok(case.1))
-    assert_eq(normalize_nfc(case.2), Ok(case.1))
-    assert_eq(normalize_nfc(case.3), Ok(case.3))
-    assert_eq(normalize_nfc(case.4), Ok(case.3))
+    assert_eq(@canonical_value.normalize_nfc(case.0), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.1), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.2), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.3), Ok(case.3))
+    assert_eq(@canonical_value.normalize_nfc(case.4), Ok(case.3))
   }
   for case in normalization_conformance_cases_2 {
-    assert_eq(normalize_nfc(case.0), Ok(case.1))
-    assert_eq(normalize_nfc(case.1), Ok(case.1))
-    assert_eq(normalize_nfc(case.2), Ok(case.1))
-    assert_eq(normalize_nfc(case.3), Ok(case.3))
-    assert_eq(normalize_nfc(case.4), Ok(case.3))
+    assert_eq(@canonical_value.normalize_nfc(case.0), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.1), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.2), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.3), Ok(case.3))
+    assert_eq(@canonical_value.normalize_nfc(case.4), Ok(case.3))
   }
   for case in normalization_conformance_cases_3 {
-    assert_eq(normalize_nfc(case.0), Ok(case.1))
-    assert_eq(normalize_nfc(case.1), Ok(case.1))
-    assert_eq(normalize_nfc(case.2), Ok(case.1))
-    assert_eq(normalize_nfc(case.3), Ok(case.3))
-    assert_eq(normalize_nfc(case.4), Ok(case.3))
+    assert_eq(@canonical_value.normalize_nfc(case.0), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.1), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.2), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.3), Ok(case.3))
+    assert_eq(@canonical_value.normalize_nfc(case.4), Ok(case.3))
   }
   for case in normalization_conformance_cases_4 {
-    assert_eq(normalize_nfc(case.0), Ok(case.1))
-    assert_eq(normalize_nfc(case.1), Ok(case.1))
-    assert_eq(normalize_nfc(case.2), Ok(case.1))
-    assert_eq(normalize_nfc(case.3), Ok(case.3))
-    assert_eq(normalize_nfc(case.4), Ok(case.3))
+    assert_eq(@canonical_value.normalize_nfc(case.0), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.1), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.2), Ok(case.1))
+    assert_eq(@canonical_value.normalize_nfc(case.3), Ok(case.3))
+    assert_eq(@canonical_value.normalize_nfc(case.4), Ok(case.3))
   }
 }
 
@@ -20229,7 +20229,7 @@ test "Unicode 16.0.0 NFC assigned scalars outside Part1" {
   for (start, end) in normalization_unchanged_ranges {
     for scalar = start; scalar <= end; scalar = scalar + 1 {
       let value = String::from_array([scalar.unsafe_to_char()])
-      assert_eq(normalize_nfc(value), Ok(value))
+      assert_eq(@canonical_value.normalize_nfc(value), Ok(value))
     }
   }
 }

@@ -16,7 +16,7 @@ test "Graph row aliases fail with one static reason before or after MATCH" {
       with_graph_alias_prefix() + tail,
       syntax_limits(),
     ).unwrap()
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

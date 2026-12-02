@@ -6,7 +6,7 @@ test "JOIN DISTINCT ORDER uses expressions over evaluated output aliases" {
       "SELECT DISTINCT -t.x AS x FROM t LEFT JOIN r ON t.x = r.k ORDER BY -x", "SELECT DISTINCT -t.x AS x FROM t CROSS JOIN r ORDER BY -x",
       "WITH chosen AS (SELECT x, y FROM t), keys AS (SELECT k FROM r) SELECT DISTINCT -chosen.x AS x FROM chosen JOIN keys ON chosen.x = keys.k ORDER BY -x",
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -33,7 +33,7 @@ test "JOIN DISTINCT ORDER cannot revive removed input columns" {
       "SELECT DISTINCT -t.x AS x FROM t JOIN r ON t.x = r.k ORDER BY r.k + 1", "FROM t |> JOIN r ON t.x = r.k |> SELECT DISTINCT -t.x AS x |> ORDER BY t.x + 1",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),

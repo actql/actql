@@ -18,7 +18,7 @@ test "Pipe grouping-only AGGREGATE matches an independent checked Program" {
       "FROM pair |> AGGREGATE GROUP BY x", "FROM pair AS original |> AGGREGATE GROUP BY original.x",
       "FROM pair |> AGGREGATE GROUP BY `x`",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -37,14 +37,14 @@ test "Pipe grouping-only AGGREGATE matches an independent checked Program" {
 test "Pipe grouping-only AGGREGATE closes input ranges" {
   let source = "FROM pair AS original |> AGGREGATE GROUP BY original.x |> SELECT original.x"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
     )
     is Err(Expression({ issue: UnknownReference, .. })),
   )
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AGGREGATE GROUP BY x |> WHERE x = 7 |> SELECT x",
       syntax_limits(),
@@ -76,7 +76,7 @@ test "Pipe grouping-only AGGREGATE retains the explicit global group" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the common global group supports an empty output row")
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AGGREGATE GROUP BY () |> EXTEND 1 AS marker",
       syntax_limits(),

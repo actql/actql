@@ -1,8 +1,8 @@
 ///|
 fn receipt_original_capture(
   chain : CapturedRunTestChain,
-) -> PublicationContract {
-  let snapshot = admit_captured_result_snapshot(
+) -> @run_publication.PublicationContract {
+  let snapshot = @run_publication.admit_captured_result_snapshot(
     chain.definition,
     chain.artifact,
     "[{\"value\":7}]",
@@ -11,7 +11,7 @@ fn receipt_original_capture(
     4096,
     32,
   ).unwrap()
-  issue_effect_free_captured_run(
+  @run_publication.issue_effect_free_captured_run(
     chain.run,
     chain.invocation,
     [chain.definition],
@@ -31,7 +31,7 @@ fn receipt_original_capture(
 ///|
 fn receipt_original_check_work(
   chain : CapturedRunTestChain,
-  captured : PublicationContract,
+  captured : @run_publication.PublicationContract,
   quantum : Int,
 ) -> Int raise {
   let check = captured_validation_test_start(chain, captured)
@@ -55,18 +55,18 @@ test "Captured Receipt original reduces full validation work with cold controls"
   for with_model in [false, true] {
     let chain = captured_run_test_chain(with_model~)
     let captured = receipt_original_capture(chain)
-    let wire = publication_contract_json(captured)
-    let restored = admit_publication_contract(
+    let wire = @run_publication.publication_contract_json(captured)
+    let restored = @run_publication.admit_publication_contract(
       "captured_run", wire, 65536, 4096, 32,
     ).unwrap()
-    assert_eq(publication_contract_json(restored), wire)
+    assert_eq(@run_publication.publication_contract_json(restored), wire)
     assert_eq(
-      publication_contract_identity(restored),
-      publication_contract_identity(captured),
+      @run_publication.publication_contract_identity(restored),
+      @run_publication.publication_contract_identity(captured),
     )
-    let copied_receipt = admit_publication_contract(
+    let copied_receipt = @run_publication.admit_publication_contract(
       "run_receipt",
-      publication_contract_json(chain.receipt),
+      @run_publication.publication_contract_json(chain.receipt),
       65536,
       4096,
       32,

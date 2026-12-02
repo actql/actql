@@ -37,7 +37,7 @@ fn registered_test_context() -> @query.Context raise {
 ///|
 test "derived JOIN input requires original Source Catalog metadata" {
   let source = "SELECT COUNT(*) AS n FROM records CROSS JOIN (SELECT 1 AS k) AS s MAX_OUTPUT_ROWS 10 WHERE records.id > 0 HAVING COUNT(*) > 1"
-  guard lower(source, Sql, Some(test_context()))
+  guard @source_frontend.lower(source, Sql, Some(test_context()))
     is Err(QueryLowering(@query.BindingPreparation(MissingSourceCatalog(_)))) else {
     fail(
       "missing Catalog must not acquire an invented schema or Source registration",
@@ -52,5 +52,5 @@ test "derived JOIN input requires original Source Catalog metadata" {
   }
   let object = @wire.open_object(declaration).unwrap()
   assert_true(@wire.lookup(object, "view") is None)
-  assert_true(lower(source, Sql, Some(context)) is Ok(_))
+  assert_true(@source_frontend.lower(source, Sql, Some(context)) is Ok(_))
 }

@@ -35,7 +35,7 @@ test "candidate original identity domains refuse normalization while display DAT
   // This independent corpus preimage excludes display text. Neither data
   // preservation nor a representational signature issues a sealed original.
   assert_eq(
-    answer_candidate_approval_preimage(displayed),
+    @checkpoint_document.answer_candidate_approval_preimage(displayed),
     Some(
       "sha256:c9e85bacb9f463bc44d5f72817045fa25343e4aa42ae2128f49003d5dd41cb80",
     ),

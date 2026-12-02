@@ -26,7 +26,7 @@ test "current event dedupe still rejects a genuinely insufficient common prefix 
   let source = event_dedupe_source("[]", "[{event_id: 'asc'}]")
   let query = @query.parse_query_script(source, syntax_limits()).unwrap()
   match
-    compile_query_script(query, { ..pair_context(), inputs: [], }, {
+    @query_program.compile_query_script(query, { ..pair_context(), inputs: [], }, {
       ..construction_limits(),
       max_expression_work: 1,
     }) {

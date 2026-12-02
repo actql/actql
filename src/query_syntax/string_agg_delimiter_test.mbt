@@ -4,8 +4,8 @@ test "STRING_AGG delimiter default preserves the following filter and order" {
     source in [
       "SELECT STRING_AGG(name WHERE id > 0 ORDER BY id) AS names FROM records", "FROM records |> AGGREGATE STRING_AGG(name WHERE id > 0 ORDER BY id) AS names",
     ] {
-    let query = parse_query(source, query_limits()).unwrap()
-    match operation_at(query, 0) {
+    let query = @query_syntax.parse_query(source, query_limits()).unwrap()
+    match @query_syntax.operation_at(query, 0) {
       Some(Group(_, projections, _)) => {
         let aggregate = projections[0].aggregate.unwrap()
         assert_eq(aggregate.delimiter, Some(","))
@@ -20,13 +20,13 @@ test "STRING_AGG delimiter default preserves the following filter and order" {
 ///|
 test "STRING_AGG authored delimiters are not replaced by the default" {
   for (delimiter, expected) in [("''", ""), ("'|'", "|"), ("'\\n'", "\n")] {
-    let query = parse_query(
+    let query = @query_syntax.parse_query(
       "SELECT STRING_AGG(name, " +
       delimiter +
       " ORDER BY id) AS names FROM records",
       query_limits(),
     ).unwrap()
-    match operation_at(query, 0) {
+    match @query_syntax.operation_at(query, 0) {
       Some(Group(_, projections, _)) =>
         assert_eq(projections[0].aggregate.unwrap().delimiter, Some(expected))
       _ => fail("expected aggregate")
@@ -41,7 +41,7 @@ test "STRING_AGG invalid explicit delimiters retain typed syntax refusal" {
       "SELECT STRING_AGG(name, 1 ORDER BY id) AS names FROM records", "SELECT STRING_AGG(name, @p ORDER BY id) AS names FROM records",
       "SELECT STRING_AGG(name, ORDER BY id) AS names FROM records", "SELECT STRING_AGG(name, 'a' || 'b' ORDER BY id) AS names FROM records",
     ] {
-    match parse_query(source, query_limits()) {
+    match @query_syntax.parse_query(source, query_limits()) {
       Err({ issue: Syntax(reason), .. }) =>
         assert_eq(reason, "STRING_AGG delimiter must be literal")
       _ => fail(source)
@@ -60,7 +60,7 @@ test "STRING_AGG delimiter chunks preserve decoded values and following clauses"
     ] {
     for prefix in ["SELECT ", "FROM records |> AGGREGATE "] {
       let suffix = if prefix == "SELECT " { " FROM records" } else { "" }
-      let query = parse_query(
+      let query = @query_syntax.parse_query(
         prefix +
         "STRING_AGG(name, " +
         delimiter +
@@ -68,7 +68,7 @@ test "STRING_AGG delimiter chunks preserve decoded values and following clauses"
         suffix,
         query_limits(),
       ).unwrap()
-      match operation_at(query, 0) {
+      match @query_syntax.operation_at(query, 0) {
         Some(Group(_, projections, _)) => {
           let aggregate = projections[0].aggregate.unwrap()
           assert_eq(aggregate.delimiter, Some(expected))
@@ -84,7 +84,7 @@ test "STRING_AGG delimiter chunks preserve decoded values and following clauses"
 ///|
 test "STRING_AGG delimiter chunks require separation and reject invalid escapes" {
   match
-    parse_query(
+    @query_syntax.parse_query(
       "SELECT STRING_AGG(name, 'a'\"b\" ORDER BY id) AS names FROM records",
       query_limits(),
     ) {
@@ -93,7 +93,7 @@ test "STRING_AGG delimiter chunks require separation and reject invalid escapes"
     _ => fail("unseparated delimiter chunks must be refused")
   }
   assert_true(
-    parse_query(
+    @query_syntax.parse_query(
       "SELECT STRING_AGG(name, 'a' '\\400' ORDER BY id) AS names FROM records",
       query_limits(),
     )
@@ -112,7 +112,7 @@ test "STRING_AGG grouped literal chunks preserve decoded bytes filter and local 
     ] {
     for prefix in ["SELECT ", "FROM records |> AGGREGATE "] {
       let suffix = if prefix == "SELECT " { " FROM records" } else { "" }
-      let query = parse_query(
+      let query = @query_syntax.parse_query(
         prefix +
         "STRING_AGG(name, " +
         delimiter +
@@ -120,7 +120,7 @@ test "STRING_AGG grouped literal chunks preserve decoded bytes filter and local 
         suffix,
         query_limits(),
       ).unwrap()
-      match operation_at(query, 0) {
+      match @query_syntax.operation_at(query, 0) {
         Some(Group(_, projections, _)) => {
           let call = projections[0].aggregate.unwrap()
           assert_eq(call.delimiter, Some(expected))
@@ -137,7 +137,7 @@ test "STRING_AGG grouped literal chunks preserve decoded bytes filter and local 
 test "STRING_AGG grouping cannot disguise nonliteral delimiters" {
   for value in ["((1))", "((@p))", "((NULL))", "(('a' || 'b'))"] {
     assert_true(
-      parse_query(
+      @query_syntax.parse_query(
         "SELECT STRING_AGG(name, " +
         value +
         " ORDER BY id) AS names FROM records",

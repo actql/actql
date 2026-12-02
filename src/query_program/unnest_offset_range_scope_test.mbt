@@ -9,7 +9,7 @@ test "UNNEST OFFSET RENAME cannot rename an unprojected value-table range" {
       "FROM UNNEST(@items) element WITH OFFSET position |> JOIN (SELECT 2 AS key) k ON element = k.key MAX_OUTPUT_ROWS 10 |> RENAME position AS next |> SELECT element, next |> ORDER BY next",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         {
           ..fixture_context(),
@@ -33,7 +33,7 @@ test "UNNEST OFFSET range names cannot be reused by later array scans" {
       "FROM UNNEST(@items) element |> CROSS JOIN UNNEST(@items) other WITH OFFSET element |> SELECT other",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         {
           ..fixture_context(),
@@ -66,7 +66,7 @@ test "projected OFFSET RENAME agrees with an independent checked Program" {
     )
     is Checked(_),
   )
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(
       "FROM UNNEST(@items) element WITH OFFSET position |> SELECT element, position |> RENAME position AS next |> ORDER BY next",
       syntax_limits(),
@@ -90,7 +90,7 @@ test "OFFSET replacement and projection retain ordinary columns and NULL values"
       "DROP element |> SELECT position |> RENAME position AS next |> ORDER BY next",
       "DROP position |> SELECT element |> ORDER BY element NULLS LAST", "DROP position |> CROSS JOIN UNNEST([10]) position WITH OFFSET index |> SELECT element, position, index |> ORDER BY element NULLS LAST",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "FROM UNNEST(@items) element WITH OFFSET position |> " + tail,
         syntax_limits(),
@@ -122,7 +122,7 @@ test "OFFSET range admission is shared by the public single-query compiler" {
       "FROM UNNEST(@items) element WITH OFFSET position |> CROSS JOIN UNNEST(@items) position |> SELECT element",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         {
           ..fixture_context(),
@@ -135,7 +135,7 @@ test "OFFSET range admission is shared by the public single-query compiler" {
       msg=source,
     )
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM UNNEST(@items) element WITH OFFSET position |> SELECT element, position |> RENAME position AS next |> ORDER BY next",
       syntax_limits(),

@@ -2,7 +2,7 @@
 test "PIVOT rejects the actual private anonymous grouping argument" {
   let source = "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 |> EXTEND 'A' AS axis |> PIVOT(COUNT(aql_group_output_4) FOR axis IN ('A' AS hit))"
   match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -23,7 +23,7 @@ test "PIVOT rejects the actual private anonymous grouping argument" {
 test "PIVOT authored axis resolves through the original optional SQL names" {
   let source = "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 |> PIVOT(COUNT(n) FOR aql_group_output_4 IN ('A' AS hit))"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -49,7 +49,7 @@ test "PIVOT retains anonymous implicit index values and genuine named operands" 
         ["n", "hit"],
       ),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -75,7 +75,7 @@ test "PIVOT retains anonymous implicit index values and genuine named operands" 
     let source = "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 |> EXTEND 'A' AS axis |> PIVOT(COUNT(n) FOR axis IN ('A' AS hit)) |> " +
       tail
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),

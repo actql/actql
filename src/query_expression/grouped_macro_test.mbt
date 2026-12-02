@@ -8,7 +8,7 @@ test "grouped macro bindings share the ordinary bounded property tree" {
       @query.expression_document(ast),
       limits().construction,
     ).unwrap()
-    let root = append_with_macros(
+    let root = @query_expression.append_with_macros(
       ast,
       path => {
         if path.length() == 2 &&
@@ -57,7 +57,7 @@ test "grouped macro arguments preserve node bounds and closed binding roles" {
       @query.expression_document(ast),
       limits().construction,
     ).unwrap()
-    let actual = append_with_macros(
+    let actual = @query_expression.append_with_macros(
       ast,
       _ => None,
       (path, argument) => {
@@ -96,7 +96,7 @@ test "grouped macro arguments preserve node bounds and closed binding roles" {
       @query.expression_document(ast),
       limits().construction,
     ).unwrap()
-    let actual = append_with_macros(
+    let actual = @query_expression.append_with_macros(
       ast,
       _ => Some("column"),
       (_, _) => {

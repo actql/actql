@@ -19,7 +19,7 @@ test "named WINDOW matches an independently checked analytic Program" {
       "SELECT x, ROW_NUMBER() OVER (`W`) AS n FROM t WINDOW w AS (ORDER BY y) ORDER BY x",
       "SELECT x, ROW_NUMBER() OVER final AS n FROM t WINDOW base AS (), ordered AS (base ORDER BY y), final AS ordered ORDER BY x",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -56,7 +56,7 @@ test "named WINDOW inherits checked partitions frames and QUALIFY slots" {
       "SELECT * REPLACE (ROW_NUMBER() OVER w AS x) FROM t WINDOW w AS (ORDER BY y) ORDER BY x",
       "WITH chosen AS (SELECT x FROM t QUALIFY ROW_NUMBER() OVER w = 1 WINDOW w AS (ORDER BY y)) SELECT x FROM chosen ORDER BY x",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

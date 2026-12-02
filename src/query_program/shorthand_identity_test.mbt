@@ -134,7 +134,7 @@ fn update_shorthand_checked_owner(
       },
     ],
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM updates_source |> RESULT updates |> EFFECT " +
       name +

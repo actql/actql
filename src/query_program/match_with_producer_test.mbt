@@ -158,8 +158,8 @@ test "MATCH WITH retains pure-body publication restrictions and nested producers
 }
 
 ///|
-fn match_with_compile(text : String) -> Result[@program.Program, Issue] {
-  compile_query_script(
+fn match_with_compile(text : String) -> Result[@program.Program, @query_program.Issue] {
+  @query_program.compile_query_script(
     @query.parse_query_script(text, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),

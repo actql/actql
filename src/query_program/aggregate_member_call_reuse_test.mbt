@@ -33,7 +33,7 @@ test "aggregate member reuse preserves equivalent per-call filters" {
       "SELECT COUNT(payload.score WHERE payload.score > 10) AS n FROM objects HAVING COUNT((objects.payload).`SCORE` WHERE (payload).score > 10) > 0",
       "SELECT COUNT((payload).score WHERE (payload).score > 10) AS n FROM objects HAVING COUNT(payload.score WHERE objects.payload.`SCORE` > 10) > 0",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       aggregate_property_order_context(),
       construction_limits(),
@@ -49,7 +49,7 @@ test "aggregate member reuse keeps SELECT input and HAVING alias receivers separ
       ("(payload).score", 2),
       ("(objects.payload).score", 1),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT @assessment AS payload, COUNT(payload.score) AS n FROM objects HAVING COUNT(" +
         receiver +
@@ -77,7 +77,7 @@ test "aggregate member reuse keeps SELECT input and HAVING alias receivers separ
 
 ///|
 test "aggregate member reuse keeps explicit object and range receivers separate" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT COUNT((payload.payload).score) AS n FROM objects AS payload HAVING COUNT(payload.score) > 2",
       syntax_limits(),
@@ -139,7 +139,7 @@ test "HAVING reuses a selected aggregate across equivalent property receivers" {
       "SELECT COUNT(payload.score) AS n FROM objects HAVING COUNT((objects.payload).`SCORE`) > 0",
       "SELECT COUNT((payload).score) AS n FROM objects HAVING COUNT(objects.payload.score) > 0",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       aggregate_property_order_context(),
       construction_limits(),
@@ -161,7 +161,7 @@ test "aggregate member invalid receivers retain UnknownReference" {
       "SELECT COUNT(payload.score) AS n FROM objects HAVING COUNT(n) > 0",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         aggregate_property_order_context(),
         construction_limits(),

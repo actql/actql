@@ -23,7 +23,7 @@ test "derived scalar alias has an independent checked value Program" {
 ///|
 test "a named derived value table keeps its scalar receiver rather than a row object" {
   let actual = match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT chosen AS value FROM (FROM UNNEST([1,2]) AS element) AS chosen",
         syntax_limits(),
@@ -69,7 +69,7 @@ test "derived alias preserves nullable scalar kind and resets the old receiver" 
       "SELECT chosen AS value FROM (FROM UNNEST(@items) element) chosen ORDER BY value NULLS FIRST",
       "FROM (FROM UNNEST(@items) element) `CHOSEN` |> SELECT `CHOSEN` AS value |> ORDER BY value NULLS FIRST",
     ] {
-    let p = compile(
+    let p = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -91,7 +91,7 @@ test "derived alias preserves nullable scalar kind and resets the old receiver" 
     source in [
       "SELECT element AS value FROM (FROM UNNEST(@items) element) chosen", "SELECT chosen.* FROM (FROM UNNEST(@items) element) chosen",
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -120,7 +120,7 @@ test "derived object alias preserves its whole receiver and nullable property ty
       "SELECT chosen AS value,chosen.id AS id FROM (FROM UNNEST(@items) element) chosen ORDER BY id NULLS FIRST",
       "SELECT chosen.* FROM (FROM UNNEST(@items) element) chosen ORDER BY id NULLS FIRST",
     ] {
-    let p = compile(
+    let p = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -151,7 +151,7 @@ test "offset makes the derived alias an ordinary column row" {
       "SELECT chosen.element AS value,chosen.position FROM (FROM UNNEST(@items) element WITH OFFSET position) chosen ORDER BY position",
       "SELECT chosen.* FROM (FROM UNNEST(@items) element WITH OFFSET position) chosen ORDER BY position",
     ] {
-    let p = compile(
+    let p = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -179,7 +179,7 @@ test "derived value alias matches a complete independent existing expression Pro
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT chosen AS value FROM (FROM UNNEST([1,2]) AS element) AS chosen",
       syntax_limits(),

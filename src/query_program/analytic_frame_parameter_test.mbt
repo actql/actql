@@ -65,7 +65,7 @@ test "SQL and Pipe frame Parameters match the independent complete Program" {
       frame +
       ") AS last |> ORDER BY id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..values_context(),
@@ -80,7 +80,7 @@ test "SQL and Pipe frame Parameters match the independent complete Program" {
 ///|
 test "reversed bound frame Parameters retain the common frame rejection" {
   for (direction, value) in [("PRECEDING", "1"), ("FOLLOWING", "3")] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT FIRST_VALUE(amount) OVER (ORDER BY id ROWS BETWEEN @p " +
         direction +

@@ -21,7 +21,7 @@ test "nullable object projection reaches checked common property lowering withou
       },
     ],
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM objects |> SELECT payload.risk AS risk",
       syntax_limits(),

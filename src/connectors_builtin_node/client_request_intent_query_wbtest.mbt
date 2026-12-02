@@ -40,12 +40,12 @@ test "normal actual intent finish retains the original SQL compiler continuation
     Err(@client_local_host.QuerySyntax(@client_local_host.Request(issue))) =>
       println(
         "Actual original typed query Request refusal: " +
-        issue.to_repr().to_string(),
+        @debug.Debug::to_repr(issue).to_string(),
       )
     Err(@client_local_host.QuerySyntax(@client_local_host.Work(issue))) =>
       println(
         "Actual original typed query Work refusal: " +
-        issue.to_repr().to_string(),
+        @debug.Debug::to_repr(issue).to_string(),
       )
     Err(issue) => {
       let original : Error = issue

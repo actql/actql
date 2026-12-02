@@ -18,7 +18,7 @@ test "grouped signed numeric IN atoms preserve values without expanding expressi
   )
   for text in ["x IN ((y))", "x IN ((1 + 2))", "x IN (-(@p))"] {
     assert_true(
-      lower(fixture(text), _ => Some("x"), limits())
+      @query_expression.lower(fixture(text), _ => Some("x"), limits())
       is Err({ issue: InvalidArguments, .. }),
       msg=text,
     )
@@ -33,14 +33,14 @@ test "grouped atoms retain numeric and work limits" {
   )
   for text in ["x IN ((9007199254740992))", "x IN (-(1e99999))"] {
     assert_true(
-      lower(fixture(text), _ => Some("x"), limits())
+      @query_expression.lower(fixture(text), _ => Some("x"), limits())
       is Err({ issue: InvalidNumber, .. }),
       msg=text,
     )
   }
   let ast = fixture("x IN (((@p)))")
   assert_true(
-    lower(ast, _ => Some("x"), {
+    @query_expression.lower(ast, _ => Some("x"), {
       ..limits(),
       max_work: @query.expression_node_count(ast) - 1,
     })

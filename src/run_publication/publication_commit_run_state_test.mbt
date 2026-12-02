@@ -32,7 +32,7 @@ test "observed Run state uses original stored chain and leaves current Result av
     @json.object_field(value, "result_available") is Some(@json.Bool(false)),
   )
   let availability = @json.object_field(value, "result_availability").unwrap()
-  let names = manifest_result_names(fixture.originals[2]).unwrap()
+  let names = @run_publication.manifest_result_names(fixture.originals[2]).unwrap()
   for name in names {
     let result = @json.object_field(availability, name).unwrap()
     assert_true(

@@ -627,7 +627,7 @@ test "generated Content and Infer share checked Plan components without syntheti
   let terminal = fixture_finish(consumer)
   guard terminal is Complete(_, ..) else {
     let reason = match terminal {
-      Failed(Model(issue), ..) => "mixed Model: " + issue.to_repr().to_string()
+      Failed(Model(issue), ..) => "mixed Model: " + @debug.Debug::to_repr(issue).to_string()
       Failed(CallScope(ForeignInput), ..) => "mixed CallScope ForeignInput"
       Failed(CallScope(ForeignOwner), ..) => "mixed CallScope ForeignOwner"
       Failed(CallScope(UnsupportedBindings), ..) =>

@@ -100,7 +100,7 @@ fn request_graph_tail_original_kind(
           )
         )
       )
-    ) => detail.kind.to_repr().to_string()
+    ) => @debug.Debug::to_repr(detail.kind).to_string()
     _ => "other_original_lowering"
   }
 }

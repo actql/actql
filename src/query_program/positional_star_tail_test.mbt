@@ -2,7 +2,7 @@
 test "anonymous positional value survives a later ordinary star" {
   let source = "SELECT 0 AS a UNION ALL (FROM t |> SELECT -x |> SELECT *) ORDER BY a"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -58,7 +58,7 @@ test "positional star chains preserve ordinals analytics aggregates and duplicat
       "SELECT 0 AS a UNION ALL (FROM t |> SELECT ROW_NUMBER() OVER (ORDER BY x) |> SELECT * |> ORDER BY 1 DESC |> LIMIT 1) ORDER BY a",
       "SELECT 0 AS a, 0 AS b UNION ALL (SELECT SUM(x), COUNT(x) FROM t |> SELECT *) ORDER BY a, b",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -79,7 +79,7 @@ test "positional star chains preserve ordinals analytics aggregates and duplicat
 
 ///|
 test "star never gives generated names or duplicate aliases a receiver" {
-  let accepted = compile(
+  let accepted = @query_program.compile(
     @query.parse_query(
       "SELECT 0 AS a UNION ALL (FROM t |> SELECT -x |> SELECT *) ORDER BY a",
       syntax_limits(),
@@ -96,7 +96,7 @@ test "star never gives generated names or duplicate aliases a receiver" {
       receiver +
       ") ORDER BY a"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -110,7 +110,7 @@ test "star never gives generated names or duplicate aliases a receiver" {
       receiver +
       ") ORDER BY a, b"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -125,7 +125,7 @@ test "star never gives generated names or duplicate aliases a receiver" {
 test "ordinary star cannot restore an earlier input range" {
   let star = "SELECT 0 AS a UNION ALL (FROM t |> AS old |> SELECT x AS kept |> SELECT old.*) ORDER BY a"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(star, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -134,7 +134,7 @@ test "ordinary star cannot restore an earlier input range" {
   )
   let order = "SELECT 0 AS a UNION ALL (FROM t |> AS old |> SELECT -x |> SELECT * |> ORDER BY old.x) ORDER BY a"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(order, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

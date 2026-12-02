@@ -62,7 +62,7 @@ fn reference_fixture(
   view_count? : Int = 1,
   mappings? : Array[String] = [],
   manifest? : String? = None,
-) -> CatalogContents raise {
+) -> @check_environment.CatalogContents raise {
   let kinds = [
     "request_schema", "carrier_schema", "carrier_facts", "pushdown", "checkpoint",
     "command_input", "command_output", "idempotency_key", "reconciliation", "poll",
@@ -218,7 +218,7 @@ fn reference_fixture(
     [catalog_fixture("example", contracts, views~, commands=[command])]
   }
   match
-    check_catalog_contents(
+    @check_environment.check_catalog_contents(
       catalog_environment(
         catalogs,
         contracts,
@@ -238,6 +238,6 @@ fn reference_fixture(
 }
 
 ///|
-fn reference_caps() -> ReferenceLimits {
+fn reference_caps() -> @check_environment.ReferenceLimits {
   { max_work: 1000000, max_references: 10000, }
 }

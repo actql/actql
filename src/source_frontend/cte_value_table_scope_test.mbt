@@ -1,13 +1,13 @@
 ///|
 test "public SQL and text entries preserve CTE scalar value-table receivers" {
-  let context = bind_query_context([], "fixture.environment").unwrap()
+  let context = @source_frontend.bind_query_context([], "fixture.environment").unwrap()
   for
     source in [
       "WITH a AS (FROM UNNEST([1,2]) old_l) SELECT l AS value FROM a AS l ORDER BY value",
       "WITH a AS (FROM UNNEST([1,2]) old_l) SELECT l AS value FROM a AS l JOIN a AS r ON ((l))=(r) MAX_OUTPUT_ROWS 10 ORDER BY value",
     ] {
-    for format in [Format::Sql, Format::Text] {
-      let lowered = lower(source, format, Some(context)).unwrap()
+    for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
+      let lowered = @source_frontend.lower(source, format, Some(context)).unwrap()
       assert_false(lowered.document.contains("\"object\":"), msg=source)
       assert_eq(@program.stage_count(lowered.program.unwrap()), 1)
     }
@@ -16,18 +16,18 @@ test "public SQL and text entries preserve CTE scalar value-table receivers" {
 
 ///|
 test "public CTE value-table routing preserves ordinary rows and hidden names" {
-  let context = bind_query_context([], "fixture.environment").unwrap()
-  for format in [Format::Sql, Format::Text] {
+  let context = @source_frontend.bind_query_context([], "fixture.environment").unwrap()
+  for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
     for
       source in [
         "WITH a AS (FROM UNNEST([2,1]) element WITH OFFSET position) SELECT l AS row,l.element AS value,l.position FROM a AS l ORDER BY position",
         "WITH a AS (FROM UNNEST([2,1]) element |> SELECT element AS id) SELECT l AS row,l.id AS value FROM a AS l ORDER BY value",
       ] {
-      let lowered = lower(source, format, Some(context)).unwrap()
+      let lowered = @source_frontend.lower(source, format, Some(context)).unwrap()
       assert_true(lowered.document.contains("\"object\":"), msg=source)
     }
     assert_true(
-      lower(
+      @source_frontend.lower(
         "WITH a AS (FROM UNNEST([1,2]) old_l) SELECT old_l FROM a AS l",
         format,
         Some(context),
@@ -55,13 +55,13 @@ test "public SQL and text entries preserve nullable object CTE values" {
     max_depth: 8,
     max_text_bytes: 1024,
   }).unwrap()
-  let context = bind_query_context(
+  let context = @source_frontend.bind_query_context(
     [],
     "fixture.environment",
     parameter_declarations=Some(declarations),
   ).unwrap()
-  for format in [Format::Sql, Format::Text] {
-    let lowered = lower(
+  for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
+    let lowered = @source_frontend.lower(
       "WITH a AS (FROM UNNEST(@items) old_l) SELECT l AS value,l.id AS id FROM a AS l ORDER BY id NULLS FIRST,value.label NULLS FIRST",
       format,
       Some(context),

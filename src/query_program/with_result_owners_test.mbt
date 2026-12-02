@@ -14,7 +14,7 @@ test "WITH producer reuse preserves explicit prefix and terminal Result owners" 
     "WITH n AS (SELECT 2 AS id) FROM n |> RESULT original |> WHERE id > 0 |> RESULT active",
     syntax_limits(),
   ).unwrap()
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     script,
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -44,7 +44,7 @@ test "WITH binding does not discard illegal nested Result declarations" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

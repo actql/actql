@@ -29,7 +29,7 @@ test "independent named window aggregate key Program passes the normal checker" 
 
 ///|
 test "named window aggregate key matches an independently authored complete Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT t.x, ROW_NUMBER() OVER w AS rn FROM t GROUP BY t.x WINDOW w AS (ORDER BY COUNT(*) DESC, t.x) ORDER BY rn",
       syntax_limits(),
@@ -72,7 +72,7 @@ test "named window aggregate slots are shared without changing declaration input
   )
   assert_eq(actual.split("\"fn\":\"count\"").count(), 2)
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT t.x AS invented, ROW_NUMBER() OVER w AS rn FROM t GROUP BY t.x WINDOW w AS (ORDER BY COUNT(invented), t.x)",
         syntax_limits(),

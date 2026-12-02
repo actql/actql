@@ -2,7 +2,7 @@
 test "positional UNPIVOT retains the evaluated anonymous parent occurrence" {
   let source = "SELECT 0 AS a,0 AS b,'anchor' AS c UNION ALL (FROM t |> SELECT x AS kept,-y |> UNPIVOT INCLUDE NULLS(value FOR label IN(kept)) |> SELECT *) ORDER BY a,b,c"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -55,7 +55,7 @@ test "positional UNPIVOT preserves kept values, current labels, duplicate occurr
       "SELECT 0 AS a,0 AS b,0 AS c,'anchor' AS d UNION ALL (FROM t |> SELECT x AS v,-x AS `V`,y AS target |> UNPIVOT INCLUDE NULLS(value FOR label IN(target)) |> SELECT *) ORDER BY a,b,c,d",
       "SELECT 0 AS a,0 AS b,'anchor' AS c WHERE FALSE UNION ALL (FROM t |> WHERE FALSE |> SELECT x AS kept,-y |> UNPIVOT INCLUDE NULLS(value FOR label IN(kept)) |> SELECT *) ORDER BY a,b,c",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -77,7 +77,7 @@ test "positional UNPIVOT preserves kept values, current labels, duplicate occurr
 ///|
 test "positional UNPIVOT cannot select anonymous private or ambiguous authored columns" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,'anchor' AS c UNION ALL (FROM t |> SELECT x AS kept,-y |> UNPIVOT INCLUDE NULLS(value FOR label IN(aql_set_anonymous_4)) |> SELECT *) ORDER BY a,b,c",
         syntax_limits(),
@@ -88,7 +88,7 @@ test "positional UNPIVOT cannot select anonymous private or ambiguous authored c
     is Err(UnknownColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,'anchor' AS c UNION ALL (FROM t |> SELECT x AS v,-y AS `V` |> UNPIVOT INCLUDE NULLS(value FOR label IN(v)) |> SELECT *) ORDER BY a,b,c",
         syntax_limits(),
@@ -99,7 +99,7 @@ test "positional UNPIVOT cannot select anonymous private or ambiguous authored c
     is Err(AmbiguousColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,'anchor' AS c UNION ALL (FROM t |> SELECT x AS kept,-y |> AS old |> UNPIVOT INCLUDE NULLS(value FOR label IN(kept)) |> WHERE old.kept>0 |> SELECT *) ORDER BY a,b,c",
         syntax_limits(),

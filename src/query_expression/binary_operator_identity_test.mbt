@@ -1,13 +1,13 @@
 ///|
 test "binary operator reuse keeps polarity and installed identities" {
-  assert_true(same_binary_operator("!=", "<>"))
-  assert_true(same_binary_operator("<>", "!="))
+  assert_true(@query_expression.same_binary_operator("!=", "<>"))
+  assert_true(@query_expression.same_binary_operator("<>", "!="))
   for
     op in [
       "+", "-", "*", "/", "%", "=", "<", "<=", ">", ">=", "AND", "OR", "||", "LIKE",
       "NOT LIKE",
     ] {
-    assert_true(same_binary_operator(op, op))
+    assert_true(@query_expression.same_binary_operator(op, op))
   }
   for
     (left, right) in [
@@ -18,7 +18,7 @@ test "binary operator reuse keeps polarity and installed identities" {
       ("LIKE", "NOT LIKE"),
       ("unknown", "unknown"),
     ] {
-    assert_false(same_binary_operator(left, right))
+    assert_false(@query_expression.same_binary_operator(left, right))
   }
   assert_eq(emit("x != 1"), emit("x <> 1"))
   assert_eq(

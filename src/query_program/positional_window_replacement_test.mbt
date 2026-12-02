@@ -3,7 +3,7 @@ test "window replacement retains an earlier anonymous positional value" {
   // For x=1,2 the independent (a,b) rows are (0,0),(1,-2),(2,-1).
   let source = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> SELECT * REPLACE (ROW_NUMBER() OVER (ORDER BY kept DESC) AS kept)) ORDER BY a, b"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -58,7 +58,7 @@ test "window replacement composes current names expression frames and named wind
       "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> SELECT * REPLACE (ROW_NUMBER() OVER w AS `KEPT`) WINDOW w AS (ORDER BY kept DESC) |> SELECT * |> WHERE kept > 1) ORDER BY a, b",
       "SELECT 0 AS a, 0 AS b, 0 AS c UNION ALL (FROM t |> SELECT x AS first, y AS second, -x |> SELECT * REPLACE (ROW_NUMBER() OVER (ORDER BY first DESC) AS first, ROW_NUMBER() OVER (ORDER BY second) AS second)) ORDER BY a, b, c",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -82,7 +82,7 @@ test "window replacement never exposes private receivers or dropped ranges" {
   let head = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> AS old |> SELECT x AS kept, -x |> SELECT * REPLACE (ROW_NUMBER() OVER (ORDER BY "
   for receiver in ["aql_set_anonymous_4", "`AQL_SET_ANONYMOUS_4`"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           head + receiver + ") AS kept)) ORDER BY a, b",
           syntax_limits(),
@@ -98,7 +98,7 @@ test "window replacement never exposes private receivers or dropped ranges" {
     // Simple window ORDER references use the existing analytic field resolver.
     // Its missing-field diagnostic is UnknownColumn, not scalar-expression typing.
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           head + receiver + ") AS kept)) ORDER BY a, b",
           syntax_limits(),
@@ -116,7 +116,7 @@ test "window replacement never exposes private receivers or dropped ranges" {
 test "window replacement retains ambiguity of duplicate authored inputs" {
   let source = "SELECT 0 AS a, 0 AS b, 0 AS c UNION ALL (FROM t |> SELECT x AS v, -x AS `V`, y AS kept |> SELECT * REPLACE (ROW_NUMBER() OVER (ORDER BY v) AS kept)) ORDER BY a, b, c"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

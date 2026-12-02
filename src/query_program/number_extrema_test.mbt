@@ -17,7 +17,7 @@ test "number extrema preserve independent complete SQL literal Programs" {
       let expected = round_trunc_literal_control(
         "{\"" + name + "\":" + children + "}",
       )
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(
           "SELECT " + name + "(" + arguments + ") AS value",
           syntax_limits(),
@@ -59,7 +59,7 @@ test "number extrema type checks every operand without implicit coercion" {
         Err(_) => ()
         Ok(parsed) =>
           match
-            compile(
+            @query_program.compile(
               parsed,
               { ..fixture_context(), inputs: [], },
               construction_limits(),
@@ -95,7 +95,7 @@ test "GREATEST and LEAST SQL and Pipe field calls match an independent Program" 
       "SELECT GREATEST(amount, 1, amount) AS greatest_value, LEAST(amount, 1, amount) AS least_value FROM orders",
       "FROM orders |> SELECT GREATEST(amount, 1, amount) AS greatest_value, LEAST(amount, 1, amount) AS least_value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       fixture_context(),
       construction_limits(),
@@ -117,7 +117,7 @@ test "GREATEST and LEAST refuse empty calls before checking" {
   for name in ["GREATEST", "LEAST"] {
     let source = "SELECT " + name + "() AS value"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),

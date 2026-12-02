@@ -19,7 +19,7 @@ fn unnest_struct_parameters() -> @parameters.Declarations {
 
 ///|
 fn unnest_struct_compile(text : String) -> @program.Program {
-  compile(
+  @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     {
       ..fixture_context(),
@@ -83,7 +83,7 @@ test "STRUCT UNNEST stars match an independent nullable property Program" {
       max_text_bytes: 10000,
     },
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT * FROM UNNEST(@items) element WITH OFFSET position ORDER BY position",
       syntax_limits(),
@@ -163,7 +163,7 @@ test "STRUCT value-table receiver stays private and ends at AS or SELECT" {
       "FROM UNNEST(@items) element |> AS `current` |> WHERE element.id IS NULL",
       "FROM UNNEST(@items) element |> SELECT * |> WHERE element.id IS NULL",
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..fixture_context(),

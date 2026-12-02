@@ -45,9 +45,9 @@ test "computed qualified ORDER shares the independent SELECT input slot" {
 ///|
 fn checked_computed_object(
   text : String,
-  context? : Context = analytic_property_context(),
+  context? : @query_program.Context = analytic_property_context(),
 ) -> @program.Program raise {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     context,
     construction_limits(),
@@ -132,7 +132,7 @@ test "computed object properties retain the current Pipe scope and removed-range
   )
   assert_true(wire.contains("\"field\":\"aql_pipe_set_3\""))
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM objects AS old |> AS `current` |> SELECT COALESCE(old.payload, other).score AS score",
         syntax_limits(),
@@ -147,7 +147,7 @@ test "computed object properties retain the current Pipe scope and removed-range
 ///|
 test "computed object properties retain common member typing and expression work limits" {
   for receiver in ["COALESCE(payload, other).missing", "COALESCE(id, id).score"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT " + receiver + " AS value FROM objects",
         syntax_limits(),
@@ -161,7 +161,7 @@ test "computed object properties retain common member typing and expression work
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT COALESCE(payload, other).score AS score FROM objects",
         syntax_limits(),
@@ -183,7 +183,7 @@ test "computed object properties match an independent checked Program" {
     _ =>
       fail("computed object access is already an ordinary checked expression")
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT id, COALESCE(payload, other).score AS score FROM objects ORDER BY id",
       syntax_limits(),

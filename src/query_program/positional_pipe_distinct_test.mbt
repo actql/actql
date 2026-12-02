@@ -2,7 +2,7 @@
 test "positional Pipe DISTINCT preserves the preceding anonymous projection" {
   let source = "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS kept,-y |> DISTINCT) ORDER BY a,b"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -29,7 +29,7 @@ test "positional Pipe DISTINCT preserves the preceding anonymous projection" {
 test "positional Pipe DISTINCT preserves separately evaluated duplicate aliases" {
   let source = "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS v,-y AS `V` |> DISTINCT) ORDER BY a,b"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -83,7 +83,7 @@ test "positional DISTINCT retains anonymous values through current column edits"
       "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS kept,-y |> DISTINCT |> WHERE kept>0 |> ORDER BY -kept,2 |> LIMIT 1 OFFSET 1) ORDER BY a,b",
       "SELECT 0 AS a,0 AS b WHERE FALSE UNION ALL (FROM t |> SELECT x AS kept,CAST(NULL AS FLOAT64) |> DISTINCT) ORDER BY a,b NULLS LAST",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -105,7 +105,7 @@ test "positional DISTINCT retains anonymous values through current column edits"
 ///|
 test "positional DISTINCT keeps private and ambiguous authored references inaccessible" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS kept,-y |> DISTINCT |> WHERE aql_set_anonymous_4>0) ORDER BY a,b",
         syntax_limits(),
@@ -116,7 +116,7 @@ test "positional DISTINCT keeps private and ambiguous authored references inacce
     is Err(UnknownColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS v,-y AS `V` |> DISTINCT |> WHERE v>0) ORDER BY a,b",
         syntax_limits(),
@@ -134,7 +134,7 @@ test "positional DISTINCT keeps private and ambiguous authored references inacce
       "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS kept,-y |> AS r |> DISTINCT |> WHERE r.aql_set_anonymous_4>0) ORDER BY a,b",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),

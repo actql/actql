@@ -1,5 +1,5 @@
 ///|
-fn analytic_property_context() -> Context {
+fn analytic_property_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       (
@@ -41,7 +41,7 @@ test "analytic property arguments use input scope rather than SELECT aliases" {
       "SELECT other AS payload, LAG(payload.score) OVER (ORDER BY id) AS previous FROM objects",
       "FROM objects AS t |> SELECT other AS payload, LAG(t.payload.score) OVER (ORDER BY id) AS previous",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       analytic_property_context(),
       construction_limits(),
@@ -63,7 +63,7 @@ test "analytic property arguments use input scope rather than SELECT aliases" {
 
 ///|
 test "analytic property arguments retain a Pipe range snapshot after SET" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM objects AS original |> SET payload = other |> SELECT id, LAG(original.payload.score) OVER (ORDER BY id) AS previous, LEAD(payload.score, 0) OVER (ORDER BY id) AS `current`",
       syntax_limits(),
@@ -86,7 +86,7 @@ test "analytic property arguments retain a Pipe range snapshot after SET" {
 ///|
 test "analytic property arguments preserve the expression work limit" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT LAG(payload.score) OVER (ORDER BY id) AS previous FROM objects",
         syntax_limits(),
@@ -100,7 +100,7 @@ test "analytic property arguments preserve the expression work limit" {
 
 ///|
 test "analytic property arguments lower computed values within the common call" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT id, LAG(payload.score + 1) OVER (ORDER BY id) AS previous FROM objects",
       syntax_limits(),
@@ -131,7 +131,7 @@ test "analytic property arguments preserve scope with default frames" {
       "SELECT other AS invented, LAG(invented.score) OVER (ORDER BY id) AS previous FROM objects",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         analytic_property_context(),
         construction_limits(),
@@ -140,7 +140,7 @@ test "analytic property arguments preserve scope with default frames" {
       msg=text,
     )
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT FIRST_VALUE(payload.score) OVER (ORDER BY id) AS value FROM objects",
       syntax_limits(),
@@ -156,7 +156,7 @@ test "analytic property arguments preserve scope with default frames" {
     NeedsInputs(_) => fail("the authored default frame is closed")
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT LAG(payload.score, -1) OVER (ORDER BY id) AS value FROM objects",
         syntax_limits(),
@@ -171,7 +171,7 @@ test "analytic property arguments preserve scope with default frames" {
 ///|
 test "analytic property member and receiver types are checked by the common owner" {
   for argument in ["payload.missing", "id.score"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT LAG(" +
         argument +
@@ -211,7 +211,7 @@ test "analytic property LAG matches an independent complete Program" {
       "SELECT id, LAG(payload.score) OVER (ORDER BY id) AS previous FROM objects",
       "FROM objects |> SELECT id, LAG(payload.score) OVER (ORDER BY id) AS previous",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       analytic_property_context(),
       construction_limits(),
@@ -232,7 +232,7 @@ test "analytic property navigation and frame calls retain common expressions" {
         "LAST_VALUE", "ORDER BY id ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING",
       ),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT id, " +
         function_name +

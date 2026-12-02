@@ -36,7 +36,7 @@ test "parameter property UNNEST star refuses unknown contracts and bounded work"
       ),
     ] {
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         context,
         construction_limits(),
@@ -46,7 +46,7 @@ test "parameter property UNNEST star refuses unknown contracts and bounded work"
     }
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT * FROM UNNEST(@payload.nested) element",
         syntax_limits(),
@@ -57,7 +57,7 @@ test "parameter property UNNEST star refuses unknown contracts and bounded work"
     is Err(Expression({ issue: @expression.InvalidArguments, .. })),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT * FROM UNNEST(@payload.nested.items) element",
         syntax_limits(),
@@ -111,7 +111,7 @@ test "parameter property UNNEST star matches an independent nullable Program" {
       "SELECT * FROM UNNEST(((@payload).nested).`items`) element WITH OFFSET position ORDER BY position",
       "FROM UNNEST(@payload.nested.items) element WITH OFFSET position |> SELECT element.*, position |> ORDER BY position",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -138,7 +138,7 @@ test "UNNEST property binding refuses case-fold collisions without inventing a f
     },
   ).unwrap()
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT element FROM UNNEST(@payload.nested.items) element",
         syntax_limits(),

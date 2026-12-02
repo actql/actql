@@ -27,7 +27,7 @@ test "EXTEND window has an independently checked common control" {
 
 ///|
 test "Pipe EXTEND adds the evaluated window slot to the current row" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM orders |> EXTEND ROW_NUMBER() OVER (ORDER BY id) AS pos |> ORDER BY id",
       syntax_limits(),
@@ -40,7 +40,7 @@ test "Pipe EXTEND adds the evaluated window slot to the current row" {
 
 ///|
 test "Pipe EXTEND named window is local to that operator" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM orders |> EXTEND ROW_NUMBER() OVER w AS pos WINDOW w AS (ORDER BY id) |> ORDER BY id",
       syntax_limits(),
@@ -78,7 +78,7 @@ test "EXTEND sibling values never become window input aliases" {
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(query, values_context(), construction_limits())
+      @query_program.compile(query, values_context(), construction_limits())
       is Err(Expression({ issue: @expression.UnknownReference, .. })),
       msg=text,
     )
@@ -93,7 +93,7 @@ test "EXTEND window names collide only in their local operator scope" {
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(query, values_context(), construction_limits())
+      @query_program.compile(query, values_context(), construction_limits())
       is Err(DuplicateOutput),
       msg=text,
     )

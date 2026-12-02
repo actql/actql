@@ -4,7 +4,7 @@ test "anonymous terminal positional windows keep their ordinal values" {
   // is authored for either window; a/b come from the left operand.
   let source = "WITH r AS (SELECT 1 AS x UNION ALL SELECT 2 AS x) SELECT 0 AS a, 0 AS b UNION ALL SELECT ROW_NUMBER() OVER (ORDER BY x), ROW_NUMBER() OVER (ORDER BY x DESC) FROM r ORDER BY a, b"
   let query = @query.parse_query_script(source, syntax_limits()).unwrap()
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     query,
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -44,7 +44,7 @@ test "anonymous windows preserve scoped input and typed empty outputs" {
       "WITH r AS (SELECT 1 AS x WHERE FALSE) SELECT 0 AS a, 0 AS b WHERE FALSE UNION ALL SELECT ROW_NUMBER() OVER (ORDER BY x), ROW_NUMBER() OVER (ORDER BY x DESC) FROM r ORDER BY a, b",
     ] {
     let actual = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -82,7 +82,7 @@ test "anonymous windows publish a display label without adding authored aliases"
   }
   let by_name = "WITH r AS (SELECT 1 AS x) SELECT 0 AS a UNION ALL BY NAME SELECT ROW_NUMBER() OVER (ORDER BY x) FROM r"
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(by_name, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -92,7 +92,7 @@ test "anonymous windows publish a display label without adding authored aliases"
   let head = "WITH r AS (SELECT 1 AS x) SELECT 0 AS a, 0 AS b UNION ALL SELECT ROW_NUMBER() OVER (ORDER BY x), ROW_NUMBER() OVER (ORDER BY x DESC) FROM r QUALIFY "
   for field in ["aql_analytic_output_1", "aql_set_anonymous_3"] {
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(head + field + " > 0", syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),

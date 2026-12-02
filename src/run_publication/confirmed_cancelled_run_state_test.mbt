@@ -2,7 +2,7 @@
 test "confirmed cancellation DATA uses the existing canonical unpublished Run format" {
   let names = ["z", "a"]
   assert_eq(
-    issue_confirmed_cancelled_unpublished_run_state_wire(
+    @run_publication.issue_confirmed_cancelled_unpublished_run_state_wire(
       "confirmed-run", "2026-10-25T00:00:00.000Z", names, 8192, 128, 16,
     ),
     Ok(
@@ -15,7 +15,7 @@ test "confirmed cancellation DATA uses the existing canonical unpublished Run fo
   )
   assert_eq(names, ["z", "a"])
   assert_eq(
-    issue_confirmed_cancelled_unpublished_run_state_wire(
+    @run_publication.issue_confirmed_cancelled_unpublished_run_state_wire(
       "confirmed-run",
       "2026-10-25T00:00:00.000Z",
       [],
@@ -34,7 +34,7 @@ test "confirmed cancellation DATA uses the existing canonical unpublished Run fo
 test "confirmed cancellation DATA retains identity inventory and encoding refusals" {
   let at = "2026-10-25T00:00:00.000Z"
   assert_true(
-    issue_confirmed_cancelled_unpublished_run_state_wire(
+    @run_publication.issue_confirmed_cancelled_unpublished_run_state_wire(
       "",
       "invalid",
       ["a", "a"],
@@ -45,7 +45,7 @@ test "confirmed cancellation DATA retains identity inventory and encoding refusa
     is Err(InvalidRunId),
   )
   assert_true(
-    issue_confirmed_cancelled_unpublished_run_state_wire(
+    @run_publication.issue_confirmed_cancelled_unpublished_run_state_wire(
       "run",
       "invalid",
       ["a", "a"],
@@ -56,7 +56,7 @@ test "confirmed cancellation DATA retains identity inventory and encoding refusa
     is Err(InvalidObservationTime("run")),
   )
   assert_true(
-    issue_confirmed_cancelled_unpublished_run_state_wire(
+    @run_publication.issue_confirmed_cancelled_unpublished_run_state_wire(
       "run",
       at,
       ["a", "a"],
@@ -67,7 +67,7 @@ test "confirmed cancellation DATA retains identity inventory and encoding refusa
     is Err(DuplicateDeclaredResult("a")),
   )
   assert_true(
-    issue_confirmed_cancelled_unpublished_run_state_wire(
+    @run_publication.issue_confirmed_cancelled_unpublished_run_state_wire(
       "run",
       at,
       [""],
@@ -78,7 +78,7 @@ test "confirmed cancellation DATA retains identity inventory and encoding refusa
     is Err(InvalidResultName("")),
   )
   assert_true(
-    issue_confirmed_cancelled_unpublished_run_state_wire(
+    @run_publication.issue_confirmed_cancelled_unpublished_run_state_wire(
       "run",
       at,
       ["e\u0301"],
@@ -90,7 +90,7 @@ test "confirmed cancellation DATA retains identity inventory and encoding refusa
   )
   for limits in [(0, 128, 16), (32, 128, 16), (8192, 1, 16), (8192, 128, 1)] {
     assert_true(
-      issue_confirmed_cancelled_unpublished_run_state_wire(
+      @run_publication.issue_confirmed_cancelled_unpublished_run_state_wire(
         "run",
         at,
         ["a"],
@@ -107,7 +107,7 @@ test "confirmed cancellation DATA retains identity inventory and encoding refusa
 test "unpublished computation fact validation keeps its original error priority" {
   let at = "2026-10-25T00:00:00.000Z"
   assert_true(
-    issue_pre_checkpoint_unpublished_run_state_wire(
+    @run_publication.issue_pre_checkpoint_unpublished_run_state_wire(
       "",
       "invalid",
       ["a", "a"],
@@ -120,7 +120,7 @@ test "unpublished computation fact validation keeps its original error priority"
     is Err(InvalidRunId),
   )
   assert_true(
-    issue_pre_checkpoint_unpublished_run_state_wire(
+    @run_publication.issue_pre_checkpoint_unpublished_run_state_wire(
       "run",
       "invalid",
       ["a", "a"],
@@ -133,7 +133,7 @@ test "unpublished computation fact validation keeps its original error priority"
     is Err(InvalidObservationTime("run")),
   )
   assert_true(
-    issue_pre_checkpoint_unpublished_run_state_wire(
+    @run_publication.issue_pre_checkpoint_unpublished_run_state_wire(
       "run",
       at,
       ["a", "a"],
@@ -146,7 +146,7 @@ test "unpublished computation fact validation keeps its original error priority"
     is Err(ActionStatusMismatch),
   )
   assert_true(
-    issue_pre_checkpoint_unpublished_run_state_wire(
+    @run_publication.issue_pre_checkpoint_unpublished_run_state_wire(
       "run",
       at,
       ["a", "a"],
@@ -161,7 +161,7 @@ test "unpublished computation fact validation keeps its original error priority"
     is Err(ActionStatusMismatch),
   )
   assert_eq(
-    issue_pre_checkpoint_unpublished_run_state_wire(
+    @run_publication.issue_pre_checkpoint_unpublished_run_state_wire(
       "run",
       at,
       ["a"],
@@ -172,7 +172,7 @@ test "unpublished computation fact validation keeps its original error priority"
       16,
       observed_terminal_outcome=Some(Cancelled),
     ),
-    issue_confirmed_cancelled_unpublished_run_state_wire(
+    @run_publication.issue_confirmed_cancelled_unpublished_run_state_wire(
       "run",
       at,
       ["a"],

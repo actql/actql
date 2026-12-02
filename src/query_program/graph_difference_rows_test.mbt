@@ -77,7 +77,7 @@ test "Graph difference rejects unknown Relation and forward producer references"
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -100,7 +100,7 @@ test "Graph difference rejects hidden Graph columns and repeated transitions" {
       graph_rows_prefix() + suffix,
       syntax_limits(),
     ).unwrap()
-    let result = compile_query_script(
+    let result = @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

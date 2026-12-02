@@ -48,7 +48,7 @@ test "standalone Values JOIN retains every explicit author ceiling" {
       Rejected(error) => raise @check.diagnostic_cause(error)
       _ => fail("independent bounded Values JOIN is closed")
     }
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT t.x AS x FROM t JOIN r ON t.x = r.k MAX_OUTPUT_ROWS " + bound,
         syntax_limits(),
@@ -67,7 +67,7 @@ test "authored Values JOIN ceiling is checked against admitted frontend maximum"
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, join_order_context(), {
+    @query_program.compile(query, join_order_context(), {
       ..construction_limits(),
       max_join_output_rows: 10L,
     })
@@ -77,7 +77,7 @@ test "authored Values JOIN ceiling is checked against admitted frontend maximum"
 
 ///|
 test "declared low JOIN ceiling is not replaced by a cartesian reservation" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT t.x AS x FROM t JOIN r ON t.x = r.k MAX_OUTPUT_ROWS 1",
       syntax_limits(),
@@ -90,7 +90,7 @@ test "declared low JOIN ceiling is not replaced by a cartesian reservation" {
 
 ///|
 test "omitted Values JOIN ceiling retains the existing computed fallback" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT t.x AS x FROM t JOIN r ON t.x = r.k",
       syntax_limits(),
@@ -110,7 +110,7 @@ test "omitted Values bound cannot be replaced by a smaller admitted default" {
   // Two declared rows per input require the original conservative bound four.
   // Substituting the frontend maximum two would silently change this guard.
   assert_true(
-    compile(query, join_order_context(), {
+    @query_program.compile(query, join_order_context(), {
       ..construction_limits(),
       max_join_output_rows: 2L,
     })
@@ -122,7 +122,7 @@ test "omitted Values bound cannot be replaced by a smaller admitted default" {
 test "ordinary INNER LEFT and CROSS Values joins retain their own explicit guard" {
   for kind in ["INNER", "LEFT", "CROSS"] {
     let condition = if kind == "CROSS" { "" } else { " ON t.x = r.k" }
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT t.x AS x FROM t " +
         kind +

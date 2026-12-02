@@ -1,7 +1,7 @@
 ///|
 fn graph_delta_source_compile(text : String) -> @program.Program raise {
   match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -129,7 +129,7 @@ test "Graph Delta source rejects foreign names and a second Carrier transition" 
     ).unwrap()
     assert_true(
       exact_unresolved_relation(
-        compile_query_script(
+        @query_program.compile_query_script(
           script,
           { ..fixture_context(), inputs: [], },
           construction_limits(),
@@ -145,7 +145,7 @@ test "Graph Delta source rejects foreign names and a second Carrier transition" 
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

@@ -32,7 +32,7 @@ test "DISTINCT ORDER can use a selected member inside a scalar expression" {
       "SELECT DISTINCT payload.score AS score FROM objects ORDER BY (payload).score + 1 NULLS LAST",
       "SELECT DISTINCT ((payload)).`SCORE` AS score FROM objects ORDER BY objects.payload.score + 1 NULLS LAST",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),
@@ -60,7 +60,7 @@ test "selected member mapping cannot restore an unselected member or receiver" {
       "SELECT DISTINCT payload.score + 1 AS score FROM objects ORDER BY payload.score + 2",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         group_receiver_scope_context(),
         construction_limits(),
@@ -74,7 +74,7 @@ test "selected member mapping cannot restore an unselected member or receiver" {
 ///|
 test "selected member mapping cannot recover another input object" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT DISTINCT payload.score AS score FROM objects ORDER BY other.score + 1",
         syntax_limits(),
@@ -93,7 +93,7 @@ test "receiver alias lowering records the independent common object DISTINCT lim
       "SELECT DISTINCT payload.score AS original_score, other AS payload FROM objects ORDER BY -payload.score NULLS LAST, original_score NULLS LAST",
       "SELECT DISTINCT payload.score AS original_score, other AS payload FROM objects ORDER BY -objects.payload.score NULLS LAST, original_score NULLS LAST",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),
@@ -139,7 +139,7 @@ test "receiver alias lowering records the independent common object DISTINCT lim
 
 ///|
 test "Pipe DISTINCT ORDER binds selected members without keeping input ranges" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM objects AS active |> SELECT DISTINCT active.payload.score AS score |> ORDER BY -(payload).score NULLS LAST",
       syntax_limits(),

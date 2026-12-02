@@ -25,7 +25,7 @@ test "grouped projection violations retain the exact lowering refusal" {
       "SELECT * EXCEPT (x) FROM t GROUP BY x",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -40,7 +40,7 @@ test "grouped projection violations retain the exact lowering refusal" {
 test "CTE binding preserves outer resolution witnesses and existing producers" {
   let text = "WITH chosen AS (SELECT x FROM t UNION ALL SELECT x FROM later), later AS (SELECT x FROM t) SELECT x FROM chosen"
   let issue = match
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -49,7 +49,7 @@ test "CTE binding preserves outer resolution witnesses and existing producers" {
     Ok(_) => fail("the context has no admitted outer later producer")
   }
   assert_true(issue is UnresolvedRelation(_))
-  let path = unresolved_relation_reference(issue).unwrap()
+  let path = @query_program.unresolved_relation_reference(issue).unwrap()
   assert_eq(path.length(), 1)
   assert_eq(path[0].value, "later")
   assert_eq(path[0].quoted, false)
@@ -58,7 +58,7 @@ test "CTE binding preserves outer resolution witnesses and existing producers" {
       "WITH t AS (SELECT x FROM t) SELECT x FROM t", "WITH chosen AS (SELECT k AS x FROM r UNION ALL SELECT x FROM t), t AS (SELECT x FROM chosen) SELECT x FROM t",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -71,7 +71,7 @@ test "CTE binding preserves outer resolution witnesses and existing producers" {
 
 ///|
 test "valid unused WITH is checked and pruned while theta JOIN stays unsupported" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "WITH unused AS (SELECT x FROM t WHERE y = 20), chosen AS (SELECT x FROM t WHERE x > 0) SELECT x FROM chosen",
       syntax_limits(),
@@ -92,7 +92,7 @@ test "valid unused WITH is checked and pruned while theta JOIN stays unsupported
     _ => fail("closed Values and demanded WITH use the ordinary checker")
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT t.x, COUNT(*) AS n FROM t JOIN r ON t.x > r.k MAX_OUTPUT_ROWS 10 GROUP BY t.x",
         syntax_limits(),
@@ -110,7 +110,7 @@ test "unused WITH installed Values input is absent without another consumer" {
     source in [
       "WITH unused AS (SELECT x FROM t WHERE y = 20) SELECT 1 AS answer", "WITH outer_value AS (WITH unused AS (SELECT x FROM t WHERE y = 20) SELECT 1 AS answer) SELECT answer FROM outer_value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

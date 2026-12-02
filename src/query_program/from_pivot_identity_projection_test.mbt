@@ -4,7 +4,7 @@ test "empty derived FROM PIVOT retains checked global count output" {
     "SELECT * FROM (SELECT 1 AS sales,'A' AS axis WHERE FALSE) PIVOT(COUNT(sales) FOR axis IN('A'))",
     syntax_limits(),
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     query,
     { ..values_context(), inputs: [], },
     construction_limits(),

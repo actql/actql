@@ -45,12 +45,12 @@ test "SQL timestamp functions retain closed arity and namespace refusal" {
   for name in ["PARSE_TIMESTAMP", "FORMAT_TIMESTAMP"] {
     for args in ["", "'yyyy'", "'yyyy', NULL, 'UTC'"] {
       assert_true(
-        lower(fixture(name + "(" + args + ")"), _ => None, limits())
+        @query_expression.lower(fixture(name + "(" + args + ")"), _ => None, limits())
         is Err({ issue: InvalidArguments, .. }),
       )
     }
     assert_true(
-      lower(fixture("ACTQL." + name + "('yyyy', NULL)"), _ => None, limits())
+      @query_expression.lower(fixture("ACTQL." + name + "('yyyy', NULL)"), _ => None, limits())
       is Err({ issue: UnsupportedFunction, .. }),
     )
   }
@@ -60,7 +60,7 @@ test "SQL timestamp functions retain closed arity and namespace refusal" {
 test "SQL timestamp functions retain lowering work admission" {
   for name in ["PARSE_TIMESTAMP", "FORMAT_TIMESTAMP"] {
     assert_true(
-      lower(fixture(name + "('yyyy-MM-dd', NULL)"), _ => None, {
+      @query_expression.lower(fixture(name + "('yyyy-MM-dd', NULL)"), _ => None, {
         ..limits(),
         max_work: 0,
       })

@@ -6,7 +6,7 @@ fn distinct_array_reference_seed() -> String {
 }
 
 ///|
-fn distinct_array_reference_context() -> Context {
+fn distinct_array_reference_context() -> @query_program.Context {
   {
     ..pair_context(),
     inputs: [
@@ -61,7 +61,7 @@ test "equivalent aggregate argument and order references retain the DISTINCT key
       "SELECT ARRAY_AGG(DISTINCT p.x IGNORE NULLS ORDER BY x DESC) AS items FROM pair AS p",
       "SELECT ARRAY_AGG(DISTINCT ((x)) IGNORE NULLS ORDER BY (`p`.`X`) DESC) AS items FROM pair AS p",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       distinct_array_reference_context(),
       construction_limits(),
@@ -84,7 +84,7 @@ test "DISTINCT ARRAY key reuse cannot substitute another order input" {
       "SELECT ARRAY_AGG(DISTINCT x IGNORE NULLS ORDER BY x, y) AS items FROM pair",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         distinct_array_reference_context(),
         construction_limits(),
@@ -102,7 +102,7 @@ test "DISTINCT ARRAY property orders keep ordinary common admission" {
       "SELECT ARRAY_AGG(DISTINCT payload.score IGNORE NULLS ORDER BY payload.score) AS items FROM objects",
       "SELECT ARRAY_AGG(DISTINCT ((payload).score) IGNORE NULLS ORDER BY objects.payload.`SCORE`) AS items FROM objects",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       aggregate_property_order_context(),
       construction_limits(),

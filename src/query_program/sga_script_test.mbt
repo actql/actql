@@ -54,7 +54,7 @@ test "SGA script rejects unknown references unconnected consumers and extra inpu
       Err(issue) => fail(suffix + " : " + @debug.to_string(issue.issue))
     }
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -71,7 +71,7 @@ test "SGA script rejects unknown references unconnected consumers and extra inpu
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       incomplete_mean,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -85,7 +85,7 @@ test "SGA script rejects unknown references unconnected consumers and extra inpu
   ).unwrap()
   assert_true(
     exact_unresolved_relation(
-      compile_query_script(
+      @query_program.compile_query_script(
         unknown,
         { ..fixture_context(), inputs: [], },
         construction_limits(),

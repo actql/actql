@@ -29,7 +29,7 @@ test "NEAREST query vector expression retains its evaluated input step" {
     "QUERY KEY (q.request_id) VECTOR IF(TRUE, q.embedding, q.embedding) " +
     "CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 2 " +
     "KEEP (q.note, c.label) AS neighbor"
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     nearest_context(),
     construction_limits(),

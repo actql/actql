@@ -12,7 +12,7 @@ test "publication fallback retains signed64 order without admitting Array values
       max_fields=1,
       max_name_bytes=6,
     ).unwrap()
-    let decision = resolve(
+    let decision = @publication_order_policy.resolve(
       source(),
       s,
       s,
@@ -29,7 +29,7 @@ test "publication fallback retains signed64 order without admitting Array values
     assert_eq(original.strategy, ProjectedFields)
     assert_eq(original.terms[0].field, @schema.Unqualified("number"))
     assert_true(
-      resolve(
+      @publication_order_policy.resolve(
         source(),
         s,
         s,
@@ -56,7 +56,7 @@ test "publication fallback retains signed64 order without admitting Array values
     max_fields=1,
     max_name_bytes=5,
   ).unwrap()
-  let pending = resolve(
+  let pending = @publication_order_policy.resolve(
     source(),
     array,
     array,

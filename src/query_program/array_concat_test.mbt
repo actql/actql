@@ -1,7 +1,7 @@
 ///|
 test "SQL ARRAY_CONCAT checks original arrays, order and NULL context" {
   let text = "SELECT ARRAY_CONCAT([1], [2]) AS joined, ARRAY_CONCAT([], [3, 3], [1]) AS duplicates, ARRAY_CONCAT(NULL, [2]) AS absent"
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -22,7 +22,7 @@ test "SQL ARRAY_CONCAT refuses non-array and incompatible item domains" {
       "SELECT ARRAY_CONCAT(1) AS x", "SELECT ARRAY_CONCAT([1], ['2']) AS x",
     ] {
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),

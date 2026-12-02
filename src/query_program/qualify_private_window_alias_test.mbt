@@ -4,7 +4,7 @@ fn checked_private_window_qualify(
   field : String,
 ) -> String raise {
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       select_window_private_context(field),
       construction_limits(),
@@ -91,7 +91,7 @@ test "QUALIFY private-window output has an independent ordinary Program" {
 ///|
 test "SELECT window-valued alias remains invalid as another window input" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT *, ROW_NUMBER() OVER (ORDER BY id) + 1 AS pos FROM records ORDER BY ROW_NUMBER() OVER (ORDER BY pos)",
         syntax_limits(),

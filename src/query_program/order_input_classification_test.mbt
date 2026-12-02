@@ -1,7 +1,7 @@
 ///|
 // Independent numeric input for the registered ORDER refusal shapes. Error
 // expectations come from the adopted scope and ordinal rules, not prior output.
-fn order_input_classification_context() -> Context {
+fn order_input_classification_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       (
@@ -34,7 +34,7 @@ test "registered DISTINCT ORDER inputs cannot restore private JOIN or aggregate 
       "SELECT DISTINCT id FROM records GROUP BY id ORDER BY COUNT(*)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         order_input_classification_context(),
         construction_limits(),
@@ -54,7 +54,7 @@ test "registered property ORDER and ambiguous GROUP inputs are invalid queries" 
       "SELECT payload.score, other.score, COUNT(*) AS n FROM objects GROUP BY score",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),
@@ -74,7 +74,7 @@ test "registered ORDER positions reject invalid literals and current column boun
       "FROM records AS original |> DROP amount |> ORDER BY 2",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         order_input_classification_context(),
         construction_limits(),
@@ -93,7 +93,7 @@ test "ORDER input classification retains positions and ordinary constant express
       "SELECT amount, id FROM records ORDER BY -(1)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         order_input_classification_context(),
         construction_limits(),
@@ -110,7 +110,7 @@ test "invalid ORDER inputs do not reclassify an unimplemented analytic connectio
   // gap. No invalid ordinal or inaccessible DISTINCT ORDER input occurs here.
   let source = "SELECT COUNTIF(DISTINCT amount > 0) OVER () AS n FROM records"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       order_input_classification_context(),
       construction_limits(),

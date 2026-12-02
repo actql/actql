@@ -17,7 +17,7 @@ test "star REPLACE swaps original columns through an independent checked project
     source in [
       "SELECT * REPLACE (y AS x, x AS y) FROM t ORDER BY x", "FROM t |> SELECT * REPLACE (y AS x, x AS y) |> ORDER BY x",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -36,7 +36,7 @@ test "star REPLACE uses existing GROUP HAVING analytic and JOIN scopes" {
       "SELECT l.* REPLACE (l.x + r.k AS x) FROM t AS l JOIN r ON l.x = r.k ORDER BY x",
       "WITH chosen AS (SELECT x, y FROM t) SELECT * REPLACE (-x AS x) FROM chosen ORDER BY -x",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -63,7 +63,7 @@ test "star REPLACE validates retained targets and original-snapshot references" 
       "FROM t |> DROP x |> SELECT * REPLACE (1 AS x)", "FROM t |> RENAME x AS renamed |> SELECT * REPLACE (1 AS x)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -73,7 +73,7 @@ test "star REPLACE validates retained targets and original-snapshot references" 
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT * REPLACE (1 AS x, 2 AS `X`) FROM t",
         syntax_limits(),
@@ -84,7 +84,7 @@ test "star REPLACE validates retained targets and original-snapshot references" 
     is Err(DuplicateOutput),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM t AS old |> AS `current` |> SELECT * REPLACE (old.x AS x)",
         syntax_limits(),

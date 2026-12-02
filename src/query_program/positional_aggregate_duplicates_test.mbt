@@ -11,7 +11,7 @@ test "terminal positional repeated aggregate aliases preserve each call's input"
       "WITH r AS (SELECT 1 AS x) SELECT 0 AS a, 0 AS b UNION ALL SELECT COUNT(*) AS n, COUNT(CAST(NULL AS FLOAT64)) AS n FROM r AS n GROUP BY n.x HAVING n.x > 0 ORDER BY a, b",
     ] {
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -37,7 +37,7 @@ test "repeated aggregate aliases cannot supply an ambiguous HAVING receiver" {
     let source = "SELECT 0 AS a, 0 AS b UNION ALL SELECT COUNT(*) AS n, COUNT(CAST(NULL AS FLOAT64)) AS `N` " +
       suffix
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -52,7 +52,7 @@ test "repeated aggregate aliases cannot supply an ambiguous HAVING receiver" {
 test "repeated aggregate aliases cannot supply an ambiguous QUALIFY receiver" {
   let head = "SELECT 0 AS a, 0 AS b, 0 AS c UNION ALL SELECT COUNT(*) AS n, COUNT(CAST(NULL AS FLOAT64)) AS n, ROW_NUMBER() OVER (ORDER BY t.x) AS rn FROM t GROUP BY t.x QUALIFY "
   let control = match
-    compile(
+    @query_program.compile(
       @query.parse_query(head + "t.x > 0 AND rn = 1", syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -79,7 +79,7 @@ test "repeated aggregate aliases cannot supply an ambiguous QUALIFY receiver" {
   }
   for predicate in ["n > 0", "`N` > 0", "n.member = 1"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(head + predicate, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -97,7 +97,7 @@ test "repeated aggregate physical slots cannot become authored HAVING names" {
       reference +
       " > 0"
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -120,7 +120,7 @@ test "an independent ordinary Program distinguishes the two COUNT inputs" {
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT 0 AS a, 0 AS b UNION ALL SELECT COUNT(*) AS n, COUNT(CAST(NULL AS FLOAT64)) AS n ORDER BY a, b",
       syntax_limits(),

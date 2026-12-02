@@ -28,7 +28,7 @@ test "Pipe RENAME refuses a current column hidden by its range name" {
       "FROM pair |> AS x |> RENAME x AS `current` |> SELECT current",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -63,7 +63,7 @@ test "Pipe SET replaces a same-named range with the current typed value" {
       "FROM pair AS x |> SET x = @replacement |> SELECT x.x AS value", "FROM pair AS `X` |> SET `x` = @replacement |> SELECT `X`.`x` AS value",
       "FROM pair AS x |> SET x = @replacement |> RENAME x AS `current` |> SELECT current.x AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       {
         ..pair_context(),
@@ -87,7 +87,7 @@ test "Pipe DROP removes a same-named range along with the current column" {
       "FROM pair |> AS x |> DROP x |> WHERE x.y > 0 |> SELECT y",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -110,7 +110,7 @@ test "Pipe SET siblings use the range before the target removes its name" {
     @check.check_parsed(expected, check_environment(), None, check_limits())
     is Checked(_),
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM pair AS x |> SET x = 99, y = x.y |> SELECT x AS `current`, y AS original_y",
       syntax_limits(),
@@ -133,7 +133,7 @@ test "Pipe edits retain range names different from their targets" {
     source in [
       "FROM pair AS old |> DROP x |> SELECT old.x AS original, y AS retained", "FROM pair AS x |> RENAME y AS z |> SELECT x.x AS original, z AS retained",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),

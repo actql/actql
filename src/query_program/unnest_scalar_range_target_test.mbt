@@ -7,7 +7,7 @@ test "scalar UNNEST RENAME cannot rename a value-table range" {
       name +
       " AS next |> SELECT next, position |> ORDER BY position"
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         {
           ..fixture_context(),
@@ -40,7 +40,7 @@ test "scalar UNNEST explicit projection makes an ordinary RENAME column" {
     )
     is Checked(_),
   )
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(
       "FROM UNNEST(@items) element WITH OFFSET position |> SELECT element, position |> RENAME element AS next |> ORDER BY position",
       syntax_limits(),
@@ -63,7 +63,7 @@ test "scalar UNNEST range kind survives JOIN and rejects reused aliases" {
       "FROM UNNEST(@items) element WITH OFFSET position |> CROSS JOIN UNNEST(@items) element |> SELECT position",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         {
           ..fixture_context(),
@@ -86,7 +86,7 @@ test "scalar UNNEST range replacement does not disable ordinary edits or DISTINC
       "DROP element |> SELECT position |> RENAME position AS next |> SELECT * |> ORDER BY next",
       "DROP position |> DISTINCT |> SELECT element AS next |> ORDER BY next NULLS LAST",
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(
         "FROM UNNEST(@items) element WITH OFFSET position |> " + tail,
         syntax_limits(),
@@ -121,7 +121,7 @@ test "scalar UNNEST public single-query entry checks ordinary edited columns" {
       "DROP element |> SELECT position |> RENAME position AS next |> SELECT * |> ORDER BY next",
       "DROP position |> DISTINCT |> SELECT element AS next |> ORDER BY next NULLS LAST",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "FROM UNNEST(@items) element WITH OFFSET position |> " + tail,
         syntax_limits(),

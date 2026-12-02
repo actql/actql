@@ -51,7 +51,7 @@ test "UNNEST source matches a complete independent checked Program" {
       "SELECT ALL element element, position position FROM UNNEST(@items) AS element WITH OFFSET AS position ORDER BY position",
       "FROM UNNEST(@items) AS element WITH OFFSET AS position |> SELECT element, position |> ORDER BY position",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..fixture_context(),
@@ -79,7 +79,7 @@ test "UNNEST source preserves nullable empty and duplicate inputs through common
     "SELECT element, offset FROM UNNEST(@items) AS element WITH OFFSET ORDER BY offset",
     syntax_limits(),
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     query,
     {
       ..fixture_context(),
@@ -112,7 +112,7 @@ test "UNNEST source does not expose its witness or synthesize value-table star s
       ),
       ("SELECT element.* FROM UNNEST(@items) AS element", "qualifier"),
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..fixture_context(),
@@ -157,7 +157,7 @@ test "UNNEST star is decided by the declared element type on empty input" {
         max_text_bytes: 10000,
       },
     ).unwrap()
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(
         "SELECT * FROM UNNEST(@items) element",
         syntax_limits(),

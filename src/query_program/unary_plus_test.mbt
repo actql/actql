@@ -9,7 +9,7 @@ test "unary plus SELECT matches a complete independent checked Program" {
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT +CAST('1.25' AS DECIMAL(8,3)) AS value",
       syntax_limits(),
@@ -35,7 +35,7 @@ test "unary plus references and parameters use ordinary checker rejection" {
     source in [
       "SELECT +status AS value FROM orders", "SELECT +CAST(TRUE AS BOOL) AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -45,7 +45,7 @@ test "unary plus references and parameters use ordinary checker rejection" {
       is Rejected(_),
     )
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query("SELECT +@p AS value", syntax_limits()).unwrap(),
     {
       ..values_context(),

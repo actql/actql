@@ -9,7 +9,7 @@ fn initial_retention_expected() -> String {
 
 ///|
 test "initial retention issues exactly the independently selected fields and canonical identity" {
-  let value = issue_initial_result_retention(
+  let value = @run_publication.issue_initial_result_retention(
     "sha256:" + "1".repeat(64),
     "sha256:" + "5".repeat(64),
     "2026-11-18T01:00:00.000Z",
@@ -24,9 +24,9 @@ test "initial retention issues exactly the independently selected fields and can
   ).unwrap()
   let expected = initial_retention_expected()
   let cid = "sha256:" + @sha.hex(@utf8.encode(expected))
-  assert_eq(publication_contract_identity(value), cid)
+  assert_eq(@run_publication.publication_contract_identity(value), cid)
   assert_eq(
-    publication_contract_json(value),
+    @run_publication.publication_contract_json(value),
     expected.replace(
       old=",\"extension_ceiling_at\"",
       new=",\"effective_retention_policy_cid\":\"" +
@@ -39,7 +39,7 @@ test "initial retention issues exactly the independently selected fields and can
 ///|
 test "initial retention measuring writer enforces exact wire limit before body construction" {
   let expected = initial_retention_expected()
-  let geometry = initial_result_retention_construction_geometry(
+  let geometry = @run_publication.initial_result_retention_construction_geometry(
     "sha256:" + "1".repeat(64),
     "sha256:" + "5".repeat(64),
     "2026-11-18T01:00:00.000Z",
@@ -57,7 +57,7 @@ test "initial retention measuring writer enforces exact wire limit before body c
   assert_eq(geometry.nodes, 10)
   assert_eq(geometry.depth, 1)
   assert_true(
-    initial_result_retention_construction_geometry(
+    @run_publication.initial_result_retention_construction_geometry(
       "sha256:" + "1".repeat(64),
       "sha256:" + "5".repeat(64),
       "2026-11-18T01:00:00.000Z",
@@ -73,7 +73,7 @@ test "initial retention measuring writer enforces exact wire limit before body c
     is Err(Encoding),
   )
   assert_true(
-    initial_result_retention_construction_geometry(
+    @run_publication.initial_result_retention_construction_geometry(
       "sha256:" + "1".repeat(64),
       "sha256:" + "5".repeat(64),
       "2026-11-18T01:00:00.000Z",
@@ -89,7 +89,7 @@ test "initial retention measuring writer enforces exact wire limit before body c
     is Err(InvalidLimits),
   )
   assert_true(
-    issue_initial_result_retention(
+    @run_publication.issue_initial_result_retention(
       "foreign",
       "sha256:" + "5".repeat(64),
       "2026-11-18T01:00:00.000Z",

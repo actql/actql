@@ -1,5 +1,5 @@
 ///|
-fn cte_capture_context() -> Context {
+fn cte_capture_context() -> @query_program.Context {
   let declaration = @wire.admit(
     @source.parse_json(
       (
@@ -33,7 +33,7 @@ test "CTE JOIN-right consumers retain the complete shared capture" {
       "WITH chosen AS (SELECT id FROM records WHERE id = 1), pairs AS (SELECT r.id AS id FROM chosen AS l CROSS JOIN records AS r) SELECT id FROM pairs ORDER BY id",
       "WITH chosen AS (SELECT id FROM records WHERE id = 1) SELECT r.id AS id FROM chosen AS l CROSS JOIN records AS r ORDER BY id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       cte_capture_context(),
       construction_limits(),
@@ -64,7 +64,7 @@ test "captured Source keeps absent predicates distinct from authored TRUE" {
         true,
       ),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(query, syntax_limits()).unwrap(),
       cte_capture_context(),
       construction_limits(),
@@ -91,7 +91,7 @@ test "CTE aliases shadow the outer capture in JOIN-right dependency checks" {
       "WITH chosen AS (SELECT id FROM records WHERE id = 1), `RECORDS` AS (SELECT id FROM chosen), pairs AS (SELECT r.id AS id FROM chosen AS l CROSS JOIN `records` AS r) SELECT id FROM pairs ORDER BY id",
       "WITH records AS (SELECT id FROM records WHERE id = 1) SELECT id FROM records ORDER BY id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       cte_capture_context(),
       construction_limits(),

@@ -15,7 +15,7 @@ test "grouped implicit property names reuse the independent checked key Program"
       "payload.score", "objects.payload.score", "`objects`.`payload`.`score`",
     ] {
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT " +
           path +
@@ -53,7 +53,7 @@ test "grouped implicit property names pass the same naming snapshot to QUALIFY" 
       "SELECT l.id, l.payload.score, COUNT(*) AS n, ROW_NUMBER() OVER (ORDER BY l.id) AS rank FROM objects AS l JOIN objects AS r ON l.id = r.id MAX_OUTPUT_ROWS 10 GROUP BY l.id, l.payload.score QUALIFY score > 10 AND rank > 0 ORDER BY id",
     ] {
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),
@@ -91,7 +91,7 @@ test "grouped implicit property names retain CTE and JOIN input scopes" {
       "WITH summary AS (SELECT payload.score, COUNT(*) AS n FROM objects GROUP BY payload.score) SELECT score, n FROM summary ORDER BY score",
       "SELECT l.payload.score, COUNT(*) AS n FROM objects AS l JOIN objects AS r ON l.id = r.id MAX_OUTPUT_ROWS 10 GROUP BY l.payload.score ORDER BY score",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),
@@ -120,7 +120,7 @@ test "grouped implicit property names cannot restore ungrouped receivers or suff
       "SELECT other.score, COUNT(*) AS n FROM objects GROUP BY payload.score", "SELECT payload, COUNT(*) AS n FROM objects GROUP BY payload.score",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),
@@ -135,7 +135,7 @@ test "grouped implicit property names cannot restore ungrouped receivers or suff
       "SELECT objects.payload.score, COUNT(*) AS n FROM objects AS `current` GROUP BY current.payload.score",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),
@@ -151,7 +151,7 @@ test "grouped implicit property names cannot restore ungrouped receivers or suff
 ///|
 test "grouped implicit property names preserve duplicate outputs and common property checking" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT payload.score, other.score, COUNT(*) AS n FROM objects GROUP BY payload.score, other.score",
         syntax_limits(),
@@ -166,7 +166,7 @@ test "grouped implicit property names preserve duplicate outputs and common prop
       "SELECT payload.missing, COUNT(*) AS n FROM objects GROUP BY payload.missing",
       "SELECT id.score, COUNT(*) AS n FROM objects GROUP BY id.score",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),

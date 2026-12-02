@@ -2,7 +2,7 @@
 test "original W0 compat-23 rejects ARRAY operands at the checked Vector boundary" {
   let sql =
     #|SELECT VECTOR_INNER_PRODUCT([1.0,0.0],[0.0,2.0]) AS dot, VECTOR_L2_DISTANCE([1.0,0.0],[1.0,2.0]) AS dist, VECTOR_COSINE_SIMILARITY([1.0,0.0],[2.0,0.0]) AS cos
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(sql, syntax_limits()).unwrap(),
     pair_context(),
     construction_limits(),

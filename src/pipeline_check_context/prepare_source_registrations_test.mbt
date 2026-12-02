@@ -16,7 +16,7 @@ test "source registration preparation owns its Source Catalog and mixed input bu
     max_text_bytes: 1000000,
     max_depth: 100,
   }
-  let (views, locals) = prepare_source_registrations(
+  let (views, locals) = @pipeline_check_context.prepare_source_registrations(
     source,
     catalog,
     caps,
@@ -61,7 +61,7 @@ test "source registration preparation owns its Source Catalog and mixed input bu
     max_depth: 100,
   }
   assert_true(
-    prepare_source_registrations(
+    @pipeline_check_context.prepare_source_registrations(
       source,
       catalog,
       exact,
@@ -78,7 +78,7 @@ test "source registration preparation owns its Source Catalog and mixed input bu
       { ..exact, max_text_bytes: exact.max_text_bytes - 1, },
     ] {
     assert_true(
-      prepare_source_registrations(
+      @pipeline_check_context.prepare_source_registrations(
         source,
         catalog,
         short,
@@ -90,7 +90,7 @@ test "source registration preparation owns its Source Catalog and mixed input bu
     )
   }
   assert_true(
-    prepare_source_registrations(
+    @pipeline_check_context.prepare_source_registrations(
       source,
       catalog,
       caps,
@@ -101,7 +101,7 @@ test "source registration preparation owns its Source Catalog and mixed input bu
     is Err(Selection({ kind: InputLimit, .. })),
   )
   assert_true(
-    prepare_source_registrations(
+    @pipeline_check_context.prepare_source_registrations(
       source,
       catalog,
       caps,
@@ -112,7 +112,7 @@ test "source registration preparation owns its Source Catalog and mixed input bu
     is Err(Selection({ kind: ViewLimit, .. })),
   )
   assert_true(
-    prepare_source_registrations(
+    @pipeline_check_context.prepare_source_registrations(
       source,
       catalog,
       caps,

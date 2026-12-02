@@ -13,14 +13,14 @@ test "GoogleSQL character length spellings share the existing len expression" {
 test "character length keeps exact arity and the closed function namespace" {
   for text in ["CHAR_LENGTH()", "CHARACTER_LENGTH('a', 'b')"] {
     assert_true(
-      lower(fixture(text), _ => None, limits())
+      @query_expression.lower(fixture(text), _ => None, limits())
       is Err({ issue: InvalidArguments, .. }),
       msg=text,
     )
   }
   for text in ["ACTQL.CHAR_LENGTH('a')", "`ACTQL.CHAR_LENGTH`('a')"] {
     assert_true(
-      lower(fixture(text), _ => None, limits())
+      @query_expression.lower(fixture(text), _ => None, limits())
       is Err({ issue: UnsupportedFunction, .. }),
       msg=text,
     )

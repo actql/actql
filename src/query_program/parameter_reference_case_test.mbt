@@ -15,7 +15,7 @@ test "source parameter spelling resolves to the independently declared Program n
     is Checked(_),
     msg="the independently authored p references satisfy the ordinary checker",
   )
-  let control = compile(
+  let control = @query_program.compile(
     @query.parse_query(
       "SELECT id, amount FROM orders ORDER BY id LIMIT @p OFFSET @p",
       syntax_limits(),
@@ -29,7 +29,7 @@ test "source parameter spelling resolves to the independently declared Program n
       "SELECT id, amount FROM orders ORDER BY id LIMIT @P OFFSET @P", "SELECT id, amount FROM orders ORDER BY id LIMIT @`P` OFFSET @`\\x50`",
       "FROM orders |> SELECT id, amount |> ORDER BY id |> LIMIT @P OFFSET @`P`",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -70,7 +70,7 @@ test "scalar parameter binding preserves the complete independent Program" {
     source in [
       "SELECT @p AS value", "SELECT @P AS value", "SELECT @`\\x50` AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       {
         ..fixture_context(),
@@ -86,7 +86,7 @@ test "scalar parameter binding preserves the complete independent Program" {
 ///|
 test "frame parameters bind through the existing analytic boundary" {
   let expected = analytic_frame_parameter_expected()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT id, FIRST_VALUE(amount) OVER (ORDER BY id ROWS BETWEEN @P PRECEDING AND @`P` FOLLOWING) AS first, LAST_VALUE(amount) OVER (ORDER BY id ROWS BETWEEN @`\\x50` PRECEDING AND @p FOLLOWING) AS last FROM orders ORDER BY id",
       syntax_limits(),
@@ -127,7 +127,7 @@ test "declared spelling values and literal data are not rewritten" {
       parameter_reference_declarations("{\"P\":{\"type\":\"number\"}}"),
     ),
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query("SELECT @p AS value, 'p' AS text", syntax_limits()).unwrap(),
     context,
     construction_limits(),
@@ -165,7 +165,7 @@ test "declared spelling values and literal data are not rewritten" {
 test "ambiguous declarations and binding work remain bounded" {
   let query = @query.parse_query("SELECT @p AS value", syntax_limits()).unwrap()
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       {
         ..fixture_context(),
@@ -181,7 +181,7 @@ test "ambiguous declarations and binding work remain bounded" {
     is Err(InvalidContext),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       {
         ..fixture_context(),
@@ -216,7 +216,7 @@ test "DISTINCT ORDER reuses the evaluated expression with an equivalent paramete
     source in [
       "SELECT DISTINCT x + @p AS score FROM t ORDER BY x + @P", "SELECT DISTINCT x + @`P` AS score FROM t ORDER BY x + @p",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       {
         ..join_order_context(),

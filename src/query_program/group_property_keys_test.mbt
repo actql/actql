@@ -1,5 +1,5 @@
 ///|
-fn group_property_context() -> Context {
+fn group_property_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       (
@@ -25,7 +25,7 @@ fn group_property_context() -> Context {
 
 ///|
 fn checked_group_property(text : String) -> @program.Program raise {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     group_property_context(),
     construction_limits(),
@@ -161,7 +161,7 @@ test "GROUP property keys cannot revive ungrouped receivers or displaced aliases
       "FROM objects |> AGGREGATE COUNT(*) AS n GROUP BY payload.score |> SELECT payload.score",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),
@@ -178,7 +178,7 @@ test "GROUP property keys keep field typing with the common checker" {
     source in [
       "SELECT COUNT(*) AS n FROM objects GROUP BY payload.missing", "SELECT COUNT(*) AS n FROM objects GROUP BY id.score",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),
@@ -194,7 +194,7 @@ test "GROUP property keys keep field typing with the common checker" {
 ///|
 test "GROUP property keys charge receiver resolution with original diagnostics" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT COUNT(*) AS n FROM objects GROUP BY payload.score",
         syntax_limits(),

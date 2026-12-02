@@ -12,7 +12,7 @@ test "SELECT ALL lowers to an independent ordinary Program without DISTINCT" {
       "SELECT ALL amount, id FROM orders WHERE amount > 0 ORDER BY amount, id LIMIT 2 OFFSET 1",
       "FROM orders |> WHERE amount > 0 |> SELECT ALL amount, id |> ORDER BY amount, id |> LIMIT 2 OFFSET 1",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       fixture_context(),
       construction_limits(),
@@ -30,7 +30,7 @@ test "source-free SELECT ALL and query composition use the ordinary checker" {
       "SELECT ALL COUNT(*) AS n FROM orders", "FROM orders |> SELECT ALL id |> SELECT ALL id",
       "SELECT ALL 1 AS `ALL`", "FROM orders |> SELECT ALL id AS `ALL` |> SELECT ALL `ALL`",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),

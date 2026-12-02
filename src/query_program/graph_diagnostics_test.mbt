@@ -148,7 +148,7 @@ test "Graph diagnostic transition rejects Graph columns and another Graph call" 
       ("degree(direction: 'both') |> node_rows() |> SELECT id", None),
     ] {
     let source = graph_diagnostic_prefix() + "FROM g |> " + suffix
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -176,7 +176,7 @@ test "Graph diagnostic transition rejects Graph columns and another Graph call" 
 test "degree rejects the former node column at its authored reference" {
   let source = graph_diagnostic_prefix() +
     "FROM g |> degree(direction: 'both') |> SELECT node"
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -205,7 +205,7 @@ test "Graph diagnostic typed parameters retain declarations and binding rules" {
     inputs: [],
     parameter_declarations: Some(number_parameter_declarations()),
   }
-  let actual = compile_query_script(script, context, construction_limits()).unwrap()
+  let actual = @query_program.compile_query_script(script, context, construction_limits()).unwrap()
   let expected_body = semantic(
     graph_diagnostic_expected(
       "graph_bounds", "{\"max_nodes\":{\"$param\":\"p\"}}", "[\"actual\",\"kind\",\"node_id\",\"max\"]",

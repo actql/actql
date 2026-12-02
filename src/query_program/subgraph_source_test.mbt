@@ -54,7 +54,7 @@ test "Subgraph predicate parameters preserve the independent expression Program"
     "WITH n AS (SELECT 1 AS node_key, 7 AS p), g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p)))), selected AS (FROM g |> node_rows() |> SELECT id), slice AS (FROM g |> subgraph(nodes: {from: selected, id: `id`}, edges: {gt: [@p, {literal: 0}]})) FROM slice |> node_rows() |> SELECT p, node_key",
     syntax_limits(),
   ).unwrap()
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     script,
     {
       ..fixture_context(),
@@ -209,7 +209,7 @@ test "Subgraph source keeps producer references and Carrier transitions scoped" 
     ).unwrap()
     assert_true(
       exact_unresolved_relation(
-        compile_query_script(
+        @query_program.compile_query_script(
           script,
           { ..fixture_context(), inputs: [], },
           construction_limits(),
@@ -225,7 +225,7 @@ test "Subgraph source keeps producer references and Carrier transitions scoped" 
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

@@ -5,7 +5,7 @@ test "SQL DATE checks exact Gregorian coordinates and retains ordinary CTE numbe
       "SELECT DATE(2026, 1, 2) AS constructed, DATE(2000, 2, 29) AS leap_day", "SELECT DATE(NULL, 1, 2) AS absent",
       "WITH parts AS (SELECT 2000 AS y, 2 AS m, 29 AS d) SELECT DATE(y,m,d) AS leap_day, y AS ordinary_year, y+1 AS next_year FROM parts",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -26,7 +26,7 @@ test "SQL DATE rejects implicit Number or Text coordinates" {
   for arg in ["2000.0", "2e3", "2000 + 0", "'2000'"] {
     let text = "SELECT DATE(" + arg + ", 2, 29) AS x"
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),

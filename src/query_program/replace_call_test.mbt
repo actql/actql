@@ -17,7 +17,7 @@ test "REPLACE source matches an independently authored checked Program" {
     text in [
       "SELECT REPLACE('banana', 'ana', 'X') AS value", "SELECT replace('banana', 'ana', 'X') AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

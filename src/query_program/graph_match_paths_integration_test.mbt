@@ -50,7 +50,7 @@ test "combined match and path source preserves independent refusal boundaries" {
     old="SELECT start_id, end_id, hop_count, node_ids, edge_ids",
     new="SELECT depth",
   )
-  let result = compile_query_script(
+  let result = @query_program.compile_query_script(
     @query.parse_query_script(node_only_field, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),

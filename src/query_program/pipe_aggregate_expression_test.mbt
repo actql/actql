@@ -16,7 +16,7 @@ test "Pipe aggregate scalar expressions match an independent checked Program" {
         "common group and derive admit the independently authored scalar aggregate",
       )
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AGGREGATE COUNT(*) + 1 AS n GROUP BY x AS bucket",
       syntax_limits(),
@@ -59,7 +59,7 @@ test "Pipe aggregate scalar expressions retain input scope and reuse checked cal
         1,
       ),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -96,7 +96,7 @@ test "Pipe aggregate scalar expressions reject ungrouped and sibling bindings" {
       "FROM pair |> AGGREGATE COUNT(*) + bucket AS n GROUP BY x AS bucket", "FROM pair |> AS before |> AS after |> AGGREGATE COUNT(*) + before.x AS n GROUP BY after.x",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -122,7 +122,7 @@ test "Pipe aggregate scalar expressions bind a computed key in an independent co
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the independent computed key uses a single evaluated input slot")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AGGREGATE COUNT(*) + (pair.x + 1) AS n GROUP BY x + 1 AS bucket",
       syntax_limits(),

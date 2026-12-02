@@ -13,7 +13,7 @@ test "Exponential and logarithmic Programs match independent canonical controls"
       ),
     ] {
     let expected = round_trunc_literal_control(expression)
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query("SELECT " + text + " AS value", syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -42,7 +42,7 @@ test "Exponential and logarithmic Programs reject foreign and malformed argument
       Err(_) => ()
       Ok(parsed) =>
         match
-          compile(
+          @query_program.compile(
             parsed,
             { ..fixture_context(), inputs: [], },
             construction_limits(),
@@ -66,7 +66,7 @@ test "Exponential and logarithmic Programs reject foreign and malformed argument
 ///|
 test "Grouped LOG and LN reuse the same unary key without erasing binary LOG" {
   fn compiled(text : String) -> @program.Program {
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

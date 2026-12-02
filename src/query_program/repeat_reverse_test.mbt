@@ -16,7 +16,7 @@ test "repeat reverse complete source free Programs match independent machine tre
       ("REVERSE(NULL)", "{\"reverse\":{\"literal\":null}}"),
     ] {
     let expected = split_literal_control(body)
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query("SELECT " + call + " AS value", syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

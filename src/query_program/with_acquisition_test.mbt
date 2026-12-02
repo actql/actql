@@ -11,7 +11,7 @@ fn with_acquisition_environment() -> @check.CheckEnvironment {
 ///|
 test "WITH imports the existing input once without adding a WITH capture" {
   let text = "WITH kept AS (FROM orders |> SELECT id) FROM kept |> SELECT id"
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(text, syntax_limits()).unwrap(),
     fixture_context(),
     construction_limits(),
@@ -45,7 +45,7 @@ test "WITH imports the existing input once without adding a WITH capture" {
 ///|
 test "WITH preserves the requested capture Result and complete schema" {
   let text = "WITH kept AS (FROM orders |> SELECT id) FROM kept |> SELECT id"
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(text, syntax_limits()).unwrap(),
     { ..fixture_context(), captured_stage: Some("capture"), },
     construction_limits(),
@@ -91,7 +91,7 @@ test "WITH set and constructor references reuse one captured input" {
         true,
       ),
     ] {
-    let prepared = compile_query_script(
+    let prepared = @query_program.compile_query_script(
       @query.parse_query_script(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -157,7 +157,7 @@ test "WITH imports only used inputs and preserves input and Stage budgets" {
     "WITH kept AS (FROM orders |> SELECT id) FROM kept |> SELECT id",
     syntax_limits(),
   ).unwrap()
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     script,
     {
       ..context,
@@ -169,7 +169,7 @@ test "WITH imports only used inputs and preserves input and Stage budgets" {
   assert_false(semantic(program).contains("unused"))
   assert_eq(@program.stage_count(program), 2)
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..context, captured_stage: Some("capture"), },
       {
@@ -193,7 +193,7 @@ test "WITH imports only used inputs and preserves input and Stage budgets" {
       },
     ] {
     assert_true(
-      compile_query_script(script, bad, construction_limits())
+      @query_program.compile_query_script(script, bad, construction_limits())
       is Err(InvalidContext),
     )
   }
@@ -208,7 +208,7 @@ test "WITH Graph capture resolves quoted names before refusing absent provenance
       "WITH saved AS (FROM orders |> SELECT id), g AS (GRAPH (NODE TABLES (saved AS Person KEY (id) LABEL Person PROPERTIES (id), `SAVED` AS Company KEY (id) LABEL Company PROPERTIES (id)))) FROM GRAPH g |> MATCH (a:Person) |> SELECT a.id",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(text, syntax_limits()).unwrap(),
         context,
         construction_limits(),
@@ -225,7 +225,7 @@ test "WITH Graph capture resolves quoted names before refusing absent provenance
   }
   assert_true(
     exact_unresolved_relation(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(
           "WITH g AS (GRAPH (NODE TABLES (orders AS Person KEY (id) LABEL Person PROPERTIES (id), `ORDERS` AS Company KEY (id) LABEL Company PROPERTIES (id)))) FROM GRAPH g |> MATCH (a:Person) |> SELECT a.id",
           syntax_limits(),

@@ -20,7 +20,7 @@ test "the existing Program retains a complete prefix Result before filtering" {
 
 ///|
 test "RESULT lowers the full prefix and terminal name through existing Program Results" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> RESULT original |> WHERE x > 0 |> RESULT active",
       syntax_limits(),
@@ -48,7 +48,7 @@ test "RESULT lowers the full prefix and terminal name through existing Program R
 
 ///|
 test "RESULT before aggregation preserves an independently authored prefix Program" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> RESULT original |> AGGREGATE COUNT(*) AS n |> RESULT summary",
       syntax_limits(),
@@ -95,7 +95,7 @@ test "top level RESULT consumes evaluated CTE and JOIN output through the shared
         set_context(),
       ),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -135,7 +135,7 @@ test "RESULT inside a Pure body is refused at syntax admission" {
 
 ///|
 test "a nonterminal RESULT preserves the usual primary export" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> RESULT original |> LIMIT 1",
       syntax_limits(),
@@ -166,7 +166,7 @@ test "RESULT exposes current columns without deleting immutable range snapshots"
       "FROM pair |> SELECT x |> RESULT saved |> WHERE x > 0 |> SELECT x |> ORDER BY x + 1 |> RESULT final",
       "FROM pair |> RESULT saved |> AS rebound", "FROM pair AS old |> SET x = y |> RESULT saved |> AS rebound",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -188,7 +188,7 @@ test "duplicate Result names and primary collisions are rejected" {
       "FROM pair |> RESULT answer |> LIMIT 1",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),

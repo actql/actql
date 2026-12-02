@@ -24,7 +24,7 @@ test "GoogleSQL scalar arities and namespaces stay closed" {
       "SIGN()", "SIGN(1, 2)", "STARTS_WITH('a')", "STARTS_WITH('a', 'b', 'c')", "ENDS_WITH()",
     ] {
     assert_true(
-      lower(fixture(text), _ => None, limits())
+      @query_expression.lower(fixture(text), _ => None, limits())
       is Err({ issue: InvalidArguments, .. }),
     )
   }
@@ -39,7 +39,7 @@ test "GoogleSQL scalar arities and namespaces stay closed" {
       "SAFE_DIV(1, 0)", "CONTAINS_SUBSTR('a', 'A')",
     ] {
     assert_true(
-      lower(fixture(text), _ => None, limits())
+      @query_expression.lower(fixture(text), _ => None, limits())
       is Err({ issue: UnsupportedFunction, .. }),
     )
   }

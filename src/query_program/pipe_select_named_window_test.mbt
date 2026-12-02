@@ -19,7 +19,7 @@ test "Pipe SELECT independent window control and existing inline source agree" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("independent Values input is closed")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM t |> SELECT x, ROW_NUMBER() OVER (ORDER BY y) AS n |> ORDER BY x",
       syntax_limits(),
@@ -37,7 +37,7 @@ test "Pipe SELECT named window matches the independent complete Program" {
       "FROM t |> SELECT x, ROW_NUMBER() OVER w AS n WINDOW w AS (ORDER BY y) |> ORDER BY x",
       "FROM t |> SELECT x, ROW_NUMBER() OVER (`W`) AS n WINDOW base AS (), ordered AS (base ORDER BY y), `w` AS ordered |> ORDER BY x",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -48,7 +48,7 @@ test "Pipe SELECT named window matches the independent complete Program" {
 
 ///|
 test "Pipe SELECT named scalar window operands reuse the independent Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM orders |> SELECT id, ROW_NUMBER() OVER w + 1 AS pos WINDOW w AS (ORDER BY id) |> ORDER BY id",
       syntax_limits(),
@@ -83,7 +83,7 @@ test "Pipe SELECT window arguments see input columns rather than sibling aliases
       "FROM orders |> SELECT ROW_NUMBER() OVER w + aql_select_window_0 AS pos WINDOW w AS (ORDER BY id)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -93,7 +93,7 @@ test "Pipe SELECT window arguments see input columns rather than sibling aliases
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM orders |> SELECT id AS invented, ROW_NUMBER() OVER w AS pos WINDOW w AS (ORDER BY invented)",
         syntax_limits(),

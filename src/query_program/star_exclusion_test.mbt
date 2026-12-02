@@ -11,7 +11,7 @@ test "star exclusions match independent checked projection Programs" {
     text in [
       "SELECT * EXCEPT (customer_id, status) FROM orders ORDER BY id", "FROM orders |> SELECT * EXCEPT (`customer_id`, status) |> ORDER BY id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -52,7 +52,7 @@ test "star exclusions reject unknown current names and ungrouped retained column
       "FROM t |> RENAME x AS renamed |> SELECT * EXCEPT (x)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -62,7 +62,7 @@ test "star exclusions reject unknown current names and ungrouped retained column
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT * EXCEPT (x) FROM t GROUP BY x",
         syntax_limits(),

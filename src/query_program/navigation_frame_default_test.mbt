@@ -6,7 +6,7 @@ test "original ordered FIRST_VALUE and LAST_VALUE use the omitted frame" {
       ("FIRST_VALUE(v)", "first_value"),
       ("LAST_VALUE(v)", "last_value"),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         inputs + "SELECT " + function + " OVER (ORDER BY n) AS result FROM t",
         syntax_limits(),

@@ -46,9 +46,9 @@ fn with_carrier_argument(
 ///|
 fn with_carrier_program(
   text : String,
-  context : Context,
-) -> Result[@program.Program, Issue] {
-  compile_query_script(
+  context : @query_program.Context,
+) -> Result[@program.Program, @query_program.Issue] {
+  @query_program.compile_query_script(
     @query.parse_query_script(text, syntax_limits()).unwrap(),
     context,
     construction_limits(),

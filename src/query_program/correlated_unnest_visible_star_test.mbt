@@ -35,7 +35,7 @@ test "correlated UNNEST star chooses parent columns scalar element and offset" {
       "FROM parents p |> CROSS JOIN UNNEST(p.items) element WITH OFFSET position |> SELECT * |> ORDER BY p.id, position",
     ] {
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         correlated_unnest_context(),
         construction_limits(),
@@ -71,7 +71,7 @@ test "correlated UNNEST star checks the changed current array instead of the ini
       ).unwrap(),
     ),
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM parents p |> SET items = [@replacement] |> CROSS JOIN UNNEST(items) e |> SELECT id, e.* |> ORDER BY id",
       syntax_limits(),
@@ -93,7 +93,7 @@ test "correlated UNNEST star checks the changed current array instead of the ini
   assert_true(semantic(program).contains("\"fields\":[\"id\",\"code\"]"))
   // The range snapshot remains the original scalar ARRAY, not SET's objects.
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM parents p |> SET items = [@replacement] |> CROSS JOIN UNNEST(p.items) e |> SELECT e.*",
         syntax_limits(),
@@ -108,7 +108,7 @@ test "correlated UNNEST star checks the changed current array instead of the ini
 ///|
 test "correlated UNNEST type inspection retains input and resource refusals" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT * FROM parents p CROSS JOIN UNNEST(p.id) e",
         syntax_limits(),
@@ -119,7 +119,7 @@ test "correlated UNNEST type inspection retains input and resource refusals" {
     is Err(Expression({ issue: InvalidArguments, origin: Some(_), })),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM parents p |> SELECT id, items |> CROSS JOIN UNNEST(p.items) e |> SELECT *",
         syntax_limits(),
@@ -130,7 +130,7 @@ test "correlated UNNEST type inspection retains input and resource refusals" {
     is Err(Expression({ issue: UnknownReference, origin: Some(_), })),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT * FROM parents p CROSS JOIN UNNEST(p.items) e",
         syntax_limits(),
@@ -176,7 +176,7 @@ test "correlated nullable object star matches an independent complete Program" {
       "SELECT p.id, e.*, position FROM parents p CROSS JOIN UNNEST(p.items) e WITH OFFSET position ORDER BY p.id, position",
       "FROM parents p |> CROSS JOIN UNNEST(p.items) e WITH OFFSET position |> SELECT p.id, e.*, position |> ORDER BY p.id, position",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -208,7 +208,7 @@ test "joined parent retains the declared ARRAY parameter for correlated expansio
   ).unwrap()
   // The captured public Host uses the shared script input-binding path.
   let program = match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         "SELECT p.id, element, position FROM parents p JOIN (SELECT 1 AS key) k ON p.id = k.key MAX_OUTPUT_ROWS 4 CROSS JOIN UNNEST(@items) element WITH OFFSET position ORDER BY p.id, position",
         syntax_limits(),

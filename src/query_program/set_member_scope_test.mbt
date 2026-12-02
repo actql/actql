@@ -32,7 +32,7 @@ test "CTE set outputs keep declared object member spelling" {
     let text = "WITH chosen AS (SELECT id, payload FROM objects " +
       operation +
       " DISTINCT SELECT id, payload FROM objects WHERE id <> 1) SELECT id, payload.SCORE AS score FROM chosen ORDER BY id"
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       analytic_property_context(),
       construction_limits(),
@@ -49,7 +49,7 @@ test "WITH set outputs keep declared object member spelling" {
     let text = "WITH chosen AS (FROM objects |> SELECT id, payload |> " +
       operation +
       " DISTINCT (FROM objects |> WHERE id <> 1 |> SELECT id, payload)) FROM chosen |> SELECT id, payload.SCORE AS score |> ORDER BY id"
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(text, syntax_limits()).unwrap(),
       analytic_property_context(),
       construction_limits(),

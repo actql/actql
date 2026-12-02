@@ -29,7 +29,7 @@ test "SPLIT compiles source-free Programs against independent machine JSON" {
       ),
     ] {
     let expected = split_literal_control(body)
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query("SELECT " + call + " AS value", syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -58,7 +58,7 @@ test "SPLIT SQL and Pipe field delimiters share one complete checked Program" {
     source in [
       "SELECT id, SPLIT(status,id) AS value FROM orders", "FROM orders |> SELECT id, SPLIT(status,id) AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       fixture_context(),
       construction_limits(),

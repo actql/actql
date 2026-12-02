@@ -10,7 +10,7 @@ test "Graph row positional set operands retain the named expression control" {
         output_alias +
         ") |> ORDER BY value"
       let program = match
-        compile_query_script(
+        @query_program.compile_query_script(
           @query.parse_query_script(source, syntax_limits()).unwrap(),
           { ..fixture_context(), inputs: [], },
           construction_limits(),
@@ -53,7 +53,7 @@ test "Graph row anonymous fields do not satisfy BY NAME or later ORDER" {
         false,
       ),
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(prefix + tail, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -78,7 +78,7 @@ test "Graph row set heads reach the same ordinary set owner in root and WITH" {
       ", combined AS (" + body + ") FROM combined |> ORDER BY value",
     ] {
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(prefix + suffix, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),

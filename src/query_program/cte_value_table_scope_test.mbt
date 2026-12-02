@@ -40,7 +40,7 @@ test "CTE value-table binding does not expose its former receiver" {
 
 ///|
 test "CTE preserves a nullable object value rather than constructing a new row" {
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH a AS (FROM UNNEST(@items) old_l) SELECT l AS value,l.id AS id FROM a AS l ORDER BY id NULLS FIRST,value.label NULLS FIRST",
       syntax_limits(),

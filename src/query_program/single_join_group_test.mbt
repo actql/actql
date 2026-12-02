@@ -40,7 +40,7 @@ test "single JOIN GROUP agrees with an independent complete Program" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("independent single-JOIN Values inputs must be closed")
   }
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(
       "SELECT t.x, COUNT(*) AS n FROM t JOIN r ON t.x = r.k MAX_OUTPUT_ROWS 10 GROUP BY t.x HAVING n > 0 ORDER BY x",
       syntax_limits(),
@@ -62,12 +62,12 @@ test "single JOIN GROUP preserves script and CTE binding paths" {
     ] {
     for
       program in [
-        compile(
+        @query_program.compile(
           @query.parse_query(source, syntax_limits()).unwrap(),
           join_order_context(),
           construction_limits(),
         ).unwrap(),
-        compile_query_script(
+        @query_program.compile_query_script(
           @query.parse_query_script(source, syntax_limits()).unwrap(),
           join_order_context(),
           construction_limits(),
@@ -93,7 +93,7 @@ test "single JOIN GROUP retains concrete key and scope refusals" {
       "SELECT t.x, COUNT(*) AS n FROM t JOIN r ON t.x > r.k MAX_OUTPUT_ROWS 10 GROUP BY t.x",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -102,7 +102,7 @@ test "single JOIN GROUP retains concrete key and scope refusals" {
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT t.y, COUNT(*) AS n FROM t JOIN r ON t.x = r.k MAX_OUTPUT_ROWS 10 GROUP BY t.x",
         syntax_limits(),

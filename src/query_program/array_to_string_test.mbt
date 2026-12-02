@@ -1,7 +1,7 @@
 ///|
 test "SQL ARRAY_TO_STRING accepts original arrays with optional replacement" {
   let text = "SELECT ARRAY_TO_STRING(['a'], ',') AS joined, ARRAY_TO_STRING([NULL, '', NULL, 'x'], '|') AS skipped, ARRAY_TO_STRING([NULL, '', NULL, 'x'], '|', 'n') AS replaced"
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -22,7 +22,7 @@ test "SQL ARRAY_TO_STRING refuses non-string array items or separators" {
       "SELECT ARRAY_TO_STRING([1], ',') AS x", "SELECT ARRAY_TO_STRING(['a'], 1) AS x",
     ] {
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),

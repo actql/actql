@@ -32,7 +32,7 @@ test "UNPIVOT parameter input remains a checked ordinary Program" {
       max_text_bytes: 10000,
     },
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM UNNEST(@rows) AS item |> SELECT item.id AS id, item.jan AS jan, item.feb AS feb |> UNPIVOT(amount FOR month IN (jan,feb)) |> ORDER BY id, month",
       syntax_limits(),
@@ -44,7 +44,7 @@ test "UNPIVOT parameter input remains a checked ordinary Program" {
     },
     construction_limits(),
   ).unwrap()
-  let renamed = compile(
+  let renamed = @query_program.compile(
     @query.parse_query(
       "FROM UNNEST(@rows) AS item |> SELECT item.id AS id, item.jan AS jan, item.feb AS feb |> SET jan = jan + 100 |> RENAME feb AS february |> UNPIVOT INCLUDE NULLS(amount FOR month IN (jan,february)) |> ORDER BY id, month",
       syntax_limits(),
@@ -91,7 +91,7 @@ test "UNPIVOT parameter input remains a checked ordinary Program" {
 
 ///|
 test "Pipe UNPIVOT connects the existing operation without rewriting its input" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM pair |> UNPIVOT INCLUDE NULLS (amount FOR column_name IN (x, y))",
       syntax_limits(),
@@ -120,7 +120,7 @@ test "Pipe UNPIVOT has a complete independently authored lowering and output ord
       "FROM pair |> UNPIVOT INCLUDE NULLS (amount FOR column_name IN (x,y))", "FROM pair |> UNPIVOT INCLUDE NULLS (amount FOR column_name IN (`X`,`Y`)) AS `current` |> SELECT current.amount, current.column_name",
       "FROM pair |> UNPIVOT INCLUDE NULLS (amount FOR column_name IN (x,y)) `current` |> SELECT *",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -132,7 +132,7 @@ test "Pipe UNPIVOT has a complete independently authored lowering and output ord
 ///|
 test "UNPIVOT default NULL exclusion is one ordinary filter before the explicit sort" {
   for modifier in ["", "EXCLUDE NULLS "] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "FROM pair |> UNPIVOT " +
         modifier +
@@ -170,7 +170,7 @@ test "UNPIVOT reads current slots and removes consumed columns and old ranges" {
       "FROM pair |> UNPIVOT(v FOR k IN (x,y)) |> ORDER BY pair.x",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -179,7 +179,7 @@ test "UNPIVOT reads current slots and removes consumed columns and old ranges" {
       msg=text,
     )
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM pair AS old |> SET x = 99 |> RENAME y AS january |> UNPIVOT INCLUDE NULLS(v FOR k IN (x,january)) |> SELECT v,k",
       syntax_limits(),
@@ -201,7 +201,7 @@ test "UNPIVOT reads current slots and removes consumed columns and old ranges" {
 
 ///|
 test "UNPIVOT leaves exact type validation to the common checker" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM orders |> UNPIVOT(v FOR k IN (status,amount))",
       syntax_limits(),
@@ -219,7 +219,7 @@ test "UNPIVOT leaves exact type validation to the common checker" {
       ("FROM pair |> UNPIVOT(x FOR k IN (x,y))", "duplicate"),
       ("FROM pair |> UNPIVOT(v FOR V IN (x,y))", "duplicate"),
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),

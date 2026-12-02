@@ -1,5 +1,5 @@
 ///|
-fn tuple_unpivot_context() -> Context {
+fn tuple_unpivot_context() -> @query_program.Context {
   let step = @wire.admit(
     @source.parse_json(
       (
@@ -39,7 +39,7 @@ fn independent_tuple_unpivot_program() -> @program.Program {
 
 ///|
 test "multi-column source matches an independent complete ordinary Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM wide |> UNPIVOT ((amount,note) FOR month IN ((jan_amount,jan_note) AS 'Jan',(feb_amount,feb_note) AS 'Feb')) |> ORDER BY id,month",
       syntax_limits(),

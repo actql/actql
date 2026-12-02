@@ -5,7 +5,7 @@ fn compile_with_set(text : String) -> @program.Program raise {
     Err(_) => fail("syntax: " + text)
   }
   match
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -84,7 +84,7 @@ test "WITH sets reject shape scope nested publication and incompatible types" {
       "WITH e AS (SELECT 1 AS x UNION ALL SELECT 2 AS y ORDER BY y + 1) FROM e |> SELECT x",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -103,7 +103,7 @@ test "WITH sets reject shape scope nested publication and incompatible types" {
   )
   // The same common Append type rejection now precedes demand/publication.
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         "WITH e AS (SELECT 1 AS x UNION ALL SELECT 'wrong' AS x) FROM e |> SELECT x",
         syntax_limits(),
@@ -130,7 +130,7 @@ test "WITH sets reject shape scope nested publication and incompatible types" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(query, { ..fixture_context(), inputs: [], }, {
+    @query_program.compile_query_script(query, { ..fixture_context(), inputs: [], }, {
       ..construction_limits(),
       max_expression_work: 1,
     })

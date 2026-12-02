@@ -14,7 +14,7 @@ test "BETWEEN typed nullable parameter preserves the full independent Program" {
     text in [
       "SELECT @p BETWEEN 1 AND 2 AS value", "SELECT @P BETWEEN 1 AND 2 AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..fixture_context(),

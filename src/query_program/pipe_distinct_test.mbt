@@ -13,7 +13,7 @@ test "Pipe DISTINCT matches an independent visible-row Program" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("visible-row DISTINCT uses the existing common operation")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query("FROM pair |> DISTINCT", syntax_limits()).unwrap(),
     pair_context(),
     construction_limits(),
@@ -32,7 +32,7 @@ test "Pipe DISTINCT preserves surviving ranges and prunes displaced slots" {
       "FROM pair |> SELECT x |> UNION ALL (FROM pair |> SELECT x) |> DISTINCT |> ORDER BY x",
       "WITH chosen AS (FROM pair AS t |> DISTINCT |> SELECT t.x AS x) SELECT x FROM chosen",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -51,7 +51,7 @@ test "Pipe DISTINCT preserves surviving ranges and prunes displaced slots" {
       "FROM pair AS t |> SELECT x |> DISTINCT |> SELECT t.x",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -71,7 +71,7 @@ test "Pipe DISTINCT projects private slots before equality without re-evaluation
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM pair AS t |> SET x = y |> DISTINCT",
       syntax_limits(),
@@ -95,7 +95,7 @@ test "Pipe DISTINCT carries only surviving values into a subsequent JOIN" {
       "FROM t AS l |> SET y = x |> DISTINCT |> JOIN r AS rr ON l.x = rr.k MAX_OUTPUT_ROWS 10 |> SELECT y AS y, l.x AS original",
       "FROM t AS l |> DROP y |> DISTINCT |> JOIN r AS rr ON l.x = rr.k MAX_OUTPUT_ROWS 10 |> SELECT l.x AS x",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

@@ -54,14 +54,14 @@ test "metered capture returns its Work segment before each actual Content author
   assert_eq(authorizations.val - original_calls, 5)
   assert_true(remaining.val < 2000000 && remaining.val >= 0)
   let captured = preparation.finish().unwrap()
-  assert_eq(captured_content_generation_count(captured), Some(1))
+  assert_eq(@run_publication.captured_content_generation_count(captured), Some(1))
   let ordinary = content_capture_test_finish(
       content_capture_test_start(chain, [generation]),
       256,
     ).unwrap().0
   assert_eq(
-    publication_contract_json(captured),
-    publication_contract_json(ordinary),
+    @run_publication.publication_contract_json(captured),
+    @run_publication.publication_contract_json(ordinary),
   )
 }
 
@@ -85,5 +85,5 @@ test "metered capture refuses exhausted work before a step and never revives the
     preparation.advance_with_work(1, work) is Err(CaptureIssuanceEncoding),
   )
   assert_true(preparation.finish() is Err(CaptureIssuanceEncoding))
-  assert_true(bound_content_generation_value(generation) is Some(_))
+  assert_true(@run_publication.bound_content_generation_value(generation) is Some(_))
 }

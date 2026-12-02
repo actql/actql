@@ -87,7 +87,7 @@ test "Graph row JOIN cannot revive removed fields or a shadowed Graph binding" {
     ] {
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),

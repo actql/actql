@@ -30,7 +30,7 @@ test "independent aggregate window input Program passes the ordinary checker" {
 
 ///|
 test "SELECT OVER aggregate key matches the independent complete Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT t.x, ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, t.x) AS rn FROM t GROUP BY t.x ORDER BY rn",
       syntax_limits(),
@@ -43,7 +43,7 @@ test "SELECT OVER aggregate key matches the independent complete Program" {
 
 ///|
 fn checked_window_group_input(text : String) -> String raise {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     qualify_group_collision_context(),
     construction_limits(),
@@ -85,7 +85,7 @@ test "window aggregate keys reuse evaluated GROUP slots and exclude SELECT sibli
   assert_eq(actual.split("\"fn\":\"count\"").count(), 2)
   assert_true(actual.contains("\"field\":\"total\""))
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT t.x AS invented, ROW_NUMBER() OVER (ORDER BY COUNT(invented), t.x) AS rn FROM t GROUP BY t.x",
         syntax_limits(),

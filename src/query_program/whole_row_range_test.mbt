@@ -23,7 +23,7 @@ test "whole row reference has an independent checked object Program" {
 ///|
 test "ordinary derived range can be selected as its row object" {
   let actual = match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT chosen AS row,chosen.element AS value,chosen.position FROM (FROM UNNEST(@items) element WITH OFFSET position) chosen ORDER BY position",
         syntax_limits(),
@@ -55,7 +55,7 @@ test "ordinary derived range can be selected as its row object" {
 
 ///|
 fn checked_whole_row(source : String) -> String raise {
-  let p = compile(
+  let p = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     pair_context(),
     construction_limits(),
@@ -146,7 +146,7 @@ test "removed row ranges cannot be reconstructed from old slots" {
       "FROM pair |> AS r |> AS s |> SELECT r AS row", "FROM pair |> AS r |> SELECT x |> WHERE x > 0 |> SELECT r AS row",
       "FROM pair |> AS r |> DROP x |> AS s |> SELECT r AS row", "FROM pair |> AS r |> SELECT DISTINCT x |> ORDER BY IF(TRUE,r,NULL).y",
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -169,7 +169,7 @@ test "removed row ranges cannot be reconstructed from old slots" {
 
 ///|
 test "ordinary row retains the original value-table column after SET" {
-  let p = compile(
+  let p = @query_program.compile(
     @query.parse_query(
       "FROM (FROM UNNEST(@items) element WITH OFFSET position) chosen |> SET element = position + 10 |> SELECT chosen AS row,element AS value,position |> ORDER BY position",
       syntax_limits(),
@@ -207,7 +207,7 @@ test "public script preserves the original value-table row after SET" {
     syntax_limits(),
   ).unwrap()
   let p = match
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       {
         ..values_context(),

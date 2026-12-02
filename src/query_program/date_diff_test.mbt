@@ -14,7 +14,7 @@ test "DATE_DIFF spellings retain one complete independent temporal Program" {
     ).unwrap()
     for name in ["DATE_DIFF", "date_diff", "`DaTe_DiFf`"] {
       let text = "SELECT " + name + "(@finish, @begin, '" + unit + "') AS value"
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         {
           ..fixture_context(),
@@ -68,7 +68,7 @@ test "DATE_DIFF retains static unit arity and exact peer-domain refusals" {
       "SELECT DATE_DIFF(NULL, NULL, LOWER('ms')) AS value",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -82,7 +82,7 @@ test "DATE_DIFF retains static unit arity and exact peer-domain refusals" {
       "SELECT DATE_DIFF(1, 2, 'ms') AS value", "SELECT DATE_DIFF('1970-01-01', '1970-01-01', 'd') AS value",
       "SELECT DATE_DIFF(NULL, NULL, 'ms') AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

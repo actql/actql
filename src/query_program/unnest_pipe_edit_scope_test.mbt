@@ -32,7 +32,7 @@ test "UNNEST SET replaces the whole value-table column before star expansion" {
     )
     is Checked(_),
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM UNNEST(@items) element WITH OFFSET position |> SET element = 100 |> SELECT * |> ORDER BY position",
       syntax_limits(),
@@ -51,7 +51,7 @@ test "UNNEST SET replaces the whole value-table column before star expansion" {
 test "UNNEST implicit fields are not Pipe edit column targets" {
   for operation in ["SET id = 100", "DROP id", "RENAME id AS next"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "FROM UNNEST(@items) element WITH OFFSET position |> " +
           operation +
@@ -86,7 +86,7 @@ test "UNNEST DROP removes the whole value table and its exposed fields" {
     )
     is Checked(_),
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM UNNEST(@items) element WITH OFFSET position |> DROP element |> SELECT * |> ORDER BY position",
       syntax_limits(),
@@ -118,7 +118,7 @@ test "UNNEST whole-value edits preserve empty object placement and script checki
     "{\"items\":{\"type\":\"array\",\"nullable\":true,\"max_items\":4,\"items\":{\"type\":\"object\",\"nullable\":true,\"fields\":{}}}}",
   )
   for range_name in ["element", "row", "`element`"] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(
         "FROM UNNEST(@items) " +
         range_name +

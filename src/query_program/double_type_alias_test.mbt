@@ -12,7 +12,7 @@ test "NUMBER DOUBLE and FLOAT64 casts preserve the same checked numeric target" 
     is Checked(_),
   )
   for target in ["NUMBER", "number", "NuMbEr", "FLOAT64", "DOUBLE", "dOuBlE"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT CAST(1.25 AS " +
         target +
@@ -55,7 +55,7 @@ test "DOUBLE array annotations retain numeric item types NULLs and duplicates" {
       is Checked(_),
     )
     for target in ["FLOAT64", "DOUBLE", "dOuBlE"] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(
           "SELECT ARRAY<" + target + ">" + items + " AS items",
           syntax_limits(),
