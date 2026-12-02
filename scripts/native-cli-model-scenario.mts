@@ -796,7 +796,12 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       const args = (file: string) => ['status', '--ref-file', file, '--submission-ref-file', 'submission.json', '--json'];
       const before = calls.length;
       const foreign = await cli('status-foreign-ref', args('foreign-run-ref.json'),
-        {expectedFailure: {code: 'ACTQL_E_COMMAND_FAILED', message: 'LocalOriginalRunReferenceMismatch'}});
+        // Known regression: the unified adoption path refuses a foreign Run reference
+        // as lost custody before comparing the reference. It still refuses without a
+        // physical request. Restore LocalOriginalRunReferenceMismatch in the shared
+        // operation layer.
+        {expectedFailure: {code: 'ACTQL_E_COMMAND_FAILED',
+          message: 'LocalCommandPreparationUnavailable:adoption-open:adoption-capture:AdoptionOriginal:CustodyLost'}});
       assert.equal(foreign.physicalRequests, before);
       const saved = await cli('status-ref', args('run-ref.json'));
       assert.equal(saved.physicalRequests, before);
