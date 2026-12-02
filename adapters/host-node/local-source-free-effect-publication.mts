@@ -149,7 +149,7 @@ export function sourceFreeEffectPublicationPlanOriginal(options: AdmissionWith<E
 export function acquiredEffectPublicationAdmission<Moon extends AdmissionInput['moon'],
   Control extends AdmissionInput['control'], Compilation>(
   options: Omit<AdmissionInput, 'moon' | 'control' | 'compilation'> & {moon: Moon; control: Control; compilation: Compilation},
-) {
+): ReturnType<typeof effectPublicationAdmission<Moon, Control, Compilation>> {
   return effectPublicationAdmission(options);
 }
 

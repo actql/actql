@@ -1,4 +1,21 @@
 ///|
+fn epoch_cursor(wire : String) -> @decode.Cursor? {
+  let value = @source.parse_json_bytes_preserving(@utf8.encode(wire), {
+    max_input_bytes: 4096,
+    max_nodes: 32,
+    max_depth: 4,
+  }).to_option()
+  value.bind(value => {
+    @decode.admit(value, {
+      max_nodes: 32,
+      max_depth: 4,
+      max_string_bytes: 1024,
+      max_total_string_bytes: 4096,
+    }).to_option()
+  })
+}
+
+///|
 fn epoch_test_database(name : String) -> @sqlite.Database {
   let library = @sqlite.load_library(
     @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),

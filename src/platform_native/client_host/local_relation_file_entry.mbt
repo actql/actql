@@ -66,8 +66,7 @@ fn NativeLocalHostConnection::relation_file_original_read_matches(
     !receiver.closed &&
     !receiver.closing &&
     receiver.primary is None &&
-    receiver.capture.read_callback_active &&
-    receiver.capture.read_facts_valid &&
+    receiver.capture.read_operation.may_reuse() &&
     !receiver.capture.closing &&
     receiver.capture.read_operation_issue is None &&
     receiver.capture.opening is JournalAcquired(host) &&
@@ -155,8 +154,7 @@ pub fn NativeLocalHostConnection::prepare_original_relation_file_work_entry(
     receiver.ready &&
     !receiver.closed &&
     !receiver.closing &&
-    receiver.capture.read_callback_active &&
-    receiver.capture.read_facts_valid &&
+    receiver.capture.read_operation.may_reuse() &&
     receiver.primary is None &&
     receiver.capture.read_operation_issue is None &&
     !receiver.borrowed_read &&
@@ -300,8 +298,7 @@ pub fn NativeLocalHostConnection::prepare_original_whole_relation_file_work_entr
     receiver.ready &&
     !receiver.closed &&
     !receiver.closing &&
-    receiver.capture.read_callback_active &&
-    receiver.capture.read_facts_valid &&
+    receiver.capture.read_operation.may_reuse() &&
     receiver.primary is None &&
     receiver.capture.read_operation_issue is None &&
     !receiver.borrowed_read &&
@@ -399,7 +396,7 @@ fn NativeClientRelationFileWorkEntry::take_entered_ledger(
     receiver.primary is Some(_) ||
     !receiver.borrowed_read ||
     receiver.business_pending ||
-    !receiver.capture.read_callback_active ||
+    !receiver.capture.read_operation.is_entered() ||
     receiver.capture.closing ||
     receiver.capture.read_operation_issue is Some(_) ||
     !(receiver.original is Some(retained) && physical_equal(retained, original)) ||
@@ -461,7 +458,7 @@ fn NativeClientRelationFileWorkEntry::retire_operation_projection(
   }
   let operation = access.base.operation
   let receiver = operation.receiver
-  if receiver.capture.read_callback_active ||
+  if receiver.capture.read_operation.is_entered() ||
     receiver.borrowed_read ||
     receiver.business_pending ||
     receiver.phase != StoreRouteIdle ||

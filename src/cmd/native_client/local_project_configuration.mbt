@@ -228,6 +228,11 @@ fn local_project_read_from(
         if original.retry_cleanup() is Err(_) {
           return Err(original)
         }
+        if command_preparation_invocation.val is Some(owner) &&
+          owner.read_failure is Some(retained) &&
+          physical_equal(retained, original) {
+          owner.read_failure = None
+        }
         match local_project_parent_directory(directory) {
           Some(parent) => directory = parent
           None => {

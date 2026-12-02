@@ -7,6 +7,10 @@ from actql_sdk._local_commit_projection import OriginalCommitProjection
 from actql_sdk._local_core import LocalCore, LocalCoreError, _Output
 
 
+PAYLOAD = bytes(237)
+CUSTODY = dict(cleanup=lambda: True, stopped=lambda _: True)
+
+
 class CommitBindingTests(unittest.TestCase):
     def bridge(self):
         core = LocalCore.__new__(LocalCore)
@@ -17,35 +21,37 @@ class CommitBindingTests(unittest.TestCase):
         record = _Output(core._identity, 8, 29, 65536, 'payload_record')
         core._loans = {7: publication, 8: record}
         core._inputs = {}
+        core._next_ticket = 11
         calls, state = [], {'code': 0}
         def call(family, name, *args):
             calls.append((family, name, args))
-            self.assertEqual((family, name), ('publication_commit_export', 'validate_payload_binding'))
-            return state['code']
+            self.assertEqual((family, name), ('publication_commit_export', 'acquire_reader_evidence'))
+            return state['code'] or ((500 + args[5]) << 32) | (1 << 31)
         core._call = call
         caller = OriginalCommitProjection(core, publication, 31, cleanup=lambda: True)
         return core, publication, record, caller, calls, state
 
     def test_read_only_validation_forwards_two_original_handles_and_distinct_indexes(self):
         core, publication, record, caller, calls, _ = self.bridge()
-        caller.validate_payload_binding(record, 2, 7)
-        self.assertEqual(calls, [('publication_commit_export', 'validate_payload_binding', (23, 29, 31, 2, 7))])
+        loan, sealed, code = caller.acquire_reader_evidence(record, 2, 7, PAYLOAD, **CUSTODY)
+        self.assertEqual(calls, [('publication_commit_export', 'acquire_reader_evidence', (23, 29, 31, 2, 7, 11, core._input_copy_bytes(PAYLOAD)))])
         self.assertEqual(caller.pending_outputs, ())
         self.assertIs(core._loans[7], publication)
         self.assertIs(core._loans[8], record)
-        self.assertEqual(set(core._loans), {7, 8})
-        self.assertEqual(core._inputs, {})
+        self.assertEqual((loan.handle, sealed, code), (511, True, 0))
+        self.assertIs(core._loans[11], loan)
+        self.assertIs(core._inputs[11].payload, PAYLOAD)
 
     def test_copied_foreign_wrong_family_handles_refuse_before_io(self):
         core, publication, record, caller, calls, _ = self.bridge()
         foreign, foreign_pub, foreign_record, _, _, _ = self.bridge()
         for action in (
-            lambda: caller.validate_payload_binding(copy.copy(record), 0, 0),
-            lambda: caller.validate_payload_binding(publication, 0, 0),
-            lambda: caller.validate_payload_binding(foreign_record, 0, 0),
-            lambda: core.validate_publication_commit_payload_binding(copy.copy(publication), record, 31, 0, 0),
-            lambda: core.validate_publication_commit_payload_binding(foreign_pub, record, 31, 0, 0),
-            lambda: foreign.validate_publication_commit_payload_binding(publication, record, 31, 0, 0),
+            lambda: caller.acquire_reader_evidence(copy.copy(record), 0, 0, PAYLOAD, **CUSTODY),
+            lambda: caller.acquire_reader_evidence(publication, 0, 0, PAYLOAD, **CUSTODY),
+            lambda: caller.acquire_reader_evidence(foreign_record, 0, 0, PAYLOAD, **CUSTODY),
+            lambda: core.acquire_reader_evidence(copy.copy(publication), record, 31, 0, 0, PAYLOAD, saved=False, **CUSTODY),
+            lambda: core.acquire_reader_evidence(foreign_pub, record, 31, 0, 0, PAYLOAD, saved=False, **CUSTODY),
+            lambda: foreign.acquire_reader_evidence(publication, record, 31, 0, 0, PAYLOAD, saved=False, **CUSTODY),
         ):
             with self.assertRaises(ValueError):
                 action()
@@ -56,12 +62,12 @@ class CommitBindingTests(unittest.TestCase):
         for value in (True, -1, 2**31, 1.5, '0', None):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
-                    caller.validate_payload_binding(record, value, 0)
+                    caller.acquire_reader_evidence(record, value, 0, PAYLOAD, **CUSTODY)
                 with self.assertRaises(ValueError):
-                    caller.validate_payload_binding(record, 0, value)
+                    caller.acquire_reader_evidence(record, 0, value, PAYLOAD, **CUSTODY)
         for configuration in (True, 0, -1, 2**31):
             with self.assertRaises(ValueError):
-                core.validate_publication_commit_payload_binding(publication, record, configuration, 0, 0)
+                core.acquire_reader_evidence(publication, record, configuration, 0, 0, PAYLOAD, saved=False, **CUSTODY)
         self.assertEqual(calls, [])
 
     def test_owner_denial_unknown_closed_and_mismatch_keep_same_custody_without_retry(self):
@@ -70,19 +76,20 @@ class CommitBindingTests(unittest.TestCase):
             state['code'] = code
             before = len(calls)
             with self.assertRaises(LocalCoreError) as error:
-                caller.validate_payload_binding(record, 0, 0)
+                caller.acquire_reader_evidence(record, 0, 0, PAYLOAD, **CUSTODY)
             self.assertEqual(error.exception.code, code)
             self.assertEqual(len(calls), before + 1)
+            self.assertEqual(core._inputs, {})
             self.assertIs(core._loans[7], publication)
             self.assertIs(core._loans[8], record)
             self.assertEqual(caller.pending_outputs, ())
 
     def test_success_is_revalidated_and_does_not_cache_authority(self):
         core, publication, record, caller, calls, state = self.bridge()
-        caller.validate_payload_binding(record, 0, 1)
+        caller.acquire_reader_evidence(record, 0, 1, PAYLOAD, **CUSTODY)
         state['code'] = -32
         with self.assertRaises(LocalCoreError):
-            caller.validate_payload_binding(record, 0, 1)
+            caller.acquire_reader_evidence(record, 0, 1, PAYLOAD, **CUSTODY)
         self.assertEqual(len(calls), 2)
         self.assertIs(core._loans[7], publication)
         self.assertIs(core._loans[8], record)
@@ -93,21 +100,22 @@ class CommitBindingTests(unittest.TestCase):
         core._loans[9] = output
         caller._outputs.append(output)
         with self.assertRaises(RuntimeError):
-            caller.validate_payload_binding(record, 0, 0)
+            caller.acquire_reader_evidence(record, 0, 0, PAYLOAD, **CUSTODY)
         self.assertEqual(calls, [])
         self.assertEqual(caller.pending_outputs, (output,))
         caller._outputs.clear()
         core._closing = True
         with self.assertRaises(RuntimeError):
-            caller.validate_payload_binding(record, 0, 0)
+            caller.acquire_reader_evidence(record, 0, 0, PAYLOAD, **CUSTODY)
         self.assertEqual(calls, [])
         self.assertIs(core._loans[7], publication)
         self.assertIs(core._loans[8], record)
 
     def test_success_does_not_implicitly_close_cancel_publish_or_ack(self):
         _, _, record, caller, calls, _ = self.bridge()
-        self.assertIsNone(caller.validate_payload_binding(record, 0, 0))
-        self.assertEqual([name for _, name, _ in calls], ['validate_payload_binding'])
+        loan, sealed, code = caller.acquire_reader_evidence(record, 0, 0, PAYLOAD, **CUSTODY)
+        self.assertEqual((loan.handle, sealed, code), (511, True, 0))
+        self.assertEqual([name for _, name, _ in calls], ['acquire_reader_evidence'])
         self.assertFalse(caller._closing)
         self.assertEqual(caller.pending_outputs, ())
 
@@ -122,15 +130,15 @@ class CommitBindingTests(unittest.TestCase):
         def fail(*args):
             physical_calls.append(args)
             raise OSError('Original Core invocation acknowledgement lost')
-        core._exports = {'actql_publication_commit_export_validate_payload_binding': fail}
+        core._exports = {'actql_publication_commit_export_acquire_reader_evidence': fail}
         core._call = LocalCore._call.__get__(core)
         with self.assertRaises(OSError):
-            caller.validate_payload_binding(record, 0, 0)
+            caller.acquire_reader_evidence(record, 0, 0, PAYLOAD, **CUSTODY)
         self.assertTrue(core._closing)
         self.assertFalse(core._invoking)
         self.assertIs(core._loans[7], publication)
         self.assertIs(core._loans[8], record)
         self.assertEqual(caller.pending_outputs, ())
         with self.assertRaises(RuntimeError):
-            caller.validate_payload_binding(record, 0, 0)
+            caller.acquire_reader_evidence(record, 0, 0, PAYLOAD, **CUSTODY)
         self.assertEqual(len(physical_calls), 1)

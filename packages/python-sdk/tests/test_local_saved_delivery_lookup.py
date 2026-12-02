@@ -17,10 +17,9 @@ class SavedDeliveryLookupTests(unittest.TestCase):
     def host(self, directory):
         reference = {'namespaceId': 'local', 'authorityScopeCid': 'sha256:' + 'a' * 64,
                      'runDefinitionCid': 'sha256:' + 'd' * 64}
-        packet = fixture.saved_coordinates_wire(reference['runDefinitionCid'], 'answer')
         helper = fixture.LocalSubmissionLookupTests()
         helper.addCleanup = self.addCleanup
-        host, core, calls, counts, _ = helper.fixture(directory, packet,
+        host, core, calls, counts, _ = helper.fixture(directory, None,
             run_reference=reference, result_name='answer')
         @contextmanager
         def original_allowance():
@@ -123,7 +122,7 @@ class SavedDeliveryLookupTests(unittest.TestCase):
                 stream, = host._response_streams
                 request, = refused
                 self.assertIs(held._request, request)
-                self.assertIsNone(held._clock)
+                self.assertIn(request, host._inputs)
                 self.assertFalse(stream._attached)
                 self.assertIs(core._loans[stream._loan.ticket], stream._loan)
                 source = held._source

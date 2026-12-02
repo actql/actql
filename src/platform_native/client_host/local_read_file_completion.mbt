@@ -39,19 +39,30 @@ pub fn NativeLocalReadPolicyBinding::completed_file_receipt_in_original_read(
     return Err(FileOutputUnavailable)
   }
   let wire = @publication.publication_contract_json(receipt)
+  let publication_evidence = if store.uses_stamped_publication_reads() {
+    match
+      store.read_first_delivery_evidence(selected.request, request.attempt_id) {
+      Ok(body) => Some(body)
+      Err(issue) => return Err(Journal(PublicationObservation(issue)))
+    }
+  } else {
+    None
+  }
   let saved = read_binding_in_original_read(capture, (host, operations) => {
     if !physical_equal(host, self.host) {
       return Err(SelectionMismatch)
     }
-    // The successful receipt names this exact reserved holding and packet.
-    // Unrelated retained evidence belongs to explicit audit/maintenance.
-    match
-      host.require_retained_read_evidence_target(
-        selected.request,
-        operations=Some(operations),
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(Journal(issue))
+    if publication_evidence is None {
+      // The successful receipt names this exact reserved holding and packet.
+      // Unrelated retained evidence belongs to explicit audit/maintenance.
+      match
+        host.require_retained_read_evidence_target(
+          selected.request,
+          operations=Some(operations),
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(Journal(issue))
+      }
     }
     let receipt_fields = match
       local_read_evidence_object(
@@ -70,15 +81,19 @@ pub fn NativeLocalReadPolicyBinding::completed_file_receipt_in_original_read(
     guard epoch_text(receipt_fields, "egress_admission_cid") is Some(egress_cid) else {
       return Err(Journal(CustodyLost))
     }
-    let row = match
-      read_client_journal_value(
-        host.database,
-        "client_local_read_evidence",
-        egress_cid,
-        Some(operations.reads),
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(Physical(issue)))
+    let row : @sqlite.NativeJournalValue = match publication_evidence {
+      Some(body) => { body, revision: 0L, }
+      None =>
+        match
+          read_client_journal_value(
+            host.database,
+            "client_local_read_evidence",
+            egress_cid,
+            Some(operations.reads),
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(Journal(Physical(issue)))
+        }
     }
     match
       host.validate_read_evidence(

@@ -28,7 +28,7 @@ class ProductCommitStoreTests(unittest.TestCase):
                 self.assertIsNotNone(core._journal_callbacks(binding._current.ticket).reader)
                 if name == 'count': return 8
                 if name == 'result_count': return 1
-                if name == 'reserve_bounded' and args[2] not in (64, 71):
+                if name == 'reserve_bounded':
                     self.assertEqual(len(args), 4)
                     self.assertGreaterEqual(args[3], 2 * args[2])
                     return 200 + args[1]
@@ -47,7 +47,6 @@ class ProductCommitStoreTests(unittest.TestCase):
             return previous(family, name, *args)
         core._call = call
         host = InstalledLocalHost.__new__(InstalledLocalHost)
-        host._sdk_read_evidence = {}
         host._sdk_deliveries = {}
         host._original = host
         host._core, host._closing = core, False
@@ -83,7 +82,7 @@ class ProductCommitStoreTests(unittest.TestCase):
             self.assertEqual(host._publication_write_attempts, {projection._publication.ticket})
             self.assertIs(host._reader_facts[0], facts)
             self.assertIs(host._commit_projections[0], projection)
-            self.assertFalse(any(name in ('prepare_observation', 'finish_observation', 'finish_commit') for name, _ in frames))
+            self.assertFalse(any(name in ('prepare_observation', 'advance_wait_observation', 'finish_commit') for name, _ in frames))
             before = list(sql)
             with self.assertRaises(LocalStorageError): host._store_original_commit(projection, (facts,), originals, publisher)
             self.assertEqual(sql, before)

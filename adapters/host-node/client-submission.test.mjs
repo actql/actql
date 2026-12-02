@@ -585,6 +585,28 @@ test('submission adapter retains explicit restart decision with the authenticate
   assert.deepEqual(f.counts, {prepare: 2, submit: 1});
 });
 
+test('restart verification refuses an altered retained epoch tag with the same public identity', async t => {
+  const {f, fresh, value} = await unresolvedSubmissionFixture(t);
+  const original = await f.service.submitIntent(value);
+  assert.equal(original.kind, 'ready');
+
+  const db = new DatabaseSync(join(f.root, 'client-requests.sqlite3'));
+  try {
+    const row = db.prepare('SELECT link_wire FROM client_submission_restarts').get();
+    const link = JSON.parse(row.link_wire);
+    assert.equal(JSON.stringify(link), row.link_wire);
+    const epoch = link.submissionRef.epoch;
+    const tag = epoch.authenticator;
+    epoch.authenticator = (tag[0] === 'a' ? 'b' : 'a') + tag.slice(1);
+    assert.equal(db.prepare('UPDATE client_submission_restarts SET link_wire = ? WHERE link_wire = ?')
+      .run(JSON.stringify(link), row.link_wire).changes, 1);
+  } finally {db.close();}
+
+  f.restart();
+  assert.throws(() => f.journal.lookupSubmittedIntent(fresh, fields, moon), {code: 'ClientSubmissionRestartCorrupt'});
+  assert.deepEqual(f.counts, {prepare: 2, submit: 1});
+});
+
 test('restart decision is checked before preparation and again after awaited preparation', async t => {
   const {f, fresh, value} = await unresolvedSubmissionFixture(t, async (_value, f) => {
     await Promise.resolve();

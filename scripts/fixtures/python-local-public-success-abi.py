@@ -7,7 +7,6 @@ import argparse
 import asyncio
 from contextlib import ExitStack
 from dataclasses import dataclass
-from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
 import re
@@ -41,10 +40,9 @@ INSTALLED = ARGS.mode == 'installed-commit-unknown'
 if not INSTALLED:
     sys.path.insert(0, str(ROOT / 'packages/python-sdk/src'))
 from actql_sdk import AsyncClient, ClientError
-from actql_sdk._local_core import LocalCore, LocalCoreError, _Output, _TaskDrive, _NORMAL_HOST_BOOTSTRAP_FUEL
-from actql_sdk._local_distribution import _execution_component_platform, _read_file
-from actql_sdk._local_engine import _InstalledImageInput, _checked_installed_image
-from actql_sdk._local_product import InstalledLocalHost, _ordinary_core_limits
+from actql_sdk._local_commit_projection import OriginalCommitProjection
+from actql_sdk._local_core import LocalCoreError, _Output, _TaskDrive
+from python_local_platform_image import new_core, open_original, selected_image
 from actql_sdk._local_storage import LocalStorageCommitUnknown
 
 
@@ -59,19 +57,6 @@ class Row:
         return cls(value['n'])
 
 
-def selected_image(module: Path, artifact: Path) -> _InstalledImageInput:
-    spec = spec_from_file_location('python_local_runtime_recipe',
-        ROOT / 'scripts/prepare-python-local-runtime.py')
-    if spec is None or spec.loader is None:
-        raise ValueError('Original Python Local runtime recipe is unavailable')
-    recipe = module_from_spec(spec)
-    spec.loader.exec_module(recipe)
-    components = recipe.verify_artifact(artifact,
-        target_platform=_execution_component_platform())
-    _read_file(module, maximum=32 * 1024 * 1024, digest=components.module_sha256)
-    return _checked_installed_image(components)
-
-
 def installed_identity(source):
     import actql
     import actql_sdk
@@ -84,18 +69,6 @@ def installed_identity(source):
     original = installed_local_components()
     assert original.source_sha == source, 'Foreign installed publication fixture source'
     return dict(source=source, module=original.module_sha256, image=original.image_sha256, pid=os.getpid())
-
-
-def new_core(image: _InstalledImageInput) -> LocalCore:
-    return LocalCore(None, digest=image.recipe.module_sha256, _compiled_image=image,
-        _ordinary_host=True, transfer_capacity=12 * 1024 * 1024,
-        slots=128, resources=_ordinary_core_limits(), fuel=_NORMAL_HOST_BOOTSTRAP_FUEL)
-
-
-def open_original(core: LocalCore, state: Path) -> InstalledLocalHost:
-    with core._host_operation(initial=True):
-        return InstalledLocalHost(core, state, now=lambda: 1_800_000_000_000,
-            observed_at='2026-11-18T00:00:00.000Z', sdk_finite=True)
 
 
 class ParentReturnTrace:
@@ -276,11 +249,12 @@ async def main():
                 assert before_code in (-33, 0, 1) and after_code in (-33, 0, 1)
                 if before_progress is not None and after_progress is not None:
                     assert 0 <= before_progress <= after_progress
-                if after_code == -33:
-                    assert before_code in (-33, 1)
-                    counts[3] += int(before_code == 1)
+                if before_code >= 0 and after_code == -33:
+                    # The same quantum can finish execution and enter finalization.
+                    assert not complete and counts[3] == 0
+                    counts[3] += 1
                 if complete:
-                    assert before_code == after_code == 1 and counts[3] == 1
+                    assert after_code == 1 and counts[3] == 1
                 assert host._installation.binding._observed_reader is reader
                 assert core._task_loans[task.handle] is task
                 counts[0] += 1
@@ -292,18 +266,31 @@ async def main():
                            'prepare_task_finalization', 'complete_task'):
                 driver_checks.enter_context(patch.object(core, method,
                     side_effect=AssertionError('Python reconstructed the original task lifecycle')))
-        store = host._installation._store
+        store = host._installation._publication_store
+        assert store is not None and store is not host._installation._store
         original_store = store.store_publication_projected_inspected
         atomic_observations = []
         publication_writes = []
         publication_loss = []
         reissued = []
         lost_reply = LocalStorageCommitUnknown(store)
+        prepare_storage_entries = OriginalCommitProjection._prepare_storage_entries
+        prepared_publications = {}
+
+        def observe_storage_entries(projection):
+            count, results, project = prepare_storage_entries(projection)
+            assert project not in prepared_publications
+            prepared_publications[project] = (projection, count)
+            return count, results, project
+
         def observe_original_transaction(*args, before_commit, **kwargs):
             pending = host._pending_publication_write
-            original_publication = pending is not None and getattr(args[1], '__self__', None) is pending
-            if original_publication:
-                publication_writes.append(pending)
+            selection = prepared_publications.pop(args[1], None)
+            original_publication = selection is not None
+            if selection is not None:
+                projection, count = selection
+                assert pending is projection and args[0] == count
+                publication_writes.append(projection)
             def fenced_original_commit():
                 assert store._connection.in_transaction
                 peer = sqlite3.connect(store._physical_path.as_uri() + '?mode=rw',
@@ -328,6 +315,8 @@ async def main():
                 publication_loss.append({'sqliteTransactionOpen': store._connection.in_transaction})
                 raise lost_reply  # Actual SQLite COMMIT returned; only its reply is lost.
             return result
+        driver_checks.enter_context(patch.object(
+            OriginalCommitProjection, '_prepare_storage_entries', new=observe_storage_entries))
         with patch.object(store, 'store_publication_projected_inspected', side_effect=observe_original_transaction) as commit_calls:
             for execution_index in range(3 if repeat_live else 1):
                 phase('execution-begin')
@@ -373,10 +362,10 @@ async def main():
                     parent_observations.append(parent_trace.assert_returned(execution_index))
                     assert reference not in references
                     references.append(reference)
-        # Result delivery evidence uses this SAME physical primitive too.
-        # Every observed final validation must exclude another writer; an
-        # arbitrary private callback count is not a publication contract.
+        # Every observed Publication validation must exclude another writer
+        # on this same physical database.
         assert atomic_observations and commit_calls.call_count == len(atomic_observations)
+        assert not prepared_publications
         if task_drive:
             assert len(driven) >= 2 and all(calls > 8 and completed == 1 and small == 8 and phases == 1
                                           for calls, completed, small, phases in driven.values())
@@ -417,7 +406,7 @@ async def main():
         except BaseException:
             if host is not None:
                 print(json.dumps({'retainedCleanup': {name: len(getattr(host, name)) for name in (
-                    '_response_streams', '_commit_projections', '_sdk_read_evidence', '_sdk_deliveries',
+                    '_response_streams', '_commit_projections', '_sdk_deliveries',
                     '_store_observations', '_payloads', '_publications', '_result_exports', '_tasks',
                     '_source_free_invocations', '_source_free_computes', '_run_loans')}}), file=sys.stderr)
             if primary is None:

@@ -26,8 +26,7 @@ test "confirmed read evidence facts match only the same command binding and targ
   // A committed packet alone cannot enter a command that is not active.
   selected.remember_read_evidence(original, facts, bodies, admission)
   assert_eq(capture.read_evidence.length(), 0)
-  capture.read_callback_active = true
-  capture.read_facts_valid = true
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   host.journal.operation_active = true
   selected.remember_read_evidence(original, facts, bodies, admission)
   selected.remember_read_evidence(original, facts, bodies, admission)
@@ -70,10 +69,12 @@ test "confirmed read evidence facts match only the same command binding and targ
   assert_true(selected.observed_read_evidence(original, facts, bodies) is None)
   selected.remember_read_evidence(original, facts, bodies, admission)
   capture.clear_read_operation_facts()
-  capture.read_facts_valid = true
+  assert_true(capture.read_operation.try_enter() is None)
+  capture.read_operation = @host.client_journal_read_operation_idle()
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   assert_true(selected.observed_read_evidence(original, facts, bodies) is None)
   assert_eq(capture.read_evidence.capacity(), 0)
-  capture.read_callback_active = false
+  capture.read_operation = @host.client_journal_read_operation_idle()
   host.journal.operation_active = false
   host.close().unwrap()
 }

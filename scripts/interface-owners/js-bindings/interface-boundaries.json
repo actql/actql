@@ -40566,6 +40566,7 @@
             "createResultDeliveryControls/init:finishResultDelivery/init:finishResultDelivery",
             "createResultDeliveryControls/init:issueDeliveryAttempt/init:issueDeliveryAttempt",
             "createResultDeliveryControls/init:issueDeliveryRecord/init:issueDeliveryRecord",
+            "createResultDeliveryControls/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
             "createResultDeliveryControls/init:issueManifestReadGrant/init:issueManifestReadGrant",
             "createResultDeliveryControls/init:issueResultDeliveryReceipt/init:issueResultDeliveryReceipt",
             "createResultDeliveryControls/init:issueResultReadGrant/init:issueResultReadGrant",
@@ -40991,6 +40992,20 @@
           "async": false
         },
         {
+          "name": "createResultDeliveryControls/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
+          "parameters": [
+            "index",
+            "manifest",
+            "grant",
+            "attempt",
+            "streaming",
+            "delivered",
+            "observedAt",
+            "limits"
+          ],
+          "async": false
+        },
+        {
           "name": "createResultDeliveryControls/init:readIssuedDeliveryAttempt/init:readIssuedDeliveryAttempt",
           "parameters": [
             "original"
@@ -41087,7 +41102,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "f1fc2ea82383cfad311dff989793573555ddcf64f404ef1b35f0866e430caa43"
+      "sha256": "d9be1f14fc1b48e9f40a0b18352a169755215d2c45bd9ffba268f59473604543"
     },
     {
       "module": "adapters/host-common/ledger-usage.mjs",
@@ -61583,7 +61598,7 @@
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
-                "anchor": "authorization = await standardAccountPreparation!.adopt(moon, {"
+                "anchor": "subjects => standardAccountPreparation!.adopt(moon, subjects, store!));"
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
@@ -62387,7 +62402,7 @@
             "cancellation": [
               {
                 "path": "adapters/host-node/ordinary-local-account.mts",
-                "anchor": "Reflect.apply(originalStatus, originalStore, []).closed !== false"
+                "anchor": "Reflect.apply(status, store, []).closed !== false"
               }
             ],
             "resources": [
@@ -65288,7 +65303,7 @@
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
-                "anchor": "authorization = await standardAccountPreparation!.adopt(moon, {"
+                "anchor": "subjects => standardAccountPreparation!.adopt(moon, subjects, store!));"
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
@@ -69441,7 +69456,7 @@
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
-                "anchor": "authorization = await standardAccountPreparation!.adopt(moon, {"
+                "anchor": "subjects => standardAccountPreparation!.adopt(moon, subjects, store!));"
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
@@ -126391,7 +126406,7 @@
             "resources": [
               {
                 "path": "adapters/host-node/local-acquired-task-publication.mts",
-                "anchor": "effectiveDataPolicyCid, localRetentionTimes(now), retentionDependencies, limits);"
+                "anchor": "effectiveDataPolicyCid, control.selectLocalNodePublicationClock(now()), retentionDependencies, limits);"
               }
             ],
             "extension": [
@@ -127047,7 +127062,7 @@
             "resources": [
               {
                 "path": "adapters/host-node/local-source-free-plan.mts",
-                "anchor": "localRetentionTimes(now), retentionDependencies, limits);"
+                "anchor": "control.selectLocalNodePublicationClock(now()), retentionDependencies, limits);"
               }
             ],
             "extension": [
@@ -152761,7 +152776,7 @@
     {
       "module": "packages/run-host-core/index.mjs",
       "responsibilityFacet": "supplemental",
-      "sha256": "d025ba293663a9abb1456994833c8f5fda8b0fcf500c9c1ab31973506277b1a6",
+      "sha256": "f73018bf1e418b259f3ff699cf044ff68a2d8c105b4b146d5e529364bac918bb",
       "role": "physical-io",
       "owner": "A — existing JS/Core projection boundary",
       "exports": [
@@ -154659,6 +154674,20 @@
             "format",
             "schemaWire",
             "fields",
+            "limits"
+          ],
+          "async": false
+        },
+        {
+          "name": "openResultDeliveryControl/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
+          "parameters": [
+            "index",
+            "manifest",
+            "grant",
+            "attempt",
+            "streaming",
+            "delivered",
+            "observedAt",
             "limits"
           ],
           "async": false
@@ -166487,6 +166516,7 @@
             "openResultDeliveryControl/init:fromPublication/init:fromPublication",
             "openResultDeliveryControl/init:issueDeliveryAttempt/init:issueDeliveryAttempt",
             "openResultDeliveryControl/init:issueDeliveryRecord/init:issueDeliveryRecord",
+            "openResultDeliveryControl/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
             "openResultDeliveryControl/init:issueManifestReadGrant/init:issueManifestReadGrant",
             "openResultDeliveryControl/init:issueResultDeliveryReceipt/init:issueResultDeliveryReceipt",
             "openResultDeliveryControl/init:issueResultReadGrant/init:issueResultReadGrant",

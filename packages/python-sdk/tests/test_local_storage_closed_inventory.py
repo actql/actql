@@ -69,7 +69,8 @@ class ClosedInventoryTests(unittest.TestCase):
                 store, expected, _, current = self.fixture()
                 key = store.namespaced_key('settings', 'b:colon')
                 if mode == 'missing':
-                    store._connection.execute('DELETE FROM core_bytes WHERE key=?', (key,))
+                    store._connection.execute('DELETE FROM actql_records WHERE namespace=? AND record_key=?',
+                                              ('settings', 'b:colon'))
                 elif mode == 'extra':
                     store.compare_exchange(store.namespaced_key('settings', 'z'), None, b'extra')
                 else:

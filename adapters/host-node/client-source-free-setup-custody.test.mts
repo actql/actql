@@ -346,8 +346,9 @@ function originalDispatchFixture({source = false, managed = true, retained = fal
     };
     if (sourceLedger === 'missing') delete moon.clientProgramInstalledManagedWholeSourceLedger;
   }
+  const {runCancellationConfirmed, selectLocalNodePublicationClock} = runtimeCore(moonRuntime).publicationControl;
   const control: FixtureControl = {runDefinitionRunId: () => 'original-run',
-    runCancellationConfirmed: runtimeCore(moonRuntime).publicationControl.runCancellationConfirmed};
+    runCancellationConfirmed, selectLocalNodePublicationClock};
   if (capture) {
     moon.clientProgramPublicationDataPolicyCid = value => { assert.equal(value, prepared); return dataPolicyCid; };
     moon.clientProgramCapturedSourceMatches = (value, original) => {
@@ -373,8 +374,12 @@ function originalDispatchFixture({source = false, managed = true, retained = fal
       issueProgramInitialRetention(original, value, identity, policy, selection, dependencies) {
         assert.equal(this, control); assert.equal(original, run);
         assert.equal(value, prepared); assert.equal(identity, request); assert.equal(policy, dataPolicyCid);
-        assert.deepEqual(selection, {availableUntil: '2026-11-15T01:00:00.000Z',
-          deleteBy: '2026-11-15T02:00:00.000Z', metadataDeleteBy: '2026-11-22T00:00:00.000Z'});
+        const {original: clock, ...times} = selection;
+        assert.equal(typeof clock, 'object');
+        assert.deepEqual(times, {observedAt: '2026-11-15T00:00:00.000Z', retainUntil: undefined,
+          availableUntil: '2026-11-15T01:00:00.000Z',
+          deleteBy: '2026-11-15T02:00:00.000Z', extensionCeilingAt: '2026-11-22T00:00:00.000Z',
+          metadataDeleteBy: '2026-11-22T00:00:00.000Z'});
         assert.deepEqual(dependencies.map(value => value.kind),
           ['retention_contract', 'metadata_retention_policy', 'clock_contract']);
         assert.equal(calls.retention++, 0); return originalRetention;
@@ -474,6 +479,7 @@ function originalDispatchFixture({source = false, managed = true, retained = fal
     moon: {clientProgramPreparedLocalPublicationLimits: () => resultOutputLimitFields.map(() => 1),
       clientProgramDefinitionCid: () => 'fixture-program', clientProgramResultCount: () => 0},
     control: {
+      selectLocalNodePublicationClock,
       prepareCheckedClientCompiledRun: () => ({compiledPlan: {identity: 'fixture-compiled'},
         preparedEvidence: {wire: ''}, authorization: {wire: ''}}),
       defineCheckedClientCompiledRun: () => runDefinition,

@@ -279,3 +279,55 @@ test "Original cancellation recovery keeps Unknown and never fabricates a refere
   }
   assert_true(command_preparation_invocation.val is None)
 }
+
+///|
+test "Connect and checkpoint-state select the canonical installed Read without preparing a Run" {
+  let connect = command().parse(argv=["--mode", "local", "connect", "--json"])
+  let checkpoint = command().parse(argv=[
+    "--mode", "local", "--config-file", "operator.json", "checkpoint-state", "--submission-ref-file",
+    "submission.json", "--ref-file", "run.json",
+  ])
+  assert_true(local_command_preparation_selected(connect))
+  assert_true(local_command_preparation_selected(checkpoint))
+  assert_true(
+    local_command_preparation_operation_selected(connect, "connect", false),
+  )
+  assert_true(
+    local_command_preparation_operation_selected(
+      checkpoint, "checkpoint-state", false,
+    ),
+  )
+  assert_false(
+    local_command_preparation_operation_selected(
+      connect, "checkpoint-state", false,
+    ),
+  )
+  assert_false(
+    local_command_preparation_operation_selected(checkpoint, "connect", false),
+  )
+  assert_true(command_preparation_invocation.val is None)
+}
+
+///|
+test "Delivery attempt lookup selects original Journal and observation without a business Run" {
+  let parsed = command().parse(argv=[
+    "--mode", "local", "delivery-attempt", "--submission-ref-file", "original-submission.json",
+    "--ref-file", "original-run.json", "--result-name", "answer", "--purpose", "inspection",
+    "--attempt-id", "original-attempt",
+  ])
+  assert_true(local_command_preparation_selected(parsed))
+  assert_true(
+    local_command_preparation_operation_selected(
+      parsed, "delivery-attempt", false,
+    ),
+  )
+  assert_false(
+    local_command_preparation_operation_selected(
+      parsed, "checkpoint-state", false,
+    ),
+  )
+  assert_false(
+    local_command_preparation_operation_selected(parsed, "read", false),
+  )
+  assert_true(command_preparation_invocation.val is None)
+}

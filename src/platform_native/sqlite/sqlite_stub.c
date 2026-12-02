@@ -3,6 +3,7 @@
 
 #include "moonbit.h"
 #include "../filesystem/native_timings.h"
+#include "local_sqlite_format_generated.h"
 
 #include <dlfcn.h>
 #include "../filesystem/observed_component_member.h"
@@ -56,6 +57,8 @@ typedef int (*actql_sqlite_busy_timeout_fn)(sqlite3 *, int);
 typedef int (*actql_sqlite_get_autocommit_fn)(sqlite3 *);
 
 typedef int (*actql_heap_wal_fn)(void *);
+typedef int (*actql_bind_shared_wal_fn)(void *, uint64_t, uint64_t, size_t, void **);
+typedef int (*actql_retire_shared_wal_fn)(void **);
 
 typedef struct {
   void *dynamic_library;
@@ -142,6 +145,8 @@ typedef struct {
    * reset/clear ends every use and physical close finalizes it first. */
   sqlite3_stmt *record_read_statement;
   bool record_read_in_use;
+  sqlite3_stmt *journal_batch_statement;
+  bool journal_batch_row_ready;
   bool library_child;
   int test_close_failures;
   int test_commit_failures;
@@ -165,7 +170,12 @@ typedef struct {
   bool test_name_scan_refusal;
   actql_heap_wal_fn journal_inspection_observer;
   actql_heap_wal_fn journal_descriptor_ack;
-  bool journal_pin_close_unknown;
+  actql_retire_shared_wal_fn journal_retire_shared_wal;
+  void *journal_shared_wal;
+  bool journal_catalog_initial_write, journal_immediate_transaction;
+  bool publication_catalog_bootstrap;
+  bool journal_pin_close_unknown, canonical_capacity_role_current;
+  bool journal_catalog_observed;
   int journal_pin_descriptor;
 } actql_native_sqlite_database;
 
@@ -378,7 +388,7 @@ static void actql_native_sqlite_library_finalize(void *value) {
 static int actql_retire_record_read_statement(
   actql_native_sqlite_database *database
 ) {
-  if (database->record_read_in_use) return SQLITE_BUSY;
+  if (database->record_read_in_use || database->journal_batch_statement != NULL) return SQLITE_BUSY;
   sqlite3_stmt *statement = database->record_read_statement;
   if (statement == NULL) return SQLITE_OK;
   /* finalize destroys the original statement even when its result is an
@@ -512,6 +522,16 @@ void *actql_native_sqlite_open_journal_inspection_database(
   return actql_open_inspection_database(library, path, length, max_body_bytes, true);
 }
 
+/* SQLite's own close and the descriptor acknowledgement are independent of
+ * physical shared-WAL retirement. Poll only the same retained child. */
+static bool actql_ack_journal_close(actql_native_sqlite_database *database) {
+  if (database->journal_descriptor_ack != NULL &&
+      database->journal_descriptor_ack(NULL) != ACTQL_SQLITE_COMPONENT_OK)
+    return false;
+  return database->journal_shared_wal == NULL ||
+    database->journal_retire_shared_wal(&database->journal_shared_wal) == ACTQL_SQLITE_COMPONENT_OK;
+}
+
 int32_t actql_native_sqlite_close_checked(
   actql_native_sqlite_database *database
 ) {
@@ -519,12 +539,11 @@ int32_t actql_native_sqlite_close_checked(
   if (!actql_library_current(database->library)) return 0;
   if (database->journal_pin_close_unknown) return 0;
   if (database->lookup_generation != 0) return 0;
-  if (database->record_read_in_use) return 0;
+  if (database->record_read_in_use || database->journal_batch_statement != NULL) return 0;
   if (database->checked_close_ack) return 1;
   if (database->database == NULL) {
     actql_retire_result_storage(database);
-    bool ack = database->journal_descriptor_ack == NULL ||
-      database->journal_descriptor_ack(NULL) == ACTQL_SQLITE_COMPONENT_OK;
+    bool ack = actql_ack_journal_close(database);
     if (ack) {
       actql_adapter_free(database->library, database->error);
       database->error = NULL;
@@ -552,8 +571,7 @@ int32_t actql_native_sqlite_close_checked(
   database->database = NULL;
   database->opened = false;
   actql_retire_result_storage(database);
-  bool ack = database->journal_descriptor_ack == NULL ||
-    database->journal_descriptor_ack(NULL) == ACTQL_SQLITE_COMPONENT_OK;
+  bool ack = actql_ack_journal_close(database);
   if (ack) {
     actql_adapter_free(database->library, database->error);
     database->error = NULL;
@@ -620,6 +638,7 @@ static void actql_native_sqlite_database_finalize(void *value) {
      * component again from the outer context merely to retire this shell. */
     if (!original->database_closed || original->flight || original->sql ||
         database->database != NULL || database->journal_pin_close_unknown ||
+        database->journal_shared_wal != NULL || database->journal_batch_statement != NULL ||
         database->record_read_statement != NULL || database->record_read_in_use ||
         database->lookup_generation != 0 || database->error != NULL ||
         database->result_body != NULL || database->result_key != NULL) return;
@@ -627,17 +646,18 @@ static void actql_native_sqlite_database_finalize(void *value) {
     /* Only the already-acknowledged shell remains. Re-entering a component
      * here would lose the Library pin when the original scope has ended. */
     if (database->process != getpid() || database->database != NULL ||
+        database->journal_batch_statement != NULL ||
         database->record_read_statement != NULL || database->record_read_in_use ||
-        database->journal_pin_close_unknown ||
+        database->journal_pin_close_unknown || database->journal_shared_wal != NULL ||
         database->lookup_generation != 0 || database->error != NULL ||
         database->result_body != NULL || database->result_key != NULL) return;
   } else {
     actql_native_sqlite_database_close(database);
-    if (database->record_read_statement != NULL || database->record_read_in_use) return;
+    if (database->journal_batch_statement != NULL ||
+        database->record_read_statement != NULL || database->record_read_in_use) return;
     if (database->library != NULL && database->library->selected_component &&
         (database->database != NULL || database->journal_pin_close_unknown ||
-         (database->journal_descriptor_ack != NULL &&
-         database->journal_descriptor_ack(NULL) != ACTQL_SQLITE_COMPONENT_OK))) return;
+         !actql_ack_journal_close(database))) return;
     actql_adapter_free(database->library, database->error);
     actql_adapter_free(database->library, database->result_body);
     actql_adapter_free(database->library, database->result_key);
@@ -1134,42 +1154,103 @@ void actql_native_sqlite_test_failed_open_cleanup(
   actql_retire_failed_open_database(database);
 }
 
-/* Only the original adoption Journal caller selects this restriction. The
- * caller separately retains its Session/Lock; neither this mode nor a path is
- * proof of that custody, resource admission or permission. */
-static bool actql_select_journal_exclusive(actql_native_sqlite_database *database) {
+/* Observe one selected setting from the very same connection. */
+static int actql_pragma_text_result(actql_native_sqlite_database *database,
+    const char *sql, const char *expected) {
   sqlite3_stmt *statement = NULL;
   actql_native_sqlite_library *library = database->library;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, library->prepare_v2)(database->database,
-    "PRAGMA main.locking_mode=EXCLUSIVE", -1, &statement, NULL);
-  bool selected = false;
-  if (code == SQLITE_OK && ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, library->step)(statement) == SQLITE_ROW) {
-    const void *mode = library->column_blob(statement, 0);
-    int length = library->column_bytes(statement, 0);
-    selected = mode != NULL && length == 9 && memcmp(mode, "exclusive", 9) == 0 &&
-      ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, library->step)(statement) == SQLITE_DONE;
+    sql, -1, &statement, NULL);
+  if (code == SQLITE_OK) {
+    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, library->step)(statement);
+    if (code == SQLITE_ROW) {
+      const void *value = library->column_blob(statement, 0);
+      int length = library->column_bytes(statement, 0);
+      if (value == NULL || length != (int)strlen(expected) ||
+          memcmp(value, expected, (size_t)length) != 0) {
+        code = SQLITE_MISMATCH;
+      } else {
+        code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, library->step)(statement);
+        if (code == SQLITE_DONE) code = SQLITE_OK;
+        else if (code == SQLITE_ROW) code = SQLITE_MISMATCH;
+      }
+    } else if (code == SQLITE_DONE) {
+      code = SQLITE_MISMATCH;
+    }
   }
-  if (statement != NULL && library->finalize(statement) != SQLITE_OK) selected = false;
-  return selected;
+  if (statement != NULL) {
+    int finalize = library->finalize(statement);
+    if (code == SQLITE_OK) code = finalize;
+  }
+  return code;
 }
 
-static actql_heap_wal_fn actql_original_journal_wal_port(
+static bool actql_pragma_text_matches(actql_native_sqlite_database *database,
+    const char *sql, const char *expected) {
+  return actql_pragma_text_result(database, sql, expected) == SQLITE_OK;
+}
+
+#define ACTQL_SQLITE_STRINGIFY_INNER(value) #value
+#define ACTQL_SQLITE_STRINGIFY(value) ACTQL_SQLITE_STRINGIFY_INNER(value)
+
+static bool actql_select_shared_journal_profile(actql_native_sqlite_database *database,
+    bool first) {
+  const char *sync = ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_SYNCHRONOUS);
+  return actql_pragma_text_matches(database,
+      "PRAGMA main.locking_mode=" ACTQL_LOCAL_SQLITE_LOCKING_MODE, ACTQL_LOCAL_SQLITE_LOCKING_MODE) &&
+    actql_exec(database, "PRAGMA main.synchronous="
+      ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_SYNCHRONOUS) ";PRAGMA foreign_keys=ON") == SQLITE_OK &&
+    actql_pragma_text_matches(database, "PRAGMA main.synchronous", sync) &&
+    actql_pragma_text_matches(database, first
+      ? "PRAGMA main.journal_mode=" ACTQL_LOCAL_SQLITE_JOURNAL_MODE
+      : "PRAGMA main.journal_mode", ACTQL_LOCAL_SQLITE_JOURNAL_MODE);
+}
+
+static void *actql_original_journal_symbol(
     actql_native_sqlite_library *library, const char *symbol) {
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
   if (library == NULL || !library->selected_component || !library->selected_ready ||
       library->selected_api == NULL || !library->component_owned) return NULL;
   Dl_info origin;
   if (!dladdr(library->selected_api, &origin)) return NULL;
-  actql_heap_wal_fn port = NULL;
   dlerror();
-  *(void **)(&port) = dlsym(library->dynamic_library, symbol);
-  return dlerror() == NULL && actql_component_origin((void *)port, origin.dli_fbase)
+  void *port = dlsym(library->dynamic_library, symbol);
+  return dlerror() == NULL && actql_component_origin(port, origin.dli_fbase)
     ? port : NULL;
 #else
   (void)library; (void)symbol;
   return NULL;
 #endif
 }
+
+static actql_heap_wal_fn actql_original_journal_wal_port(
+    actql_native_sqlite_library *library, const char *symbol) {
+  actql_heap_wal_fn port = NULL;
+  *(void **)(&port) = actql_original_journal_symbol(library, symbol);
+  return port;
+}
+
+/* The caller already holds the selected state-directory lease. Check the
+ * retained sidecar before SQLite can open or change it. A missing sidecar
+ * will be subject to the component's pre-extension admission. */
+static bool actql_shared_journal_sidecar_fits(actql_native_sqlite_library *library,
+    const char *path, size_t length, int64_t maximum, const struct stat *database) {
+  const char suffix[] = "-shm";
+  char *sidecar = actql_adapter_allocate(library, length + sizeof(suffix));
+  if (sidecar == NULL) return false;
+  memcpy(sidecar, path, length);
+  memcpy(sidecar + length, suffix, sizeof(suffix));
+  struct stat info;
+  int observed = lstat(sidecar, &info);
+  int error = errno;
+  actql_adapter_free(library, sidecar);
+  if (observed != 0) return error == ENOENT;
+  return S_ISREG(info.st_mode) && info.st_nlink == 1 && info.st_size >= 0 &&
+    info.st_size <= maximum &&
+    (info.st_dev != database->st_dev || info.st_ino != database->st_ino);
+}
+
+#include "local_journal_catalog.inc"
 
 static void *actql_open_database(
   actql_native_sqlite_library *library,
@@ -1180,6 +1261,7 @@ static void *actql_open_database(
   uint64_t expected_device,
   uint64_t expected_inode,
   bool journal_exclusive,
+  int64_t journal_shared_wal_bytes,
   actql_native_store_operation *store_operation
 ) {
   if (!actql_library_current(library) || (library != NULL && library->selected_component &&
@@ -1217,6 +1299,23 @@ static void *actql_open_database(
       "selected Journal heap-WAL observation is unavailable");
     return database;
   }
+  bool shared = journal_shared_wal_bytes > 0;
+  bool journal_protected = journal_exclusive || shared;
+  actql_bind_shared_wal_fn bind_shared = NULL;
+  if (shared) {
+    *(void **)(&bind_shared) = actql_original_journal_symbol(library,
+      "actql_sqlite_component_bind_shared_wal");
+    *(void **)(&database->journal_retire_shared_wal) = actql_original_journal_symbol(library,
+      "actql_sqlite_component_retire_shared_wal");
+    database->journal_descriptor_ack = actql_original_journal_wal_port(library,
+      "actql_sqlite_component_descriptor_ack");
+    if (bind_shared == NULL || database->journal_retire_shared_wal == NULL ||
+        database->journal_descriptor_ack == NULL) {
+      actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
+        "selected Journal shared-WAL custody is unavailable");
+      return database;
+    }
+  }
   bool contained = mode != 0;
   bool existing = mode == 1;
   if (contained && (length < 2 || length > 4096 || path[0] != '/' ||
@@ -1236,9 +1335,9 @@ static void *actql_open_database(
     if (pinned < 0 || fstat(pinned, &original) != 0 ||
         !S_ISREG(original.st_mode) ||
         (existing ? original.st_size < 1 : original.st_size != 0) ||
-        (mode == 2 && ((uint64_t)original.st_dev != expected_device ||
+        ((mode == 2 || shared) && ((uint64_t)original.st_dev != expected_device ||
           (uint64_t)original.st_ino != expected_inode))) {
-      if (pinned >= 0 && close(pinned) != 0 && journal_exclusive) {
+      if (pinned >= 0 && close(pinned) != 0 && journal_protected) {
         database->journal_pin_descriptor = pinned;
         database->journal_pin_close_unknown = true;
       }
@@ -1246,6 +1345,17 @@ static void *actql_open_database(
       actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling, "existing database is unavailable");
       return database;
     }
+  }
+  if (shared && !actql_shared_journal_sidecar_fits(library, path_text,
+      (size_t)length, journal_shared_wal_bytes, &original)) {
+    if (close(pinned) != 0) {
+      database->journal_pin_descriptor = pinned;
+      database->journal_pin_close_unknown = true;
+    }
+    actql_adapter_free(library, path_text);
+    actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
+      "retained Journal shared WAL exceeds its original physical admission");
+    return database;
   }
   // Keep the original SQLite code from exec, before any subsequent SQL.
   int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX | SQLITE_OPEN_EXRESCODE;
@@ -1262,7 +1372,7 @@ static void *actql_open_database(
         selected.st_dev != original.st_dev || selected.st_ino != original.st_ino)
       code = SQLITE_CANTOPEN;
   }
-  if (pinned >= 0 && close(pinned) != 0 && journal_exclusive) {
+  if (pinned >= 0 && close(pinned) != 0 && journal_protected) {
     database->journal_pin_descriptor = pinned;
     database->journal_pin_close_unknown = true;
     code = SQLITE_IOERR_CLOSE;
@@ -1270,6 +1380,13 @@ static void *actql_open_database(
   actql_adapter_free(library, path_text);
   if (code != SQLITE_OK) {
     actql_database_error(database, "open SQLite database failed");
+    actql_retire_failed_open_database(database);
+    return database;
+  }
+  if (shared && bind_shared(database->database, expected_device, expected_inode,
+      (size_t)journal_shared_wal_bytes, &database->journal_shared_wal) != ACTQL_SQLITE_COMPONENT_OK) {
+    actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
+      "original Journal shared-WAL custody was refused");
     actql_retire_failed_open_database(database);
     return database;
   }
@@ -1282,7 +1399,8 @@ static void *actql_open_database(
   /* This PRAGMA does not require schema loading in the pinned SQLite. It must
    * precede inspection_schema, user_version and the first WAL access. SQLite
    * still has to acquire its real exclusive lock at that first access. */
-  if (journal_exclusive && !actql_select_journal_exclusive(database)) {
+  if (journal_exclusive && !actql_pragma_text_matches(database,
+      "PRAGMA main.locking_mode=EXCLUSIVE", "exclusive")) {
     actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
       "select original Journal exclusive locking failed");
     actql_retire_failed_open_database(database);
@@ -1291,6 +1409,19 @@ static void *actql_open_database(
   // Restoration validates the retained schema. It cannot create tables,
   // migrate the format, or infer fresh custody from a missing record.
   database->opened = true;
+  /* Canonical catalog and seed admission belong to the caller that retained
+   * the Common installation. This physical mode applies no legacy DDL. */
+  if (shared) {
+    if (!actql_select_shared_journal_profile(database, !existing)) {
+      if (database->error == NULL)
+        actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
+          "selected Journal WAL profile was refused");
+      actql_retire_failed_open_database(database);
+    } else {
+      database->journal_catalog_initial_write = !existing;
+    }
+    return database;
+  }
   bool admitted = existing
     ? actql_native_sqlite_inspection_schema(database) != 0 &&
       actql_exec(database, "PRAGMA synchronous=FULL;PRAGMA foreign_keys=ON") == SQLITE_OK
@@ -1315,7 +1446,7 @@ void *actql_native_sqlite_open_database(
   int32_t length,
   int64_t max_body_bytes
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 0, 0, 0, false, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 0, 0, 0, false, 0, NULL);
 }
 
 void *actql_native_sqlite_open_existing_database(
@@ -1324,7 +1455,7 @@ void *actql_native_sqlite_open_existing_database(
   int32_t length,
   int64_t max_body_bytes
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, false, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, false, 0, NULL);
 }
 
 // Only the exact exclusively created, still-empty file may receive a schema.
@@ -1337,7 +1468,7 @@ void *actql_native_sqlite_initialize_owned_database(
   uint64_t inode,
   int64_t max_body_bytes
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 2, device, inode, false, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 2, device, inode, false, 0, NULL);
 }
 
 /* Selected original Local Result Store only. Its existing Store Owner retains
@@ -1348,28 +1479,53 @@ void *actql_native_sqlite_open_local_store_database(
   actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
   int64_t max_body_bytes
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 0, 0, 0, true, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 0, 0, 0, true, 0, NULL);
 }
 
 void *actql_native_sqlite_open_existing_local_store_database(
   actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
   int64_t max_body_bytes
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, true, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, true, 0, NULL);
 }
 
 void *actql_native_sqlite_open_existing_journal_database(
   actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
   int64_t max_body_bytes
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, true, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 1, 0, 0, true, 0, NULL);
 }
 
 void *actql_native_sqlite_initialize_owned_journal_database(
   actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
   uint64_t device, uint64_t inode, int64_t max_body_bytes
 ) {
-  return actql_open_database(library, path, length, max_body_bytes, 2, device, inode, true, NULL);
+  return actql_open_database(library, path, length, max_body_bytes, 2, device, inode, true, 0, NULL);
+}
+
+/* Physical preparation for the canonical Journal owner. Both the retained and
+ * first-file forms require the exact file identity and prior shared capacity.
+ * A returned receiver always has the same close custody, even on refusal. */
+MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_owned_shared_journal(
+    actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
+    uint64_t device, uint64_t inode, int64_t max_body_bytes, int64_t shared_wal_bytes,
+    int32_t existing) {
+  if (shared_wal_bytes <= 0 || shared_wal_bytes > INT_MAX ||
+      (existing != 0 && existing != 1)) return NULL;
+  return actql_open_database(library, path, length, max_body_bytes, existing == 1 ? 1 : 2,
+    device, inode, false, shared_wal_bytes, NULL);
+}
+
+/* Only the adoption's first SQLite phase can use this empty-file entrance.
+ * There is no retained Store or subsequent Publication read on this handle. */
+MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_owned_publication_bootstrap(
+    actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
+    uint64_t device, uint64_t inode, int64_t max_body_bytes, int64_t shared_wal_bytes) {
+  if (shared_wal_bytes <= 0 || shared_wal_bytes > INT_MAX) return NULL;
+  actql_native_sqlite_database *database = actql_open_database(library, path, length,
+    max_body_bytes, 2, device, inode, false, shared_wal_bytes, NULL);
+  if (database != NULL) database->publication_catalog_bootstrap = true;
+  return database;
 }
 
 /* Same original one-shot binding before the first Database acquisition. A
@@ -1377,7 +1533,8 @@ void *actql_native_sqlite_initialize_owned_journal_database(
 static void *actql_open_original_database(
   actql_native_sqlite_library *library, actql_native_store_operation *original,
   moonbit_bytes_t path, int32_t length, int64_t max_body_bytes, int32_t existing,
-  bool journal_exclusive
+  bool journal_exclusive,
+  uint64_t device, uint64_t inode, int64_t shared_wal_bytes
 ) {
   if (!actql_store_operation_thread(original) || original->library != library ||
       original->closed || original->open_attempted || original->binding_attempted ||
@@ -1385,8 +1542,9 @@ static void *actql_open_original_database(
       !original->flight || original->sql || (existing != 0 && existing != 1)) return NULL;
   original->open_attempted = true;
   if (actql_store_operation_enter_sql(original, 0) != 0) return NULL;
+  const int mode = !existing && shared_wal_bytes > 0 ? 2 : existing;
   void *database = actql_open_database(library, path, length, max_body_bytes,
-    existing, 0, 0, journal_exclusive, original);
+    mode, device, inode, journal_exclusive, shared_wal_bytes, original);
   /* Keep SQL entered until the typed caller has captured this exact ready or
    * failed-open reply and diagnostic. Its explicit finish then returns Read. */
   return database;
@@ -1397,7 +1555,19 @@ MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_original_store_database(
   moonbit_bytes_t path, int32_t length, int64_t max_body_bytes, int32_t existing
 ) {
   return actql_open_original_database(library, original, path, length,
-    max_body_bytes, existing, true);
+    max_body_bytes, existing, true, 0, 0, 0);
+}
+
+/* The same one-shot original Store operation binds its own exact file and
+ * separately funded mapping. The protected path never opens with CREATE. */
+MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_original_shared_publication(
+  actql_native_sqlite_library *library, actql_native_store_operation *original,
+  moonbit_bytes_t path, int32_t length, uint64_t device, uint64_t inode,
+  int64_t max_body_bytes, int64_t shared_wal_bytes, int32_t existing
+) {
+  if (shared_wal_bytes <= 0 || shared_wal_bytes > INT_MAX) return NULL;
+  return actql_open_original_database(library, original, path, length,
+    max_body_bytes, existing, false, device, inode, shared_wal_bytes);
 }
 
 /* The fixed Remote coordinator retains its own original physical scope. This
@@ -1408,7 +1578,7 @@ MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_original_remote_database(
   moonbit_bytes_t path, int32_t length, int64_t max_body_bytes, int32_t existing
 ) {
   return actql_open_original_database(library, original, path, length,
-    max_body_bytes, existing, false);
+    max_body_bytes, existing, false, 0, 0, 0);
 }
 
 MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_database_acquired(
@@ -2185,7 +2355,7 @@ enum actql_transaction_reply {
 };
 
 static int32_t actql_database_transaction_begin(
-  actql_native_sqlite_database *database, const char *sql
+  actql_native_sqlite_database *database, const char *sql, bool immediate
 ) {
   if (database == NULL || !database->opened ||
       !actql_database_library_available(database->library))
@@ -2193,7 +2363,12 @@ static int32_t actql_database_transaction_begin(
   if (database->lookup_generation != 0 || database->transaction_fenced)
     return ACTQL_TRANSACTION_NOT_ISSUED;
   actql_clear_result(database);
-  return actql_exec(database, sql);
+  int code = actql_exec(database, sql);
+  if (code == SQLITE_OK) {
+    database->journal_immediate_transaction = immediate;
+    database->canonical_capacity_role_current = false;
+  }
+  return code;
 }
 
 // A deferred physical snapshot, matching the existing byte-store BEGIN.
@@ -2201,13 +2376,13 @@ static int32_t actql_database_transaction_begin(
 int32_t actql_native_sqlite_database_begin_deferred(
   actql_native_sqlite_database *database
 ) {
-  return actql_database_transaction_begin(database, "BEGIN");
+  return actql_database_transaction_begin(database, "BEGIN", false);
 }
 
 int32_t actql_native_sqlite_database_begin_immediate(
   actql_native_sqlite_database *database
 ) {
-  return actql_database_transaction_begin(database, "BEGIN IMMEDIATE");
+  return actql_database_transaction_begin(database, "BEGIN IMMEDIATE", true);
 }
 
 // An adapter that cannot confirm commit/rollback fences this physical handle.
@@ -2412,6 +2587,8 @@ bool actql_native_sqlite_mutation_require_caller_transaction(
   return false;
 }
 
+#include "local_journal_capacity.inc"
+
 static int32_t actql_capacity_existing(
   actql_native_sqlite_database *database,
   moonbit_bytes_t namespace_bytes,
@@ -2424,8 +2601,9 @@ static int32_t actql_capacity_existing(
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
     database->database,
-    "SELECT reserved_bytes, reserved_objects FROM actql_capacity "
-    "WHERE namespace = ?1 AND reservation_key = ?2",
+    database->journal_shared_wal != NULL ? ACTQL_LOCAL_SQLITE_READ_RESERVATION :
+      "SELECT reserved_bytes, reserved_objects FROM actql_capacity "
+      "WHERE namespace = ?1 AND reservation_key = ?2",
     -1,
     &statement,
     NULL
@@ -2524,9 +2702,10 @@ int32_t actql_native_sqlite_capacity_insert(
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
     database->database,
-    "INSERT INTO actql_capacity("
-    "namespace, reservation_key, reserved_bytes, reserved_objects"
-    ") VALUES(?1, ?2, ?3, ?4)",
+    database->journal_shared_wal != NULL ? ACTQL_LOCAL_SQLITE_INSERT_RESERVATION :
+      "INSERT INTO actql_capacity("
+      "namespace, reservation_key, reserved_bytes, reserved_objects"
+      ") VALUES(?1, ?2, ?3, ?4)",
     -1,
     &statement,
     NULL
@@ -2589,7 +2768,10 @@ int32_t actql_native_sqlite_capacity_write_key_growth(
   bool insert_initial
 ) {
   sqlite3_stmt *statement = NULL;
-  const char *sql = insert_initial
+  bool canonical = database->journal_shared_wal != NULL;
+  const char *sql;
+  if (canonical) sql = insert_initial ? ACTQL_LOCAL_SQLITE_INSERT_RESERVATION : ACTQL_LOCAL_SQLITE_REPLACE_RESERVATION;
+  else sql = insert_initial
     ? "INSERT INTO actql_capacity(namespace,reservation_key,reserved_bytes,reserved_objects) VALUES(?1,?2,?3,?4)"
     : "UPDATE actql_capacity SET reserved_bytes=?3,reserved_objects=?4 WHERE namespace=?1 AND reservation_key=?2 AND reserved_bytes=?5 AND reserved_objects=?6";
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
@@ -2601,10 +2783,12 @@ int32_t actql_native_sqlite_capacity_write_key_growth(
   int32_t result = actql_bind_key(database, statement, 1, namespace_bytes,
     namespace_length, 2, key, key_length);
   if (result == 0) {
-    code = database->library->bind_int64(statement, 3, next_bytes);
-    if (code == SQLITE_OK) code = database->library->bind_int64(statement, 4, next_objects);
-    if (code == SQLITE_OK && !insert_initial) code = database->library->bind_int64(statement, 5, previous_bytes);
-    if (code == SQLITE_OK && !insert_initial) code = database->library->bind_int64(statement, 6, previous_objects);
+    int next_parameter = canonical && !insert_initial ? 5 : 3;
+    int previous_parameter = canonical ? 3 : 5;
+    code = database->library->bind_int64(statement, next_parameter, next_bytes);
+    if (code == SQLITE_OK) code = database->library->bind_int64(statement, next_parameter + 1, next_objects);
+    if (code == SQLITE_OK && !insert_initial) code = database->library->bind_int64(statement, previous_parameter, previous_bytes);
+    if (code == SQLITE_OK && !insert_initial) code = database->library->bind_int64(statement, previous_parameter + 1, previous_objects);
     if (code != SQLITE_OK) {
       actql_database_error(database, "bind key capacity growth failed");
       result = actql_operation_code(code);
@@ -2639,8 +2823,9 @@ int32_t actql_native_sqlite_capacity_delete_exact(
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
     database->database,
-    "DELETE FROM actql_capacity WHERE namespace = ?1 "
-    "AND reservation_key = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4",
+    database->journal_shared_wal != NULL ? ACTQL_LOCAL_SQLITE_DELETE_RESERVATION :
+      "DELETE FROM actql_capacity WHERE namespace = ?1 "
+      "AND reservation_key = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4",
     -1,
     &statement,
     NULL
@@ -3179,3 +3364,5 @@ MOONBIT_FFI_EXPORT int32_t actql_native_client_run_definition_key(
   return result;
 }
 #include "journal_read_evidence.h"
+
+#include "journal_body_batch.inc"
