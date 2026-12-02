@@ -8383,6 +8383,7 @@ pub fn PublicationOutputExport::content_nodes(Self) -> Result[Int32, Publication
 pub fn PublicationOutputExport::definition(Self) -> Result[@run_publication.PublicationContract, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::derivation(Self) -> Result[@run_publication.PublicationContract, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::finish(Self) -> Result[String, PublicationOutputExportIssue]
+pub fn PublicationOutputExport::fixed_result_fields(Self) -> Result[FixedArray[String], PublicationOutputExportIssue]
 pub fn PublicationOutputExport::issue_artifact(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::issue_durable_binding(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, Int32, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::issue_result_evidence(Self, String, Array[String], String, String, String, Int32, Int32, Int32) -> Result[Unit, PublicationOutputExportIssue]

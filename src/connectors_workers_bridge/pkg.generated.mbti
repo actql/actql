@@ -402,7 +402,7 @@ pub fn strategy_host_output_export_nodes(StrategyHostOutputExport) -> Int32 rais
 
 pub fn strategy_host_output_export_ordering_evidence_json(StrategyHostOutputExport) -> String raise NodeHostFailure
 
-pub fn strategy_host_output_export_result_fields(StrategyHostOutputExport) -> Array[String] raise NodeHostFailure
+pub fn strategy_host_output_export_result_fields(StrategyHostOutputExport) -> FixedArray[String] raise NodeHostFailure
 
 pub fn strategy_host_output_export_result_schema_cid(StrategyHostOutputExport) -> String raise NodeHostFailure
 

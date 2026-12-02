@@ -895,21 +895,35 @@ pub fn PublicationOutputExport::result_schema_wire(
 pub fn PublicationOutputExport::result_fields(
   self : PublicationOutputExport,
 ) -> Result[Array[String], PublicationOutputExportIssue] {
+  self.result_field_names_view().map(fields => fields.to_owned())
+}
+
+///|
+pub fn PublicationOutputExport::fixed_result_fields(
+  self : PublicationOutputExport,
+) -> Result[FixedArray[String], PublicationOutputExportIssue] {
+  self.result_field_names_view().map(fields => FixedArray::from_array(fields))
+}
+
+///|
+fn PublicationOutputExport::result_field_names_view(
+  self : PublicationOutputExport,
+) -> Result[ArrayView[String], PublicationOutputExportIssue] {
   guard self.receipt is Some(receipt) else { return Err(InvalidState) }
   // The receipt enumerates the canonical schema map. A checked Result's field
   // declaration supplies presentation order, independently of payload key order.
+  let exported = @execution.completed_relation_export_field_names_view(receipt)
   match self.declared_fields {
     Some(fields) => {
-      let exported = @execution.completed_relation_export_field_names(receipt)
       guard fields.length() == exported.length() else {
         return Err(InvalidState)
       }
       for field in fields {
         guard exported.contains(field) else { return Err(InvalidState) }
       }
-      Ok(fields.copy())
+      Ok(fields[:])
     }
-    None => Ok(@execution.completed_relation_export_field_names(receipt))
+    None => Ok(exported)
   }
 }
 

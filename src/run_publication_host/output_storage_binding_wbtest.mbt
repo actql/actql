@@ -54,11 +54,18 @@ test "captured Result binding keeps declared field order and canonical payload" 
   let program =
     #|{"version":"actql/0.1","id":"captured-result-order","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"alpha":{"type":"number","nullable":false},"zeta":{"type":"number","nullable":false}},"rows":[{"alpha":1,"zeta":2}]},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["zeta","alpha"]}}}],"results":{"answer":{"from":{"stage":"source","result":"rows"}}}}
   let parent = retry_export(document=program)
+  assert_true(parent.fixed_result_fields() is Err(InvalidState))
   while parent.next().unwrap() is Some(_) {
 
   }
   parent.finish().unwrap() |> ignore
   assert_eq(parent.result_fields().unwrap(), ["zeta", "alpha"])
+  assert_eq(parent.fixed_result_fields().unwrap(), ["zeta", "alpha"])
+  let foreign_declaration = {
+    ..parent,
+    declared_fields: Some(["zeta", "missing"]),
+  }
+  assert_true(foreign_declaration.fixed_result_fields() is Err(InvalidState))
   let (run, invocation, retention) = storage_binding_context()
   parent
   .issue_result_evidence(

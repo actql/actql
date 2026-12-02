@@ -3549,8 +3549,8 @@ pub fn strategy_host_output_export_result_schema_wire(
 #export_name("strategyHostOutputExportResultFields")
 pub fn strategy_host_output_export_result_fields(
   value : StrategyHostOutputExport,
-) -> Array[String] raise NodeHostFailure {
-  strategy_publication_output_result(value.core.result_fields())
+) -> FixedArray[String] raise NodeHostFailure {
+  strategy_publication_output_result(value.core.fixed_result_fields())
 }
 
 ///|

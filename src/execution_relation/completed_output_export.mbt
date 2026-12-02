@@ -868,6 +868,14 @@ pub fn completed_relation_export_field_names(
 }
 
 ///|
+/// Borrow the field names from the immutable receipt without copying them.
+pub fn completed_relation_export_field_names_view(
+  value : CompletedRelationExportReceipt,
+) -> ArrayView[String] {
+  value.fields[:]
+}
+
+///|
 /// Read a single row from the exact finished export. The owner pays the
 /// measuring writer and traversal before entry, then admits the measured
 /// row construction before text allocation. A refusal leaves the original
