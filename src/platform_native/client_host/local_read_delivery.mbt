@@ -253,6 +253,17 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_delivery(
   store : @publication_store.Store,
   delivery : @result_access.NativeResultDeliveryAuthorization,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
+  if delivery.stage != "read" &&
+    delivery.stage != "receipt" &&
+    delivery.stage != "table_output" {
+    return Err(SelectionMismatch)
+  }
+  if self.capture is Some(capture) {
+    match capture.check_account_after_delivery_io() {
+      Ok(_) => ()
+      Err(issue) => return Err(Adoption(issue))
+    }
+  }
   if delivery.stage == "table_output" {
     guard self.material_receiver is Some(receiver) &&
       receiver.table_output_in_flight() else {
@@ -273,11 +284,6 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_delivery(
         }
       _ => return Err(AuthorizationDenied)
     }
-  }
-  if delivery.stage != "read" &&
-    delivery.stage != "receipt" &&
-    delivery.stage != "table_output" {
-    return Err(SelectionMismatch)
   }
   match
     self.authorize_read_request(

@@ -1,11 +1,4 @@
 ///|
-priv struct NativeLocalResultReadAccounts {
-  mut run : (@authorization.AccessTuple, @authorization.AccountOutcome)?
-  mut named : (@authorization.AccessTuple, @authorization.AccountOutcome)?
-  mut installed : (@authorization.AccessTuple, String?)?
-}
-
-///|
 // These slots belong to the existing closed Native command capture. They are
 // cleared before/after its public operation and on relevant invalidation;
 // they are neither persistent authority nor a physical cleanup acknowledgement.
@@ -19,7 +12,7 @@ fn NativeLocalJournalCapture::clear_read_operation_facts(
     host.journal.invalidate_operation_record()
   }
   self.read_material = None
-  self.result_read_accounts = None
+  self.read_accounts = None
   // Native Array.clear keeps removed elements in its backing buffer. Drop
   // those slots too: a read binding retains this capture and its original DB.
   // This cuts our references, never acknowledges any child or Library close.
@@ -57,6 +50,7 @@ fn NativeLocalJournalCapture::require_current_authority_material(
   if self.read_operation.may_reuse() &&
     self.read_material is Some(original) &&
     !physical_equal(original, material) {
+    self.clear_read_operation_facts()
     return Err(CustodyLost)
   }
   Ok(())
@@ -99,11 +93,7 @@ fn NativeLocalJournalCapture::operation_account(
   self
   .require_current_authority_material(host, material)
   .bind(_ => {
-    if self.result_read_accounts is Some(_) &&
-      self.read_material is Some(_) &&
-      saved_result_account_tuple(tuple) {
-      // The same entered Read owns this admitted Account. The physical
-      // lifetime and exact material were checked above.
+    if self.read_operation.may_reuse() && self.read_material is Some(_) {
       return Ok(self.evaluate_read_account(host.session.configuration, tuple))
     }
     native_timing_count(35)
@@ -114,40 +104,42 @@ fn NativeLocalJournalCapture::operation_account(
 }
 
 ///|
-fn saved_result_account_tuple(tuple : @authorization.AccessTuple) -> Bool {
-  tuple.operation == "read" &&
-  (tuple.resource == "run" || tuple.resource.has_prefix("result/"))
+fn NativeLocalJournalCapture::read_account_memo(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+) -> @authorization.AccountDecisionMemo {
+  match self.read_accounts {
+    Some(memo) if memo.belongs_to(account) => memo
+    _ => {
+      let memo = @authorization.AccountDecisionMemo::new(account)
+      self.read_accounts = Some(memo)
+      memo
+    }
+  }
 }
 
 ///|
-// The closed Saved Result command retains one exact decision for each role.
-// A separate command or failed Read retires them with the original Account.
+fn[T] observe_read_account_evaluations(
+  memo : @authorization.AccountDecisionMemo,
+  decide : () -> T,
+) -> T {
+  let before = memo.evaluation_count()
+  let value = decide()
+  let count = memo.evaluation_count() - before
+  if count > 0 {
+    native_timing_amount(35, count.to_int64())
+  }
+  value
+}
+
+///|
 fn NativeLocalJournalCapture::evaluate_read_account(
   self : Self,
   account : @authorization.AdmittedAccountConfiguration,
   tuple : @authorization.AccessTuple,
 ) -> @authorization.AccountOutcome {
-  let is_run = tuple.resource == "run"
-  let previous = self.result_read_accounts.bind(accounts => {
-    if is_run {
-      accounts.run
-    } else {
-      accounts.named
-    }
-  })
-  if previous is Some((original, outcome)) && original == tuple {
-    return outcome
-  }
-  native_timing_count(35)
-  let outcome = @authorization.evaluate_account(account, tuple)
-  if self.result_read_accounts is Some(accounts) {
-    if is_run {
-      accounts.run = Some((tuple, outcome))
-    } else {
-      accounts.named = Some((tuple, outcome))
-    }
-  }
-  outcome
+  let memo = self.read_account_memo(account)
+  observe_read_account_evaluations(memo, () => memo.evaluate(tuple))
 }
 
 ///|
@@ -160,22 +152,54 @@ fn NativeLocalJournalCapture::installed_result_read_resource(
   ],
   tuple : @authorization.AccessTuple,
 ) -> Result[String?, NativeLocalAdoptionIssue] {
-  let accounts = self.result_read_accounts
-  if accounts is Some(read) &&
-    read.installed is Some((original, resource)) &&
-    original == tuple {
-    return Ok(resource)
+  self
+  .require_current_authority_material(host, material)
+  .bind(_ => {
+    if self.read_operation.may_reuse() && self.read_material is Some(_) {
+      let memo = self.read_account_memo(host.session.configuration)
+      return Ok(
+        observe_read_account_evaluations(memo, () => {
+          memo.local_result_read_authority_resource(tuple, true)
+        }),
+      )
+    }
+    @host.client_local_adopted_result_read_resource(
+      material,
+      host.database,
+      tuple,
+      true,
+    ).map_err(local_current_material_issue)
+  })
+}
+
+///|
+// The next delivery authorization follows physical input or egress. Compare
+// the Account originals once here before any retained decision is consulted.
+fn NativeLocalJournalCapture::check_account_after_delivery_io(
+  self : Self,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  match self.check_original_read_lifetime() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
   }
-  let resource = @host.client_local_adopted_result_read_resource(
-    material,
-    host.database,
-    tuple,
-    true,
-  ).map_err(local_current_material_issue)
-  if accounts is Some(read) && resource is Ok(selected) {
-    read.installed = Some((tuple, selected))
+  guard self.original_resources is Some(original) else {
+    return Err(OriginalResourceScopePending)
   }
-  resource
+  let session = self.session
+  let construction = Some(value => original.prepare_account_construction(value))
+  let current = if session.source_root.private_ownership() is Ok(owner) &&
+    owner == session.source_ownership {
+    session
+    .check_account_source_original(construction)
+    .bind(_ => session.check_saved_account_original(construction))
+  } else {
+    Err(CustodyLost)
+  }
+  if current is Err(issue) {
+    self.read_operation_issue = Some(issue)
+    self.clear_read_operation_facts()
+  }
+  current
 }
 
 ///|

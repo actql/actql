@@ -10,6 +10,9 @@ extern "C" fn native_timing_end(tag : Int32) -> Unit = "actql_native_timing_end"
 extern "C" fn native_timing_count(tag : Int32) -> Unit = "actql_native_timing_count"
 
 ///|
+extern "C" fn native_timing_amount(tag : Int32, amount : Int64) -> Unit = "actql_native_timing_amount"
+
+///|
 extern "C" fn native_acceptance_enabled() -> Bool = "actql_native_acceptance_enabled"
 
 ///|

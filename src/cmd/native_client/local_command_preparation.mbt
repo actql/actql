@@ -1197,25 +1197,21 @@ fn[T] LocalCommandPreparationOriginal::with_command_journal_read(
     @local_host.NativeLocalJournalCapture,
   ) -> T,
 ) -> Result[T, @local_host.NativeLocalAdoptionIssue] {
-  journal.with_original_read(
-    saved_result=self.business is Some(business) &&
-      business.profile.kind == SavedResultRead,
-    host => {
-      self.journal_read_open = true
-      let value = operation(host, journal)
-      // The normal observer requires a live joined pair, not its later stopped
-      // cleanup route. Use this existing returned Read frame without reentry.
-      if self.host is Some(physical) &&
-        self.read_domain is Some(domain) &&
-        !self.read_inventory_recorded {
-        self.read_inventory_recorded = self.record_domain_inventory(
-          physical, domain, 4,
-        )
-      }
-      self.journal_read_open = false
-      value
-    },
-  )
+  journal.with_original_read(host => {
+    self.journal_read_open = true
+    let value = operation(host, journal)
+    // The normal observer requires a live joined pair, not its later stopped
+    // cleanup route. Use this existing returned Read frame without reentry.
+    if self.host is Some(physical) &&
+      self.read_domain is Some(domain) &&
+      !self.read_inventory_recorded {
+      self.read_inventory_recorded = self.record_domain_inventory(
+        physical, domain, 4,
+      )
+    }
+    self.journal_read_open = false
+    value
+  })
 }
 
 ///|

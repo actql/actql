@@ -8,7 +8,6 @@
 pub fn[T] NativeLocalJournalCapture::with_original_read(
   self : NativeLocalJournalCapture,
   operation : (NativeLocalHostConnection) -> T,
-  saved_result~ : Bool = false,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   if self.closing ||
     self.read_operation.is_entered() ||
@@ -52,13 +51,6 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
     return Err(OriginalResourceScopePending)
   }
   self.read_operation = entered
-  if saved_result {
-    self.result_read_accounts = Some({
-      run: None,
-      named: None,
-      installed: None,
-    })
-  }
   host.journal.operation_active = true
   let result = original.stage(@arena.HostRead, fn() {
     host.epoch.begin_operation(opened_here)
