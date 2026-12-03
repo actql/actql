@@ -60,8 +60,8 @@ fn NativeLocalReadPolicyBinding::file_from_snapshot(
 }
 
 ///|
-// Both Account tuples are evaluated independently from the same admitted
-// material, once per pure interval. This is not an operation-spanning Allow.
+// Check current custody and request constraints before consulting the
+// independent Run and Result decisions for this original Account.
 fn NativeLocalReadPolicyBinding::require_request_in_snapshot(
   self : NativeLocalReadPolicyBinding,
   original : @host.ClientRequestIdentity,
@@ -109,16 +109,11 @@ fn NativeLocalReadPolicyBinding::require_request_in_snapshot(
         }
         let named = { ..run_tuple, resource: "result/" + request.result_name, }
         return match
-          @host.client_local_adopted_result_read_resource(
-            material,
-            self.host.database,
-            named,
-            true,
-          ) {
+          capture.installed_result_read_resource(self.host, material, named) {
           Ok(Some(resource)) if resource ==
             @authorization.local_original_result_read_resource => Ok(())
           Ok(_) => Err(Journal(AuthorizationDenied))
-          Err(issue) => Err(Adoption(local_current_material_issue(issue)))
+          Err(issue) => Err(Adoption(issue))
         }
       }
       for resource in ["run", "result/" + request.result_name] {

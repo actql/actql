@@ -32,9 +32,16 @@ fn NativeLocalRunPolicyBinding::current_in_original_read(
       return Err(CustodyLost)
     }
     for file in self.files {
-      if !(capture.selected_configuration_in_original_read(file.name)
-        is Ok(body) &&
-        body == file.body) {
+      let selected = if capture.read_operation.may_reuse() {
+        // The scope check already observed these immutable originals.
+        host.session.settings.files.any(original => {
+          original.name == file.name && original.body == file.body
+        })
+      } else {
+        capture.selected_configuration_in_original_read(file.name) is Ok(body) &&
+        body == file.body
+      }
+      if !selected {
         return Err(CustodyLost)
       }
     }

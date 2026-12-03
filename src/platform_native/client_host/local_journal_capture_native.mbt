@@ -48,6 +48,7 @@ struct NativeLocalJournalCapture {
     @sqlite.Database,
     NativeLocalAdoptionIssue,
   ]?
+  mut result_read_accounts : NativeLocalResultReadAccounts?
   read_bindings : Array[(NativeLocalReadPolicyBinding, Int64)]
   read_committed_results : Array[NativeLocalCommittedResultObservation]
   read_preimages : Array[NativeLocalReadPreimageObservation]
@@ -97,6 +98,7 @@ pub fn prepare_native_local_journal_capture(
     initial_signing: None,
     read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,
+    result_read_accounts: None,
     read_bindings: [],
     read_committed_results: [],
     read_preimages: [],
