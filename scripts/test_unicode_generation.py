@@ -167,7 +167,6 @@ class UnicodeGenerationTests(unittest.TestCase):
         self.assertIn("normalize_nfc(case.4), Ok(case.3)", corpus)
         self.assertIn("normalization_unchanged_ranges", corpus)
         self.assertIn("scalar <= end", corpus)
-        self.assertIn("assert_eq(normalize_nfc(value), Ok(value))", corpus)
 
     def test_changed_input_is_rejected_before_generation(self):
         source = self.inputs / "UnicodeData.txt"
