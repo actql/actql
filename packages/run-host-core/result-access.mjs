@@ -1,7 +1,7 @@
 // Installed Host authority for current Result read and egress admission.
 // MoonBit owns grant and delivery semantics. This module keeps caller input
 // separate from Host-owned authorization and delegates physical effects.
-import { deliverPublishedResult } from './result-delivery.mjs';
+import { deliverPublishedResult } from './result-delivery-store.mjs';
 import { validDeliveryAttemptLookup, validResultDescription, withinResultDescriptionLimits, resultDescriptionLimits } from '@actql/client-wire';
 const authorities = new WeakMap();
 const services = new WeakMap();

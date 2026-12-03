@@ -39,8 +39,12 @@ const access = accessSource.replace(
 if (access === accessSource) {
   throw new Error('RunHostResultAccessImportChanged');
 }
-const delivery = readFileSync(join(root, 'adapters/host-common',
-  'result-delivery.mjs'));
+const delivery = readFileSync(join(root, 'adapters/host-common', 'result-delivery.mjs'));
+const deliveryStoreSource = readFileSync(join(root, 'adapters/host-common',
+  'result-delivery-store.mjs'), 'utf8');
+const deliveryStore = Buffer.from(deliveryStoreSource.replace(
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+  './dist/client_values_host_abi.js'));
 const action = readFileSync(join(root, 'adapters/host-common',
   'publication-action.mjs'));
 const failure = readFileSync(join(root, 'adapters/host-common',
@@ -49,6 +53,7 @@ const accessFile = join(root, 'packages/run-host-core',
   'result-access.mjs');
 const deliveryFile = join(root, 'packages/run-host-core',
   'result-delivery.mjs');
+const deliveryStoreFile = join(root, 'packages/run-host-core', 'result-delivery-store.mjs');
 const actionFile = join(root, 'packages/run-host-core',
   'publication-action.mjs');
 const failureFile = join(root, 'packages/run-host-core',
@@ -66,6 +71,7 @@ if (process.argv.includes('--check')) {
   }
   if (readFileSync(accessFile, 'utf8') !== access ||
       !readFileSync(deliveryFile).equals(delivery) ||
+      !readFileSync(deliveryStoreFile).equals(deliveryStore) ||
       !readFileSync(actionFile).equals(action) ||
       !readFileSync(failureFile).equals(failure)) {
     throw new Error('StaleRunHostResultAccessService');
@@ -79,6 +85,7 @@ if (process.argv.includes('--check')) {
   if (!process.argv.includes('--runtime-only')) {
     writeFileSync(accessFile, access);
     writeFileSync(deliveryFile, delivery);
+    writeFileSync(deliveryStoreFile, deliveryStore);
     writeFileSync(actionFile, action);
     writeFileSync(failureFile, failure);
   }

@@ -24,7 +24,7 @@ import {publishCompletedEffectFreeRun} from
   './completed-run-publication.mjs';
 import {prepareCompletedEffectFreeRunPublication} from
   './run-publication-preflight.mjs';
-import {deliverPublishedResult} from './result-delivery.mjs';
+import {deliverPublishedResult} from './result-delivery-store.mjs';
 import {
   bindNodeResultAccess,
   deliverAuthorizedResult,

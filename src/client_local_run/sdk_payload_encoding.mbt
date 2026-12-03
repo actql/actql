@@ -465,19 +465,7 @@ fn local_sdk_payload_encode(
       parts.push(suffix)
     }
   }
-  let encoded = match parts {
-    [] => b""
-    [one] => one
-    _ => {
-      let frame = FixedArray::make(bytes, (0 : Byte))
-      let mut offset = 0
-      for part in parts {
-        frame.blit_from_bytes(offset, part, 0, part.length())
-        offset += part.length()
-      }
-      frame.unsafe_reinterpret_as_bytes()
-    }
-  }
+  let encoded = @publication.join_result_delivery_chunks(parts[:], bytes)
   match value.sink.offer(encoded, eof) {
     Ok(_) => Ok(encoded)
     Err(issue) => Err(Sink(issue))

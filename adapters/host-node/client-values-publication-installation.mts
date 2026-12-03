@@ -88,7 +88,11 @@ type PublicationControl = Pick<ReturnType<typeof runtimeCore>['publicationContro
 type WireLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Stage = 'request' | 'commit' | 'return_committed';
 type RunReference = Parameters<ReturnType<typeof bindNodeValuesPublicationCommit>['confirmCommittedOriginal']>[0];
-type SavedFunding = Parameters<ReturnType<typeof bindJournalSavedRunRead>>[3] & Readonly<{
+type SavedRunRead = ReturnType<typeof bindJournalSavedRunRead>;
+type JournalStamp = Parameters<Parameters<ReturnType<typeof bindScopedNodeValuesJournal>['read']>[0]>[1];
+type SavedFunding = Parameters<SavedRunRead>[3] & Readonly<{
+  journalOriginal?(stamp: JournalStamp, same: (previous: JournalStamp, next: JournalStamp) => boolean,
+    select: () => ReturnType<SavedRunRead>): ReturnType<SavedRunRead>;
   withCaptureScratch?<Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value): Value;
 }>;
 type ReadPhysical = (namespace: string, key: string, low: number, high: number,
@@ -169,6 +173,7 @@ type Runtime = Readonly<{
     account: unknown, resultName: string): boolean;
   clientReadNodeValuesResultDescriptionOriginals(owner: object, view: object, resultName: string, maxResults: number,
     read: ReadPhysical, current: () => boolean): unknown;
+  clientJournalSameDataStamp(first: JournalStamp, next: JournalStamp): boolean;
   clientPrepareNodeValuesSdkPayload(delivery: OriginalDelivery, saved: object, account: unknown,
     owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, maxRowBytes: number,
     inputChunkBytes: number, read: ReadPhysical, current: () => boolean,
@@ -331,10 +336,12 @@ export function bindNodeValuesPublicationInstallation(
     const loanCurrent = purpose.kind === 'saved' ? () => true : current;
     const readSaved = bindJournalSavedRunRead(moon);
     let captureReturned = false;
-    const readScope = (reserveCapture: (cost: number) => boolean) => scopedJournal.read(journalRows => {
+    const readScope = (reserveCapture: (cost: number) => boolean) => scopedJournal.read((journalRows, stamp) => {
       const useInstallation = (installation: typeof journalInstallation.installation, policy: typeof journalInstallation.policy) => {
         if (policy === undefined) throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
-        const saved = readSaved(ref, journalRows, loanCurrent, fund, policy, retainJournalPoint);
+        const select = () => readSaved(ref, journalRows, loanCurrent, fund, policy, retainJournalPoint);
+        const saved = fund.journalOriginal === undefined ? select() :
+          fund.journalOriginal(stamp, runtime.clientJournalSameDataStamp, select);
         const borrowPublication = () => useScope(rows => {
           const read = physicalPayloadRead(rows, fund, retainPoint);
           const scopedCurrent = () => {

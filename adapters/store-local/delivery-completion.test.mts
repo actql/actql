@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {deliverPublishedResult} from '../host-common/result-delivery.mjs';
+import {deliverPublishedResult} from '../host-common/result-delivery-store.mjs';
 import {openLocalPublicationStore} from './publication-store.mjs';
 
 // A focused diagnostic can select an independently qualified existing Common

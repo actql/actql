@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as source from './result-access.mjs';
-import {deliverPublishedResult} from './result-delivery.mjs';
+import {deliverPublishedResult} from './result-delivery-store.mjs';
 import * as packaged from '../../packages/run-host-core/result-access.mjs';
 import {openResultDeliveryControl} from '../../packages/run-host-core/index.mjs';
 
@@ -22,7 +22,8 @@ type Fixture = {retentionEnd?: string; grantEnd?: string; mutableContracts?: boo
   selectedPublication?: true | null | (() => unknown); legacy?: boolean};
 type RowUse = (details: {durableResultBindingCid: string; logicalResultCid: string; resultSchemaCid: string;
   resultSchemaWire: string; resultFields: string[]; rowCount: number; payloadBytes: number},
-  read: (accept: (line: string) => Promise<unknown>) => Promise<void>) => unknown;
+  read: (accept: (line: string) => Promise<unknown>,
+    beforeGrowth?: (needed: number) => Promise<number>) => Promise<void>) => unknown;
 const cid = (value: string) => `sha256:${value.repeat(64)}`;
 const instant = (value: number) => `2026-09-30T00:00:00.${String(value).padStart(3, '0')}Z`;
 const limits = {maxWireBytes: 10000, maxNodes: 1000, maxDepth: 20};
@@ -320,6 +321,51 @@ test('retained Result contracts cannot substitute a foreign Store or control', a
   }
   assert.equal(input.state.indexObservations, 0);
   assert.equal(input.state.attempts.length, 0);
+});
+
+test('funded delivery flushes before growth and writes an oversized row in order', async () => {
+  const {configuration, request, publication, grant, state} = fixture(source);
+  configuration.store.withCommittedResultRows = async (_key, _definition, _authorize, _limits, use) =>
+    use({durableResultBindingCid: cid('5'), logicalResultCid: cid('6'),
+      resultSchemaCid: cid('7'), resultSchemaWire: '{}', resultFields: ['id'], rowCount: 4, payloadBytes: 13},
+    async (accept, grow) => {
+      await accept('1');
+      await accept('2');
+      assert.equal(await grow!(5), 5);
+      assert.deepEqual(state.chunks, ['1\n2\n']);
+      await accept('界界');
+      await accept('4');
+    });
+  const funded: Array<number | string> = [];
+  const delivery = {
+    store: configuration.store, control: configuration.control,
+    indexKey: request.indexKey, grant, resultName: request.resultName, format: request.format,
+    attemptId: request.attemptId, limits: configuration.limits, frameLimits: configuration.frameLimits,
+    now: configuration.now, createDigest: configuration.createDigest, authorize: () => true,
+    signal: undefined,
+    sink: {
+      write(bytes: Uint8Array) {
+        state.chunks.push(new TextDecoder().decode(bytes));
+        return {confirmedBytes: bytes.byteLength};
+      },
+      finish() { state.finishes++; return {confirmed: true}; },
+    },
+  };
+  const receipt = await deliverPublishedResult(delivery as unknown as Parameters<typeof deliverPublishedResult>[0],
+    publication as unknown as Parameters<typeof deliverPublishedResult>[1], {
+      metadata: Object.assign(() => undefined, {retain() {}, data() {}, finish() {}, release() {}}),
+      prepare: () => 6,
+      row(value) {
+        funded.push(value);
+        return {units: typeof value === 'number' ? value : 5, window: 6};
+      },
+      serializer: value => value,
+    });
+  assert.deepEqual(funded, [1, '1', '2', 5, '界界', '4']);
+  assert.deepEqual(state.chunks, ['1\n2\n', '界界\n', '4\n']);
+  assert.equal(state.finishes, 1);
+  assert.equal(receipt.byteCount, 13);
+  assert.equal(state.records.at(-1)!.state, 'succeeded');
 });
 
 test('one public Result operation has one durable clock observation', async () => {

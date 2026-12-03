@@ -455,6 +455,8 @@ pub fn describe_committed_result(PublicationContract, PublicationContract, Strin
 
 pub fn[T, E] drive_publication_publisher_request(PublicationContract, String, () -> Bool, (PublicationPublisherAuthorization) -> Bool, (PublicationPublisherIssue) -> E, () -> Result[(PublicationContract, PublicationContract, T)?, E], () -> Result[PublicationContract, E], (PublicationPublisherPort, PublicationContract) -> Result[T, E]) -> Result[T, E]
 
+pub async fn drive_result_delivery_publication(ResultDeliveryPublicationIO) -> Unit
+
 pub fn durable_payload_failure_action_code(DurablePayloadFailureAction) -> Int32
 
 pub fn durable_result_row_frame_growth(DurableResultRowFrames, Int32) -> Result[Int32, DurableResultRowFrameIssue]
@@ -874,6 +876,8 @@ pub fn issue_succeeded_run_state(String, String, Array[String], Array[ResultAvai
 pub fn issue_succeeded_run_state_wire(String, String, Array[String], Array[String], Array[String], Array[String], Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
 
 pub fn issue_succeeded_run_state_wire_view(String, String, ArrayView[String], ArrayView[String], ArrayView[String], ArrayView[String], ArrayView[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
+
+pub fn join_result_delivery_chunks(ArrayView[Bytes], Int32) -> Bytes
 
 pub fn local_model_observation_matches_input(CapturedEffectDependencyBody, String, Int32, RunEvidenceValue) -> Bool
 
@@ -1594,6 +1598,14 @@ pub fn verify_model_slot_success_observation(BoundModelSlotCapture, RunEvidenceV
 pub fn verify_retained_model_http_success(PublicationContract, String, String, BoundModelSlotCapture, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
 
 // Errors
+pub suberror ResultDeliveryPublicationIssue {
+  DeliveryAuthorizationDenied
+  DeliveryGrantExpired
+  DeliveryByteLimit
+  DeliveryInvalidDigest
+  DeliveryUnresolvedAttempt
+  DeliveryTerminalAttempt
+}
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -2866,6 +2878,32 @@ pub(all) enum ResultDefinitionIssue {
   Encoding
 }
 
+pub(all) struct ResultDeliveryPublicationIO {
+  resolve : async () -> Bool
+  clock : () -> String raise
+  authorize : async (ResultDeliveryPublicationStage, String, Double, Double) -> Bool
+  start : async (String) -> ResultDeliveryStart
+  confirm_existing : async () -> Unit
+  read_receipt : async () -> Unit
+  open_stream : async () -> Unit
+  transfer : async (async (Bytes) -> Unit) -> Unit
+  write : async (Bytes) -> Unit
+  finish : async () -> Unit
+  grant_valid_at : (String) -> Bool raise
+  grant_allows_bytes : (Double) -> Bool raise
+  hash : (Bytes) -> Unit raise
+  digest : async () -> String
+  publish : async (String, String, Double) -> Unit
+  fail : async (Error, Double) -> Unit
+}
+
+pub(all) enum ResultDeliveryPublicationStage {
+  StartDeliveryAttempt
+  WriteDeliveryBytes
+  FinishDeliverySink
+  PublishDeliveryReceipt
+}
+
 type ResultDeliverySerializer
 
 #derive(Eq, @debug.Debug)
@@ -2873,6 +2911,13 @@ pub(all) struct ResultDeliverySerializerExtent {
   schema : @canonical_json.CanonicalRepresentationExtent
   field_backing_slots : Int64
   field_text_utf16_units : Int64
+}
+
+pub(all) enum ResultDeliveryStart {
+  OpenDeliveryStream
+  ConfirmExistingDelivery
+  UnresolvedDelivery
+  ClosedDelivery
 }
 
 #derive(Eq, @debug.Debug)

@@ -2352,6 +2352,8 @@ pub fn decode_client_submitted_name_row(Bytes) -> Result[ClientSubmittedNameRow,
 
 pub fn decode_native_client_run_journal_row_with_checkpoint_companion(Bytes, (ClientRequestIdentity, @run_publication.PublicationContract)?, before_construction? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[(ClientRunJournalEncoding, String?, String?, Bool, Bool?), ClientJournalDecodingIssue]
 
+pub async fn drive_result_delivery_rows(ResultDeliveryRowIO, ResultDeliveryRowWorkspace?, Double) -> Unit
+
 pub fn emit_client_effect_file_preview_draft(@encode_core.Writer, ClientEffectFilePreviewDraftHeader, @encode_core.EncodedDocument, Int32, (Int32, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_client_effect_file_preview_member(@encode_core.Writer, ClientEffectFilePreviewMemberDraft, String, (Int32) -> @encode_core.EncodedDocument?, Int32, (Int32) -> String?) -> Unit raise @encode_core.EncodeFailure
@@ -3857,6 +3859,10 @@ pub fn[E] write_client_waiting_effect_checkpoint_page(@encode_core.Writer, Strin
 pub(all) suberror ClientExplanationNarrativeIssue {
   InvalidExplanation
   ExplanationPresentationLimit
+}
+
+pub suberror ResultDeliveryRowsIssue {
+  InvalidDeliveryWorkspace
 }
 
 // Types and methods
@@ -8537,6 +8543,26 @@ type RecoveredClientEffectCommandContent
 type RecoveredClientEffectSourceCommandContent
 
 type RecoveredClientTablePreview
+
+pub(all) struct ResultDeliveryRowAdmission {
+  units : Double
+  window : Double
+}
+
+pub(all) struct ResultDeliveryRowIO {
+  read : async (async (String) -> Unit, (async (Int32) -> Double)?) -> Unit
+  write : async (Bytes) -> Unit
+  begin : () -> Bytes raise
+  row : (String) -> Bytes raise
+  end : () -> Bytes raise
+  current : () -> Unit raise
+}
+
+pub(all) struct ResultDeliveryRowWorkspace {
+  window : Double
+  grow : (Int32) -> ResultDeliveryRowAdmission raise
+  retain : async (String) -> ResultDeliveryRowAdmission
+}
 
 // Type aliases
 pub type ClientEffectLocalInvocation = ClientLocalUnitInvocation[PreparedClientEffectComputation]

@@ -231,6 +231,7 @@ export {payload};\n`);
     'result-access.mjs': ["export {value} from '../../packages/client-wire/index.mjs';\n",
       "export {value} from '@actql/client-wire';\n"],
     'result-delivery.mjs': ['export const delivery = 1;\n', 'export const delivery = 1;\n'],
+    'result-delivery-store.mjs': ['export const port = 1;\n', 'export const port = 1;\n'],
     'managed-failure.mjs': [readFileSync(join(root, 'adapters/host-common/managed-failure.mjs'), 'utf8'),
       readFileSync(join(root, 'adapters/host-common/managed-failure.mjs'), 'utf8')],
     'publication-action.mjs': [
@@ -401,7 +402,7 @@ for (const name of Object.keys(packages)) {
   });
 }
 
-for (const wrapper of ['result-access.mjs', 'result-delivery.mjs', 'publication-action.mjs', 'managed-failure.mjs']) {
+for (const wrapper of ['result-access.mjs', 'result-delivery.mjs', 'result-delivery-store.mjs', 'publication-action.mjs', 'managed-failure.mjs']) {
   test(`runtime-only build refuses the old tracked ${wrapper} without repairing it`, t => {
     const {result, calls, directory} = run(t, [], {wrapper});
     assert.notEqual(result.status, 0);
