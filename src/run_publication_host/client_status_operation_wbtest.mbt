@@ -330,24 +330,32 @@ async test "status refuses a different or newer original before CAS" {
 }
 
 ///|
-async test "cancelling status after an issued write preserves the original COMMIT uncertainty" {
-  let fixture = status_contract_fixture()
-  let issued = @async.Cond()
-  let return_reply = @async.Cond()
-  @async.with_task_group(group => {
-    let request = group.spawn(() => {
-      fixture.status(true, LostReplyUnproven, before_commit_reply=() => {
-        issued.signal()
-        return_reply.wait()
+async test "cancelling status after an issued write preserves its acknowledged or uncertain result" {
+  for commit in [CommitReturned, LostReplyProven, LostReplyUnproven] {
+    let fixture = status_contract_fixture()
+    let issued = @async.Cond()
+    let return_reply = @async.Cond()
+    @async.with_task_group(group => {
+      let request = group.spawn(() => {
+        fixture.status(true, commit, before_commit_reply=() => {
+          issued.signal()
+          return_reply.wait()
+        })
       })
+      issued.wait()
+      request.cancel()
+      return_reply.signal()
+      let result = request.wait()
+      if commit is LostReplyUnproven {
+        assert_true(
+          result is Err(StatusCommitUnknown(Some("COMMIT reply lost"))),
+        )
+      } else {
+        status_contract_assert(result.unwrap(), 8L, true)
+      }
     })
-    issued.wait()
-    request.cancel()
-    return_reply.signal()
-    assert_true(
-      request.wait() is Err(StatusCommitUnknown(Some("COMMIT reply lost"))),
-    )
-  })
-  assert_eq((fixture.writes, fixture.readbacks, fixture.releases), (1, 1, 1))
-  assert_eq(fixture.original().run.unwrap().revision, 3L)
+    assert_eq((fixture.writes, fixture.releases), (1, 1))
+    assert_eq(fixture.readbacks, if commit is CommitReturned { 0 } else { 1 })
+    assert_eq(fixture.original().run.unwrap().revision, 3L)
+  }
 }

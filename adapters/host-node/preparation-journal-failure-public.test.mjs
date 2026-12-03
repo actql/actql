@@ -1,16 +1,72 @@
 import test, {before} from 'node:test';
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
+import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
+import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 let open,getSubmissionInput,coherence;
 before(async()=>{
  coherence=await verifyLocalSourceRuntime(fileURLToPath(new URL('../../',import.meta.url)));
  ({open}=await import('../../packages/node/index.mjs'));
  ({getSubmissionInput}=await import('../../packages/sdk/index.mjs'));
+});
+
+test('ordinary Local confirms the original physical stop after a lost COMMIT reply', async t => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-physical-stop-reply-'));
+  const prepare = DatabaseSync.prototype.prepare;
+  const exec = DatabaseSync.prototype.exec;
+  const runStatement = StatementSync.prototype.run;
+  const updates = new WeakMap();
+  const stopped = new WeakSet();
+  let stopWrites = 0, lost = 0, client;
+  t.after(async () => {
+    await client?.close();
+    await rm(root, {recursive: true, force: true});
+  });
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+    const statement = Reflect.apply(prepare, this, [sql]);
+    if (sql === localSqliteFormat.replaceRecord) updates.set(statement, this);
+    return statement;
+  });
+  t.mock.method(StatementSync.prototype, 'run', function (...args) {
+    const bindings = args[0];
+    const database = bindings?.['?1'] === 'client_runs' ? updates.get(this) : undefined;
+    const previous = database && Reflect.apply(prepare, database,
+      ['SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?']).get('client_runs', bindings['?2']);
+    const result = Reflect.apply(runStatement, this, args);
+    // Only physical stop advances the Run revision without replacing its body.
+    if (previous && Number(result.changes) === 1 && Buffer.from(previous.body).equals(bindings['?4'])) {
+      stopWrites++;
+      stopped.add(database);
+    }
+    return result;
+  });
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    const result = Reflect.apply(exec, this, [sql]);
+    if (sql === 'COMMIT' && stopped.delete(this) && lost === 0) {
+      lost++;
+      throw new Error('test lost the original stop COMMIT reply');
+    }
+    return result;
+  });
+  client = await open({stateDir: root});
+  const original = await client.startSource('SELECT 9 AS answer', {
+    format: 'sql', submissionRef: client.newSubmission({nonce: 'shared-status-stop'}),
+  });
+  const completed = await original.wait({signal: AbortSignal.timeout(15000)});
+  assert.equal(completed.status, 'succeeded');
+  await client.close();
+  client = await open({stateDir: root});
+  const retained = await client.attach(original.ref);
+  const state = await retained.status();
+  assert.equal(state.run_id, completed.run_id);
+  assert.equal(state.control.physical_stop, 'confirmed');
+  assert.equal((await retained.status()).revision, state.revision);
+  assert.deepEqual({stopWrites, lost}, {stopWrites: 1, lost: 1});
+  assertSourceRuntimeReceiptCurrent(coherence);
 });
 const program = n => ({version:'actql/0.1',id:'prepared-journal-failure',stages:[{id:'main',inputs:{},steps:[{as:'v',values:{schema:{x:{type:'number',nullable:false}},rows:[{x:n}]}}],results:{rows:{from:'v',fields:['x']}}}],results:{answer:{from:{stage:'main',result:'rows'}}}});
 
