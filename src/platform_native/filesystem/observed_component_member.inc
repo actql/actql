@@ -43,6 +43,28 @@ int actql_native_observed_component_member_current(
   (void)member; return 0;
 #endif
 }
+
+/* Borrowed metadata only. A matching address cannot supply the member's
+ * original process/thread, open Root, or its currently entered physical Read.
+ * Library loading still uses the full file/image currentness checks. */
+int32_t actql_native_filesystem_component_runtime_read_current(
+    const void *runtime, actql_native_observed_component_member *member) {
+#ifdef ACTQL_SCOPED_READ_ALLOCATOR
+  if (!runtime || !member || member->runtime != runtime ||
+      member->kind != ACTQL_NATIVE_COMMAND_SQLITE_COMPONENT ||
+      member->process != getpid() ||
+      !pthread_equal(member->thread, pthread_self()) ||
+      !member->root || member->root->fd < 0 ||
+      member->root->census_cleanup_unconfirmed ||
+      member->root->namespace_cleanup_unconfirmed ||
+      !member->stat || member->stat->issue_kind != 0 ||
+      !member->root->read_context) return 0;
+  return actql_native_filesystem_root_read_available(member->root);
+#else
+  (void)runtime; (void)member; return 0;
+#endif
+}
+
 /* Only the Runtime's whole-member reader invokes this private FFI after
  * matching the actual Reader digest to its admitted manifest. Public stat,
  * digest or path values are never a bootstrap original or load permission. */
