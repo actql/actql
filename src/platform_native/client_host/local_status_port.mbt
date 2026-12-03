@@ -374,8 +374,7 @@ pub fn NativeLocalJournalCapture::write_status_original_in_original_read(
   self : NativeLocalJournalCapture,
   authority : NativeLocalPolicyAuthority,
   original : NativeClientOriginalRunSelection,
-  guards : FixedArray[@host.ClientJournalPhysicalExactRow],
-  mutations : FixedArray[@host.ClientJournalPhysicalMutation],
+  plan : @host.ClientJournalPhysicalWritePlan,
   current_store : () -> Result[Unit, NativeClientRunJournalIssue],
 ) -> Result[
   @host.ClientStatusCommitObservation[Unit, NativeClientStatusCause],
@@ -393,50 +392,19 @@ pub fn NativeLocalJournalCapture::write_status_original_in_original_read(
     ],
     NativeLocalAdoptionIssue,
   ] = self.with_original_journal_queries((host, queries) => {
-    let operations = queries.operation_access()
-    let reads = Some(operations.reads)
+    let reads = Some(queries.access())
     let updated = host.journal.transaction_with_reads(
       () => {
         if current_store() is Err(issue) {
           return Err(issue)
         }
-        if mutations.length() != 1 {
-          return Err(CustodyLost)
-        }
-        for guard_row in guards {
-          match
-            client_journal_read(
-              host.database,
-              guard_row.namespace_name,
-              guard_row.row.key,
-              reads~,
-            ) {
-            Err(issue) => return Err(issue)
-            Ok(Some(row)) if row.key == guard_row.row.key &&
-              row.revision == guard_row.row.revision &&
-              row.body == guard_row.row.body => ()
-            Ok(_) => return Err(CustodyLost)
-          }
-        }
-        let mutation = mutations[0]
-        guard mutation.target.namespace_name == "client_submitted_intents" &&
+        guard plan.mutations is [mutation] &&
+          mutation.target.namespace_name == "client_submitted_intents" &&
           mutation.target.key == original.reference.request_id &&
-          mutation.expected_revision is Some(revision) else {
+          mutation.expected_revision is Some(_) else {
           return Err(CustodyLost)
         }
-        host.journal.invalidate_operation_submission()
-        match
-          compare_exchange_client_journal_value(
-            host.database,
-            mutation.target.namespace_name,
-            mutation.target.key,
-            revision,
-            mutation.body,
-            Some(operations),
-          ) {
-          Ok(_) => current_store()
-          Err(issue) => Err(Physical(issue))
-        }
+        queries.stage_journal_write_plan(plan).bind(_ => current_store())
       },
       reads~,
     )

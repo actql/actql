@@ -288,8 +288,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
         let write = capture.write_status_original_in_original_read(
           selected.authority,
           selected.original,
-          plan.change.guards,
-          plan.change.mutations,
+          plan.change,
           () => {
             match store.val {
               Some(actual) =>
