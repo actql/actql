@@ -65,14 +65,11 @@ pub fn client_bind_node_sqlite_scope(
                 if !active.val {
                   sqlite_scope_refusal("LocalSqliteStoreScopeUnavailable")
                 }
-                // A supplied body can replace the database before requesting a row.
-                sqlite_check_current(physical)
                 identity
               },
               stamp,
             )
             sqlite_check_current(current)
-            sqlite_check_current(physical)
           },
           () => {
             release()
