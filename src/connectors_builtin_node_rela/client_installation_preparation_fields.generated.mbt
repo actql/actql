@@ -38,7 +38,6 @@ pub fn client_installation_preparation_subject_prepare(
 }
 
 ///|
-#export_name("clientInstallationPreparationSubjectFields")
 pub fn client_installation_preparation_subject_fields(
   value : @credential.InstallationPreparationSubject,
 ) -> Array[String] {
@@ -56,6 +55,14 @@ pub fn client_installation_preparation_subject_fields(
     value.site_generation.to_string(),
     value.site_key,
   ]
+}
+
+///|
+#export_name("clientInstallationPreparationSubjectFields")
+pub fn client_installation_preparation_subject_fields_js(
+  value : @credential.InstallationPreparationSubject,
+) -> FixedArray[String] {
+  FixedArray::from_array(client_installation_preparation_subject_fields(value))
 }
 
 ///|
@@ -85,7 +92,6 @@ pub fn client_installation_preparation_scope_prepare(
 }
 
 ///|
-#export_name("clientInstallationPreparationScopeFields")
 pub fn client_installation_preparation_scope_fields(
   value : @credential.InstallationPreparationCredentialScope,
 ) -> Array[String] {
@@ -97,4 +103,12 @@ pub fn client_installation_preparation_scope_fields(
     value.request_path,
     value.resource_origin,
   ]
+}
+
+///|
+#export_name("clientInstallationPreparationScopeFields")
+pub fn client_installation_preparation_scope_fields_js(
+  value : @credential.InstallationPreparationCredentialScope,
+) -> FixedArray[String] {
+  FixedArray::from_array(client_installation_preparation_scope_fields(value))
 }
