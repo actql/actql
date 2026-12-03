@@ -9,6 +9,7 @@ import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parse, type Program} from 'acorn';
+import {nativeResidentPortableCoreBuildArgs} from './native-resident-portable-preparation.mjs';
 
 type Statement = Program['body'][number];
 type VariableDeclaration = Extract<Statement, {type: 'VariableDeclaration'}>;
@@ -299,14 +300,16 @@ test('Resident preparation timings preserve the exact original six producer call
     const values: readonly object[] = Function('timedResidentPreparation', 'prepareNativeResidentHttpLibrary',
       'prepareNativeResidentSite', 'execFileSync', 'prepareNativeRuntimeBundle',
       'prepareNativeRuntimeBundleLibraries', 'moon', 'repository', 'root', 'join', 'retainedConsumerMode',
+      'nativeResidentPortableCoreBuildArgs',
       source.slice(begin, end) + '\nreturn [httpLibrary, executable, bundleTool, bundleLibraries];')(
       timed, record('http'), record('resident'), record('command'), record('bundle'), record('components'),
-      '/selected/moon', '/original/source', '/owned/case', join, retainedConsumerMode);
+      '/selected/moon', '/original/source', '/owned/case', join, retainedConsumerMode,
+      nativeResidentPortableCoreBuildArgs);
     assert.deepEqual(calls, [
       {name: 'http', args: []},
       {name: 'resident', args: ['/original/source', '/owned/case/resident-producer']},
-      {name: 'command', args: ['/selected/moon', ['build', '--target', 'js', '--release',
-        'src/connectors_builtin_node'], {cwd: '/original/source', stdio: 'inherit'}]},
+      {name: 'command', args: ['/selected/moon', nativeResidentPortableCoreBuildArgs,
+        {cwd: '/original/source', stdio: 'inherit'}]},
       {name: 'command', args: [process.execPath, ['scripts/build-runtime-packages.mjs',
         'coordinator-core', 'run-host-core', ...(retainedConsumerMode ? ['transfer-core'] : [])],
         {cwd: '/original/source', stdio: 'inherit'}]},

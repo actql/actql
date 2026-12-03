@@ -25,7 +25,9 @@ type PortableOptions = {
 
 // Effect computation uses the retained transfer owner on both Native platforms.
 const names = ['coordinator-core', 'run-host-core', 'transfer-core'] as const;
-const coreArgs = ['build', '--target', 'js', '--release', 'src/connectors_builtin_node'];
+const coreSources = ['connectors_builtin_node', 'platform_node/sqlite_scope'] as const;
+export const nativeResidentPortableCoreBuildArgs = ['build', '--target', 'js', '--release',
+  ...coreSources.map(source => `src/${source}`)] as const;
 const ownerArgs = ['scripts/build-runtime-packages.mjs', ...names];
 
 function files(directory: string, excluded: ReadonlySet<string> = new Set()): string[] {
@@ -60,13 +62,13 @@ function selection(repository: string, env: NodeJS.ProcessEnv, jobs?: number) {
       .filter(path => /\.(?:mi|core)$/u.test(path)),
     ...files(join(repository, 'node_modules'), new Set(['@actql', '.cache']))];
   const packages = runtimePackageInputs(repository);
-  const sources = ['connectors_builtin_node', ...new Set(names.flatMap(name => packages[name].sources))];
+  const sources = [...coreSources, ...new Set(names.flatMap(name => packages[name].sources))];
   const artifacts = [...names.flatMap(name => packages[name].files).map(path => join(repository, path)),
     ...sources.map(path => join(repository, '_build/js/release/build', path, path.split('/').at(-1) + '.js'))];
   return {repository, source, moonHome, nodeVersion: process.version,
     environment: Object.fromEntries(Object.entries(env).filter(([key]) =>
       /^MOON_/u.test(key) || ['NODE_OPTIONS', 'NODE_PATH', 'CC', 'CXX'].includes(key)).sort()),
-    commands: [[join(moonHome, 'bin/moon'), [...coreArgs, ...buildJobs]],
+    commands: [[join(moonHome, 'bin/moon'), [...nativeResidentPortableCoreBuildArgs, ...buildJobs]],
       [process.execPath, [ownerArgs[0], ...ownerJobs, ...ownerArgs.slice(1)]]] as [string, string[]][],
     inputs: [...new Set(inputs)].sort(), artifacts: [...new Set(artifacts)].sort()};
 }

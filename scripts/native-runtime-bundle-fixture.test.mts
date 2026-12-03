@@ -50,7 +50,7 @@ function portablePreparationFixture(t: TestContext) {
   const env = {...process.env, MOON_HOME: join(root, '.tools')};
   const names = ['coordinator-core', 'run-host-core', 'transfer-core'] as const;
   const inputs = runtimePackageInputs(root);
-  const sources = ['connectors_builtin_node', ...new Set(names.flatMap(name => inputs[name].sources))];
+  const sources = ['connectors_builtin_node', 'platform_node/sqlite_scope', ...new Set(names.flatMap(name => inputs[name].sources))];
   const artifacts = [...names.flatMap(name => inputs[name].files),
     ...sources.map(path => '_build/js/release/build/' + path + '/' + path.split('/').at(-1) + '.js')];
   const calls: CommandReceipt[] = [];
@@ -69,7 +69,8 @@ test('Native portable preparation builds once and verifies original software bef
   const f = portablePreparationFixture(t);
   f.prepare(); f.verify(); f.prepare(); f.verify();
   assert.deepEqual(f.calls.map(({command, args}) => ({command, args})), [
-    {command: join(f.env.MOON_HOME, 'bin/moon'), args: ['build', '--target', 'js', '--release', 'src/connectors_builtin_node']},
+    {command: join(f.env.MOON_HOME, 'bin/moon'), args: ['build', '--target', 'js', '--release',
+      'src/connectors_builtin_node', 'src/platform_node/sqlite_scope']},
     {command: process.execPath, args: ['scripts/build-runtime-packages.mjs', ...f.names]},
   ]);
   for (const call of f.calls) {

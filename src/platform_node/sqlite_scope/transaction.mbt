@@ -76,11 +76,18 @@ fn TransactionOwner::abandon(
     sqlite_throw(primary)
     return
   }
+  let failure = if committing {
+    "CommitOutcomeUnknown"
+  } else {
+    "RollbackFailed"
+  }
+  let operation = if committing { "commit" } else { "body" }
+  let outcome = if !committing && inactive { "failed" } else { "unknown" }
   sqlite_throw(
     sqlite_failure(
-      self.prefix + (if committing { "CommitOutcomeUnknown" } else { "RollbackFailed" }),
-      if committing { "commit" } else { "body" },
-      if !committing && inactive { "failed" } else { "unknown" },
+      self.prefix + failure,
+      operation,
+      outcome,
       primary,
       rollback_cause,
       state.cause(),
