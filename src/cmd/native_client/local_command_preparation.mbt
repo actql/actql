@@ -338,9 +338,28 @@ fn LocalCommandPreparationOriginal::retain_primary(
 }
 
 ///|
-// Only the one physical constructor is attempted. Every partial domain/read/
-// Library is retained before the next call; a failure does not select a retry.
-fn LocalCommandPreparationOriginal::acquire(
+#borrow(original)
+extern "C" fn claim_local_command_platform(
+  original : LocalCommandPreparationOriginal,
+) -> Bool = "actql_native_client_claim_local_command"
+
+///|
+#borrow(original, runtime)
+extern "C" fn bind_local_command_platform_runtime(
+  original : LocalCommandPreparationOriginal,
+  runtime : @local_host.NativeLocalPackagedRuntime,
+) -> Bool = "actql_native_client_bind_local_command_runtime"
+
+///|
+#borrow(original)
+extern "C" fn return_local_command_platform(
+  original : LocalCommandPreparationOriginal,
+) -> Bool = "actql_native_client_return_local_command"
+
+///|
+// Prepare the selected Local connection before touching its physical children.
+// The original caller keeps this handle even if acquisition fails partway.
+fn LocalCommandPreparationOriginal::acquire_local(
   self : LocalCommandPreparationOriginal,
   root : String,
   source : String,
@@ -352,6 +371,9 @@ fn LocalCommandPreparationOriginal::acquire(
     self.closed ||
     self.primary is Some(_) ||
     source != self.profile.source {
+    return Err(CommandUnavailable)
+  }
+  if !claim_local_command_platform(self) {
     return Err(CommandUnavailable)
   }
   let result = match self.acquire_physical_read() {
@@ -608,6 +630,9 @@ fn LocalCommandPreparationOriginal::acquire_runtime(
       Err(Refused(issue)) => return Err(CommandRuntime(issue))
     }
     self.runtime = Some(runtime)
+    if !bind_local_command_platform_runtime(self, runtime) {
+      return Err(CommandUnavailable)
+    }
     let (sqlite_path, crypto_path) = command_preparation_value(
       runtime.library_paths().map_err(issue => CommandRuntime(issue)),
     )
@@ -1165,6 +1190,10 @@ fn LocalCommandPreparationOriginal::close_checked(
         host.try_close().map_err(issue => CommandHost(issue)),
       )
       self.host = None
+    }
+    if !return_local_command_platform(self) {
+      self.cleanup_stage = "command-platform-return"
+      return Err(CommandUnavailable)
     }
     self.closed = true
     Ok(())

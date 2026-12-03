@@ -11,20 +11,26 @@
  * whole-process allocation proof. Component integrity and original load custody
  * remain with the existing filesystem and component Owners. */
 struct actql_native_command_platform_load {
-  actql_native_command_platform_original *entry;
   actql_native_observed_component_member *member;
   void *module;
   bool attempted, observed, released;
+};
+
+/* The CLI lends this existing storage once. The Local preparation retains
+ * the nominal owner through acquisition, use and all physical returns. */
+struct actql_native_command_connection {
+  const void *local_owner;
+  const void *runtime;
+  char manifest[65];
+  bool retired;
+  actql_native_command_platform_load loads[ACTQL_NATIVE_COMMAND_MODEL_HTTP_COMPONENT];
 };
 
 struct actql_native_command_platform_original {
   pid_t process;
   pthread_t thread;
   const char *source;
-  const void *runtime;
-  char manifest[65];
-  bool closing;
-  actql_native_command_platform_load loads[ACTQL_NATIVE_COMMAND_MODEL_HTTP_COMPONENT];
+  struct actql_native_command_connection connection;
 };
 
 static _Atomic int actql_command_entry_state;
@@ -53,7 +59,42 @@ void actql_native_client_capture_command_entry(void) {
 actql_native_command_platform_original *
 actql_native_command_platform_current(void) {
   actql_native_command_platform_original *entry = &actql_command_entry;
-  return actql_command_entry_thread(entry) && !entry->closing ? entry : NULL;
+  return actql_command_entry_thread(entry) ? entry : NULL;
+}
+
+bool actql_native_client_claim_local_command(const void *owner) {
+  actql_native_command_platform_original *entry = actql_native_command_platform_current();
+  if (!entry || !owner) return false;
+  struct actql_native_command_connection *connection = &entry->connection;
+  if (connection->local_owner || connection->runtime || connection->retired) return false;
+  connection->local_owner = owner;
+  return true;
+}
+
+bool actql_native_client_bind_local_command_runtime(const void *owner, const void *runtime) {
+  actql_native_command_platform_original *entry = actql_native_command_platform_current();
+  if (!entry || !owner || !runtime) return false;
+  struct actql_native_command_connection *connection = &entry->connection;
+  if (connection->local_owner != owner || connection->runtime || connection->retired) return false;
+  connection->runtime = runtime;
+  return true;
+}
+
+/* Unselected preparations (including Remote HTTPS) never owned this loan.
+ * The original Local owner keeps it if any observed module remains pending. */
+bool actql_native_client_return_local_command(const void *owner) {
+  if (!owner) return false;
+  struct actql_native_command_connection *connection = &actql_command_entry.connection;
+  if (connection->local_owner != owner) return true;
+  if (!actql_command_entry_thread(&actql_command_entry)) return false;
+  for (size_t i = 0; i < ACTQL_NATIVE_COMMAND_MODEL_HTTP_COMPONENT; i++) {
+    const actql_native_command_platform_load *load = &connection->loads[i];
+    if (load->attempted && (!load->observed || !load->released)) return false;
+  }
+  connection->local_owner = NULL;
+  connection->runtime = NULL;
+  connection->retired = true;
+  return true;
 }
 
 /* Compatibility entrance for private diagnostics. Ordinary commands do not
@@ -91,8 +132,10 @@ actql_native_command_platform_load *actql_native_command_platform_begin_load(
   if (!entry || entry != actql_native_command_platform_current() || !member ||
       kind < ACTQL_NATIVE_COMMAND_SQLITE_COMPONENT ||
       kind > ACTQL_NATIVE_COMMAND_MODEL_HTTP_COMPONENT) return NULL;
-  actql_native_command_platform_load *load = &entry->loads[kind - 1];
-  if (load->attempted ||
+  struct actql_native_command_connection *connection = &entry->connection;
+  actql_native_command_platform_load *load = &connection->loads[kind - 1];
+  if (connection->retired || (connection->local_owner && !connection->runtime) ||
+      load->attempted ||
       actql_native_observed_component_member_kind(member) != kind ||
       !actql_native_observed_component_member_current(member)) return NULL;
   const void *runtime = actql_native_observed_component_member_runtime(member);
@@ -105,32 +148,30 @@ actql_native_command_platform_load *actql_native_command_platform_begin_load(
       strcmp(source, entry->source) != 0 || !actql_command_hex(hash, 64) ||
       !actql_command_hex(manifest, 64) || !path || path[0] != '/' ||
       strnlen(path, 4097) > 4096 ||
-      (entry->runtime && (entry->runtime != runtime ||
-                         strcmp(entry->manifest, manifest) != 0))) return NULL;
-  if (!entry->runtime) {
-    entry->runtime = runtime;
-    memcpy(entry->manifest, manifest, sizeof(entry->manifest));
+      (connection->runtime && connection->runtime != runtime) ||
+      (connection->manifest[0] && strcmp(connection->manifest, manifest) != 0)) return NULL;
+  if (!connection->runtime) connection->runtime = runtime;
+  if (!connection->manifest[0]) {
+    memcpy(connection->manifest, manifest, sizeof(connection->manifest));
   }
   moonbit_incref(member);
-  load->entry = entry;
   load->member = member;
   load->attempted = true;
   return load;
 }
 
 static bool actql_command_original_load(actql_native_command_platform_load *load) {
+  struct actql_native_command_connection *connection = &actql_command_entry.connection;
   /* Compare addresses before dereferencing a caller-provided pointer. */
-  return (load == &actql_command_entry.loads[0] ||
-          load == &actql_command_entry.loads[1] ||
-          load == &actql_command_entry.loads[2]) &&
+  return (load == &connection->loads[0] || load == &connection->loads[1] ||
+          load == &connection->loads[2]) &&
     actql_command_entry_thread(&actql_command_entry) &&
-    load->entry == &actql_command_entry && load->attempted;
+    !connection->retired && load->attempted;
 }
 
 int actql_native_command_platform_load_current(
     actql_native_command_platform_load *load) {
   return actql_command_original_load(load) && !load->released && load->member &&
-    actql_native_command_platform_current() == load->entry &&
     actql_native_observed_component_member_current(load->member);
 }
 

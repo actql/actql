@@ -366,7 +366,7 @@ fn prepare_native_command_invocation(
   )
   command_preparation_invocation.val = Some(original)
   command_preparation_result(
-    original.acquire(root, source, platform, manifest),
+    original.acquire_local(root, source, platform, manifest),
     stage=Some("acquire"),
   )
   command_preparation_result(original.enter(), stage=Some("enter"))
