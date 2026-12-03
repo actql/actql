@@ -616,6 +616,8 @@ pub fn completed_relation_export_field_names(CompletedRelationExportReceipt) -> 
 
 pub fn completed_relation_export_field_names_view(CompletedRelationExportReceipt) -> ArrayView[String]
 
+pub fn completed_relation_export_fixed_measurement(CompletedRelationExportReceipt) -> CompletedRelationExportFixedMeasurement
+
 pub fn completed_relation_export_has_output_identity(CompletedRelationExportReceipt, CompletedOutput) -> Bool
 
 pub fn completed_relation_export_identity(CompletedRelationExportReceipt) -> LogicalRelationIdentity
@@ -2163,6 +2165,19 @@ type CompletedOutputExportReceipt
 type CompletedOutputImport
 
 type CompletedOutputOccurrence
+
+pub(all) struct CompletedRelationExportFixedMeasurement {
+  row_count : Int32
+  admission_nodes : Int32
+  admission_text_bytes : Int32
+  admission_work : Int32
+  column_rows : FixedArray[Int32]
+  column_bytes : FixedArray[Int32]
+  column_nodes : FixedArray[Int32]
+  column_max_value_bytes : FixedArray[Int32]
+  column_null_rows : FixedArray[Int32]
+  column_admitted_depths : FixedArray[Int32]
+}
 
 pub(all) struct CompletedRelationExportMeasurement {
   row_count : Int32

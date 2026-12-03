@@ -3719,8 +3719,8 @@ pub fn strategy_host_output_export_rows(
 #export_name("strategyHostOutputExportMeasurement")
 pub fn strategy_host_output_export_measurement(
   value : StrategyHostOutputExport,
-) -> @execution.CompletedRelationExportMeasurement raise NodeHostFailure {
-  strategy_publication_output_result(value.core.measurement())
+) -> @execution.CompletedRelationExportFixedMeasurement raise NodeHostFailure {
+  strategy_publication_output_result(value.core.fixed_measurement())
 }
 
 ///|

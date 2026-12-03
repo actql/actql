@@ -468,7 +468,7 @@ pub fn strategy_host_output_export_issue_result_evidence__js(StrategyHostOutputE
 
 pub fn strategy_host_output_export_logical_relation_cid(StrategyHostOutputExport) -> String raise NodeHostFailure
 
-pub fn strategy_host_output_export_measurement(StrategyHostOutputExport) -> @execution_relation.CompletedRelationExportMeasurement raise NodeHostFailure
+pub fn strategy_host_output_export_measurement(StrategyHostOutputExport) -> @execution_relation.CompletedRelationExportFixedMeasurement raise NodeHostFailure
 
 pub fn strategy_host_output_export_next(StrategyHostOutputExport) -> String? raise NodeHostFailure
 

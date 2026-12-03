@@ -3720,8 +3720,8 @@ pub fn strategy_host_output_export_rows(
 #export_name("strategyHostOutputExportMeasurement")
 pub fn strategy_host_output_export_measurement(
   value : StrategyHostOutputExport,
-) -> @execution.CompletedRelationExportMeasurement raise NodeHostFailure {
-  strategy_publication_output_result(value.core.measurement())
+) -> @execution.CompletedRelationExportFixedMeasurement raise NodeHostFailure {
+  strategy_publication_output_result(value.core.fixed_measurement())
 }
 
 ///|
@@ -13328,8 +13328,8 @@ pub fn reference_compute_managed_capacity(
 #export_name("strategyModule_reference_compute_ManagedStart")
 pub fn reference_compute_managed_start(
   setup : @binding20.NumericManagedDispatchConfiguration[Int32],
-) -> @binding20.NumericManagedDispatchOperations[Int32] raise NodeHostFailure {
-  match @binding20.start_numeric_managed_dispatch_node(setup) {
+) -> @binding20.NumericManagedJsDispatchOperations[Int32] raise NodeHostFailure {
+  match @binding20.start_numeric_managed_dispatch_js(setup) {
     Ok(value) => value
     Err(issue) => raise ReferenceComputeManagedStart(issue)
   }

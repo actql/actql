@@ -435,7 +435,7 @@ pub fn async_strategy_host_output_export_issue_result_evidence__js(AsyncStrategy
 
 pub fn async_strategy_host_output_export_logical_relation_cid(AsyncStrategyHostOutputExport) -> String raise AsyncHostFailure
 
-pub fn async_strategy_host_output_export_measurement(AsyncStrategyHostOutputExport) -> @execution_relation.CompletedRelationExportMeasurement raise AsyncHostFailure
+pub fn async_strategy_host_output_export_measurement(AsyncStrategyHostOutputExport) -> @execution_relation.CompletedRelationExportFixedMeasurement raise AsyncHostFailure
 
 pub fn async_strategy_host_output_export_next(AsyncStrategyHostOutputExport) -> String? raise AsyncHostFailure
 
@@ -1787,7 +1787,7 @@ pub fn reference_compute_managed_dispatch(@connectors_workers_async.ConfiguredCo
 
 pub fn reference_compute_managed_duration(@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]) -> Int64?
 
-pub fn reference_compute_managed_start(@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]) -> @actql/actql/connectors/reference_compute/driver.NumericManagedDispatchOperations[Int32] raise AsyncHostFailure
+pub fn reference_compute_managed_start(@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]) -> @actql/actql/connectors/reference_compute/driver.NumericManagedJsDispatchOperations[Int32] raise AsyncHostFailure
 
 pub fn reference_compute_registration(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @connector_sdk.CapabilityRegistration
 
@@ -2189,7 +2189,7 @@ pub fn strategy_host_output_export_issue_result_evidence__js(StrategyHostOutputE
 
 pub fn strategy_host_output_export_logical_relation_cid(StrategyHostOutputExport) -> String raise NodeHostFailure
 
-pub fn strategy_host_output_export_measurement(StrategyHostOutputExport) -> @execution_relation.CompletedRelationExportMeasurement raise NodeHostFailure
+pub fn strategy_host_output_export_measurement(StrategyHostOutputExport) -> @execution_relation.CompletedRelationExportFixedMeasurement raise NodeHostFailure
 
 pub fn strategy_host_output_export_next(StrategyHostOutputExport) -> String? raise NodeHostFailure
 

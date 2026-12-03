@@ -3719,8 +3719,8 @@ pub fn strategy_host_output_export_rows(
 #export_name("strategyHostOutputExportMeasurement")
 pub fn strategy_host_output_export_measurement(
   value : StrategyHostOutputExport,
-) -> @execution.CompletedRelationExportMeasurement raise NodeHostFailure {
-  strategy_publication_output_result(value.core.measurement())
+) -> @execution.CompletedRelationExportFixedMeasurement raise NodeHostFailure {
+  strategy_publication_output_result(value.core.fixed_measurement())
 }
 
 ///|
@@ -16695,8 +16695,8 @@ pub fn async_strategy_host_output_export_rows(
 #export_name("asyncStrategyHostOutputExportMeasurement")
 pub fn async_strategy_host_output_export_measurement(
   value : AsyncStrategyHostOutputExport,
-) -> @execution.CompletedRelationExportMeasurement raise AsyncHostFailure {
-  async_strategy_publication_output_result(value.core.measurement())
+) -> @execution.CompletedRelationExportFixedMeasurement raise AsyncHostFailure {
+  async_strategy_publication_output_result(value.core.fixed_measurement())
 }
 
 ///|
@@ -25953,8 +25953,8 @@ pub fn reference_compute_managed_capacity(
 #export_name("asyncStrategyModule_reference_compute_ManagedStart")
 pub fn reference_compute_managed_start(
   setup : @numeric_driver.NumericManagedDispatchConfiguration[Int32],
-) -> @numeric_driver.NumericManagedDispatchOperations[Int32] raise AsyncHostFailure {
-  match @numeric_driver.start_numeric_managed_dispatch_node(setup) {
+) -> @numeric_driver.NumericManagedJsDispatchOperations[Int32] raise AsyncHostFailure {
+  match @numeric_driver.start_numeric_managed_dispatch_js(setup) {
     Ok(value) => value
     Err(issue) => raise ReferenceComputeManagedStart(issue)
   }
