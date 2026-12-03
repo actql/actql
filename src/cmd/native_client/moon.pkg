@@ -83,5 +83,4 @@ options(
     "local_journal_transport_probe.c",
     "initial_crypto_backing_stub.c",
   ],
-  link: { "native": { "cc-flags": "-O2" } },
 )

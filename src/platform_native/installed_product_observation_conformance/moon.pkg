@@ -10,7 +10,3 @@ import {
   "actql/actql/physical_resources" @resources,
   "moonbitlang/core/env",
 }
-
-options(
-  link: { "native": { "cc-flags": "-O0" } },
-)
