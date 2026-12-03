@@ -110,6 +110,8 @@ pub fn[T] prepare_local_managed_dispatch(LocalDispatchModule, Array[@execution_r
 
 pub fn[T] prepare_local_managed_dispatch_with_outputs(LocalDispatchModule, ArrayView[LocalManagedAvailableOutput[T]], @execution_relation.ManagedObligations, Int64) -> Result[LocalManagedDispatchConfiguration[T]?, LocalDispatchIssue]
 
+pub fn project_local_dispatch_js(LocalDispatchOperations) -> LocalDispatchJsOperations
+
 pub fn[C, E] start_local_dispatch(LocalDispatchModule, @physical_host_dispatch.DispatchHost[C, E], @physical_host_dispatch.PreparedTaskDispatch) -> Result[LocalDispatchOperations, LocalDispatchIssue]
 
 pub fn[T] start_local_managed_dispatch(LocalManagedDispatchConfiguration[T], retained_relation? : Bool, canonical_managed_rows? : Bool, on_relation_commit? : ((@execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput?) -> Unit)?) -> Result[LocalManagedDispatchOperations[T], LocalDispatchIssue]
@@ -147,6 +149,23 @@ pub(all) enum LocalDispatchIssue {
   ControlWorkLimit(Int32)
   LogicalWorkLimit(Int32, Int64, LocalWorkPolicy)
   ExecutionCapacityRefusal(@physical_resources.LedgerIssue, Int64, Int64, Int64)
+}
+
+pub struct LocalDispatchJsOperations {
+  input_at : (Int32) -> LocalInputTransfer?
+  output : LocalOutputTransfer?
+  execute : () -> Result[Unit, LocalDispatchIssue]
+  advance : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
+  request_cancel : () -> Bool
+  execution_stopped : () -> Bool
+  guard_usage : () -> FixedArray[Int32]
+  provider_work : () -> Int64?
+  cumulative_provider_work : () -> Result[Int64, @local.ManagedProviderWorkIssue]
+  publication_output : () -> @execution_relation.CompletedOutput?
+  settle : () -> Result[Unit, LocalDispatchIssue]
+  complete : () -> Result[Unit, LocalDispatchIssue]
+  close : () -> Unit
+  cleanup_refresh : () -> Bool
 }
 
 type LocalDispatchModule

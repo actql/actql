@@ -54,7 +54,7 @@ pub fn execution_authorization_prepare__js(AuthorizationEvaluation, String, Stri
 
 pub fn execution_authorization_request_json(AuthorizationRequest) -> String
 
-pub fn local_dispatch(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @driver.LocalDispatchOperations raise NodeHostFailure
+pub fn local_dispatch(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @driver.LocalDispatchJsOperations raise NodeHostFailure
 
 pub fn local_managed_capacity(@driver.LocalManagedDispatchConfiguration[Int32]) -> (Int64, Int64)?
 

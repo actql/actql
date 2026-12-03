@@ -1747,7 +1747,7 @@ pub fn foreign_dispatch() -> Array[Bool] raise
 
 pub fn foreign_dispatch__js() -> FixedArray[Bool] raise
 
-pub fn local_dispatch(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/local/driver.LocalDispatchOperations raise NodeHostFailure
+pub fn local_dispatch(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/local/driver.LocalDispatchJsOperations raise NodeHostFailure
 
 pub fn local_managed_capacity(@actql/actql/connectors/local/driver.LocalManagedDispatchConfiguration[Int32]) -> (Int64, Int64)?
 

@@ -12888,7 +12888,7 @@ pub fn local_registration(
 pub fn local_dispatch(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   task : @host_driver.PreparedTaskDispatch,
-) -> @binding15.LocalDispatchOperations raise NodeHostFailure {
+) -> @binding15.LocalDispatchJsOperations raise NodeHostFailure {
   match
     @builtin.dispatch_local(
       @builtin.configured_host_modules(setup),
@@ -12897,7 +12897,7 @@ pub fn local_dispatch(
       ),
       task,
     ) {
-    Ok(value) => value
+    Ok(value) => @binding15.project_local_dispatch_js(value)
     Err(MissingImplementation) => raise InvalidCommand
     Err(Implementation(issue)) => raise Execution(issue)
   }
