@@ -1,5 +1,5 @@
 #include "runtime_initialization_shim.h"
-#include <pthread.h>
+#include <stdbool.h>
 #include <stdatomic.h>
 #include <unistd.h>
 #if defined(ACTQL_PYTHON_INITIAL_OPERATIONAL_ENTRY)
@@ -11,13 +11,13 @@
 extern int actql_original_control_initialize(int argc, char **argv);
 
 struct actql_control_runtime_origin {
+    /* The process keeps ownership even after the entry thread exits. */
     pid_t process;
-    pthread_t thread;
 };
 static struct actql_control_runtime_origin origin;
-/* 0 untouched, 1 initializing/unconfirmed, 2 returned successfully, 3 failed.
- * No phase represents physical retirement and no transition returns to zero. */
+/* 0 untouched, 1 initializing/unconfirmed, 2 successful, 3 failed. */
 static _Atomic int phase;
+static _Thread_local bool runtime_entry_thread;
 
 int actql_control_runtime_initialize_into(actql_control_runtime_origin **slot) {
     if (slot == NULL || *slot != NULL) return ACTQL_CONTROL_INVALID_SLOT;
@@ -36,10 +36,10 @@ int actql_control_runtime_initialize_into(actql_control_runtime_origin **slot) {
             memory_order_acq_rel, memory_order_acquire))
         return ACTQL_CONTROL_UNAVAILABLE;
     origin.process = getpid();
-    origin.thread = pthread_self();
+    runtime_entry_thread = true;
     *slot = &origin;
-    char name[] = "actql-private-compiler-control";
-    char *arguments[] = {name, NULL};
+    static char name[] = "actql-private-compiler-control"; /* MoonBit retains argv. */
+    static char *arguments[] = {name, NULL};
     int result = actql_original_control_initialize(1, arguments);
     int ready = result == 0 && actql_control_runtime_roots_state() == 1;
     atomic_store_explicit(&phase, ready ? 2 : 3, memory_order_release);
@@ -51,7 +51,7 @@ int actql_control_runtime_current(actql_control_runtime_origin *original) {
     if (original != &origin ||
         atomic_load_explicit(&phase, memory_order_acquire) != 2)
         return ACTQL_CONTROL_UNAVAILABLE;
-    if (origin.process != getpid() || !pthread_equal(origin.thread, pthread_self()))
+    if (origin.process != getpid() || !runtime_entry_thread)
         return ACTQL_CONTROL_UNAVAILABLE;
 #if defined(ACTQL_PYTHON_INITIAL_OPERATIONAL_ENTRY)
     if (!actql_native_python_initial_managed_current())

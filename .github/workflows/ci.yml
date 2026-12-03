@@ -618,21 +618,17 @@ jobs:
             fi
             # Reopen remains within a run; the full run below starts fresh.
             ACTQL_TEST_NATIVE_CORE_PARTITION= node scripts/test-native-core.mjs --deny-warn -p platform_native/trusted_clock
-            # Ordinary partitions run the debug profile: the compiler emits
-            # native object files directly, so no generated C is compiled.
-            # The Source and scoped profiles and the unpartitioned local run
-            # keep optimized generated C.
+            # Darwin keeps optimized generated C. Its selection includes the
+            # Native client executable, whose link.native.cc-flags makes the
+            # whole invocation use generated C, and unoptimized generated C for
+            # that package is several hundred megabytes. The Linux common
+            # cohort runs the debug profile with direct object output.
             # Physical test execution stays serial under the original fixture roots.
             # Every invocation keeps its original Source/toolchain and fresh
             # scratch/peer processes. Source follows ordinary work sequentially,
             # without another delayed macOS runner acquisition or cache trust.
             run_core_profile() {
-              case "${ACTQL_TEST_NATIVE_CORE_PARTITION:-}" in
-                ''|source|scoped)
-                  node scripts/test-native-core.mjs --deny-warn --release --strip -j 2 --no-parallelize --verbose ;;
-                *)
-                  node scripts/test-native-core.mjs --deny-warn -j 2 --no-parallelize --verbose ;;
-              esac
+              node scripts/test-native-core.mjs --deny-warn --release --strip -j 2 --no-parallelize --verbose
             }
             # The supported local runner clears both authenticated plan inputs
             # and keeps one complete, unpartitioned original Core invocation.

@@ -1,0 +1,573 @@
+# MoonBit 1.0.0-rc1+3c0520448 Native POSIX embed mode
+# thread_pool: init mask custody, worker spawn, cancel, notify and write;
+# signal: set/start/terminate cancellation; io_unix: async_write/async_sendto;
+# event_bus: spawn/terminate waiter; tty: check_resize_wait;
+# fd_util: explicit private pipe create/retire; embed_posix: per-OS SIGPIPE and pthread helpers.
+# MOONBIT_EMBED_POSIX selects host-owned signals and physical completion.
+# The default CLI retains its original signal dispositions and interruption.
+--- /dev/null
++++ b/lib/runtime/embed_posix.h
+@@ -0,0 +1,98 @@
++#ifndef MOONBIT_EMBED_POSIX_H
++#define MOONBIT_EMBED_POSIX_H
++
++#include <errno.h>
++#include <fcntl.h>
++#include <pthread.h>
++#include <signal.h>
++#include <stdlib.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <time.h>
++#include <unistd.h>
++
++/* Call only while the writer has a fresh, exclusively held file description.
++   F_SETNOSIGPIPE affects aliases, so never apply it from a write or FD import. */
++static inline int moonbit_embed_new_pipe(int fds[2]) {
++  if (pipe(fds) < 0) return -1;
++#ifdef __APPLE__
++  if (fcntl(fds[1], F_SETNOSIGPIPE, 1) < 0) {
++    int err = errno;
++    close(fds[0]);
++    close(fds[1]);
++    errno = err;
++    return -1;
++  }
++#endif
++  return 0;
++}
++
++static inline ssize_t moonbit_embed_private_pipe_write(int fd, const void *bytes, size_t size) {
++#ifdef __APPLE__
++  // The exclusively held pipe was marked before its first use.
++  return write(fd, bytes, size);
++#else
++  // Keep a pre-existing pending SIGPIPE intact and drain only a newly
++  // pending EPIPE signal before restoring the exact caller mask.
++  sigset_t one, previous, pending;
++  sigemptyset(&one);
++  sigaddset(&one, SIGPIPE);
++  int err = pthread_sigmask(SIG_BLOCK, &one, &previous);
++  if (err) { errno = err; return -1; }
++  if (sigpending(&pending) < 0) {
++    err = errno;
++    if (pthread_sigmask(SIG_SETMASK, &previous, NULL)) abort();
++    errno = err;
++    return -1;
++  }
++  int already_pending = sigismember(&pending, SIGPIPE);
++  ssize_t result = write(fd, bytes, size);
++  err = errno;
++  if (result < 0 && err == EPIPE && !already_pending &&
++      sigpending(&pending) == 0 && sigismember(&pending, SIGPIPE) == 1) {
++    struct timespec immediate = {0, 0};
++    while (sigtimedwait(&one, NULL, &immediate) < 0 && errno == EINTR) {}
++  }
++  if (pthread_sigmask(SIG_SETMASK, &previous, NULL)) abort();
++  errno = err;
++  return result;
++#endif
++}
++
++/*
++ * Only endpoints from the private constructor, owned by this submitting
++ * thread and never exported or duplicated, can take the protected pipe path.
++ * The owner retires the endpoint after its last job finishes, before close.
++ */
++int moonbit_rt_embed_private_pipe(int fds[2]);
++int moonbit_rt_embed_retire_pipe_writer(int fd);
++int moonbit_embed_private_writer(int fd);
++
++/* MSG_NOSIGNAL is per operation, including on imported socket descriptors. */
++static inline ssize_t moonbit_embed_write(
++  int fd, const void *bytes, size_t size, int private_writer
++) {
++  ssize_t result = send(fd, bytes, size, MSG_NOSIGNAL);
++  if (result >= 0 || errno != ENOTSOCK) return result;
++  if (private_writer) return moonbit_embed_private_pipe_write(fd, bytes, size);
++  return write(fd, bytes, size);
++}
++
++typedef int (*moonbit_embed_create_fn)(pthread_t *, const pthread_attr_t *,
++                                      void *(*)(void *), void *);
++
++/* Workers inherit the host's mask plus the runtime's asynchronous coordination
++   signals. In particular, do not block synchronous fault signals. */
++static inline int moonbit_embed_create_thread(
++  moonbit_embed_create_fn create, pthread_t *thread, const pthread_attr_t *attr,
++  void *(*start)(void *), void *arg, const sigset_t *block
++) {
++  sigset_t previous;
++  int err = pthread_sigmask(SIG_BLOCK, block, &previous);
++  if (err) return err;
++  err = create(thread, attr, start, arg);
++  if (pthread_sigmask(SIG_SETMASK, &previous, NULL)) abort();
++  return err;
++}
++
++#endif
+--- a/lib/runtime/event_bus.c
++++ b/lib/runtime/event_bus.c
+@@ -58,6 +58,9 @@
+ #include <unistd.h>
+ #include <fcntl.h>
+ #include <pthread.h>
++#ifdef MOONBIT_EMBED_POSIX
++#include "embed_posix.h"
++#endif
+ #include <signal.h>
+ #include <errno.h>
+ #include <poll.h>
+@@ -218,7 +221,11 @@
+   waiter->wakeup_callback = wakeup_callback;
+ 
+ #ifndef _WIN32
++#ifdef MOONBIT_EMBED_POSIX
++  if (moonbit_embed_new_pipe(waiter->cancel_pipe) < 0)
++#else
+   if (pipe(waiter->cancel_pipe) < 0)
++#endif
+     goto error;
+ 
+   for (int i = 0; i < 2; ++i) {
+@@ -254,6 +261,21 @@
+   pthread_attr_setstacksize(&attr, 512);
+ #endif
+ 
++#ifdef MOONBIT_EMBED_POSIX
++  sigset_t coordination;
++  sigemptyset(&coordination);
++  sigaddset(&coordination, SIGCHLD);
++  int err = moonbit_embed_create_thread(
++    pthread_create, &waiter->thread_id, &attr, &waiter_loop, waiter, &coordination
++  );
++  pthread_attr_destroy(&attr);
++  if (err) {
++    mutex_destroy(&waiter->lock);
++    cond_destroy(&waiter->waker);
++    errno = err;
++    goto error_with_pipe;
++  }
++#else
+   sigset_t curr_sigmask, waiter_sigmask;
+   sigfillset(&waiter_sigmask);
+   pthread_sigmask(SIG_SETMASK, &waiter_sigmask, &curr_sigmask);
+@@ -263,6 +285,7 @@
+   pthread_sigmask(SIG_SETMASK, &curr_sigmask, 0);
+   pthread_attr_destroy(&attr);
+ 
++#endif
+ #endif
+ 
+   return waiter;
+@@ -296,7 +319,11 @@
+     PostQueuedCompletionStatus(waiter->event_bus, 0, 0, 0);
+ #else
+     int32_t data = 0;
++#ifdef MOONBIT_EMBED_POSIX
++    while (moonbit_embed_private_pipe_write(waiter->cancel_pipe[1], &data, sizeof(data)) < 0)
++#else
+     while (write(waiter->cancel_pipe[1], &data, sizeof(data)) < 0)
++#endif
+       if (errno != EINTR)
+         // unrecoverable error
+         moonbit_panic();
+--- a/lib/runtime/fd_util.c
++++ b/lib/runtime/fd_util.c
+@@ -27,6 +27,9 @@
+ #include <unistd.h>
+ #include <fcntl.h>
+ #include <sys/stat.h>
++#ifdef MOONBIT_EMBED_POSIX
++#include "embed_posix.h"
++#endif
+ 
+ #endif
+ 
+@@ -140,6 +143,46 @@
+ 
+ #else
+ 
++#ifdef MOONBIT_EMBED_POSIX
++enum { PrivateWriterCap = 16 };
++static _Thread_local int private_writers[PrivateWriterCap];
++static _Thread_local int nprivate_writers;
++
++int moonbit_embed_private_writer(int fd) {
++  for (int i = 0; i < nprivate_writers; ++i)
++    if (private_writers[i] == fd) return 1;
++  return 0;
++}
++
++MOONBIT_EXPORT
++int moonbit_rt_embed_private_pipe(int fds[2]) {
++  if (nprivate_writers == PrivateWriterCap) {
++    errno = EMFILE;
++    return -1;
++  }
++  if (moonbit_embed_new_pipe(fds) < 0) return -1;
++  if (moonbit_rt_set_cloexec(fds[0]) < 0 || moonbit_rt_set_cloexec(fds[1]) < 0) {
++    int err = errno;
++    close(fds[0]);
++    close(fds[1]);
++    errno = err;
++    return -1;
++  }
++  private_writers[nprivate_writers++] = fds[1];
++  return 0;
++}
++
++MOONBIT_EXPORT
++int moonbit_rt_embed_retire_pipe_writer(int fd) {
++  for (int i = 0; i < nprivate_writers; ++i) {
++    if (private_writers[i] != fd) continue;
++    private_writers[i] = private_writers[--nprivate_writers];
++    return 1;
++  }
++  return 0;
++}
++#endif
++
+ MOONBIT_EXPORT
+ int moonbit_rt_pipe(int *fds) {
+   if (pipe(fds) < 0)
+--- a/lib/runtime/io_unix.c
++++ b/lib/runtime/io_unix.c
+@@ -20,6 +20,9 @@
+ #include <netinet/in.h>
+ #include <unistd.h>
+ #include <sys/stat.h>
++#ifdef MOONBIT_EMBED_POSIX
++#include "embed_posix.h"
++#endif
+ 
+ MOONBIT_EXPORT
+ int moonbit_rt_async_read(int fd, char *buf, int offset, int len) {
+@@ -28,7 +31,11 @@
+ 
+ MOONBIT_EXPORT
+ int moonbit_rt_async_write(int fd, char *buf, int offset, int len) {
++#ifdef MOONBIT_EMBED_POSIX
++  return moonbit_embed_write(fd, buf + offset, len, moonbit_embed_private_writer(fd));
++#else
+   return write(fd, buf + offset, len);
++#endif
+ }
+ 
+ MOONBIT_EXPORT
+@@ -82,7 +89,11 @@
+     ? sizeof(struct sockaddr_in)
+     : sizeof(struct sockaddr_in6);
+   
++#ifdef MOONBIT_EMBED_POSIX
++  return sendto(sock, buf + offset, len, MSG_NOSIGNAL, addr, addr_len);
++#else
+   return sendto(sock, buf + offset, len, 0, addr, addr_len);
++#endif
+ }
+ 
+ #endif // #ifndef _WIN32
+--- a/lib/runtime/signal.c
++++ b/lib/runtime/signal.c
+@@ -112,6 +112,7 @@
+   }
+ }
+ 
++#ifndef MOONBIT_EMBED_POSIX
+ static
+ struct {
+   int32_t initialized;
+@@ -211,6 +212,8 @@
+   return 0;
+ }
+ 
++#endif // !MOONBIT_EMBED_POSIX
++
+ MOONBIT_EXPORT
+ void moonbit_rt_set_global_cancellation_signals(
+   int32_t *all_signals,
+@@ -218,6 +221,13 @@
+   int32_t *signals,
+   int32_t signals_length
+ ) {
++#ifdef MOONBIT_EMBED_POSIX
++  // The embedding host remains responsible for process-level signals.
++  (void)all_signals;
++  (void)all_signals_length;
++  (void)signals;
++  (void)signals_length;
++#else
+   if (!signal_config.initialized) {
+     signal_config.initialized = 1;
+     signal_config.cancelled = 0;
+@@ -250,10 +260,12 @@
+     // wake the `sigwait` thread for config update
+     pthread_kill(signal_config.handler, SIGUSR2);
+   }
++#endif
+ }
+ 
+ MOONBIT_EXPORT
+ void moonbit_rt_start_signal_handler() {
++#ifndef MOONBIT_EMBED_POSIX
+   if (!signal_config.initialized || signal_config.started) {
+     // should be initialized by `set_global_cancellation_signals` before calling this
+     moonbit_panic();
+@@ -277,10 +289,12 @@
+   pthread_sigmask(SIG_SETMASK, &prev_mask, 0);
+ 
+   pthread_attr_destroy(&attr);
++#endif
+ }
+ 
+ MOONBIT_EXPORT
+ void moonbit_rt_terminate_signal_handler() {
++#ifndef MOONBIT_EMBED_POSIX
+   if (!signal_config.started)
+     return;
+ 
+@@ -299,6 +313,7 @@
+   pthread_mutex_destroy(&signal_config.lock);
+   signal_config.initialized = 0;
+   signal_config.started = 0;
++#endif
+ }
+ 
+ MOONBIT_EXPORT
+--- a/lib/runtime/thread_pool.c
++++ b/lib/runtime/thread_pool.c
+@@ -54,6 +54,10 @@
+ #include <netdb.h>
+ #include <sys/wait.h>
+ #include <poll.h>
++#ifdef MOONBIT_EMBED_POSIX
++#include "embed_posix.h"
++_Noreturn void moonbit_panic(void);
++#endif
+ 
+ #ifdef __linux__
+ 
+@@ -255,7 +259,11 @@
+   PostQueuedCompletionStatus(pool.notify_send, data, (ULONG_PTR)pool.notify_recv, 0);
+ #else
+   do {
++#ifdef MOONBIT_EMBED_POSIX
++    if (moonbit_embed_private_pipe_write(pool.notify_send, &data, sizeof(data)) > 0)
++#else
+     if (write(pool.notify_send, &data, sizeof(data)) > 0)
++#endif
+       break;
+   } while (errno == EINTR);
+ #endif
+@@ -281,7 +289,7 @@
+   pthread_cond_init(&(self->cond), 0);
+ #endif
+ 
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(MOONBIT_EMBED_POSIX)
+   sigset_t cancellation_signal;
+   sigemptyset(&cancellation_signal);
+   sigaddset(&cancellation_signal, SIGUSR2);
+@@ -391,6 +399,14 @@
+ 
+ MOONBIT_EXPORT
+ int32_t moonbit_rt_cancel_worker(struct worker *worker) {
++#if defined(MOONBIT_EMBED_POSIX) && !defined(_WIN32)
++  // Never overwrite a concurrently published Waiting state. Existing Moon
++  // preissue/queue cancellation is unchanged; issued jobs retain their
++  // status and resource owners until the real worker completion.
++  int32_t running = Running;
++  (void)atomic_compare_exchange_strong(&worker->state, &running, Cancelling);
++  return CANCELLATION_STATUS_NEED_WAIT;
++#else
+   // Older Apple Clang rejects an atomic value directly in a switch condition.
+   int32_t state = worker->state;
+   switch (state) {
+@@ -424,6 +440,7 @@
+   return CANCELLATION_STATUS_NEED_WAIT;
+ 
+ #endif
++#endif // !MOONBIT_EMBED_POSIX
+ }
+ 
+ MOONBIT_EXPORT
+@@ -459,6 +476,7 @@
+ }
+ 
+ #ifndef _WIN32
++#ifndef MOONBIT_EMBED_POSIX
+ static
+ void cancellation_signal_handler(int signum) {
+   // `pthread_getspecific` is NOT async-signal-safe according to POSIX, however:
+@@ -492,6 +510,7 @@
+     (void)!write(pool.notify_send, &data, sizeof(data));
+   }
+ }
++#endif // !MOONBIT_EMBED_POSIX
+ 
+ int moonbit_rt_event_bus_register(int event_bus, int fd, int32_t read_only);
+ #endif
+@@ -512,6 +531,10 @@
+   sigaddset(&signals_to_block, SIGUSR1);
+ #endif
+ 
++#ifdef MOONBIT_EMBED_POSIX
++  int mask_error = pthread_sigmask(SIG_BLOCK, &signals_to_block, &pool.old_sigmask);
++  if (mask_error) { errno = mask_error; return -1; }
++#else
+   pthread_sigmask(SIG_BLOCK, &signals_to_block, &pool.old_sigmask);
+ 
+   signal(SIGPIPE, SIG_IGN);
+@@ -525,6 +548,7 @@
+   sigemptyset(&act.sa_mask);
+   act.sa_flags = 0;
+   sigaction(SIGUSR2, &act, NULL);
++#endif // !MOONBIT_EMBED_POSIX
+ #endif
+ 
+ #ifdef _WIN32
+@@ -540,8 +564,18 @@
+ #else
+ 
+   int notify_pipe[2];
+-  if (pipe(notify_pipe) < 0)
++#ifdef MOONBIT_EMBED_POSIX
++  if (moonbit_embed_new_pipe(notify_pipe) < 0) {
++#else
++  if (pipe(notify_pipe) < 0) {
++#endif
++#ifdef MOONBIT_EMBED_POSIX
++    int err = errno;
++    pthread_sigmask(SIG_SETMASK, &pool.old_sigmask, NULL);
++    errno = err;
++#endif
+     return -1;
++  }
+ 
+   for (int i = 0; i < 2; ++i) {
+     int fd = notify_pipe[i];
+@@ -565,7 +599,12 @@
+ #ifdef _WIN32
+   pool.current_worker = TlsAlloc();
+ #else
++#ifdef MOONBIT_EMBED_POSIX
++  int key_error = pthread_key_create(&pool.current_worker, NULL);
++  if (key_error) { errno = key_error; goto cleanup_with_pipe; }
++#else
+   pthread_key_create(&pool.current_worker, 0);
++#endif
+ #endif
+ 
+   pool.initialized = 1;
+@@ -573,8 +612,18 @@
+ 
+ #ifndef _WIN32
+ cleanup_with_pipe:
++#ifdef MOONBIT_EMBED_POSIX
++  {
++    int err = errno;
++    close(notify_pipe[0]);
++    close(notify_pipe[1]);
++    pthread_sigmask(SIG_SETMASK, &pool.old_sigmask, NULL);
++    errno = err;
++  }
++#else
+   close(notify_pipe[0]);
+   close(notify_pipe[1]);
++#endif
+   return -1;
+ #endif
+ }
+@@ -628,6 +677,23 @@
+   pthread_attr_setstacksize(&attr, 512);
+ #endif
+ 
++#ifdef MOONBIT_EMBED_POSIX
++  sigset_t coordination;
++  sigemptyset(&coordination);
++  sigaddset(&coordination, SIGCHLD);
++#ifdef WAKEUP_METHOD_SIGNAL
++  sigaddset(&coordination, SIGUSR1);
++#endif
++  int err = moonbit_embed_create_thread(
++    pthread_create, &worker->id, &attr, &worker_loop, worker, &coordination
++  );
++  pthread_attr_destroy(&attr);
++  if (err) {
++    free(worker);
++    errno = err;
++    moonbit_panic(); // The Worker::spawn ABI has no error return.
++  }
++#else
+   // make sure the worker thread has correct sigmask immediately
+   sigset_t all_signals, curr_sigmask;
+   sigfillset(&all_signals);
+@@ -638,6 +704,7 @@
+   pthread_sigmask(SIG_SETMASK, &curr_sigmask, 0);
+ 
+   pthread_attr_destroy(&attr);
++#endif
+ #endif
+ 
+   return worker;
+@@ -850,6 +917,9 @@
+   int offset;
+   int len;
+   int64_t position;
++#if defined(MOONBIT_EMBED_POSIX) && !defined(_WIN32)
++  int private_writer;
++#endif
+ };
+ 
+ static
+@@ -902,7 +972,11 @@
+         return -1;
+       }
+ 
++#ifdef MOONBIT_EMBED_POSIX
++      ret = moonbit_embed_write(job->fd, job->buf + job->offset, job->len, job->private_writer);
++#else
+       ret = write(job->fd, job->buf + job->offset, job->len);
++#endif
+       moonbit_rt_leave_cancellable_region(worker);
+ 
+       if (ret >= 0)
+@@ -948,6 +1022,9 @@
+ ) {
+   struct write_job *job = MAKE_JOB(write, 0);
+   job->fd = fd;
++#if defined(MOONBIT_EMBED_POSIX) && !defined(_WIN32)
++  job->private_writer = moonbit_embed_private_writer(fd);
++#endif
+   job->buf = buf;
+   job->offset = offset;
+   job->len = len;
+--- a/lib/runtime/tty.c
++++ b/lib/runtime/tty.c
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include <stdint.h>
++#include <errno.h>
+ #include <moonbit.h>
+ 
+ #if defined(_WIN32)
+@@ -132,6 +133,18 @@
+ #endif
+ 
+   return (rows << 32) | cols;
++}
++
++// Native host capability check. POSIX Tty::wait_resize and ordinary read
++// share a C read ABI, so the host checks this before exposing resize waits.
++MOONBIT_EXPORT
++int32_t moonbit_rt_check_resize_wait(void) {
++#if defined(MOONBIT_EMBED_POSIX) && !defined(_WIN32)
++  errno = ENOTSUP;
++  return -1;
++#else
++  return 0;
++#endif
+ }
+ 
+ // Only Windows needs a job: on Unix the terminal is read through the event bus

@@ -6,6 +6,7 @@ import {
   "actql/actql/platform_native/installed_arena_control" @control,
   "actql/actql/platform_native/host_bootstrap" @bootstrap,
   "actql/actql/platform_native/client_host" @local,
+  "actql/actql/platform_native/filesystem",
   "actql/actql/run_publication_host" @host,
   "actql/actql/physical_resources" @resources,
   "moonbitlang/core/env",

@@ -2,12 +2,27 @@
 extern "C" fn page_bytes() -> Int64 = "actql_bootstrap_page_bytes"
 
 ///|
+#borrow(runtime, sqlite)
+extern "C" fn runtime_member_read_current(
+  runtime : @local.NativeLocalPackagedRuntime,
+  sqlite : @filesystem.NativeObservedComponentMember,
+) -> Bool = "actql_native_filesystem_component_runtime_read_current"
+
+///|
 fn require(count : Ref[Int32], condition : Bool, phase : String) -> Unit {
   if !condition {
     abort("runtime original-read conformance failed: " + phase)
   }
   count.val += 1
   println("case:" + count.val.to_string() + ":" + phase)
+}
+
+///|
+priv struct RuntimeConnection {
+  host : @control.InstalledArenaHost
+  scope : @control.InstalledArenaBackingBorrow
+  domain : @control.InstalledArenaDomain
+  read : @control.InstalledArenaOriginalRead
 }
 
 ///|
@@ -23,6 +38,7 @@ fn capture_and_close_roots(
   path : String,
   manifest_hash : String,
   count : Ref[Int32],
+  other : RuntimeConnection,
 ) -> Unit {
   let runtime = @local.open_native_local_packaged_runtime_in_original_read(
     Some((host, original)),
@@ -48,6 +64,57 @@ fn capture_and_close_roots(
     (path + "/lib/sqlite.bin", path + "/lib/crypto.bin"),
     "exact original library paths without library load",
   )
+  let sibling = @local.open_native_local_packaged_runtime_in_original_read(
+    Some((other.host, other.read)),
+    path,
+    "a".repeat(40),
+    "darwin-arm64",
+    manifest_hash,
+    128,
+  ).unwrap()
+  let (sqlite, _) = runtime.command_library_members().unwrap()
+  let (foreign, _) = sibling.command_library_members().unwrap()
+  require(
+    count,
+    !runtime_member_read_current(runtime, sqlite),
+    "same runtime and member refuse without the physical Read",
+  )
+  host.enter_domain_original_read(original).unwrap()
+  require(
+    count,
+    runtime_member_read_current(runtime, sqlite) &&
+    !runtime_member_read_current(sibling, foreign),
+    "first Runtime owns its physical Read",
+  )
+  require(
+    count,
+    !runtime_member_read_current(sibling, sqlite),
+    "the current Read cannot transfer a member to another Runtime",
+  )
+  host.leave_domain_original_read(original).unwrap()
+  other.host.enter_domain_original_read(other.read).unwrap()
+  require(
+    count,
+    runtime_member_read_current(sibling, foreign) &&
+    !runtime_member_read_current(runtime, sqlite) &&
+    !runtime_member_read_current(runtime, foreign),
+    "second Runtime has its own Read and cannot lend its member to the first",
+  )
+  other.host.leave_domain_original_read(other.read).unwrap()
+  sibling.close().unwrap()
+  require(
+    count,
+    sibling.check_current() is Err(Changed),
+    "retired Runtime cannot reenter its original Read",
+  )
+  host.enter_domain_original_read(original).unwrap()
+  require(
+    count,
+    !runtime_member_read_current(sibling, foreign) &&
+    runtime_member_read_current(runtime, sqlite),
+    "retiring the second Runtime leaves the first current",
+  )
+  host.leave_domain_original_read(original).unwrap()
   assets_slot.val = Some(runtime.assets().unwrap())
   runtime.close().unwrap()
   runtime.close().unwrap()
@@ -64,23 +131,23 @@ fn assets_unchanged(slot : Ref[@host.ClientLocalProductAssets?]) -> Bool {
   match slot.val {
     Some(assets) =>
       assets.environment == "abc" &&
-      assets.registry == "abc" &&
-      assets.values == "abc" &&
-      assets.fragment == "abc" &&
+      Some(assets.registry) ==
+      @env.get_env_var("ACTQL_D_ORIGINAL_READ_EXPECTED_REGISTRY") &&
+      Some(assets.values) ==
+      @env.get_env_var("ACTQL_D_ORIGINAL_READ_EXPECTED_VALUES") &&
+      Some(assets.fragment) ==
+      @env.get_env_var("ACTQL_D_ORIGINAL_READ_EXPECTED_FRAGMENT") &&
       assets.result_policy == "abc" &&
-      assets.ordered is None
+      assets.ordered is Some(_) &&
+      assets.ordered ==
+      @env.get_env_var("ACTQL_D_ORIGINAL_READ_EXPECTED_ORDERED")
     None => false
   }
 }
 
 ///|
-/// Fresh disposable FD and synthetic package only. These explicit finite
-/// diagnostic declarations neither derive nor install a numerical profile.
-/// The outer bootstrap/control allocation is not claimed as funded here.
-fn main {
-  let count = Ref(0)
-  let path = @env.get_env_var("ACTQL_D_ORIGINAL_READ_PACKAGE").unwrap()
-  let manifest_hash = @env.get_env_var("ACTQL_D_ORIGINAL_READ_MANIFEST").unwrap()
+// These finite conformance profiles do not select installed product limits.
+fn prepare_runtime_connection(fd : Int32?) -> RuntimeConnection {
   let page = page_bytes()
   let bytes = 8192L * page
   let host_limits : @resources.LedgerLimits = {
@@ -99,7 +166,10 @@ fn main {
     host_limits,
     65536L,
   ).unwrap()
-  host.acquire_fd(0).unwrap()
+  match fd {
+    Some(fd) => host.acquire_fd(fd).unwrap()
+    None => host.acquire().unwrap()
+  }
   let scope = host.borrow_backing().unwrap()
   host.enter_backing_borrow_scope(scope).unwrap()
   let child_limits : @resources.LedgerLimits = {
@@ -110,8 +180,11 @@ fn main {
     retained_bytes: 32L * page,
     execution_bytes: 6144L * page,
   }
-  let domain = match
-    host.prepare_domain(scope, 0, 7168L * page, child_limits).unwrap() {
+  let prepared = match fd {
+    Some(fd) => host.prepare_domain(scope, fd, 7168L * page, child_limits)
+    None => host.prepare_domain_in_process(scope, 7168L * page, child_limits)
+  }
+  let domain = match prepared.unwrap() {
     PreparedDomain(domain) => domain
     _ => abort("original FD domain unavailable")
   }
@@ -130,11 +203,28 @@ fn main {
     ReadyOriginalRead(original) => original
     _ => abort("original read preparation unavailable")
   }
+  { host, scope, domain, read: original, }
+}
+
+///|
+/// Disposable FD and a separate process-local backing with a synthetic package.
+fn main {
+  let count = Ref(0)
+  let path = @env.get_env_var("ACTQL_D_ORIGINAL_READ_PACKAGE").unwrap()
+  let manifest_hash = @env.get_env_var("ACTQL_D_ORIGINAL_READ_MANIFEST").unwrap()
+  let { host, scope, domain, read: original, } = prepare_runtime_connection(
+    Some(0),
+  )
+  let other = prepare_runtime_connection(None)
   let runtime_slot : Ref[@local.NativeLocalPackagedRuntime?] = Ref(None)
   let assets_slot : Ref[@host.ClientLocalProductAssets?] = Ref(None)
   capture_and_close_roots(
-    host, original, runtime_slot, assets_slot, path, manifest_hash, count,
+    host, original, runtime_slot, assets_slot, path, manifest_hash, count, other,
   )
+  other.host.close_domain_original_read(other.read).unwrap()
+  other.host.return_backing_borrow(other.scope).unwrap()
+  other.host.close_domain_after_owner_ack(other.domain).unwrap()
+  other.host.try_close().unwrap()
   require(
     count,
     assets_unchanged(assets_slot),
@@ -165,6 +255,6 @@ fn main {
   host.close_domain_after_owner_ack(domain).unwrap()
   host.try_close().unwrap()
   println(
-    "{\"success\":true,\"discovered\":8,\"executed\":8,\"passed\":8,\"failed\":0,\"all_originals_closed\":true,\"normal_profile\":null,\"public_e2e\":0}",
+    "{\"success\":true,\"discovered\":\{count.val},\"executed\":\{count.val},\"passed\":\{count.val},\"failed\":0,\"all_originals_closed\":true,\"normal_profile\":null,\"public_e2e\":0}",
   )
 }
