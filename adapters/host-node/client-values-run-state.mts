@@ -34,11 +34,11 @@ type Runtime = Readonly<{
     observed: DataStamp | undefined, read: () => object, checkOwner: CheckPhysical): unknown;
   clientNodeStatusRead(snapshot: object, stamp: DataStamp | undefined): RuntimeObject;
   clientNodeStatusSameStamp(before: DataStamp, current: DataStamp): boolean;
-  clientNodeStatusObservation(original: object, wire: string, manifest: object | undefined,
+  clientNodeStatusObservation(wire: string, manifest: object | undefined,
     evidence: RunStateObservation): RuntimeObject;
   clientNodeStatusStage(plan: RuntimeObject,
     ...visit: Parameters<Parameters<typeof stageSdkDeliveryStoragePlan>[1]>): boolean;
-  clientNodeStatusCommit(stamp: DataStamp | undefined, attempt: StatusAttempt | undefined, cause: unknown): RuntimeObject;
+  clientNodeStatusCommit(acknowledged: boolean, stamp: DataStamp | undefined, attempt: StatusAttempt | undefined, cause: unknown): RuntimeObject;
   clientNodeStatusOpenAttempt(read: RuntimeObject | undefined): RuntimeObject;
   clientNodeStatusUnit(): RuntimeObject;
   clientNodeStatusClock(sample: bigint): RuntimeObject;
@@ -151,7 +151,7 @@ export function bindNodeValuesRunState(moon: unknown,
             if ('issue' in observation) return observation.withCurrent(() => {
               throw fail(observation.issue === 'unavailable' ? 'ClientOperationUnavailable' : 'RunStateObservationUnavailable');
             });
-            return runtime.clientNodeStatusObservation(saved, observation.wire, observation.manifest, observation);
+            return runtime.clientNodeStatusObservation(observation.wire, observation.manifest, observation);
           } catch (cause) {return resultProblem(cause, 'observation');}
         },
         evidence => {
@@ -185,9 +185,9 @@ export function bindNodeValuesRunState(moon: unknown,
               settle(false);
               return undefined;
             });
-            return runtime.clientNodeStatusCommit(stamp, undefined, undefined);
+            return runtime.clientNodeStatusCommit(true, stamp, undefined, undefined);
           } catch (primary) {
-            if (staged && !rolledBack) return runtime.clientNodeStatusCommit(undefined, {primary}, primary);
+            if (staged && !rolledBack) return runtime.clientNodeStatusCommit(false, undefined, {primary}, primary);
             return resultProblem(primary, 'journal');
           }
         },
@@ -210,6 +210,8 @@ export function bindNodeValuesRunState(moon: unknown,
       );
       if (result.ok) return Object.freeze(JSON.parse(result.wireOrCode) as WireRunState);
       if (result.wireOrCode === 'RunStateCancelled') signal?.throwIfAborted();
+      if (result.wireOrCode === 'MoonBitHostFailure')
+        throw Object.assign(new Error(result.wireOrCode, {cause: result.cause}), {code: result.wireOrCode});
       if (result.cause !== undefined) throw result.cause;
       throw fail(result.wireOrCode);
     }

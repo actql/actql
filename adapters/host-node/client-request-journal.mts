@@ -971,7 +971,8 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
         interactive: interactiveStart},
       maxRunDefinitionWireBytes);
 
-  const {publishRunState, observeRunCancellation, observeStoppedLocalExecutionOwner, markPhysicalClose,
+  const {publishRunState, statusOriginal, statusProjection, sameStatusFrame, commitStatusFrame,
+    observeRunCancellation, observeStoppedLocalExecutionOwner, markPhysicalClose,
     markPreDispatchFailure, recordReconciliationState, lookupReconciliationState} =
     createJournalRunObservations(database,
       {selectRef, selectedRequestStatement, localExecutionOwnerLookup, confirmPreDispatchFailure},
@@ -1546,6 +1547,10 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
       return Object.freeze(originalView);
     },
     publishRunState,
+    statusOriginal,
+    statusProjection,
+    sameStatusFrame,
+    commitStatusFrame,
     observeRunCancellation,
     // Recover identity and Definition from one physical journal observation.
     // This internal owner must not be projected as a Client wire response.

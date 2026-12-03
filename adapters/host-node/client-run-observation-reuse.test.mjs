@@ -29,10 +29,9 @@ function visit(node) {
 visit(ast);
 assert.equal(statements.length, 1);
 const names = ['principalId', 'namespaceId', 'authorityScopeCid', 'journal', 'moon',
-  'control', 'store', 'inspectAuthorizedRunState', 'observeAuthorizedRunState', 'stateService', 'checkpoints',
-  'dispatchOwner', 'modelResumeFlights', 'issueInstalledUnpublishedRunState', 'now',
-  'projectRunObservation', 'clientOperationError'];
-const compile = new Function(...names, `${statements[0]}; return observeRun;`);
+  'control', 'observeAuthorizedRunState', 'stateService', 'checkpoints',
+  'dispatchOwner', 'modelResumeFlights', 'issueInstalledUnpublishedRunState',
+  'projectRunObservation', 'clientOperationError', 'readRequestRunStatus', 'authorizeRunStateRequest'];
 
 function sourceResumeFixture({probe = () => ({cancellationRequested:false}), leaseFailure, admitFailure} = {}) {
   const ref = {}, moon = {}, control = {}, retained = {}, claimed = {claim:{}},
@@ -93,77 +92,6 @@ test('Source resume cancellation probes preserve lease priority, read failures a
   assert.deepEqual(current.counts,{observers:1,probes:1,admissions:1});
 });
 
-function fixture({change = false, missing = false, conflict = false} = {}) {
-  const ref = Object.freeze({namespaceId: 'namespace', authorityScopeCid: 'scope',
-    runDefinitionCid: 'run'});
-  const moon = {}, control = {runDefinitionRunId: definition => definition.id};
-  const counts = {lookup: 0, probe: 0, publish: 0, store: 0, state: 0};
-  let selected;
-  const journal = {
-    lookupRunDefinition(actual, requestControl, publicationControl) {
-      assert.strictEqual(actual, ref); assert.strictEqual(requestControl, moon);
-      assert.strictEqual(publicationControl, control);
-      counts.lookup++;
-      return selected = Object.freeze({ref, revision: counts.lookup,
-        runDefinition: Object.freeze({id: 'original-run'})});
-    },
-    observeRunCancellation(actual, requestControl, publicationControl, original) {
-      assert.strictEqual(actual, ref); assert.strictEqual(requestControl, moon);
-      assert.strictEqual(publicationControl, control);
-      assert.strictEqual(original, selected, 'The probe must receive the actual admitted frame');
-      return () => {
-        counts.probe++;
-        return missing ? undefined : {revision: original.revision +
-          (change && counts.probe === 1 ? 1 : 0)};
-      };
-    },
-    publishRunState(original, state, requestControl, publicationControl) {
-      assert.strictEqual(original, selected); assert.strictEqual(requestControl, moon);
-      assert.strictEqual(publicationControl, control); counts.publish++;
-      if (conflict && counts.publish === 1) {
-        throw Object.assign(new Error('RunStateObservationChanged'), {code: 'RunStateObservationChanged'});
-      }
-      return JSON.stringify(state);
-    },
-  };
-  const observe = compile('actor', ref.namespaceId, ref.authorityScopeCid, journal,
-    moon, control, {async confirmCommittedIndex(actual) {
-      assert.strictEqual(actual, ref); counts.store++; return {};
-    }}, async () => {counts.state++; return {status: 'succeeded'};},
-    async () => {counts.store++; counts.state++; return {status: 'succeeded'};}, {}, undefined,
-    {live: () => false}, new Map(), () => assert.fail('No unpublished state'),
-    () => assert.fail('No unpublished clock'), () => {},
-    code => Object.assign(new Error(code), {code}));
-  return {counts, observe, ref, start: () => observe({ref, principalId: 'actor'})};
-}
-
-test('Local Run observation reuses its original admission for the post-Store probe', async () => {
-  const f = fixture();
-  assert.deepEqual(await f.start(), {status: 'succeeded'});
-  assert.deepEqual(f.counts, {lookup: 1, probe: 1, publish: 1, store: 1, state: 1});
-  await f.start();
-  assert.equal(f.counts.lookup, 2, 'A new observation acquires its own current original');
-});
-
-test('Local Run observation retries changed control and final publication conflicts', async () => {
-  for (const options of [{change: true}, {conflict: true}]) {
-    const f = fixture(options);
-    assert.deepEqual(await f.start(), {status: 'succeeded'});
-    assert.equal(f.counts.lookup, 2); assert.equal(f.counts.probe, 2);
-    assert.equal(f.counts.publish, options.change ? 1 : 2);
-  }
-});
-
-test('Local Run observation preserves missing-row exhaustion and entry denial', async () => {
-  const missing = fixture({missing: true});
-  await assert.rejects(missing.start, {message: 'RunStateObservationUnstable'});
-  assert.equal(missing.counts.lookup, 8); assert.equal(missing.counts.publish, 0);
-  const denied = fixture();
-  await assert.rejects(() => denied.observe({ref: denied.ref, principalId: 'foreign'}),
-    {code: 'RunStateAccessDenied'});
-  assert.equal(denied.counts.lookup, 0); assert.equal(denied.counts.store, 0);
-});
-
 function selectedPublicationFixture({legacy = false, missing = false, failRead = false,
   denyAt, malformed = false, invalidPort = false} = {}) {
   const cid = digit => 'sha256:' + digit.repeat(64);
@@ -198,21 +126,11 @@ function selectedPublicationFixture({legacy = false, missing = false, failRead =
       counts[stage]++; return denyAt !== stage;
     }, resultPolicyAvailable: () => true}),
     now: () => '2026-10-22T00:00:00.000Z', limits: {maxWireBytes: 4096, maxNodes: 100, maxDepth: 10}});
-  const frame = Object.freeze({ref, revision: 0, resultNames: [], runDefinition: {},
-    dispatchReserved: false, physicalStartReserved: false, observedTerminalOutcome: null});
-  const journal = {lookupRunDefinition: () => frame, observeRunCancellation: () => () => ({revision: 0}),
-    publishRunState: (_original, state) => JSON.stringify(state)};
-  // The old strict entry makes this same actual-caller test a useful original
-  // counter before the optional observation entry exists. Product has no such fallback.
-  const observe = compile('actor', ref.namespaceId, ref.authorityScopeCid, journal, {}, control,
-    store, runStateAccess.inspectAuthorizedRunState,
-    runStateAccess.observeAuthorizedRunState ?? runStateAccess.inspectAuthorizedRunState,
-    service, undefined, {live: () => true}, new Map(), () => ({status: 'running'}),
-    () => '2026-10-22T00:00:00.000Z', () => {}, code => Object.assign(new Error(code), {code}));
-  return {counts, service, ref, run: () => observe({ref, principalId: 'actor'})};
+  return {counts, service, ref, run: () => runStateAccess.observeAuthorizedRunState(service,
+    {indexKey: ref, principalId: 'actor', purpose: 'inspect'})};
 }
 
-test('selected publication observation acquires its Index once in the actual Local observer', async () => {
+test('selected publication observation acquires its Index once', async () => {
   const f = selectedPublicationFixture();
   assert.equal((await f.run()).status, 'succeeded');
   assert.deepEqual(f.counts, {probe: 0, indexRead: 0, selected: 1, request: 1, response: 1});
@@ -225,7 +143,7 @@ test('selected publication observation preserves legacy Store reads and authoriz
   assert.equal((await legacy.run()).status, 'succeeded');
   assert.equal(legacy.counts.probe, 1); assert.equal(legacy.counts.indexRead, 1);
   const missing = selectedPublicationFixture({missing: true});
-  assert.equal((await missing.run()).status, 'running');
+  assert.equal(await missing.run(), undefined);
   assert.equal(missing.counts.selected, 1); assert.equal(missing.counts.response, 0);
   await assert.rejects(runStateAccess.inspectAuthorizedRunState(missing.service,
     {indexKey: missing.ref, principalId: 'actor', purpose: 'inspect'}), {code: 'RunStateAccessDenied'});
@@ -249,6 +167,7 @@ test('actual wait borrows one same-Journal frame while fresh SQL and current gat
   const {join} = await import('node:path');
   const {DatabaseSync} = await import('node:sqlite');
   const {openClientRequestJournal} = await import('./client-request-journal.mjs');
+  const {bindNodeRequestRunStatus} = await import('./client-run-state.mjs');
   const {runtimeCore} = await import('../host-common/runtime-core.mjs');
   const {issueUpdateTargetInstallation, createUpdateTargetOriginalShapeControl} =
     await import('./update-target-original-shape.mjs');
@@ -297,20 +216,24 @@ test('actual wait borrows one same-Journal frame while fresh SQL and current gat
   }};
   const compileWait = new Function(...names,'effectResumeFlights','installedRunWaitDecision',
     'setTimeout','clearTimeout', statements[0]+'\n'+waitStatements.join('\n')+';return {wait,observeRun};');
+  const bound = bindNodeRequestRunStatus({journal: observedJournal, requestControl: moon, publicationControl: control});
+  const authorize = () => {
+    if (denied) throw Object.assign(new Error('CurrentDeny'), {code: 'CurrentDeny'});
+  };
   const owner = compileWait('actor',ref.namespaceId,ref.authorityScopeCid,observedJournal,moon,control,
-    {},async()=>assert.fail('No physical index path'),async()=>{
-      currentGates++;if(denied)throw Object.assign(new Error('CurrentDeny'),{code:'CurrentDeny'});
+    async()=>{
+      currentGates++;authorize();
       return undefined;
     },{},undefined,{
       live:()=>true,operation:()=>undefined,
       credentialRefusalPending(actual) {assert.strictEqual(actual,ref); return false;},
       settleCredentialRefusal(actual) {assert.strictEqual(actual,ref);},
     },new Map(),issueInstalledUnpublishedRunState,
-    ()=>'2026-10-16T00:00:00.000Z',()=>{},code=>Object.assign(new Error(code),{code}),
+    ()=>{},code=>Object.assign(new Error(code),{code}),bound,authorize,
     new Map(),installedRunWaitDecision,(callback,delay)=>{
       assert.equal(delay,100);const id=++nextTimer;timers.set(id,callback);return id;
     },id=>timers.delete(id));
-  const flush = async () => {for(let i=0;i<40;i++)await Promise.resolve();};
+  const flush = async () => {await new Promise(resolve => setImmediate(resolve));};
   const tick = async () => {assert.equal(timers.size,1);const [id,callback]=timers.entries().next().value;
     timers.delete(id);callback();await flush();};
   const abort = new AbortController();
@@ -324,19 +247,22 @@ test('actual wait borrows one same-Journal frame while fresh SQL and current gat
     await tick(); await tick();
     console.log('ACTQL_WAIT_FRAME_WORK '+JSON.stringify({completedLookups,currentGates,
       shapeChecksAfterChangedPublication:completedShapes-baseline}));
-    assert.equal(completedLookups,4);assert.equal(currentGates,4);
+    assert.equal(currentGates,4);
+    assert.equal(completedLookups,9, 'Two fresh reads per status and one original CAS confirmation');
     assert.equal(completedShapes-baseline,0);
     assert.strictEqual(priorFrames[0],undefined);
-    assert.strictEqual(frames[2],priorFrames[2]);assert.strictEqual(frames[3],priorFrames[3]);
+    assert.strictEqual(frames[7],priorFrames[8], 'An unchanged read reuses its nominal frame');
     const writer = new DatabaseSync(join(path,'client-requests.sqlite3'));
     try {writer.prepare('UPDATE client_requests SET lookup_expires_at=?').run('2099-02-01T00:00:00.000Z');}
     finally {writer.close();}
     await tick();assert.equal(completedShapes,baseline+1,'Changed bytes without revision require full admission');
     denied=true;await tick();assert.equal((await rejection).code,'CurrentDeny');assert.equal(timers.size,0);
     denied=false;const nextAbort=new AbortController();
+    const beforeNew = priorFrames.length;
     const next=owner.wait({ref,principalId:'actor',until:null,since:null,signal:nextAbort.signal});
     const stopped=assert.rejects(next,{code:'WaitAborted'});await flush();
-    assert.strictEqual(priorFrames.at(-1),undefined,'A distinct wait cannot inherit the prior invocation frame');
+    assert.ok(priorFrames.length > beforeNew);
+    assert.strictEqual(priorFrames[beforeNew],undefined,'A distinct wait cannot inherit the prior invocation frame');
     nextAbort.abort();await stopped;
   } finally {abort.abort();await flight.catch(()=>{});}
 });

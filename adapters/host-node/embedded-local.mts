@@ -1,5 +1,6 @@
 import {composeInstalledSourceEnvironment, readInstalledSourceEnvironment,
   admitInstalledSourceFinalEnvironment, readInstalledHostEnvironment} from './installed-funded-environment.mjs';
+import {bindNodeRequestRunStatus} from './client-run-state.mjs';
 import {captureSourceAliasConstruction} from './source-alias-construction.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
 import {createInstalledHostServices, installedSourceConfigurationReader,
@@ -999,7 +1000,7 @@ import {bindNodeResultAccess, installNodeResultAccessService, bindNodeJournalRea
   installNodeValuesDeliveryAttempt, installNodeValuesResultDescription, installNodeValuesResultDelivery,
   installResultAccessAuthority} from './result-access.mjs';
 import {installRunStateAuthority, installRunStateService,
-  inspectAuthorizedRunState, observeAuthorizedRunState} from '../host-common/run-state-access.mjs';
+  authorizeRunStateRequest, inspectAuthorizedRunState, observeAuthorizedRunState} from '../host-common/run-state-access.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {decodeJournalWord64, encodeJournalWord64, journalNonnegativeI64, selectLocalNodeReadClock} from '../host-common/runtime-result-delivery-control.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
@@ -3602,7 +3603,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }},
     });
     async function observeSelectedRun(ref: WireRunRef,
-        request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true, commonStatus = false) {
+        request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
       const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
       let settling = false;
       const authorized = () => {
@@ -3639,7 +3640,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       };
       try {
         return await readRunState({ref, current: authorized, fund, settled, readOnly,
-          ...(commonStatus ? {commonStatus: {signal: request.signal, release,
+          ...(settled === undefined ? {commonStatus: {signal: request.signal, release,
             settle(issued) {settling = issued;}}} : {}),
           authorize: () => readAuthorization.run(facts, facts),
           observe(savedOriginal, retainedState, sample) {
@@ -3709,12 +3710,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (!releaseStarted) await release();
       }
     }
-    async function observeRun(request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true,
-        commonStatus = false) {
+    async function observeRun(request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
       request.signal?.throwIfAborted();
       workspace.begin(request);
       let failure: unknown;
-      try {return await observeSelectedRun(request.ref, request, settled, readOnly, commonStatus);}
+      try {return await observeSelectedRun(request.ref, request, settled, readOnly);}
       catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
@@ -3866,7 +3866,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         } catch (cause) { failure = cause; throw cause; }
         finally { workspace.close(request, failure); }
       },
-      observeRun: request => observeRun(request, undefined, undefined, true),
+      observeRun: request => observeRun(request),
       observeOwners: request => withRunMetadata(request, owner => owner.observe(request)),
       runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,
         authorize: owner.authorize, lookupOriginal() {
@@ -4320,113 +4320,104 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         cleanupPending: state.cleanupPending}, {ownerFactKey});
     } catch { observation.noteLoss(); }
   };
-  const observeRun = async ({ref, principalId: actual}: RunObservationInput,
+  const readRequestRunStatus = bindNodeRequestRunStatus({
+    journal: journal!, requestControl: moon, publicationControl: control,
+  });
+  const observeRun = ({ref, principalId: actual}: RunObservationInput,
       originalFrame?: JournalObservationFrame, retainFrame?: (frame: JournalObservationFrame) => void) => {
-    if (actual !== principalId || ref.namespaceId !== namespaceId ||
-        ref.authorityScopeCid !== authorityScopeCid) {
-      throw clientOperationError('RunStateAccessDenied');
-    }
-    // Recheck the journal revision after asynchronous Store observation so
-    // control facts never combine observations from two journal revisions.
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const retained = journal!.lookupRunDefinition(ref, moon, control, originalFrame);
-      if (retained === undefined) {
-        throw clientOperationError('RunStateAccessDenied');
-      }
-      const observeControl = journal!.observeRunCancellation(ref, moon, control,
-        retained);
-      const runId = control.runDefinitionRunId(retained.runDefinition);
-      let state: RunObservationProjection;
-      let continuation;
-      const committedState = await observeAuthorizedRunState(stateService, {
-        indexKey: ref, principalId: actual, purpose: 'inspect',
-      });
-      if (committedState !== undefined) {
-        state = committedState as RunObservationProjection;
-      } else {
-        if (!Array.isArray(retained.resultNames)) {
-          throw new Error('RunStateInventoryUnknown');
-        }
-        continuation = checkpoints?.effectRunState(runId,
-          ref.runDefinitionCid);
-        if (continuation?.status === 'succeeded') {
-          // A second journal cannot establish Publication Store success.
-          // Reobserve the committed index instead of issuing success from
-          // the Checkpoint lifecycle alone.
-          continue;
-        }
-        if (!dispatchOwner!.live(ref) && !modelResumeFlights.has(ref.runDefinitionCid) &&
-            (checkpoints?.journal.hasUnresolvedModelCalls(runId) === true ||
-            continuation?.status === 'resuming' &&
-            (checkpoints!.hasUnresolvedSourceStart(runId, ref.runDefinitionCid) ||
-             checkpoints!.hasUnresolvedEffectTargetStart(runId, ref.runDefinitionCid) ||
-             checkpoints!.hasUnresolvedModelStart(runId, ref.runDefinitionCid)))) {
-          state = issueInstalledUnpublishedRunState(moon, {runId,
-            observedAt: now(), resultNames: retained.resultNames,
-            dispatchReserved: true, preDispatchFailureConfirmed: false,
-            cancelledBeforeStart: false, observedTerminalOutcome: 'none',
-            executionUnknown: true}) as RunObservationProjection;
-        } else if (continuation !== undefined &&
-            continuation.status !== 'running') {
-          state = continuation.runState as RunObservationProjection;
+    const authorize = () => {
+      if (actual !== principalId || ref.namespaceId !== namespaceId ||
+          ref.authorityScopeCid !== authorityScopeCid) throw clientOperationError('RunStateAccessDenied');
+      return authorizeRunStateRequest(stateService, {indexKey: ref, principalId: actual, purpose: 'inspect'});
+    };
+    return readRequestRunStatus({ref, original: originalFrame, retain: retainFrame, authorize,
+      async observe(retained, at) {
+        const observeControl = journal!.observeRunCancellation(ref, moon, control,
+          retained);
+        const runId = control.runDefinitionRunId(retained.runDefinition);
+        let state: RunObservationProjection;
+        let continuation: ReturnType<NonNullable<typeof checkpoints>['effectRunState']> | undefined;
+        const committedState = await observeAuthorizedRunState(stateService, {
+          indexKey: ref, principalId: actual, purpose: 'inspect',
+        });
+        if (committedState !== undefined) {
+          state = committedState as RunObservationProjection;
         } else {
-          const liveExecution = dispatchOwner!.live(ref);
-          // A definite pre-Entry refusal can have a settled execution promise
-          // while its original stop/cleanup is still being confirmed. Only
-          // this exact retained failure uses the pending path. A durable
-          // unresolved Entry or claim above still wins.
-          const executionUnknown = retained.dispatchReserved &&
-            !retained.preDispatchFailureConfirmed &&
-            retained.physicalStartReserved !== false &&
-            retained.observedTerminalOutcome === null && !liveExecution &&
-            !dispatchOwner!.credentialRefusalPending(ref);
-          state = issueInstalledUnpublishedRunState(moon, {
-            runId, observedAt: now(), resultNames: retained.resultNames,
-            dispatchReserved: retained.dispatchReserved,
-            preDispatchFailureConfirmed:
-              retained.preDispatchFailureConfirmed,
-            cancelledBeforeStart: retained.cancellationRequested &&
-              retained.physicalStartReserved === false,
-            observedTerminalOutcome:
-              retained.observedTerminalOutcome ?? 'none',
-            executionUnknown,
-          }) as RunObservationProjection;
+          if (!Array.isArray(retained.resultNames)) {
+            throw new Error('RunStateInventoryUnknown');
+          }
+          continuation = checkpoints?.effectRunState(runId,
+            ref.runDefinitionCid);
+          if (continuation?.status === 'succeeded') {
+            // A second journal cannot establish Publication Store success.
+            // Reobserve the committed index instead of issuing success from
+            // the Checkpoint lifecycle alone.
+            throw clientOperationError('RunStateObservationChanged');
+          }
+          if (!dispatchOwner!.live(ref) && !modelResumeFlights.has(ref.runDefinitionCid) &&
+              (checkpoints?.journal.hasUnresolvedModelCalls(runId) === true ||
+              continuation?.status === 'resuming' &&
+              (checkpoints!.hasUnresolvedSourceStart(runId, ref.runDefinitionCid) ||
+               checkpoints!.hasUnresolvedEffectTargetStart(runId, ref.runDefinitionCid) ||
+               checkpoints!.hasUnresolvedModelStart(runId, ref.runDefinitionCid)))) {
+            state = issueInstalledUnpublishedRunState(moon, {runId,
+              observedAt: at, resultNames: retained.resultNames,
+              dispatchReserved: true, preDispatchFailureConfirmed: false,
+              cancelledBeforeStart: false, observedTerminalOutcome: 'none',
+              executionUnknown: true}) as RunObservationProjection;
+          } else if (continuation !== undefined &&
+              continuation.status !== 'running') {
+            state = continuation.runState as RunObservationProjection;
+          } else {
+            const liveExecution = dispatchOwner!.live(ref);
+            // A definite pre-Entry refusal can have a settled execution promise
+            // while its original stop/cleanup is still being confirmed. Only
+            // this exact retained failure uses the pending path. A durable
+            // unresolved Entry or claim above still wins.
+            const executionUnknown = retained.dispatchReserved &&
+              !retained.preDispatchFailureConfirmed &&
+              retained.physicalStartReserved !== false &&
+              retained.observedTerminalOutcome === null && !liveExecution &&
+              !dispatchOwner!.credentialRefusalPending(ref);
+            state = issueInstalledUnpublishedRunState(moon, {
+              runId, observedAt: at, resultNames: retained.resultNames,
+              dispatchReserved: retained.dispatchReserved,
+              preDispatchFailureConfirmed:
+                retained.preDispatchFailureConfirmed,
+              cancelledBeforeStart: retained.cancellationRequested &&
+                retained.physicalStartReserved === false,
+              observedTerminalOutcome:
+                retained.observedTerminalOutcome ?? 'none',
+              executionUnknown,
+            }) as RunObservationProjection;
+          }
         }
-      }
-      const after = observeControl();
-      if (after?.revision !== retained.revision) continue;
-      if (continuation !== undefined) {
-        const afterContinuation = checkpoints!.effectRunState(runId,
-          ref.runDefinitionCid);
-        if (afterContinuation?.version !== continuation.version) continue;
-      }
-      if (state.status === 'running' && !dispatchOwner!.live(ref) &&
-          retained.physicalStartReserved === true && !dispatchOwner!.credentialRefusalPending(ref)) {
-        continue;
-      }
-      // Only this revision-stable common Owner projection supplies status.
-      // Failure DATA cannot select an outcome or confirm a physical stop.
-      // Join the same live entry before retirement, or the original journal
-      // observation key after it; neither race loses the original diagnosis.
-      if (state.status === 'failed' && retained.physicalCloseConfirmed === true &&
-          retained.observedTerminalOutcome === 'failed' &&
-          state.terminal_error?.code === 'ACTQL_E_UNPUBLISHED_RUN') {
-        const message = dispatchOwner!.failureMessage?.(ref);
-        if (message !== undefined) state = {...state,
-          terminal_error: {...state.terminal_error, message}};
-      }
-      projectRunObservation(ref, state, retained);
-      try {
-        const observed = JSON.parse(journal!.publishRunState(retained, state,
-          moon, control)) as WireRunState;
-        retainFrame?.(retained);
-        return observed;
-      } catch (cause) {
-        if ((cause as SourceRefusal | undefined)?.code === 'RunStateObservationChanged') continue;
-        throw cause;
-      }
-    }
-    throw new Error('RunStateObservationUnstable');
+        // Only this revision-stable common Owner projection supplies status.
+        // Failure DATA cannot select an outcome or confirm a physical stop.
+        // Join the same live entry before retirement, or the original journal
+        // observation key after it; neither race loses the original diagnosis.
+        if (state.status === 'failed' && retained.physicalCloseConfirmed === true &&
+            retained.observedTerminalOutcome === 'failed' &&
+            state.terminal_error?.code === 'ACTQL_E_UNPUBLISHED_RUN') {
+          const message = dispatchOwner!.failureMessage?.(ref);
+          if (message !== undefined) state = {...state,
+            terminal_error: {...state.terminal_error, message}};
+        }
+        let projected = false;
+        const current = () => {
+          if (observeControl()?.revision !== retained.revision) return false;
+          if (continuation !== undefined &&
+              checkpoints!.effectRunState(runId, ref.runDefinitionCid)?.version !== continuation.version) return false;
+          if (state.status === 'running' && !dispatchOwner!.live(ref) &&
+              retained.physicalStartReserved === true && !dispatchOwner!.credentialRefusalPending(ref)) return false;
+          if (!projected) {
+            projectRunObservation(ref, state, retained);
+            projected = true;
+          }
+          return true;
+        };
+        return {state, current};
+    }});
   };
   const cancelEffectContinuation = async (ref: WireRunRef) => {
     if (checkpoints === undefined) return false;

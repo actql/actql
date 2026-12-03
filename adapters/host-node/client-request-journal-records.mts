@@ -1531,70 +1531,104 @@ export function createJournalRunObservations(database: Pick<JournalSqlConnection
   {ensureOpen, transact, runStateFrames, retainRunStateFrame, readRunDefinitionRow, admitRunDefinitionRow,
     ownedOriginal, validLocalExecutionOwnerReceipt, originalLocalExecutionOwnerStopped}: RunObservationOwners,
   maxRunDefinitionWireBytes: number) {
+  function statusRow(frame: AdmittedRunFrame, requestControl: RunStateRequestControl,
+      publicationControl: RunStatePublicationControl): StatePublicationRow {
+    ensureOpen();
+    const retained = runStateFrames.get(frame);
+    if (retained === undefined || retained.requestControl !== requestControl ||
+        retained.publicationControl !== publicationControl) fail('ForeignRunStateObservation');
+    const expected = retained.row;
+    if (!Number.isSafeInteger(expected.state_revision) || (expected.state_revision as number) < 0 ||
+        expected.state_observation_key !== null &&
+          (typeof expected.state_observation_key !== 'string' || expected.state_observation_key.length === 0)) {
+      fail('ClientRequestJournalCorrupt');
+    }
+    return expected as StatePublicationRow;
+  }
+  function statusOriginal(frame: AdmittedRunFrame, requestControl: RunStateRequestControl,
+      publicationControl: RunStatePublicationControl) {
+    const row = statusRow(frame, requestControl, publicationControl);
+    return Object.freeze({runId: publicationControl.runDefinitionRunId(frame.runDefinition),
+      revision: row.state_revision, priorKey: row.state_observation_key});
+  }
+  function projectStatus(frame: AdmittedRunFrame, state: Parameters<typeof retainedBudgetFailureMessage>[1],
+      requestControl: RunStateRequestControl, publicationControl: RunStatePublicationControl,
+      expected: ReturnType<typeof statusOriginal>) {
+    // The complete row already admitted these immutable Run/control facts.
+    const control = issueInstalledRunControlObservation(requestControl, {
+      revision: frame.revision,
+      cancellationRequested: frame.cancellationRequested,
+      physicallyUnstarted: frame.physicalStartReserved === false,
+      preDispatchFailureConfirmed: frame.preDispatchFailureConfirmed,
+      physicalCloseConfirmed: frame.physicalCloseConfirmed,
+    });
+    const originalMessage = retainedBudgetFailureMessage(expected.priorKey, state,
+      expected.runId, control as Parameters<typeof retainedBudgetFailureMessage>[3], publicationControl.executionFailureExplanation);
+    return {...state, ...(originalMessage === undefined ? {} : {
+      terminal_error: {...state.terminal_error, message: originalMessage},
+    }), control};
+  }
+  function exactStatusRow(frame: AdmittedRunFrame, expected: StatePublicationRow,
+      requestControl: RunStateRequestControl) {
+    const row = readRunDefinitionRow(frame.ref, requestControl);
+    if (row === undefined || !sameRunStateRow(row, expected)) fail('RunStateObservationChanged');
+    return row as StatePublicationRow;
+  }
+  function commitStatus(frame: AdmittedRunFrame, expected: StatePublicationRow,
+      requestControl: RunStateRequestControl, revision: number, key: string) {
+    return transact('run_state_observation', 'ClientRunStateObservationUnknown',
+      error => (['RunStateObservationChanged', 'ClientRequestJournalCorrupt',
+        'ForeignRunStateObservation', 'MoonBitHostFailure'] as readonly (string | undefined)[])
+        .includes((error as ObservedFailure)?.code), () => {
+        const row = exactStatusRow(frame, expected, requestControl);
+        if (key !== row.state_observation_key) {
+          const result = database.prepare(`UPDATE client_requests SET
+            state_revision = ?, state_observation_key = ?
+            WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?
+              AND state_revision = ? AND state_observation_key IS ?`).run(
+            revision, key, row.namespace_id, row.authority_scope_cid,
+            row.run_definition_cid, row.state_revision, row.state_observation_key);
+          if (Number(result.changes) !== 1) fail('RunStateObservationChanged');
+        }
+        return undefined;
+      });
+  }
   return {
-    // Advance only published logical/control/availability facts. The same
-    // original accepted row, complete observation fence and confirmed COMMIT
-    // own this counter. Neither reading nor wall-clock time increments it.
+    statusOriginal,
+    statusProjection(frame: AdmittedRunFrame, state: Parameters<typeof retainedBudgetFailureMessage>[1],
+        requestControl: RunStateRequestControl, publicationControl: RunStatePublicationControl) {
+      return projectStatus(frame, state, requestControl, publicationControl,
+        statusOriginal(frame, requestControl, publicationControl));
+    },
+    sameStatusFrame(before: AdmittedRunFrame, after: AdmittedRunFrame,
+        requestControl: RunStateRequestControl, publicationControl: RunStatePublicationControl,
+        change?: Readonly<{revision: number; key: string}>) {
+      const first = statusRow(before, requestControl, publicationControl);
+      const current = statusRow(after, requestControl, publicationControl);
+      return sameRunStateRow(change === undefined ? first :
+        {...first, state_revision: change.revision, state_observation_key: change.key}, current);
+    },
+    commitStatusFrame(frame: AdmittedRunFrame, requestControl: RunStateRequestControl,
+        publicationControl: RunStatePublicationControl, revision: number, key: string) {
+      if (!Number.isSafeInteger(revision) || revision < 0 || key.length === 0)
+        fail('ClientRequestJournalCorrupt');
+      const original = statusRow(frame, requestControl, publicationControl);
+      if (original.state_observation_key === key) fail('RunStateObservationChanged');
+      return commitStatus(frame, original, requestControl, revision, key);
+    },
+    // A separate dispatch-cleanup operation still owns its terminal write.
     publishRunState(frame: AdmittedRunFrame, state: Parameters<typeof retainedBudgetFailureMessage>[1],
       requestControl: RunStateRequestControl, publicationControl: RunStatePublicationControl) {
-      ensureOpen();
-      const retained = runStateFrames.get(frame);
-      if (retained === undefined || retained.requestControl !== requestControl ||
-          retained.publicationControl !== publicationControl) fail('ForeignRunStateObservation');
-      const expected = retained.row;
-      if (!Number.isSafeInteger(expected.state_revision) || (expected.state_revision as number) < 0 ||
-          expected.state_observation_key !== null &&
-            (typeof expected.state_observation_key !== 'string' || expected.state_observation_key.length === 0)) {
-        fail('ClientRequestJournalCorrupt');
-      }
-      // The frame already admitted this complete original row. Reuse its
-      // typed Run/control facts, not a decode/encode/hash of identical bytes.
-      const control = issueInstalledRunControlObservation(requestControl, {
-          revision: frame.revision,
-          cancellationRequested: frame.cancellationRequested,
-          physicallyUnstarted: frame.physicalStartReserved === false,
-          preDispatchFailureConfirmed: frame.preDispatchFailureConfirmed,
-          physicalCloseConfirmed: frame.physicalCloseConfirmed,
-        });
-      const runId = publicationControl.runDefinitionRunId(frame.runDefinition);
-      const originalMessage = retainedBudgetFailureMessage(expected.state_observation_key,
-        state, runId, control as Parameters<typeof retainedBudgetFailureMessage>[3], publicationControl.executionFailureExplanation);
+      const expected = statusOriginal(frame, requestControl, publicationControl);
       const projection = prepareInstalledRunStateObservation(requestControl, {
-        state: {...state, ...(originalMessage === undefined ? {} : {
-          terminal_error: {...state.terminal_error, message: originalMessage},
-        }), control}, runId,
-        revision: expected.state_revision as number, priorKey: expected.state_observation_key,
+        ...expected, state: projectStatus(frame, state, requestControl, publicationControl, expected),
       });
-      const currentRow = () => {
-        const row = readRunDefinitionRow(frame.ref, requestControl);
-        if (row === undefined || Object.keys(row).length !== Object.keys(expected).length ||
-            Object.keys(expected).some(key => row[key] !== expected[key])) {
-          fail('RunStateObservationChanged');
-        }
-        return row as StatePublicationRow;
-      };
-      // This read follows projection/callback work and is the unchanged
-      // observation's linearization point. No mutation means no write TX or
-      // COMMIT. Changed observations still use the original atomic CAS below.
-      const observed = currentRow();
-      if (projection.key === observed.state_observation_key) return projection.wire;
-      return transact('run_state_observation', 'ClientRunStateObservationUnknown',
-        error => (['RunStateObservationChanged', 'ClientRequestJournalCorrupt',
-          'ForeignRunStateObservation', 'MoonBitHostFailure'] as readonly (string | undefined)[])
-          .includes((error as ObservedFailure)?.code), () => {
-          const row = currentRow();
-          if (projection.key !== row.state_observation_key) {
-            const result = database.prepare(`UPDATE client_requests SET
-              state_revision = ?, state_observation_key = ?
-              WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?
-                AND state_revision = ? AND state_observation_key IS ?`).run(
-              projection.revision, projection.key, row.namespace_id, row.authority_scope_cid,
-              row.run_definition_cid, row.state_revision, row.state_observation_key);
-            if (Number(result.changes) !== 1) fail('RunStateObservationChanged');
-          }
-          // transaction.run exposes this value only after confirmed COMMIT.
-          return projection.wire;
-        });
+      const original = statusRow(frame, requestControl, publicationControl);
+      const observed = exactStatusRow(frame, original, requestControl);
+      if (projection.key !== observed.state_observation_key) {
+        commitStatus(frame, original, requestControl, projection.revision, projection.key);
+      }
+      return projection.wire;
     },
     // One observation frame for an already selected Run, not an authority
     // cache. Every call reads committed storage and checks connection health.

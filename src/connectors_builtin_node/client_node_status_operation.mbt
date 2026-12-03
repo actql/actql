@@ -21,6 +21,7 @@ type ClientNodeStatusObservation = @publication_host.ClientStatusObservation[
 type ClientNodeStatusWrite = @publication_host.ClientStatusWritePlan[
   @publication_host.ClientSavedSubmissionSnapshot,
   ClientNodeStatusHandle,
+  @publication_host.ClientStatusRowWrite,
 ]
 
 ///|
@@ -55,20 +56,11 @@ pub fn client_node_status_same_stamp(
 ///|
 #export_name("clientNodeStatusObservation")
 pub fn client_node_status_observation(
-  saved : @publication_host.ClientLocalSavedRunOriginal,
   wire : String,
   manifest : @publication.PublicationContract?,
   evidence : ClientNodeStatusHandle,
 ) -> Result[ClientNodeStatusObservation, ClientNodeStatusIssue] {
-  let (_, record) = saved.run()
-  guard @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
-    return Err(@publication_host.StatusOriginalUnavailable)
-  }
-  @publication.prepare_run_state_observation(wire, run_id, 0L, 65536, 8192, 64)
-  .map(value => ({ value, manifest, evidence, } : ClientNodeStatusObservation))
-  .map_err(issue => {
-    @publication_host.StatusStateFailure(@publication_host.Observation(issue))
-  })
+  Ok({ value: wire, manifest, evidence, })
 }
 
 ///|
@@ -78,7 +70,7 @@ pub fn client_node_status_stage(
   guard_row : (String, String, Double, Double, Bytes) -> Bool,
   mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
 ) -> Bool {
-  plan.guards.all(exact => {
+  plan.change.guards.all(exact => {
     let revision = @publication_host.client_journal_physical_split_word64(
       exact.row.revision.reinterpret_as_uint64(),
     )
@@ -90,8 +82,8 @@ pub fn client_node_status_stage(
       exact.row.body,
     )
   }) &&
-  !plan.mutations.is_empty() &&
-  plan.mutations.all(write => {
+  !plan.change.mutations.is_empty() &&
+  plan.change.mutations.all(write => {
     client_visit_node_submission_mutation(
       write.target.namespace_name,
       write.target.key,
@@ -105,29 +97,27 @@ pub fn client_node_status_stage(
 ///|
 #export_name("clientNodeStatusCommit")
 pub fn client_node_status_commit(
+  acknowledged : Bool,
   stamp : @publication_host.ClientJournalOriginalDataStamp?,
   attempt : ClientNodeStatusHandle?,
   cause : ClientNodeStatusHandle?,
 ) -> Result[ClientNodeStatusCommit, ClientNodeStatusIssue] {
-  match stamp {
-    Some(_) =>
-      Ok({
-        reply: @publication_host.ReturnedSuccess,
-        state: Some(@publication_host.NoActiveTransaction),
-        stamp,
-        attempt: None,
-        cause: None,
-      })
-    None =>
-      Ok({
-        reply: @publication_host.ReturnedFailure(
-          @publication_host.StepReplyLost,
-        ),
-        state: None,
-        stamp: None,
-        attempt,
-        cause,
-      })
+  if acknowledged {
+    Ok({
+      reply: @publication_host.ReturnedSuccess,
+      state: Some(@publication_host.NoActiveTransaction),
+      stamp,
+      attempt: None,
+      cause: None,
+    })
+  } else {
+    Ok({
+      reply: @publication_host.ReturnedFailure(@publication_host.StepReplyLost),
+      state: None,
+      stamp: None,
+      attempt,
+      cause,
+    })
   }
 }
 
@@ -148,6 +138,14 @@ pub fn client_node_status_open_attempt(
 #export_name("clientNodeStatusUnit")
 pub fn client_node_status_unit() -> Result[Unit, ClientNodeStatusIssue] {
   Ok(())
+}
+
+///|
+#export_name("clientNodeStatusMatch")
+pub fn client_node_status_match(
+  same : Bool,
+) -> Result[Bool, ClientNodeStatusIssue] {
+  Ok(same)
 }
 
 ///|
@@ -206,6 +204,7 @@ pub fn client_node_status_run(
       Unit,
       @publication_host.ClientSavedSubmissionSnapshot,
       ClientNodeStatusHandle,
+      @publication_host.ClientStatusRowWrite,
       ClientNodeStatusHandle,
       ClientNodeStatusHandle,
     ] = {
@@ -241,44 +240,173 @@ pub fn client_node_status_run(
         sample_clock(source is @publication_host.MonotonicMilliseconds)
       },
     }
-    match
-      @publication_host.client_status_saved_run(
-        (),
-        journal,
-        observer,
-        clock,
-        (retained, working) => {
-          let retained = @publication_host.client_journal_physical_split_word64(
-            retained.reinterpret_as_uint64(),
-          )
-          let working = @publication_host.client_journal_physical_split_word64(
-            working.reinterpret_as_uint64(),
-          )
-          fund(
-            retained.low.to_double(),
-            retained.high.to_double(),
-            working.low.to_double(),
-            working.high.to_double(),
-          )
-        },
-        read_only~,
-        project_control=true,
-      ) {
-      Ok(wire) => finish(true, wire, None)
-      Err(@publication_host.StatusAccessDenied) =>
-        finish(false, "RunStateAccessDenied", None)
-      Err(@publication_host.StatusObservationChanged) =>
-        finish(false, "RunStateObservationChanged", None)
-      Err(@publication_host.StatusCancelled) =>
-        finish(false, "RunStateCancelled", None)
-      Err(@publication_host.StatusCommitUnknown(cause)) =>
-        finish(false, "RunStateCommitUnknown", cause)
-      Err(
-        @publication_host.StatusJournalFailure(cause)
-        | @publication_host.StatusObservationFailure(cause)
-        | @publication_host.StatusClockFailure(cause),
-      ) => finish(false, "RunStateObservationUnavailable", Some(cause))
-      Err(_) => finish(false, "RunStateObservationUnavailable", None)
+    let result = @publication_host.client_status_saved_run(
+      (),
+      journal,
+      observer,
+      clock,
+      (retained, working) => {
+        let retained = @publication_host.client_journal_physical_split_word64(
+          retained.reinterpret_as_uint64(),
+        )
+        let working = @publication_host.client_journal_physical_split_word64(
+          working.reinterpret_as_uint64(),
+        )
+        fund(
+          retained.low.to_double(),
+          retained.high.to_double(),
+          working.low.to_double(),
+          working.high.to_double(),
+        )
+      },
+      read_only~,
+      project_control=true,
+    )
+    finish_client_node_status(result, finish)
+  })
+}
+
+///|
+extern "js" fn client_node_status_issue_data(
+  issue : @publication_host.ClientSavedRunStateUpdateIssue,
+) -> ClientNodeStatusHandle = "(issue) => issue"
+
+///|
+fn finish_client_node_status(
+  result : Result[String, ClientNodeStatusIssue],
+  finish : (Bool, String, ClientNodeStatusHandle?) -> ClientNodeStatusHandle,
+) -> ClientNodeStatusHandle {
+  match result {
+    Err(@publication_host.StatusStateFailure(issue)) =>
+      finish(
+        false,
+        "MoonBitHostFailure",
+        Some(client_node_status_issue_data(issue)),
+      )
+    Ok(wire) => finish(true, wire, None)
+    Err(@publication_host.StatusAccessDenied) =>
+      finish(false, "RunStateAccessDenied", None)
+    Err(@publication_host.StatusObservationChanged) =>
+      finish(false, "RunStateObservationChanged", None)
+    Err(@publication_host.StatusObservationUnstable) =>
+      finish(false, "RunStateObservationUnstable", None)
+    Err(@publication_host.StatusCancelled) =>
+      finish(false, "RunStateCancelled", None)
+    Err(@publication_host.StatusCommitUnknown(cause)) =>
+      finish(false, "RunStateCommitUnknown", cause)
+    Err(
+      @publication_host.StatusJournalFailure(cause)
+      | @publication_host.StatusObservationFailure(cause)
+      | @publication_host.StatusClockFailure(cause),
+    ) => finish(false, "RunStateObservationUnavailable", Some(cause))
+    Err(_) => finish(false, "RunStateObservationUnavailable", None)
+  }
+}
+
+///|
+type ClientNodeRequestStatusOriginal = @publication_host.ClientStatusRequestOriginal[
+  ClientNodeStatusHandle,
+]
+
+///|
+type ClientNodeRequestStatusRead = @publication_host.ClientStatusJournalRead[
+  ClientNodeRequestStatusOriginal,
+]
+
+///|
+#export_name("clientNodeRequestStatusRead")
+pub fn client_node_request_status_read(
+  frame : ClientNodeStatusHandle,
+  run_id : String,
+  revision : Int64,
+  key : String?,
+) -> Result[ClientNodeRequestStatusRead, ClientNodeStatusIssue] {
+  Ok({ original: { frame, run_id, revision, key, }, stamp: None, })
+}
+
+///|
+#export_name("clientNodeRequestStatusRun")
+pub fn client_node_request_status_run(
+  authorize : () -> @js_async.Promise[Result[Unit, ClientNodeStatusIssue]],
+  read_original : () -> Result[
+    ClientNodeRequestStatusRead,
+    ClientNodeStatusIssue,
+  ],
+  observe : (ClientNodeStatusHandle, Int64) -> @js_async.Promise[
+    Result[ClientNodeStatusObservation, ClientNodeStatusIssue],
+  ],
+  current : (ClientNodeStatusHandle) -> Result[Unit, ClientNodeStatusIssue],
+  publish : (ClientNodeStatusHandle, ClientNodeStatusHandle, Int64, String) -> Result[
+    ClientNodeStatusCommit,
+    ClientNodeStatusIssue,
+  ],
+  same_frame : (
+    ClientNodeStatusHandle,
+    ClientNodeStatusHandle,
+    Bool,
+    Int64,
+    String,
+  ) -> Result[Bool, ClientNodeStatusIssue],
+  sample_clock : (Bool) -> Result[Int64, ClientNodeStatusIssue],
+  finish : (Bool, String, ClientNodeStatusHandle?) -> ClientNodeStatusHandle,
+) -> @js_async.Promise[ClientNodeStatusHandle] {
+  @js_async.Promise::from_async(() => {
+    let journal : @publication_host.ClientStatusJournalPort[
+      Unit,
+      ClientNodeRequestStatusOriginal,
+      ClientNodeStatusHandle,
+      @publication_host.ClientStatusRequestStateWrite,
+      ClientNodeStatusHandle,
+      ClientNodeStatusHandle,
+    ] = {
+      read_original: _ => read_original(),
+      compare_exchange: (_, plan) => {
+        publish(
+          plan.read.original.frame,
+          plan.evidence,
+          plan.change.revision,
+          plan.change.key,
+        )
+      },
+      read_attempt: (_, _) => Ok(@publication_host.StatusAttemptUnproven),
     }
+    let observer : @publication_host.ClientStatusObservationPort[
+      Unit,
+      ClientNodeRequestStatusOriginal,
+      ClientNodeStatusHandle,
+      ClientNodeStatusHandle,
+    ] = {
+      authorize: _ => {
+        authorize().wait() catch {
+          _ => Err(@publication_host.StatusAccessDenied)
+        }
+      },
+      observe: (_, original, at) => {
+        observe(original.frame, at).wait() catch {
+          _ => Err(@publication_host.StatusOriginalUnavailable)
+        }
+      },
+      current: (_, evidence) => current(evidence),
+      release: _ => Ok(()),
+    }
+    let clock : @publication_host.ClientStatusClock[ClientNodeStatusHandle] = {
+      read: source => {
+        sample_clock(source is @publication_host.MonotonicMilliseconds)
+      },
+    }
+    let result = @publication_host.client_status_request_run(
+      (),
+      journal,
+      observer,
+      clock,
+      (before, after, change) => {
+        match change {
+          None => same_frame(before, after, false, 0L, "")
+          Some(change) =>
+            same_frame(before, after, true, change.revision, change.key)
+        }
+      },
+    )
+    finish_client_node_status(result, finish)
   })
 }

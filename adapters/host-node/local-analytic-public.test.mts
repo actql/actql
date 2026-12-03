@@ -21,3 +21,36 @@ test('ordinary Local SQL evaluates Window functions with installed finite policy
     await rm(directory, {recursive: true, force: true});
   }
 });
+
+test('ordinary Local status keeps the same published revision after reattach', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-local-status-'));
+  const client = await open({stateDir: directory});
+  let reopened: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    const run = await client.startSource('SELECT 9 AS healthy', {
+      format: 'sql', submissionRef: client.newSubmission({nonce: 'status-original'}),
+    });
+    const terminal = await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(terminal.status, 'succeeded');
+    const first = await run.status();
+    assert.equal(first.status, 'succeeded');
+    assert.equal(first.result_available, true);
+    assert.equal(first.run_id, terminal.run_id);
+    assert.equal(await client.close(), true);
+
+    reopened = await open({stateDir: directory});
+    const original = await reopened.attach(run.ref);
+    const retained = await original.status();
+    assert.equal(retained.run_id, first.run_id);
+    assert.equal(retained.status, 'succeeded');
+    assert.equal(retained.result_available, true);
+    assert.ok(retained.revision >= first.revision);
+    assert.deepEqual(await original.status(), retained);
+    assert.deepEqual(await original.result('main').all(), [{healthy: 9}]);
+    assert.equal(await reopened.close(), true);
+  } finally {
+    await client.close();
+    await reopened?.close();
+    await rm(directory, {recursive: true, force: true});
+  }
+});
