@@ -87,6 +87,21 @@ pub(all) struct CompletedRelationExportMeasurement {
 }
 
 ///|
+/// An independent measurement snapshot with fixed-size column data for host boundaries.
+pub(all) struct CompletedRelationExportFixedMeasurement {
+  row_count : Int32
+  admission_nodes : Int32
+  admission_text_bytes : Int32
+  admission_work : Int32
+  column_rows : FixedArray[Int32]
+  column_bytes : FixedArray[Int32]
+  column_nodes : FixedArray[Int32]
+  column_max_value_bytes : FixedArray[Int32]
+  column_null_rows : FixedArray[Int32]
+  column_admitted_depths : FixedArray[Int32]
+}
+
+///|
 pub(all) enum CompletedExportIssue {
   Unavailable
   NotCellRepresentation
@@ -1037,6 +1052,29 @@ pub fn completed_relation_export_measurement(
     column_max_value_bytes: measurement.column_max_value_bytes.copy(),
     column_null_rows: measurement.column_null_rows.copy(),
     column_admitted_depths: measurement.column_admitted_depths.copy(),
+  }
+}
+
+///|
+pub fn completed_relation_export_fixed_measurement(
+  value : CompletedRelationExportReceipt,
+) -> CompletedRelationExportFixedMeasurement {
+  let measurement = value.measurement
+  {
+    row_count: measurement.row_count,
+    admission_nodes: measurement.admission_nodes,
+    admission_text_bytes: measurement.admission_text_bytes,
+    admission_work: measurement.admission_work,
+    column_rows: FixedArray::from_array(measurement.column_rows[:]),
+    column_bytes: FixedArray::from_array(measurement.column_bytes[:]),
+    column_nodes: FixedArray::from_array(measurement.column_nodes[:]),
+    column_max_value_bytes: FixedArray::from_array(
+      measurement.column_max_value_bytes[:],
+    ),
+    column_null_rows: FixedArray::from_array(measurement.column_null_rows[:]),
+    column_admitted_depths: FixedArray::from_array(
+      measurement.column_admitted_depths[:],
+    ),
   }
 }
 

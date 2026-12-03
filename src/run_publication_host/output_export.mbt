@@ -961,6 +961,17 @@ pub fn PublicationOutputExport::measurement(
 }
 
 ///|
+pub fn PublicationOutputExport::fixed_measurement(
+  self : PublicationOutputExport,
+) -> Result[
+  @execution.CompletedRelationExportFixedMeasurement,
+  PublicationOutputExportIssue,
+] {
+  guard self.receipt is Some(receipt) else { return Err(InvalidState) }
+  Ok(@execution.completed_relation_export_fixed_measurement(receipt))
+}
+
+///|
 /// Measure the same three public Result metadata bodies before they allocate.
 /// The original Definition and finished receipt supply the selected Result.
 pub fn PublicationOutputExport::captured_effect_metadata_geometry(
