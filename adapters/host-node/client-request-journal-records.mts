@@ -10,9 +10,7 @@ import type {ModelPlanBindings} from './installed-model-originals.mjs';
 import type {SQLOutputValue} from 'node:sqlite';
 import type {WireRunRef} from '../../packages/client-wire/index.js';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {prepareInstalledRunStateObservation, issueInstalledRunControlObservation}
-  from '../host-common/run-state-observation.mjs';
-import {retainedBudgetFailureMessage} from './client-dispatch-diagnostic.mjs';
+import {prepareInstalledRunStateObservation} from '../host-common/run-state-observation.mjs';
 import type {clientSourceOperationStorage} from './client-source-operation.mjs';
 import type {createJournalAttempts} from './client-request-journal-attempts.mjs';
 import type {assertJournalCancellationCustody, assertJournalSubmissionCustody, readJournalExplanationOriginal,
@@ -650,9 +648,11 @@ export function retainJournalRunStateFrame(runStateFrames: JournalRunFrames, fra
   return original;
 }
 
-export const sameRunStateRow = (row: JournalRow | undefined, original: JournalRow) => row !== undefined &&
+type StateWrite = Readonly<{revision: number; key: string}>;
+export const sameRunStateRow = (row: JournalRow | undefined, original: JournalRow, change?: StateWrite) => row !== undefined &&
   Object.keys(row).length === Object.keys(original).length &&
-  Object.keys(row).every(key => row[key] === original[key]);
+  Object.keys(row).every(key => row[key] === (change === undefined ? original[key] :
+    key === 'state_revision' ? change.revision : key === 'state_observation_key' ? change.key : original[key]));
 const statePublicationAdvanced = (old: JournalRow, next: JournalRow) =>
   Number.isSafeInteger(old.state_revision) && (old.state_revision as number) >= 0 &&
   Number.isSafeInteger(next.state_revision) &&
@@ -1497,11 +1497,9 @@ export function createJournalRunStart({select, selectRef, reserve, reservePhysic
 }
 
 type AdmittedRunFrame = ReturnType<typeof admitJournalRunDefinitionRow>;
-type RunStateRequestControl = RequestIdentityRead &
-  Parameters<typeof prepareInstalledRunStateObservation>[0] & Parameters<typeof issueInstalledRunControlObservation>[0];
+type RunStateRequestControl = RequestIdentityRead & Parameters<typeof prepareInstalledRunStateObservation>[0];
 type RunStatePublicationControl = DefinitionControl & Readonly<{
   runDefinitionRunId(definition: RunDefinition): string;
-  executionFailureExplanation?: Parameters<typeof retainedBudgetFailureMessage>[4];
 }>;
 type StatePublicationRow = JournalRow & Readonly<{
   namespace_id: string; authority_scope_cid: string; run_definition_cid: string;
@@ -1551,23 +1549,6 @@ export function createJournalRunObservations(database: Pick<JournalSqlConnection
     return Object.freeze({runId: publicationControl.runDefinitionRunId(frame.runDefinition),
       revision: row.state_revision, priorKey: row.state_observation_key});
   }
-  function projectStatus(frame: AdmittedRunFrame, state: Parameters<typeof retainedBudgetFailureMessage>[1],
-      requestControl: RunStateRequestControl, publicationControl: RunStatePublicationControl,
-      expected: ReturnType<typeof statusOriginal>) {
-    // The complete row already admitted these immutable Run/control facts.
-    const control = issueInstalledRunControlObservation(requestControl, {
-      revision: frame.revision,
-      cancellationRequested: frame.cancellationRequested,
-      physicallyUnstarted: frame.physicalStartReserved === false,
-      preDispatchFailureConfirmed: frame.preDispatchFailureConfirmed,
-      physicalCloseConfirmed: frame.physicalCloseConfirmed,
-    });
-    const originalMessage = retainedBudgetFailureMessage(expected.priorKey, state,
-      expected.runId, control as Parameters<typeof retainedBudgetFailureMessage>[3], publicationControl.executionFailureExplanation);
-    return {...state, ...(originalMessage === undefined ? {} : {
-      terminal_error: {...state.terminal_error, message: originalMessage},
-    }), control};
-  }
   function exactStatusRow(frame: AdmittedRunFrame, expected: StatePublicationRow,
       requestControl: RunStateRequestControl) {
     const row = readRunDefinitionRow(frame.ref, requestControl);
@@ -1594,21 +1575,8 @@ export function createJournalRunObservations(database: Pick<JournalSqlConnection
       });
   }
   return {
-    statusOriginal,
-    statusProjection(frame: AdmittedRunFrame, state: Parameters<typeof retainedBudgetFailureMessage>[1],
-        requestControl: RunStateRequestControl, publicationControl: RunStatePublicationControl) {
-      return projectStatus(frame, state, requestControl, publicationControl,
-        statusOriginal(frame, requestControl, publicationControl));
-    },
-    sameStatusFrame(before: AdmittedRunFrame, after: AdmittedRunFrame,
-        requestControl: RunStateRequestControl, publicationControl: RunStatePublicationControl,
-        change?: Readonly<{revision: number; key: string}>) {
-      const first = statusRow(before, requestControl, publicationControl);
-      const current = statusRow(after, requestControl, publicationControl);
-      return sameRunStateRow(change === undefined ? first :
-        {...first, state_revision: change.revision, state_observation_key: change.key}, current);
-    },
-    commitStatusFrame(frame: AdmittedRunFrame, requestControl: RunStateRequestControl,
+    retainedRunStateRow: statusRow,
+    commitRunStateObservation(frame: AdmittedRunFrame, requestControl: RunStateRequestControl,
         publicationControl: RunStatePublicationControl, revision: number, key: string) {
       if (!Number.isSafeInteger(revision) || revision < 0 || key.length === 0)
         fail('ClientRequestJournalCorrupt');
@@ -1617,11 +1585,17 @@ export function createJournalRunObservations(database: Pick<JournalSqlConnection
       return commitStatus(frame, original, requestControl, revision, key);
     },
     // A separate dispatch-cleanup operation still owns its terminal write.
-    publishRunState(frame: AdmittedRunFrame, state: Parameters<typeof retainedBudgetFailureMessage>[1],
+    publishRunState(frame: AdmittedRunFrame, state: Parameters<typeof prepareInstalledRunStateObservation>[1]['state'],
       requestControl: RunStateRequestControl, publicationControl: RunStatePublicationControl) {
       const expected = statusOriginal(frame, requestControl, publicationControl);
       const projection = prepareInstalledRunStateObservation(requestControl, {
-        ...expected, state: projectStatus(frame, state, requestControl, publicationControl, expected),
+        ...expected, state, control: {
+          revision: frame.revision,
+          cancellationRequested: frame.cancellationRequested,
+          physicallyUnstarted: frame.physicalStartReserved === false,
+          preDispatchFailureConfirmed: frame.preDispatchFailureConfirmed,
+          physicalCloseConfirmed: frame.physicalCloseConfirmed,
+        },
       });
       const original = statusRow(frame, requestControl, publicationControl);
       const observed = exactStatusRow(frame, original, requestControl);
