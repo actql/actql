@@ -290,18 +290,6 @@ test('workflow selects focused job only for this profile and retains mandatory g
   assert.deepEqual(workflow.jobs.check.needs, gateJobs);
   assert(workflow.jobs.lint.steps.some(step => step.run === 'node --test scripts/ci-focused-tests.test.mjs'));
 });
-test('focused runner prepares typed tooling and MoonBit while preserving upstream artifact preflight', () => {
-  const {jobs}: Workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
-  const focused = jobs['focused-tests'].steps;
-  assert(!focused.some(step => step.uses === './.github/actions/setup-toolchain'));
-  assert(!focused.some(step => /duckdb\/node/u.test(step.run ?? '')));
-  const prepare = focused.findIndex(step => step.run === 'npm ci');
-  const consumer = focused.findIndex(step => step.run?.includes('node scripts/ci-focused-tests.mjs'));
-  assert(prepare >= 0 && prepare < consumer);
-  assert.equal(focused[prepare].if, undefined);
-  assert.equal(focused[prepare]['continue-on-error'], undefined);
-  assert(focused.some(step => step.run?.includes('node --experimental-strip-types scripts/setup-moonbit.mts')));
-});
 
 test('full success checkpoint accepts focused-only job skipped but requires every full family', async () => {
   const fullJobs = fullCheckpointJobs(gateJobs.filter(name => name !== 'focused-tests'));

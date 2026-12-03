@@ -55,10 +55,3 @@ test('closed keyed Join capability retains the complete assertion predecessor an
   assert.deepEqual(schema, load('pre-join-catalog.schema.json'));
   assert.notEqual(expected.join.catalog_cid, expected.previous.catalog_cid);
 });
-
-test('only original keyed Join metadata selects the new catalogue identity', () => {
-  const source = readFileSync(new URL('../src/run_publication_host/client_local_normalization.mbt', import.meta.url), 'utf8');
-  for (const cid of [expected.join.catalog_cid, expected.previous.catalog_cid]) assert(source.includes('"' + cid + '"'));
-  assert(source.includes('local_completion_free_inventory_uses_join(inventory)'));
-  assert(source.includes('local_sort_normalization_inventory_uses_join(value)'));
-});

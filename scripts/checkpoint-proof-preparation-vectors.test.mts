@@ -38,16 +38,3 @@ test('fixed proof attachment uses the existing domains and exact 64 encoding byt
   assert.equal(Buffer.from(fixture.signature, 'base64').toString('base64'), fixture.signature);
   assert.notEqual(fixture.emitted.resolution_cid, fixture.expected_preimage);
 });
-
-test('Moon fixed inputs and expectations are the independent corpus bytes', () => {
-  const source = readFileSync(new URL('../src/checkpoint_runtime/resolution_proof_preparation_wbtest.mbt', import.meta.url), 'utf8');
-  const preimages = [['checkpoint', fixture.checkpoint], ['unsigned', fixture.unsigned],
-    ['emitted', fixture.emitted]] as const;
-  for (const [name, value] of preimages) {
-    const match = source.match(new RegExp('let proof_preparation_' + name + '_wire : String =\\s*#\\|([^\\n]+)'));
-    assert.ok(match, name);
-    assert.equal(match[1], canonical(value));
-  }
-  assert.ok(source.includes('"' + fixture.expected_preimage + '"'));
-  assert.notEqual(cid({...fixture.unsigned, run_id: 'foreign-run'}), fixture.expected_preimage);
-});

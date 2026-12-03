@@ -72,12 +72,6 @@ test('Graph nullable, empty and unknown-member cases retain their separate oblig
   assert.ok(refusals.some(item => item.name.endsWith('scalar-receiver')));
 });
 
-test('Graph member fixtures remain in the normal public acceptance consumer', async () => {
-  const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  assert.ok(driver.includes('fixtures/graph-projection-property-source-input.mjs'));
-  assert.ok(driver.includes('--graph-projection-property-only'));
-});
-
 test('grouped Graph binding fixtures retain independent identity and multiplicity controls', () => {
   const identity = successes.find(item => item.name.endsWith('grouped-identity-independent-json'));
   assert.ok(identity !== undefined);

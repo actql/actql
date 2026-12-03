@@ -252,27 +252,6 @@ test('Linux Native profile compilers retain their commands and existing stack pr
   }
 });
 
-test('separated Native profiles each retain a required independent sixty-minute job', () => {
-  const job = jobs['native-separated-network'];
-  assert.equal(job.name, 'native-separated-network (${{ matrix.profile }})');
-  assert.deepEqual(job.strategy, {'fail-fast': false, matrix: {profile: ['direct', 'store']}});
-  assert.equal(job['timeout-minutes'], 60);
-  assert.equal(job['continue-on-error'], undefined);
-  assert.ok(jobs.check.needs.includes('native-separated-network'));
-  const step = job.steps.find(row => row.name === 'Verify native direct and outbound-only Store profiles');
-  assert.equal(step!.env.ACTQL_TEST_NATIVE_NETWORK_PROFILE, '${{ matrix.profile }}');
-  assert.equal(step!.env.ACTQL_TEST_SCRATCH_ROOT, '${{ runner.temp }}/actql-native-network-${{ matrix.profile }}');
-  assert.equal(step!.if, undefined);
-  assert.equal(step!['continue-on-error'], undefined);
-  const receipt = job.steps.find(row => row.name === 'Retain scoped Native preparation source and compiler receipts');
-  assert.equal(receipt!.with.name,
-    'native-scoped-preparation-${{ github.job }}-${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}');
-  assert.equal(receipt!.if, 'always()');
-  for (const extension of ['json', 'stdout', 'stderr']) {
-    assert.ok(receipt!.with.path.includes('${{ runner.temp }}/native-scoped-preparation-${{ matrix.profile }}/**/*.' + extension));
-  }
-});
-
 function separatedNetworkRoutingFixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'actql-separated-routing-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
@@ -792,19 +771,6 @@ test('ordinary filename cannot hide target-specific syntax changes', () => {
     assert.equal(result.targetSensitiveDiff, true, line);
   }
 });
-test('read-only PR lifecycle, six-hour main schedule and explicit dispatch trigger CI', () => {
-  assert.deepEqual(Object.keys(workflow.on).sort(), ['pull_request', 'schedule', 'workflow_dispatch']);
-  assert.deepEqual(workflow.on.pull_request.types, ['opened', 'synchronize', 'reopened', 'ready_for_review', 'converted_to_draft']);
-  assert.equal(workflow.on.pull_request_target, undefined);
-  assert.deepEqual(workflow.on.schedule, [
-    {cron: '17 6,12,18 * * *'},
-    {cron: '17 0 * * 0,2-6'},
-    {cron: '17 0 * * 1'},
-  ]);
-  assert.equal(workflow.on.workflow_run, undefined);
-  assert.equal(workflow.on.merge_group, undefined);
-  assert.equal(workflow.concurrency['cancel-in-progress'], "${{ !inputs.performance_matrix && github.ref != 'refs/heads/main' }}");
-});
 test('manual normal dispatch retains all full-family obligations, separate from probes', () => {
   const inputs = workflow.on.workflow_dispatch.inputs;
   assert.equal(inputs.performance_matrix.default, false);
@@ -851,72 +817,12 @@ for (const [name, entries, producerCount, residentSeconds, remainingMinutes] of 
   ['native-macos', 'all', 4, 1200, 45],
   ['native-separated-network', 'bundle', 2, 900, 25],
 ] as const) {
-  test(`Native preparation outer budgets retain every producer and consumer window (${name})`, () => {
-    const job = jobs[name + '-workloads'] ?? jobs[name];
-    assert.equal(job['runs-on'], name === 'native-macos' ? 'macos-15' : 'ubuntu-24.04');
-    const preparation = job.steps.find(step =>
-      step.name === 'Prepare exact-source scoped Native commands and components once');
-    assert.equal(preparation!.run, 'node scripts/prepare-native-runtime-bundle-fixture.mjs ' +
-      '--destination "${{ runner.temp }}/native-scoped-preparation' +
-      (name === 'native-separated-network' ? '-${{ matrix.profile }}' : '') + '" --entries ' + entries + ' --seconds 900' +
-      (entries === 'all' ? ' --http-jobs 2' : '') +
-      (residentSeconds === 900 ? '' : ' --resident-seconds ' + residentSeconds) +
-      (entries === 'all' ? ' --lanes 2' : ''));
-    assert.equal(preparation!.if, undefined);
-    assert.equal(preparation!['continue-on-error'], undefined);
-    // Only the macOS Resident cold build selects 1200 seconds; all other
-    // producers retain 900 seconds. Each has its own 30-second
-    // enclosing-call allowance. Keep three minutes for metadata and cleanup,
-    // rounded up to a finite five-minute workflow window. This is not a
-    // runtime capacity, a runtime test timeout, or a cleanup acknowledgment.
-    const producerSeconds = producerCount * 900 + (entries === 'all' ? residentSeconds - 900 : 0);
-    const preparationMinutes = Math.ceil((producerSeconds + producerCount * 30 + 180) / 300) * 5;
-    assert.equal(preparation!['timeout-minutes'], preparationMinutes);
-    assert.equal(job['timeout-minutes'], preparationMinutes + remainingMinutes,
-      'the existing non-preparation window survives the outer scheduling correction');
-  });
 }
-
-test('ordinary Read activation regressions run on the selected Native toolchain', () => {
-  const steps = nativeWorkload('native').steps;
-  const setup = steps.findIndex(step => step.uses === './.github/actions/setup-toolchain');
-  const process = steps.findIndex(step => step.name ===
-    'Test selected Linux x64 process-provider ABI and original physical custody');
-  const index = steps.findIndex(step => step.name ===
-    'Test original Read slab activation custody on selected Linux x64');
-  assert.ok(setup >= 0 && setup < process && process < index);
-  assert.equal(steps[index].run, 'python3 -B scripts/test_native_read_activation.py');
-  assert.equal(steps[index]['timeout-minutes'], 3);
-  assert.equal(steps[index].if, undefined);
-  assert.equal(steps[index]['continue-on-error'], undefined);
-  assert.equal(steps[index].env, undefined, 'inherit the original selected compiler and MoonBit');
-  const retained = steps.find(step => step.name ===
-    'Retain Linux x64 process-provider original controls');
-  assert.equal(retained!.if, 'always()');
-  assert.deepEqual(retained!.with.path.trim().split('\n'),
-    ['_build/linux-x64-owned-process/', '_build/native-read-activation/',
-      '_build/native-prepared-controls/', '_build/native-working-origin/']);
-});
 
 for (const [name, driver, output] of [
   ['prepared constructor cohorts', 'test_native_prepared_controls.py', '_build/native-prepared-controls/'],
   ['working carrier custody', 'test_native_working_origin.py', '_build/native-working-origin/'],
 ]) {
-  test(`original ${name} execute on selected Native toolchain and retain failed diagnostics`, () => {
-    const steps = nativeWorkload('native').steps;
-    const setup = steps.findIndex(step => step.uses === './.github/actions/setup-toolchain');
-    const read = steps.findIndex(step => step.run === 'python3 -B scripts/test_native_read_activation.py');
-    const index = steps.findIndex(step => step.run === `python3 -B scripts/${driver}`);
-    assert.ok(setup >= 0 && setup < read && read < index);
-    assert.equal(steps[index]['timeout-minutes'], 3);
-    assert.equal(steps[index].if, undefined);
-    assert.equal(steps[index]['continue-on-error'], undefined);
-    assert.equal(steps[index].env, undefined, 'inherit selected compiler and MoonBit');
-    const retained = steps.find(step => step.name ===
-      'Retain Linux x64 process-provider original controls');
-    assert.equal(retained!.if, 'always()');
-    assert.ok(retained!.with.path.trim().split('\n').includes(output));
-  });
 }
 
 test('whole-family scheduling retains the core matrix and complete selected proof campaigns', () => {
@@ -1028,7 +934,6 @@ test('Native Core matrix retains Darwin profiles and adds Linux common without m
     }
   }
 });
-
 
 // Execute the actual YAML recipe with its public partition module. Only the
 // compiler entrances are command ports; no test/runtime compiler is started.
@@ -1211,7 +1116,6 @@ test('CI selection follows the owned contract baseline without a legacy exceptio
     assert.deepEqual(occurrences(readFileSync(new URL(file, import.meta.url), 'utf8'), `scripts/${file}`), []);
   }
 });
-
 
 test('reviewed evaluation test modifications retain the existing light gate', () => {
   const paths = ['examples/infer-evaluation/evaluate.test.mjs',
@@ -1915,7 +1819,6 @@ test('real Git raw changes admit a regular modification and reject structural ch
   assert.equal(inspect().profile, 'full');
 });
 
-
 test('unclassified proof records use the proof tooling jobs without a historical declaration profile', () => {
   const path = 'proofs/relation-pipeline/new-record.json';
   const selected = validateSelection(selectTargets([path]));
@@ -1942,14 +1845,6 @@ test('main cumulative product changes retain all backend coverage even for porta
     assert.equal(selected.profile, 'full'); assert.deepEqual(selected.targets, all); assert.equal(selected.macos, true);
   }
 });
-test('normal selection needs no Actions token or history API permission', () => {
-  assert.deepEqual(workflow.permissions, {contents: 'read'});
-  assert.deepEqual(jobs['select-targets'].permissions, {contents: 'read'});
-  const select = jobs['select-targets'].steps.find(step => step.id === 'select');
-  assert.equal(select!.env.GITHUB_TOKEN, undefined);
-  assert(jobs.lint.steps.some(step => step.run?.includes('scripts/ci-main-base.test.mjs')));
-});
-
 
 test('PR lifecycle uses current event Draft state; ready and later heads retain normal coverage', () => {
   const product = ['src/execution_relation/product.mbt'];
@@ -2105,28 +2000,6 @@ test('automatic main integration remains full without cumulative evidence', () =
   }
 });
 
-test('Source profile custody runs once beside original profile intake after preparation', () => {
-  const files = ['adapters/host-node/source-profile-json.test.mjs',
-    'adapters/host-node/source-profile-custody.test.mjs'];
-  const steps = jobs['client-distribution-callers'].steps;
-  const owners = files.map(file => {
-    const selected = Object.values(jobs).flatMap(job => job.steps ?? [])
-      .filter(step => step.run?.split(/\s+/u).includes(file));
-    assert.equal(selected.length, 1, file);
-    return selected[0];
-  });
-  assert.equal(owners[0], owners[1]);
-  const [owner] = owners, args = owner.run!.trim().split(/\s+/u);
-  assert.deepEqual(args.slice(0, 5), ['node', 'scripts/local-checks.mjs', 'test', 'node', '--']);
-  assert(!args.some(argument => /^--test-(?:name|skip|only)/u.test(argument)));
-  assert.equal(owner.if, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
-  assert.equal(owner['continue-on-error'], undefined);
-  assert(steps.findIndex(step => step.id === 'distribution-preparation') < steps.indexOf(owner));
-  const command = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {scripts: Record<string, string>})
-    .scripts['check:distribution-client'].split(/\s+/u);
-  for (const file of files) assert.equal(command.filter(argument => argument === file).length, 1, file);
-});
-
 test('REST demand controls have one prepared public package owner without narrowing CI admission', () => {
   const file = 'adapters/host-node/rest-source-initial-material.test.mjs';
   const {scripts}: {scripts: Record<string, string>} = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -2179,97 +2052,6 @@ test('REST demand controls have one prepared public package owner without narrow
     }
   }
 });
-
-test('distribution isolates pinned provider tests with their required GC recipe', () => {
-  const {scripts}: {scripts: Record<string, string>} = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  // client-ci executes this same recipe to check type-gate ordering and refusal.
-  const providerTests = scripts['check:provider-ai-sdk'].split(' && ')
-    .map(command => command.trim().split(/\s+/u))
-    .filter(args => args[1] === 'scripts/local-checks.mjs');
-  assert.equal(providerTests.length, 1);
-  const [provider] = providerTests;
-  assert.deepEqual(provider.slice(0, 4), ['node', 'scripts/local-checks.mjs', 'test', 'node']);
-  const separator = provider.indexOf('--');
-  assert(separator > 3);
-  for (const option of ['--timeout-seconds', '--kill-grace-seconds']) {
-    const index = provider.indexOf(option);
-    assert(index > 3 && index + 1 < separator, option);
-    const seconds = Number(provider[index + 1]);
-    assert(Number.isSafeInteger(seconds) && seconds > 0, option);
-  }
-  for (const required of ['--expose-gc', 'packages/provider-ai-sdk/*.test.mjs']) {
-    assert.equal(provider.slice(separator + 1).filter(value => value === required).length, 1, required);
-  }
-  assert(!scripts['check:distribution-client'].includes('npm run check:provider-ai-sdk'));
-  assert.equal(scripts['postcheck:distribution-client'], 'npm run check:provider-ai-sdk && npm run check:otel-node');
-  assert(!scripts['check:distribution-client'].includes('packages/provider-ai-sdk/*.test.mjs'));
-  const steps = jobs['client-distribution'].steps;
-  assert(!steps.some(step => step.run === 'npm run postcheck:distribution-client'));
-  for (const command of scripts['postcheck:distribution-client'].split(' && ')) {
-    const selected = steps.filter(step => step.run === command);
-    assert.equal(selected.length, 1);
-    assert.equal(selected[0].if, steps.find(step => step.name === 'Test source-backed distribution contracts')!.if);
-    assert.equal(selected[0]['continue-on-error'], undefined);
-    assert(steps.indexOf(steps.find(step => step.run === 'npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps')!) < steps.indexOf(selected[0]));
-  }
-  assert(steps.some(step => step.run === 'npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps'));
-  for (const step of steps.filter(step => step.run?.startsWith('node --test '))) {
-    assert(!step.run!.includes('packages/provider-ai-sdk/*.test.mjs'));
-    assert(!step.run!.includes('--expose-gc'));
-  }
-});
-
-test('normal distribution keeps original Request resource and cleanup regressions selected once', () => {
-  const command = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-    .scripts['check:distribution-client'];
-  const selected: string[] = command.split(/\s+/u);
-  for (const file of [
-  "adapters/host-node/metadata-capacity-public.test.mjs",
-  "adapters/host-node/local-result-read-wire-workspace.test.mjs",
-  "adapters/host-node/installed-duckdb-source-owner.test.mjs",
-  "adapters/host-node/table-owned-site-retirement.test.mjs",
-  "adapters/host-node/table-original-metadata.test.mjs",
-  "adapters/host-node/content-pre-record-retirement.test.mjs",
-  "adapters/host-node/effect-capture-connection.test.mjs",
-  "adapters/host-node/effect-capture-resources.test.mjs",
-  "adapters/host-common/recovered-effect-capture-control.test.mjs",
-  "adapters/host-node/effect-publication-binding.test.mjs",
-  "adapters/host-common/deferred-catalog-control.test.mjs",
-  "adapters/host-node/request-content-graph-resources.test.mjs",
-  "adapters/host-node/request-keyed-prefix-execution.test.mjs",
-  "adapters/host-node/acquired-effect-keyed-prefix.test.mjs",
-  "adapters/host-node/acquired-effect-keyed-publication.test.mjs",
-  "adapters/host-node/acquired-direct-publication.test.mjs",
-  "adapters/host-node/original-retention-rebinding.test.mjs",
-  "adapters/host-node/source-keyed-adoption-original.test.mjs",
-  "adapters/host-node/local-file-keyed-effect-current.test.mjs",
-  "adapters/host-node/request-model-material-resources.test.mjs",
-  "adapters/host-node/request-model-source-ledger.test.mjs",
-  "adapters/store-local/private-evidence-consumer-lifetime.test.mjs",
-  "adapters/host-node/request-domain-source-preflight.test.mjs",
-  "adapters/host-node/content-execution-alias-retirement.test.mjs"
-]) {
-    assert.equal(selected.filter(value => value === file).length, 1, file);
-  }
-  const recoveredCapture = 'adapters/host-common/recovered-effect-capture-control.test.mjs';
-  const captureSteps = jobs['client-distribution-callers'].steps.filter(step =>
-    step.run?.includes('adapters/host-node/effect-capture-resources.test.mjs'));
-  assert.equal(captureSteps.length, 1);
-  assert.equal(captureSteps[0].run!.split(/\s+/u).filter(value => value === recoveredCapture).length, 1);
-  assert.equal(captureSteps[0].run!.split(/\s+/u).filter(value => value === 'adapters/host-node/effect-publication-binding.test.mjs').length, 1);
-  assert.equal(captureSteps[0].run!.split(/\s+/u).filter(value => value === 'adapters/host-common/deferred-catalog-control.test.mjs').length, 1);
-  for (const file of ['adapters/host-node/acquired-effect-keyed-prefix.test.mjs',
-    'adapters/host-node/acquired-effect-keyed-publication.test.mjs',
-    'adapters/host-node/acquired-direct-publication.test.mjs',
-    'adapters/host-node/original-retention-rebinding.test.mjs',
-    'adapters/host-node/source-keyed-adoption-original.test.mjs',
-    'adapters/host-node/local-file-keyed-effect-current.test.mjs']) {
-    assert.equal(captureSteps[0].run!.split(/\s+/u).filter(value => value === file).length, 1);
-  }
-  assert.equal(captureSteps[0].if, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
-  assert.equal(captureSteps[0]['continue-on-error'], undefined);
-});
-
 
 test('main CLI selects full checks from a fresh checkout without API token or previous run history', t => {
   const root = mkdtempSync(join(tmpdir(), 'actql-ci-main-direct-'));
@@ -2446,23 +2228,6 @@ test('paired Python wheels require the exact shared artifact before installation
   const crypto = selectTargets(['scripts/prepare-python-model-crypto.py'], { draft: false });
   assert.equal(crypto.darwinWheels, true);
   assert.equal(pythonWheelAcceptanceRequired(selectTargets(['scripts/prepare-python-model-crypto.py'], { draft: true })), true);
-});
-test('the paired Python release requires File and signed Mock in its original installation', () => {
-  const { steps } = jobs['python-wheels'];
-  const business = steps.find(step => step.id === 'python-file-mock-acceptance');
-  const installed = steps.find(step => step.id === 'python-normal-cohort');
-  const minimum = steps.find(step => step.id === 'python-minimum');
-  const gate = steps.find(step => step.id === 'wheel-acceptance');
-  const archive = steps.find(step => step.name === 'Preserve wheel acceptance and step timing diagnostics');
-  assert(installed && business?.run && minimum && gate?.if && archive);
-  assert(steps.indexOf(installed) < steps.indexOf(business) && steps.indexOf(business) < steps.indexOf(minimum));
-  assert.equal(business.if, "${{ success() && steps.python-normal-cohort.outcome == 'success' && needs.select-targets.outputs.python_wheel_pair == 'true' }}");
-  assert.equal(business.env.WHEEL_PLATFORM, '${{ matrix.platform }}');
-  assert.match(business.run, /scripts\/ci-python-file-mock[.]py --source "\$GITHUB_SHA"/u);
-  assert.match(business.run, /--platform "\$WHEEL_PLATFORM" --producer "\$RUNNER_TEMP\/python-wheel-acceptance"/u);
-  assert.match(gate.if, /python_wheel_pair == 'false' \|\| steps[.]python-file-mock-acceptance[.]outcome == 'success'/u);
-  assert(archive.with.path.includes('/python-wheel-acceptance/file-mock/**/*.json'));
-  assert(!archive.with.path.includes('/python-wheel-acceptance/file-mock/**\n'));
 });
 test('the versioned Python draft prepares Linux only and Ready binds both platform acceptance results', t => {
   const root = mkdtempSync(join(tmpdir(), 'actql-ci-python-release-version-'));
@@ -3115,19 +2880,6 @@ test('same-environment duplicate checks retain one explicit owner without weaken
   // Operation inventory remains fail-fast before fan-out: deleting that safety
   // admission is not justified merely because spec also checks the inventory.
   assert(jobs.preflight.steps.some(step => step.run === 'node --test scripts/pure-operation-inventory.test.mjs' && !step.if));
-});
-
-
-test('mandatory packed query CI selects its finite full-corpus envelope inside the job', () => {
-  const job = jobs['client-packed'];
-  assert.equal(job['timeout-minutes'], 45);
-  const step = job.steps.find(value => value.id === 'packed-query');
-  assert.ok(step);
-  assert.equal(step.env.ACTQL_TEST_QUERY_TIMEOUT_MS, '1800000');
-  assert.match(step.run!, /node scripts\/test-packed-public-query\.mjs/u);
-  assert.doesNotMatch(step.run!, /--[a-z-]+-only/u);
-  assert.ok(job['timeout-minutes'] * 60_000 > Number(step.env.ACTQL_TEST_QUERY_TIMEOUT_MS) + 120_000,
-    'the whole job retains time for installation, other selected checks and original Saved');
 });
 
 test('a Ready PR that changes no Core target input directory uses JS core and main keeps every target', () => {

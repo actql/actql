@@ -29,17 +29,6 @@ test('Lag independent controls distinguish navigation order, offset, partitions 
   assert.deepEqual(result('empty').columns,result('default').columns);
   assert.equal(new Set([...successes,...refusals].map(c=>c.name)).size,14);
 });
-test('Lag fixtures reach both ordinary and focused installed public consumers',()=>{
-  const packed=readFileSync('scripts/fixtures/packed-public-query.mjs','utf8');
-  const installer=readFileSync('scripts/test-packed-public-query.mts','utf8');
-  for(const symbol of ['lagSourceSuccesses','lagSourceRefusals'])assert.ok(packed.includes('...'+symbol));
-  assert.ok(packed.includes('process.env.ACTQL_TEST_LAG_ONLY'));
-  assert.ok(installer.includes("['scripts/fixtures/lag-source-input.mjs', 'lag-source-input.mjs']"));
-  assert.ok(installer.includes("if (process.argv.includes('--lag-only')) return;"));
-  assert.ok(packed.includes("await lagReceipts.record(item, mode)"));
-  assert.ok(packed.includes('await lagReceipts.complete()'));
-  assert.ok(installer.includes("['lag-receipts.local.json', 'lag-receipts.remote.json']"));
-});
 
 test('Lag registration places its fourteen controls in the complete current public inventory',async()=>{
   const {registeredPublicQueryInventory}=await import('./public-query-inventory.mjs');

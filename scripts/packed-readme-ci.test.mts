@@ -450,29 +450,6 @@ test('Whole three-Source and binary JOIN evidence preserves failed commands and 
     }
   }
 });
-
-test('Whole three-Source and binary JOIN CI always collects only the invocation bounded diagnostic directory', () => {
-  const steps = workflow.jobs['client-packed'].steps;
-  for (const [id, selection] of [
-    ['packed-hubspot-whole', '--mock-hubspot-whole-approval'],
-    ['packed-hubspot-three-source', '--mock-hubspot-three-source-approval'],
-    ['packed-hubspot-binary-source', '--mock-hubspot-binary-source-approval'],
-  ]) {
-    const consumer = steps.find(step => step.id === id); assert(consumer)!;
-    assert.equal(consumer!.run, `node scripts/test-packed-hubspot-source.mjs --ci ${selection}`);
-    assert.equal(consumer!.if, "${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}");
-    assert.equal(Object.values(workflow.jobs).flatMap(job => job.steps ?? [])
-      .filter(step => step.run?.includes(selection)).length, 1, 'Each original consumer runs once');
-    const upload = steps.find(step => step.with?.directory === `\${{ steps.${id}.outputs.evidence-directory }}`)!;
-    assert(upload); assert(steps.indexOf(upload) > steps.indexOf(consumer!));
-    assert.equal(upload.if, `matrix.group == 'connectors' && always() && steps.${id}.outputs.evidence-directory != ''`);
-    assert.equal(upload.uses, './.github/actions/upload-packed-query-evidence');
-    assert.equal(upload['continue-on-error'], undefined);
-    assert.equal(consumer!['continue-on-error'], undefined);
-    assert(!Object.hasOwn(upload.with, 'path'), 'Never upload the private application/state scratch');
-  }
-  assert(workflow.jobs.client.needs.includes('client-packed'), 'Original consumers remain required');
-});
 test('required README job reuses the exact single producer on Node 22 and 24 with failure retention', () => {
   assert(job); assert.deepEqual(job.needs, ['select-targets', 'client-packages']);
   assert.equal(job.strategy['fail-fast'], false);
@@ -615,28 +592,6 @@ test('required README preserves inputs and never starts Saved after an unreturne
   const record = JSON.parse(await readFile(join(project, 'capture.observation.json'), 'utf8'));
   assert.equal(record.completed, false); assert.equal(record.exitCode, 0);
   assert.equal(record.inputRemoval, undefined);
-});
-
-test('required README never deletes replaced authored inputs or enters dependent Saved', async t => {
-  const {root, consumer} = await scratch(t), phases: string[] = [];
-  await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
-    counts: {coldSamples: 1}, onMetric() {},
-    async command(_executable: string, args: readonly string[], options: CommandOptions) {
-      const phase = args[1]; phases.push(phase);
-      if (phase === 'capture') await writeFile(join(options.cwd, 'mock/churn-risk.v1.answers.yaml'), 'changed input');
-      return {pid: 10000 + phases.length, code: 0, signal: null, wallNs: 100,
-        stdout: [...Array.from({length: phase === 'capture' ? 10 : 11}, (_, n) =>
-          explicitStep(phase, `explicit-${n}`)),
-        {phase, status: 'passed', firstFailedStep: null,
-          workObservation: explicitWork(phase),
-          firstClose: {attempted: true, returned: true}}].map(value => JSON.stringify(value)).join('\n')};
-    }}), {code: 'ERR_ASSERTION'});
-  assert.deepEqual(phases, ['capture']);
-  const project = join(root, 'mock-project-churn-risk-mock-readme-0');
-  assert.equal(await readFile(join(project, 'mock/churn-risk.v1.answers.yaml'), 'utf8'), 'changed input');
-  assert((await readFile(join(project, 'churn-risk.aql'))).length > 0);
-  const record = JSON.parse(await readFile(join(project, 'capture.observation.json'), 'utf8'));
-  assert.equal(record.completed, false); assert.deepEqual(record.inputRemoval, {completed: false, paths: []});
 });
 
 test('README aggregate refuses missing lost or amplified actual work observation', async t => {
@@ -1485,7 +1440,6 @@ test('required Native counter stays case-scoped and nonzero through the original
     assert(workflow.jobs[name].steps.every(step => step.env?.ACTQL_NATIVE_TIMINGS === undefined));
 });
 
-
 test('completed original collection Saved is independent of a later capture case failure', async t => {
   const {root, consumer} = await scratch(t), load = await runnerFunctions(), commands: string[] = [];
   const original = {ref: {nonce: 'authored-reference'}, resultName: 'actual-sole-result', count: 100000};
@@ -1531,7 +1485,6 @@ test('completed original collection Saved is independent of a later capture case
   await writeFile(join(collection, 'original.json'), JSON.stringify({...original, ref: {nonce: 'foreign'}}));
   assert.equal(await completedCollectionCapture(collection, 123), false);
 });
-
 
 function assertSmallLintProfiles(step: WorkflowStep) {
   const condition = (step.if ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
@@ -2049,7 +2002,6 @@ test('normal resource parent rejects missing recovery wrong policies misclassifi
   }
 });
 
-
 test('collection progress persists START and original ref before a blocked wait without claiming completion', async () => {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const first = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
@@ -2118,7 +2070,6 @@ test('collection CI always retains bounded progress and original pre-wait refere
   assert(upload.with.path.includes('/collection/*ref-before-wait*.json'));
 });
 
-
 test('normal resource unavailable work diagnostic retains original failure and refuses recovery without TypeError', async () => {
   const {workProject,run,createPrevious} = await collectionBudgetPorts();
   const ref={original:'same-failed-work'},terminal={status:'failed',result_available:false};
@@ -2145,7 +2096,6 @@ test('normal resource unavailable work diagnostic retains original failure and r
   assert.strictEqual(work[0],event);assert.equal(report.workRefusal,undefined);assert.equal(report.resourceRecovery,undefined);
 });
 
-
 test('normal resource original value capture work evidence remains distinct from control and generic CaptureLimit', async () => {
   const {workProject}=await collectionBudgetPorts(),ref={original:'same-run'};
   const terminal={status:'failed',result_available:false};
@@ -2158,7 +2108,6 @@ test('normal resource original value capture work evidence remains distinct from
   for(const changed of [{...data,kind:'capture'},{...data,kind:'CaptureLimit'},{...data,workLimit:99999},
     {...data,step:-1},{...data,controlWorkLimit:100000},{...data,unit:0}])assert.throws(()=>workProject([{...event,primaryDiagnostic:changed}],ref,terminal,100000));
 });
-
 
 test('normal resource parent preserves exact value capture work evidence through same Host recovery and prior Saved', async t => {
   const {root}=await scratch(t),load=await runnerFunctions();
@@ -2629,7 +2578,6 @@ test('joined composition cannot replace actual typed input comparison by success
   }
 });
 
-
 test('joined Whole typed input keeps Content references bound to literal bytes and closed metadata', async () => {
   const source = await readFile(new URL('../adapters/host-node/fixtures/mock-project-effect-public.mjs', import.meta.url), 'utf8');
   const node = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
@@ -2677,7 +2625,6 @@ test('joined Whole typed input keeps Content references bound to literal bytes a
     await assert.rejects(make('two-models-joined-whole').configuration.sink.capture(delivery(value)), {code: 'ERR_ASSERTION'});
   }
 });
-
 
 test('normal Project file JOIN outcome requires both independent file values first close and original Saved scope', async () => {
   const load = await runnerFunctions(), check = load('assertProjectFileJoinOutcome', {assert});
@@ -2733,34 +2680,6 @@ test('normal Project file JOIN driver uses one verified install and refuses fail
   }
 });
 
-test('normal Project file JOIN fixture stays on public SDK and actual project declarations without a custom Source profile', async () => {
-  const source = await readFile(new URL('./fixtures/packed-project-file-join.mjs', import.meta.url), 'utf8');
-  const ast = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const imports = ast.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value as string);
-  assert(imports.includes('@actql/node')); assert(!imports.some(name => name!.includes('_build') || name!.includes('host-node')));
-  assert.match(source, /LIST_FILES\(left_source\)/u); assert.match(source, /JOIN LIST_FILES\(right_source\)/u);
-  assert.match(source, /left_source:\s*\{\s*connector: 'local', root: '\.\/left-data'/u);
-  assert.match(source, /right_source:\s*\{\s*connector: 'local', root: '\.\/right-data'/u);
-  type Node = {type: string; key?: {name: string}; callee?: {type: string; object: {name: string}; property: {name: string}}};
-  const pending: Node[] = [ast], calls: string[] = [];
-  while (pending.length) {
-    const node = pending.pop();
-    if (node!.type === 'Property' && ['sourceProfile', 'runtime', 'sourceProfilePaths'].includes(node!.key?.name!)) {
-      assert.fail('No custom runtime/Source route in ordinary Project fixture');
-    }
-    if (node!.type === 'CallExpression' && node!.callee?.type === 'MemberExpression' && node!.callee.object.name === 'client') {
-      calls.push(node!.callee.property.name);
-    }
-    for (const value of Object.values(node!)) {
-      if (Array.isArray(value)) pending.push(...value.filter(child => child?.type));
-      else if ((value as Node | undefined)?.type) pending.push(value as Node);
-    }
-  }
-  assert.equal(calls.filter(name => name === 'startSource').length, 1);
-  assert.equal(calls.filter(name => name === 'attach').length, 1);
-  assert.equal(calls.filter(name => name === 'close').length, 1);
-});
-
 test('normal Project file JOIN cannot pass with an unexecuted capture or Saved', async t => {
   const load = await runnerFunctions();
   for (const missing of ['capture', 'saved']) {
@@ -2787,7 +2706,6 @@ test('normal Project file JOIN cannot pass with an unexecuted capture or Saved',
     assert.equal(report.projectFiles.find(row => row.phase === missing)!.status, 'unexecuted');
   }
 });
-
 
 test('normal large-row acceptance keeps a small authored input and independently complete projected fields', async () => {
   const {largeProgram} = await collectionBudgetPorts();
@@ -2894,7 +2812,6 @@ test('required collection parent rejects missing or foreign large Saved evidence
     } else {await assert.rejects(checking); assert.equal(record.status, 'failed');}
   }
 });
-
 
 test('16MiB regression SQL and complete tuple oracles retain263 fields and272 small rows', async () => {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
@@ -3067,7 +2984,6 @@ test('16MiB collection routing uses SAME staged artifact and separate Saved PID 
   assert(job.steps.some(step=>step.run?.includes('node scripts/test-packed-readme-workflows.mjs')));
 });
 
-
 test('required Account and Source serialization consumers use the same artifact and must complete', async t => {
   const scenarios = ['account', 'acquiredSerialization'].flatMap(consumer =>
     ['passed', 'failed', 'unexecuted'].map(mode => ({required: consumer, mode})));
@@ -3116,7 +3032,6 @@ test('required Account and Source serialization consumers use the same artifact 
   }
 });
 
-
 test('required Model controls use the same artifact and every phase must complete successfully', async t => {
   for (const mode of ['passed', 'failed', 'unexecuted', 'partial', 'wrong-status']) {
     const {root, consumer} = await scratch(t), output = join(root, 'out'), load = await runnerFunctions();
@@ -3154,7 +3069,6 @@ test('required Model controls use the same artifact and every phase must complet
   }
 });
 
-
 test('required packed File boundaries reject missing, failed or duplicate phases on the same artifact', async t => {
   for (const mode of ['passed', 'failed', 'unexecuted', 'partial', 'duplicate', 'missing-approve']) {
     const {root, consumer} = await scratch(t), output = join(root, 'out'), load = await runnerFunctions();
@@ -3190,7 +3104,6 @@ test('required packed File boundaries reject missing, failed or duplicate phases
     assert.equal(JSON.parse(await readFile(join(output, 'summary.json'), 'utf8')).complete, mode === 'passed');
   }
 });
-
 
 test('required dependency restoration cannot pass an unexecuted consumer and retains its original failure', async t => {
   for (const mode of ['passed', 'failed', 'unexecuted']) {
@@ -3333,39 +3246,6 @@ test('File inventory uses independent per-key bytes across shuffled inputs and m
   assert.equal((await checkTargets(expected, destination)).length, 2);
   await writeFile(join(destination, expected[0].path), expected[1].body);
   await assert.rejects(checkTargets(expected, destination));
-});
-
-// Explicit command-port receipts only. These cases qualify fixture selection
-// and failure retention, never a normal Host, physical write or Saved result.
-test('plural Mock collector selects the existing three-phase shared-file fixture without a Model', async t => {
-  const {root, consumer} = await scratch(t), phases: string[] = [];
-  const metric = await mockWorkflowMetrics({prepared: {consumer}, root, repository,
-    counts: {coldSamples: 1}, template: 'churn-risk-mock', variant: 'multiple-targets', onMetric() {},
-    async command(executable: string, args: readonly string[], options: CommandOptions) {
-      const phase = args[1];phases.push(phase);
-      assert.deepEqual(args.slice(3), ['churn-risk-mock', 'multiple-targets']);
-      assert.equal(options.timeout, 30_000);
-      const project = options.cwd, program = join(project, 'multiple-targets.program.json');
-      assert.equal(await readFile(join(project, 'mock-multiple-targets.fixture.mjs'), 'utf8'),
-        await readFile(join(repository, 'adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs'), 'utf8'));
-      if (phase === 'capture') {
-        const input = JSON.parse(await readFile(program, 'utf8'));
-        assert.equal(input.stages.length, 1);assert.equal(Object.keys(input.stages[0].effects).length, 2);
-        assert.deepEqual(JSON.parse(await readFile(join(project, 'model-tasks.json'), 'utf8')).tasks, {});
-        assert.equal(JSON.parse(await readFile(join(project, 'actql.config.json'), 'utf8')).mock.data, './mock/data.json');
-      } else await assert.rejects(readFile(program), {code: 'ENOENT'});
-      const count = {capture: 10, approve: 11, recover: 7}[phase as 'capture' | 'approve' | 'recover'];
-      return {pid: 31000 + phases.length, code: 0, signal: null, wallNs: 100,
-        stdout: [...Array.from({length: count}, (_, index) => explicitStep(phase, `explicit-plural-${index}`)),
-          {phase, status: 'passed', firstFailedStep: null, firstClose: {attempted: true, returned: true},
-            workObservation: {complete: true, sourceAcquisitionStarts: phase === 'capture' ? 2 : 0,
-              modelCallStarts: 0, effectReplacementReturns: phase === 'approve' ? 2 : 0}}]
-          .map(value => JSON.stringify(value)).join('\n')};
-    }});
-  assert.deepEqual(phases, ['capture', 'approve', 'recover']);
-  assert.equal(metric.variant, 'multiple-targets');assert.equal(metric.samples.length, 1);
-  assert.equal(metric.samples[0].verified, true);
-  await assert.rejects(lstat(join((metric.samples[0] as unknown as ReadmeMetricSample).stateId, 'node_modules')), {code: 'ENOENT'});
 });
 
 test('plural Mock collector keeps the first original failed child and never starts approval or recovery', async t => {

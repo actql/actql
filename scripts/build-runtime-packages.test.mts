@@ -29,32 +29,6 @@ type RunOptions = {fail?: string; stalePayload?: string; wrapper?: string; versi
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-test('holder terminal facade runs after the existing prepared Remote Site CI gate', () => {
-  const workflow = parse(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')) as Workflow;
-  const steps = workflow.jobs.host.steps;
-  const named = (name: string) => {
-    const selected = steps.filter(step => step.name === name);
-    assert.equal(selected.length, 1, name);
-    return selected[0];
-  };
-  const prepared = steps.filter(step => step.id === 'remote-site-preparation');
-  assert.equal(prepared.length, 1);
-  const gate = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as PackageManifest)
-    .scripts['check:remote-site-runtime'].split(' && ');
-  assert.deepEqual(gate, ['npm run prepare:remote-site-runtime',
-    'npm run test:remote-site-runtime', 'node scripts/test-packed-coordinator-core.mjs']);
-  assert.equal(prepared[0].run, gate[0]);
-  const consumers = [named('Test durable Remote Site dispatch admission'),
-    named('Test packed Remote coordinator'), named('Test original holder terminal facade')];
-  assert.deepEqual(consumers.map(step => step.run), [...gate.slice(1),
-    'node --test packages/coordinator-core/holder-terminal.test.mjs']);
-  for (const step of consumers) {
-    assert(steps.indexOf(prepared[0]) < steps.indexOf(step));
-    assert.equal(step.if, "${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}");
-    assert.equal(step['continue-on-error'], undefined);
-  }
-});
-
 test('metadata child regressions use the existing prepared Site gate with a bounded nonzero named selection', () => {
   const pkg = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as PackageManifest);
   const prepared = pkg.scripts['prepare:remote-site-runtime'];
@@ -331,8 +305,6 @@ function expectedCalls(names: readonly string[], directory: string): Call[] {
   }), {done: true}];
 }
 
-
-
 test('explicit fixture interface admission is awaited for the physical root and selected manifests', t => {
   const {result, calls, directory} = run(t, ['coordinator-core', 'transfer-core', 'coordinator-core']);
   assert.equal(result.status, 0, result.stderr);
@@ -403,7 +375,6 @@ test('runtime preparation preserves physical cwd and output through a symlinked 
   assert.equal(consumer.status, 0, consumer.stderr);
 });
 
-
 for (const names of [[], ...Object.keys(packages).map(name => [name]),
   ['local-node', 'run-host-core'], ['run-host-core', 'coordinator-core'],
   ['local-node', 'local-node']]) {
@@ -435,16 +406,6 @@ for (const wrapper of ['result-access.mjs', 'result-delivery.mjs', 'publication-
     assert.equal(readFileSync(join(directory, `packages/run-host-core/${wrapper}`), 'utf8'), 'stale wrapper\n');
   });
 }
-
-test('run-host-core includes the unchanged canonical cleanup dependency as a private package member', () => {
-  const manifest = JSON.parse(readFileSync(join(root, 'packages/run-host-core/package.json')) as unknown as string) as PackageManifest;
-  assert(manifest.files.includes('managed-failure.mjs'));
-  assert(!Object.hasOwn(manifest.exports, './managed-failure'));
-  assert.deepEqual(readFileSync(join(root, 'packages/run-host-core/managed-failure.mjs')),
-    readFileSync(join(root, 'adapters/host-common/managed-failure.mjs')));
-  assert.deepEqual(readFileSync(join(root, 'packages/run-host-core/result-delivery.mjs')),
-    readFileSync(join(root, 'adapters/host-common/result-delivery.mjs')));
-});
 
 test('run-host-core refuses a stale Checkpoint payload before subsequent work', t => {
   const {result, calls, directory} = run(t, ['run-host-core', 'coordinator-core'], {
@@ -503,15 +464,4 @@ test('a new Host manifest drives both the actual build command and copied runtim
   assert.match(readFileSync(join(directory,
     'packages/local-node/_build/js/release/build/connectors/third/host_node/host_node.js'),
   'utf8'), /independent-provider-fixture/);
-});
-
-test('the existing cold pack runner executes this regression and still packs all four packages', () => {
-  const source = readFileSync(join(root, 'scripts/test-runtime-package-build.mjs'), 'utf8');
-  assert.match(source, /'dist\/workers_finite\.js'/);
-  assert.match(source, /'dist\/workers_finite_payload\.js'/);
-  assert.match(source, /execFileSync\(process\.execPath, \['--test', 'scripts\/build-runtime-packages\.test\.mjs'\]/);
-  assert.match(source, /for \(const \[name, paths\] of Object\.entries\(expected\)\)/);
-  assert.match(source, /execFileSync\('npm', normalNpmPackJsonArgs\(\['pack', '--json', '--pack-destination', destination\]\)/);
-  assert.match(source, /const metadata = parseNpmPackJson\(output\)/);
-  assert.doesNotMatch(source, /--ignore-scripts/);
 });

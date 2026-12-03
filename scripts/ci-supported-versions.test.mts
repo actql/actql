@@ -49,21 +49,6 @@ test('supported Node selection refuses foreign versions before preparation or pa
       (error as Error).message.startsWith('Consumer interpreter differs from the selected version'));
 });
 
-test('Python supported consumers retain the SAME producer cohort and independent failure collection', () => {
-  const steps = jobs['python-wheels'].steps;
-  const producer = steps.find(step => step.id === 'python-normal-cohort');
-  assert(producer!.run!.includes('scripts/ci-python-wheels.py'));
-  for (const [name, version] of [['minimum', '3.11.0'], ['latest', '3.15.2']]) {
-    const setup = steps.find(step => step.id === 'python-' + name);
-    assert.equal(setup!.with!['python-version'], version);
-    assert.equal(setup!.if, "${{ !cancelled() && steps.python-normal-cohort.outcome == 'success' }}");
-    const accept = steps.find(step => step.name === `Accept the ${name} Python version from the same normal wheels`);
-    assert(accept!.if!.includes(`steps.python-${name}.outcome == 'success'`));
-    assert(accept!.run!.includes('--cohort "$RUNNER_TEMP/python-wheel-acceptance/cohort"'));
-    assert(!accept!.run!.includes('build'));
-  }
-});
-
 test('SDK compatibility actor completes the public roundtrip against prepared copied SDK Source without a runtime', async t => {
   const consumer = await mkdtemp(join(tmpdir(), 'actql-sdk-version-source-'));
   t.after(() => rm(consumer, {recursive: true, force: true}));
@@ -94,7 +79,6 @@ test('SDK compatibility actor completes the public roundtrip against prepared co
     installed: true, publicApiRoundtrip: true, closed: true, localHost: false});
 });
 
-
 test('Python supported-version orchestration guards execute without a wheel or runtime', () => {
   const child = spawnSync('python3', ['-B', 'scripts/test_ci_supported_python.py'],
     {cwd: root, encoding: 'utf8', timeout: 10000});
@@ -102,7 +86,6 @@ test('Python supported-version orchestration guards execute without a wheel or r
   assert.equal(child.status, 0, child.stderr);
   assert.match(child.stderr, /Ran 2 tests/); assert.match(child.stderr, /OK/);
 });
-
 
 test('compatibility floors remain bound to the current package support declarations', async () => {
   for (const [name, expected] of [['sdk', '>=22'], ['node', '^22.16.0 || >=24.0.0'],

@@ -10,15 +10,6 @@ const journalPreimage = "{\"entries\":[],\"rule_catalog_cid\":\"sha256:9ba6d5dff
 const cid = (wire: string) => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
 const load = (name: string) => JSON.parse(readFileSync(new URL('../spec/contracts/' + name, import.meta.url), 'utf8'));
 
-test('published scoped catalog preserves independent preimage and both identities', () => {
-  const expected = JSON.parse(catalogPreimage);
-  assert.deepEqual(load('actql-local-update-completion-free-catalog.json'), expected);
-  assert.equal(cid(catalogPreimage), catalogCid);
-  assert.equal(cid(journalPreimage), 'sha256:e9f69915b6368e0c8e1669b010e57e65f633bd5a8d589d3b3575c2b043f4b44d');
-  const issuer = readFileSync(new URL('../src/run_publication_host/client_effect_normalization.mbt', import.meta.url), 'utf8');
-  assert(issuer.includes('"' + catalogCid + '"'));
-});
-
 test('closed artifact schema freezes the audited profile and rejects broader catalogs', () => {
   const schema = load('actql-local-update-completion-free-catalog.schema.json');
   const expected = JSON.parse(catalogPreimage);

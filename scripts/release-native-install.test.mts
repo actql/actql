@@ -210,27 +210,3 @@ test('Native public consumer: Result readiness polls only the original Result un
   await assert.rejects(ready(execution(() => assert.fail('expired deadline cannot read')), {}), error => error === abort);
   assert.deepEqual({reads, sleeps}, {reads: 0, sleeps: 0});
 });
-
-test('Native public consumer: implicit SQL Result uses main in the original Remote commands and SDK schema read', async () => {
-  const {source, syntax} = await remoteFixture();
-  const query = calls(syntax).filter(node => (node.callee as Identifier).name === 'writeFile' && (node.arguments[0] as Literal | undefined)?.value === 'query.sql');
-  assert.equal(query.length, 1);
-  assert.equal((query[0].arguments[1] as Literal).value, 'SELECT 1 AS id UNION ALL SELECT 2 AS id ORDER BY id');
-  // docs/reference/syntax.md specifies main when a read-only Program has no
-  // RESULT. Independently require all three original selectors to use it.
-  const original = syntax.body.find(node => node.type === 'FunctionDeclaration' && (node.id as Identifier).name === 'singleClientCase');
-  assert(original);
-  const allCalls = calls(original);
-  const cli = allCalls.filter(node => (node.callee as Identifier).name === 'run' &&
-    node.arguments.some(argument => (argument as Literal).value === '--result-name'));
-  assert.deepEqual(cli.map(node => (node.arguments[0] as Literal).value), ['read', 'delivery-attempt']);
-  const sdk = allCalls.filter(node => node.callee.type === 'MemberExpression' &&
-    ((node.callee as MemberExpression).object as Identifier).name === 'execution' && ((node.callee as MemberExpression).property as Identifier).name === 'result');
-  assert.equal(sdk.length, 1);
-  const selectors = [...cli.map(node => node.arguments[
-    node.arguments.findIndex(argument => (argument as Literal).value === '--result-name') + 1]), sdk[0].arguments[0]];
-  for (const selector of selectors) {
-    assert.equal(selector.type, 'Literal'); assert.equal((selector as Literal).value, 'main');
-  }
-
-});

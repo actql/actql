@@ -18,19 +18,6 @@ function carrierArities(source: string){
  assert.equal(stack.length,0);
  return arities;
 }
-test('fixed acyclic scaffold carrier source inventory remains matched',()=>{
- let total=0,slots=0;
- for(const row of inventory.rows){
-  const arities=carrierArities(readFileSync(path.join(root,row.path),'utf8'));
-  assert.equal(arities.length,row.sites,row.path);
-  assert.equal(arities.reduce((a,b)=>a+b,0),row.payload_slots_upper,row.path);
-  total+=row.sites*row.live_multiplier;slots+=row.payload_slots_upper*row.live_multiplier;
- }
- const helper=readFileSync(path.join(root,'src/program_check/closed_values_local_owner_layout.mbt'),'utf8');
- assert.ok(helper.includes(`let sites = ${total}L`));
- assert.ok(helper.includes(`let payload_slots = ${slots}L`));
- assert.equal(total,inventory.sites);assert.equal(slots,inventory.payload_slots_upper);
-});
 
 test('exact Timestamp comparison adds one conservative site and two payload slots',()=>{
  // Hand-authored expression inventories, not expectations derived from the

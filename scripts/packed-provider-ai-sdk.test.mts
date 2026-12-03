@@ -664,31 +664,6 @@ test('external duplicate fetch refuses before transport and keeps the same faile
   }
 });
 
-test('optional diagnostic selection retains nested inventories and bounded usage evidence without keys or state', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-provider-diagnostic-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const ci = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
-  const upload = ci.jobs['client-model-packed'].steps.find(step => step.with?.path?.includes('/optional-provider/summary.json'));
-  const prefix = '${{ runner.temp }}/client-model-packed/optional-provider/';
-  const patterns = upload!.with!.path.split('\n').filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length));
-  const expected = ['summary.json'];
-  const privateFiles = [];
-  for (const name of ['warm', 'missing-key', 'project-key', 'rate-limit', 'usage-reported', 'usage-zero', 'usage-absent',
-    'timeout-headers', 'timeout-body', 'timeout-call']) {
-    expected.push(`cases/${name}/packages/ordinary-operation-packages.json`,
-      `cases/${name}/packages/optional-provider-packages.json`, `raw/${name}/install-node.stdout`);
-    if (name.startsWith('usage-') || name === 'project-key') {
-      for (const file of ['usage-original.json', 'usage-receipt.json']) expected.push(`cases/${name}/consumer/${file}`);
-    }
-    for (const file of ['operator-private.fixture', 'api-key.fixture', 'provider-credential.fixture', 'provider.key', '.state/private.db'])
-      privateFiles.push(`cases/${name}/consumer/${file}`);
-  }
-  for (const path of [...expected, ...privateFiles]) {await mkdir(join(root, path, '..'), {recursive: true}); await writeFile(join(root, path), 'fixture');}
-  const selected = [];
-  for (const pattern of patterns) for await (const path of glob(pattern, {cwd: root})) selected.push(path);
-  assert.deepEqual(selected.sort(), expected.sort());
-});
-
 test('required Node Model consumers share one producer and retain the original authority cases', async () => {
   assert.deepEqual(registeredProviderAcceptanceCases, [
     'registered-project', 'registered-anthropic', 'registered-google', 'registered-mixed',

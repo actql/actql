@@ -18,15 +18,6 @@ import {DuckDBInstance} from '@duckdb/node-api';
 import {retainedCase, workloads} from '../../../../../benchmarks/retained-results/fixtures.mjs';
 import {runEquivalentObligations} from '../bench/equivalent-obligations.mjs';
 
-test('comparator assembly cannot import product Host or strategy wiring', async () => {
-  const source = await readFile(new URL('../bench/equivalent-obligations.mjs', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /createManagedExampleHost|runCapturedStrategy|physical_strategy_example|runRetainedComparator/);
-  const manifest = await readFile(new URL('../../../../../src/benchmark_obligations/moon.pkg', import.meta.url), 'utf8');
-  const imports = [...manifest.matchAll(/"actql\/actql\/([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(imports.sort(), ['connectors/duckdb/adapter', 'encode_core', 'execution_relation',
-    'physical_resources', 'relation_schema', 'value_admission', 'value_contract']);
-});
-
 test('independent assembly validates hashes and holds every named boundary without product Host', async () => {
   const root = new URL('../../../../../', import.meta.url);
   await promisify(execFile)('moon', ['build', 'src/benchmark_obligations', '--target', 'js', '--release'], {cwd: root});

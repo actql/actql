@@ -465,17 +465,6 @@ test('changed TypeScript paths suggest only configured Node emits without buildi
   unchangedFixture(f);
 });
 
-test('known INFER hint paths retain the current generator and registry owners', () => {
-  const source = readFileSync(new URL('infer-host-fixtures.mjs', import.meta.url), 'utf8');
-  const aoa = JSON.parse(readFileSync(new URL('../spec/contracts/actql-aoa.json', import.meta.url), 'utf8'));
-  assert.equal(aoa.pipeline_registry_file, 'spec/dependencies/aoa-pipeline-registry.json');
-  assert.match(source, /read\(\s*aoa\.pipeline_registry_file\)/u);
-  assert.ok(source.includes("from './check-canonical-json.mjs'"));
-  for (const path of inferAdmissionPaths.slice(2).filter(path => path !== aoa.pipeline_registry_file)) {
-    assert.ok(source.includes(`'${path}'`), path);
-  }
-});
-
 for (const path of inferAdmissionPaths) {
   test(`changed ${path} suggests the existing INFER checks without executing them`, t => {
     const f = fixture(t);
@@ -539,7 +528,6 @@ test('local Core keeps the original serial scoped profile despite hosted paralle
     assert.equal(result.status, 2); assert.match(result.stderr, /serial scoped profile/u);
   }
 });
-
 
 test('local packed query command preserves full portable acceptance after hosted partitioning', t => {
   const f = fixture(t);

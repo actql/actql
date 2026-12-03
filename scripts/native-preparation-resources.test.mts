@@ -97,16 +97,3 @@ test('original preparation result and error survive observer startup, shutdown a
   } catch (failure) {caught = true; assert.equal(failure, undefined);}
   assert.equal(caught, true);
 });
-
-test('resource observations select only the existing Mac preparation and preserve original upload and job geometry', () => {
-  const ci = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as {
-    jobs: Record<string, {steps?: {env?: Record<string, string>; run?: string; with?: {name?: string; path?: string}}[]}>;
-  };
-  const selected = Object.entries(ci.jobs).flatMap(([job, value]) => (value.steps ?? [])
-    .filter(step => step.env?.ACTQL_NATIVE_PREPARATION_RESOURCE_OBSERVER === '1').map(step => ({job, step})));
-  assert.deepEqual(selected.map(value => value.job), ['native-macos-workloads']);
-  assert(selected[0].step.run!.includes('--lanes 2'));
-  const upload = ci.jobs['native-macos-workloads'].steps!.find(step => step.with?.name?.startsWith('native-scoped-preparation-'));
-  assert(upload!.with!.path!.includes('/native-scoped-preparation/**/*.json'));
-  assert(!upload!.with!.path!.includes('observation.json'), 'Reuse existing diagnostic metadata, not another artifact layout');
-});

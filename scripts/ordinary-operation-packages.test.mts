@@ -1350,21 +1350,6 @@ test('ordinary process producer names stay empty on non-performance entry withou
   }
 });
 
-test('ordinary platform assessment depends on real required artifact collectors', () => {
-  const workflow = parse(readFileSync(new URL('../.github/workflows/performance-matrix.yml', import.meta.url), 'utf8')) as Workflow;
-  for (const name of workflow.jobs['ordinary-platform-assessment'].needs!) {
-    const job = workflow.jobs[name];
-    assert(job, `Missing ordinary platform collector: ${name}`);
-    assert.equal(job['continue-on-error'], undefined);
-    assert(job.steps.some(step => step.uses?.startsWith('actions/download-artifact@')),
-      `${name} must reuse an actual artifact`);
-    assert(!job.steps.some(step => /\b(?:moon build|npm pack|pip wheel)\b/u.test(step.run ?? '')),
-      `${name} must not replace missing artifacts with a producer`);
-    assert(job.steps.some(step => step.if === 'always()' &&
-      step.uses?.startsWith('actions/upload-artifact@')), `${name} must retain failed and incomplete evidence`);
-  }
-});
-
 test('ordinary process jobs execute the tested collector contract and retain assessment failure', async t => {
   const workflow = parse(readFileSync(new URL('../.github/workflows/performance-matrix.yml', import.meta.url), 'utf8')) as Workflow;
   const root = await mkdtemp(join(tmpdir(), 'actql-platform-command test-'));

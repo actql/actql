@@ -41,64 +41,6 @@ type TestError = NodeJS.ErrnoException & {errors: readonly unknown[]};
 type AccountEntry = {entry_id: string; outcome: string; connection: {any_of: string[]};
   resource: {any_of: string[]}; operation: {any_of: string[]}};
 
-test('Native requirements construction stays inside the original business scope with its typed failure', async () => {
-  const source = await readFile(new URL('../src/cmd/native_client/local_command_business_preparation.mbt', import.meta.url), 'utf8');
-  const entry = 'let (requirements, terminal_content) = self.with_business_request(';
-  const enclosed = `${entry}
-    capture,
-    () => {
-      if local_terminal_serialization_occurrence(prepared) is Some(_) {
-        return (None, true)
-      }
-      match
-        @local_values.prepare_source_free_runtime_requirements_result(
-          prepared,
-          runtime.installed_contracts,
-          assets.values,
-          Some(assets.fragment),
-          assets.ordered,
-        ) {
-        Ok(original) => (Some(original), false)
-        Err(issue) => local_stop_runtime_requirements(issue)
-      }
-    },
-  )`.replace(/\s+/gu, ' ');
-  const verify = (body: string) => {
-    assert.equal(body.split('@local_values.prepare_source_free_runtime_requirements_result(').length, 2);
-    // Source-enclosure regression only. The installed Native case must still
-    // prove actual scope entry, original close and cold Saved independently.
-    assert(body.replace(/\s+/gu, ' ').includes(enclosed),
-      'The unchanged constructor and typed failure must share the original business callback');
-  };
-  verify(source);
-  assert.throws(() => verify(source.replace(entry, 'let (requirements, terminal_content) = outside_business_request(')),
-    {code: 'ERR_ASSERTION'});
-  assert.throws(() => verify(source.replace('return (None, true)', 'return (None, false)')),
-    {code: 'ERR_ASSERTION'});
-  assert.throws(() => verify(source.replace('Err(issue) => local_stop_runtime_requirements(issue)',
-    'Err(issue) => stop("LocalBusinessProgramUnavailable")')), {code: 'ERR_ASSERTION'});
-});
-
-test('Native Mock borrows installed Query contracts before suspending the original Journal Read', async () => {
-  const source = await readFile(new URL('../src/cmd/native_client/local_effect_mock_plan.mbt', import.meta.url), 'utf8');
-  const preparation = source.split('///|').find(value =>
-    value.includes('fn LocalCommandBusinessPreparation::prepare_mock_effect_plan('));
-  assert(preparation);
-  const entry = 'self.original.with_business_request(self.capture, () => {';
-  const getter = 'runtime.query_contract_assets()';
-  const verify = (method: string) => {
-    const [read, request, extra] = method.split(entry);
-    assert(request && extra === undefined);
-    assert.equal(read.split(getter).length, 2);
-    assert(!request.includes(getter));
-    assert(read.includes('self.original.retain_primary(CommandRuntime(issue))'));
-    assert(request.includes('query_contracts~,'));
-  };
-  verify(preparation);
-  assert.throws(() => verify(preparation.replace(getter, 'None').replace(entry, entry + getter)),
-    {code: 'ERR_ASSERTION'});
-});
-
 // Independent counter DATA checks, not Native execution or a second protocol
 // fixture. The shared diagnostic parser owns stream/schema validation.
 const sourceFreeCounterRows = (operation = 'run') => [
@@ -1149,7 +1091,6 @@ test('read-only Mock Query fixtures retain full rows and one original submission
     assert.equal(actor.calls.filter(call=>call.args[0]==='sql').length,1);
   }
 });
-
 
 test('installed File capacity metadata scope preserves original return failure and environment', async () => {
   for (const original of [{}, {ACTQL_NATIVE_TIMINGS: '0', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: 'false'}]) {

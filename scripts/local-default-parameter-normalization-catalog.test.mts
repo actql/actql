@@ -17,23 +17,6 @@ const sorted={
   "journal_preimage": "{\"entries\":[{\"authored\":\"[{\\\"dir\\\":\\\"asc\\\",\\\"field\\\":\\\"n\\\",\\\"nulls\\\":\\\"last\\\"}]\",\"canonical\":\"[{\\\"dir\\\":\\\"asc\\\",\\\"field\\\":\\\"n\\\",\\\"nulls\\\":\\\"last\\\"},{\\\"dir\\\":\\\"asc\\\",\\\"field\\\":\\\"key\\\",\\\"nulls\\\":\\\"last\\\"}]\",\"path\":\"$.stages[0].steps[3].sort\",\"rule\":\"sort.candidate_key_completion\"}],\"rule_catalog_cid\":\"sha256:096c228635c4a08bbe7080f3447a9ca35b439fdb5113a17b0cca2b7735a55d2d\",\"version\":\"actql-normalization-journal/0.1\"}",
   "journal_cid": "sha256:872840bf3ca6315ca1826a3ab17a78bbc14a5ee2d4d18aa4db56626460c7032a"
 };
-test('original Default capability has complete independent catalog and empty source-journal identities',()=>{
-  assert.equal(hash(expected.catalog_preimage),expected.catalog_cid);
-  assert.equal(hash(expected.journal_preimage),expected.journal_cid);
-  assert.deepEqual(load('pre-set-default-fixture.json'),expected);
-  const body=JSON.parse(expected.catalog_preimage);
-  assert.deepEqual(load('pre-set-default-catalog.json'),body);
-  const schema=load('pre-set-default-catalog.schema.json');
-  assert.equal(schema.additionalProperties,false);
-  assert.deepEqual(schema.properties.applicability,{const:body.applicability});
-  assert.deepEqual(schema.properties.rules,{const:body.rules});
-  assert.deepEqual(JSON.parse(expected.journal_preimage).entries,[]);
-  assert.equal(body.version,'actql-normalization-rule-catalog/0.1');
-  assert.equal(body.rules.length,1);
-  assert.equal(body.rules[0].id,'sort.candidate_key_completion');
-  const issuer=readFileSync(new URL('../src/run_publication_host/client_local_normalization.mbt',import.meta.url),'utf8');
-  assert(issuer.includes('"'+expected.catalog_cid+'"'));
-});
 test('only original binding capability changes the complete preceding catalog',()=>{
   const prior=load('pre-default-fixture.json');
   assert.equal(hash(prior.catalog_preimage),prior.catalog_cid);

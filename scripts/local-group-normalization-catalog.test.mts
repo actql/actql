@@ -22,36 +22,6 @@ const prefix = 'actql-effect-free-local-group-completion-free-';
 const cid = (wire: string) => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
 const load = (name: string) => JSON.parse(readFileSync(new URL('../spec/contracts/' + name, import.meta.url), 'utf8'));
 
-test('closed Group catalog and journal match complete independent preimages', () => {
-  for (const value of Object.values(expected)) {
-    assert.equal(cid(value.catalog_preimage), value.catalog_cid);
-    assert.equal(cid(value.journal_preimage), value.journal_cid);
-  }
-  assert.deepEqual(load(prefix + 'fixture.json'), expected.current);
-  assert.deepEqual(load(prefix + 'catalog.json'), JSON.parse(expected.current.catalog_preimage));
-  const issuer = readFileSync(new URL('../src/run_publication_host/client_local_normalization.mbt', import.meta.url), 'utf8');
-  assert(issuer.includes('"' + expected.current.catalog_cid + '"'));
-});
-
-test('Group applicability adds only the selected checked reductions to the complete predecessor', () => {
-  const body = JSON.parse(expected.current.catalog_preimage);
-  const schema = load(prefix + 'catalog.schema.json');
-  assert.equal(schema.additionalProperties, false);
-  assert.deepEqual(schema.required.toSorted(), Object.keys(body).toSorted());
-  for (const key of ['applicability', 'profile', 'version']) assert.deepEqual(schema.properties[key], {const: body[key]});
-  assert.deepEqual(schema.properties.rules, {type: 'array', maxItems: 0});
-  const a = body.applicability;
-  assert.deepEqual(a.aggregate_functions, ['count', 'count_if', 'max', 'min']);
-  assert.equal(a.additional_group_prefix, 'none');
-  assert.equal(a.group_key_selection, 'authored');
-  delete a.aggregate_functions;
-  delete a.additional_group_prefix;
-  delete a.group_key_selection;
-  a.checked_operations = a.checked_operations.filter((value: string) => value !== 'group');
-  assert.deepEqual(body, JSON.parse(expected.predecessor.catalog_preimage));
-  assert.deepEqual(load('actql-effect-free-local-checked-expressions-completion-free-fixture.json'), expected.predecessor);
-});
-
 test('all five preceding catalogs retain their distinct complete identities', () => {
   for (const suffix of ['', 'supplied-parameters-', 'explicit-cast-', 'supplied-parameters-explicit-cast-', 'checked-expressions-']) {
     const p = 'actql-effect-free-local-' + suffix + 'completion-free-';

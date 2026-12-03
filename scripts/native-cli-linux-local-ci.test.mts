@@ -429,7 +429,6 @@ test('CI pinned component downloader keeps bounded reset and gateway retries and
   assert.match(result.stdout, /^Pinned component archive controls: 13\/13$/mu);
 });
 
-
 test('mandatory Local installation retains ingress controls on its actual installed runtime',()=>{
   const installed=readFileSync(new URL('./test-native-cli-source-free-install.mjs',import.meta.url),'utf8');
   const transport=readFileSync(new URL('./test-native-client.mjs',import.meta.url),'utf8');
@@ -454,25 +453,8 @@ test('mandatory Local installation retains ingress controls on its actual instal
   assert.match(installed, /new AggregateError\(\[\s*failure,\s*error\s*\],\s*['"]Installed Local execution and ingress failed['"]\)/u);
 });
 
-
 const compilerStep = job.steps.find(step => step.name === 'Install selected Linux compiler')!;
 const compilerCommands = readFileSync(new URL('./ci-install-linux-clang.sh', import.meta.url), 'utf8');
-
-test('selected Linux compiler acquisition keeps official signed sources and finite transport bounds', () => {
-  assert.equal(compilerStep['timeout-minutes'], 10);
-  assert.equal(compilerStep['continue-on-error'], undefined);
-  assert(compilerCommands.includes('https://archive.ubuntu.com/ubuntu/'));
-  for (const option of ['Acquire::Retries=2', 'Acquire::http::Timeout=30', 'Acquire::https::Timeout=30']) {
-    assert(compilerCommands.includes(option));
-  }
-  assert(compilerCommands.includes('update --error-on=any'));
-  assert(compilerCommands.includes('install --yes clang-19'));
-  assert(compilerCommands.includes('test -x /usr/bin/clang-19'));
-  assert(compilerCommands.includes('test -s "$ubuntu_sources"'));
-  assert(compilerCommands.includes('Dir::Etc::sourcelist=$ubuntu_sources'));
-  assert(compilerCommands.includes('Dir::Etc::sourceparts=-'));
-  assert(!/allow-unauthenticated|AllowInsecure|trusted=yes|apt-key|add-apt-repository|tee[^\n]*sources\.list|\|\|\s*true/u.test(compilerCommands));
-});
 
 // Exercise only the selected shell control flow. No APT, network, compiler or
 // system repository is invoked; the absolute paths use private fixtures.

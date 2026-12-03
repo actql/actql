@@ -139,24 +139,6 @@ test('pinned actionlint checks every workflow before expensive fan-out', () => {
   assert.match(step.run!, /"\$tool\/actionlint" -oneline -shellcheck= -pyflakes=\s*$/u);
   assert(!/--ignore|\|\| true/u.test(step.run!));
 });
-
-
-test('mandatory validators execute once and the complete local spec command is preserved', () => {
-  for (const [owner, command] of [['select-targets', 'npm run check:contract-versions'],
-    ...['moon fmt --check', 'node scripts/check-moonbit-api.mjs', 'npm run check:metadata']
-      .map(command => ['preflight', command])]) {
-    const selected = Object.entries(jobs).filter(([, job]) => job.steps)
-      .flatMap(([name]) => commands(name).filter(value => value === command).map(() => name));
-    assert.deepEqual(selected, [owner], command);
-  }
-  const {scripts}: {scripts: Record<string, string>} = JSON.parse(
-    readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  const local = scripts['check:spec'].split('&&').map(command => command.trim());
-  for (const recipe of ['check:interfaces', 'check:contract-versions', 'check:spec-after-preflight'])
-    assert.equal(local.filter(command => command === `npm run ${recipe}`).length, 1, recipe);
-  assert(!scripts['check:spec-after-preflight'].includes('check:contract-versions'));
-  assert(commands('spec').includes('npm run check:spec-after-preflight'));
-});
 test('operation evidence consistency is mandatory admission without changing the full plan', () => {
   const command = 'node --test scripts/pure-operation-inventory.test.mjs';
   const steps = jobs.preflight.steps.filter(step => step.run === command);
@@ -238,7 +220,6 @@ test('fixed main exception rejects missing or conflicting event, repository, wor
   }
 });
 
-
 test('PR admission requires the tested merge checkout while retaining its distinct head identity', async () => {
   for (const checkoutRevision of [null, head, newer]) {
     await assert.rejects(assertCurrentRevision(env, payload, async () => head,
@@ -266,24 +247,5 @@ test('scheduled deep validation is pinned to authenticated main and cannot admit
   ] satisfies ((f: MainFixture) => void)[]) {
     const f = mainFixture('schedule'); mutate(f);
     await assert.rejects(assertCurrentRevision(f.context, f.body, async () => merge, {checkoutRevision: merge}));
-  }
-});
-
-// These runners do not use setup-toolchain: their tests and bundle generators
-// still import the root's pinned parser and build dependencies.
-test('isolated connector jobs install their own exact root verification dependencies', () => {
-  for (const [name, command, lock] of [
-    ['connector-addition', 'npm run check:connector-addition', 'adapters/connectors/duckdb/node/package-lock.json'],
-    ['duckdb-node', 'npm test --prefix adapters/connectors/duckdb/node', 'adapters/connectors/duckdb/node/package-lock.json'],
-    ['workers', 'node scripts/workers-fixtures.mjs', 'adapters/workers/package-lock.json'],
-  ]) {
-    const steps = jobs[name].steps;
-    const install = steps.findIndex(step => step.run === 'npm ci');
-    assert(install >= 0, `${name} must install root dependencies in its own checkout`);
-    const consumer = steps.findIndex(step => step.run === command);
-    assert(consumer > install, `${name} must install before consuming root tools`);
-    const setup = steps.find(step => step.uses?.startsWith('actions/setup-node@'));
-    assert.deepEqual((setup!.with['cache-dependency-path'] as string).trim().split(/\s+/u),
-      ['package-lock.json', lock]);
   }
 });

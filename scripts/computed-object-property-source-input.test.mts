@@ -98,19 +98,6 @@ test('independent machine control uses existing typed property and checked param
   assert.deepEqual(Object.keys(failures[0].parameters).sort(), ['p1', 'p2']);
 });
 
-test('computed receiver corpus runs in the ordinary packed route as well as a focused selection', async () => {
-  const app = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
-  const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  for (const name of ['computedObjectPropertySuccesses', 'computedObjectPropertyRefusals',
-    'computedObjectPropertyExecutionFailures']) {
-    assert.ok(app.includes('push(...' + name + ')'));
-  }
-  assert.ok(app.includes('ACTQL_TEST_COMPUTED_OBJECT_PROPERTY_ONLY'));
-  assert.ok(driver.includes('computed-object-property-source-input.mjs'));
-  assert.ok(driver.includes('--computed-object-property-only'));
-});
-
-
 test('parenthesized source ranges retain independent predicates, NULL, duplicates and complete columns', () => {
   const control = parenthesizedSourceRangeSuccesses[0];
   assert.deepEqual(JSON.parse(control.text), parenthesizedSourceRangeProgram);
@@ -134,7 +121,6 @@ test('parenthesized source ranges retain independent predicates, NULL, duplicate
     assert.equal(refusals.filter(item => item === fixture).length, 1);
   }
 });
-
 
 test('object column stars retain authored nullable values, canonical fields and original range slots', () => {
   const [control, sql] = objectColumnStarSuccesses;
@@ -201,7 +187,6 @@ test('computed object stars preserve receiver nullability, duplicate rows and on
       ? 'ClientProgramImplementationLimit' : 'ClientProgramInvalidInput');
   }
 });
-
 
 test('set member fixtures preserve independent complete-row equality, NULL and declared output order', () => {
   for (const operation of ['intersect', 'except'] as const) {

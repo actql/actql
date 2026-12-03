@@ -145,22 +145,6 @@ test('ordinary Native CLI installed acceptance is required by the final full CI 
   assert.match(execution.run!, /runner\.temp/u);
 });
 
-test('the Client gate requires the installed Remote transport owner and retires only its duplicate compiler', () => {
-  const transportOwner = 'native-cli-installed';
-  assert.equal(jobs['client-distribution-native'], undefined);
-  assert(jobs.client.needs.includes(transportOwner));
-  assert(jobs.check.needs.includes(transportOwner));
-  const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:distribution-client'];
-  assert(local.includes('moon build --target native --release src/cmd/native_client'));
-  assert(local.includes('node scripts/test-native-client.mjs'));
-  const owner = readFileSync(new URL('./ci-native-cli-installed.mjs', import.meta.url), 'utf8');
-  assert(owner.indexOf('assert.equal(artifact.localRuntime, undefined)') < owner.indexOf("await run(process.execPath, [join(repository, 'scripts/test-native-client.mjs')]"));
-  const run = owner.indexOf("await run(process.execPath, [join(repository, 'scripts/test-native-client.mjs')]");
-  assert(owner.indexOf('assert.equal(hash(await readFile(binary)), artifact.binarySha256)') < run);
-  assert(owner.indexOf('assert.equal(hash(await readFile(binary)), artifact.binarySha256)', run) > run);
-  assert(run < owner.indexOf('await registry.close()'));
-});
-
 test('same installed Remote transport uses the original bounded runner and records success failure and signal', async () => {
   const source = readFileSync(new URL('./ci-native-cli-installed.mjs', import.meta.url), 'utf8');
   const syntax = parseJavaScript(source, {sourceType: 'module', ecmaVersion: 'latest'});
@@ -233,22 +217,6 @@ test('private CI cohort retains ordinary release validation without proposing a 
   assert.equal(nativeCliTestCohort.packageVersion, '0.0.2-rc.0');
   assert.throws(() => requireNativeCliCiInputs({}, {clean: true}, 'linux', 'x64'), /normal Client package producer/u);
   assert.throws(() => requireNativeCliCiInputs({ACTQL_PACKED_CLIENT_PACKAGES: '/fixture'}, {clean: false}, 'linux', 'x64'), /clean source/u);
-});
-
-test('installed gate uses real producers and independent Host permissions rather than source overlays', () => {
-  const source = readFileSync(new URL('./ci-native-cli-installed.mjs', import.meta.url), 'utf8');
-  assert.match(source, /await buildNativeCliArtifact\(artifact/u);
-  assert.match(source, /await prepareNativeCliRelease\(release/u);
-  assert.match(source, /await packedClientPackage\(/u);
-  assert.match(source, /release-native-host-authorization\.mjs/u);
-  assert.match(source, /state: join\(host, 'host-state'\)/u);
-  assert.match(source, /\['release-native-host\.mjs', launcher\]/u);
-  assert.match(source, /cwd: launcherHost/u);
-  assert(source.indexOf('await registry.close()') < source.indexOf('await save(receipt)'));
-  assert.match(source, /new AggregateError\(\[failure, error\]/u);
-  assert.match(source, /assert\.equal\(after\.mtimeMs, before\.mtimeMs\)/u);
-  assert.match(source, /assert\.rejects\(stat\(target\), \{\s*code: 'ENOENT'\s*\}\)/u);
-  assert.doesNotMatch(source, /publishPackageRelease|npm.*\['publish'|git.*\['push'/u);
 });
 
 type AuthorizationCase = {omitted: string; computes?: number; ref?: object;

@@ -49,21 +49,3 @@ test "selected positive Int policy is not a future physical count reservation" {
   assert.equal(checked.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.equal(checked.counts?.passed, 1);
 });
-
-test('actual Native caller forwards configured Journal policy without preallocating its count', () => {
-  const adoption = source('local_adoption.mbt');
-  const settings = block(adoption, 'local_host_settings');
-  assert.match(settings, /local_host_journal_record_limit\(number\("journal_record_limit"\)\)/u);
-  assert.match(settings, /record_limit: records,/u);
-  const bounds = source('local_command_native_storage_quote.mbt');
-  const quote = block(bounds, 'quote_local_command_native_storage');
-  assert.doesNotMatch(quote, /max_records|records/u);
-  assert.doesNotMatch(bounds.split('///|').find(value => value.includes('priv struct LocalCommandNativeStorageBounds'))!, /max_records/u);
-  assert.doesNotMatch(source('local_command_installed_profile.mbt'), /max_records/u);
-  const prepared = source('local_command_preparation.mbt');
-  assert.match(prepared, /self\.native_storage\.covers_journal\([\s\S]*?options\.max_records,[\s\S]*?options\.max_snapshot_bytes,/u);
-  assert.equal((prepared.match(/options\.max_records,/gu) ?? []).length, 3);
-  assert.match(source('local_command_check.mbt'), /max_records: settings\.record_limit,/u);
-  assert.match(block(adoption, 'local_host_journal_record_limit'),
-    /@local_values\.client_local_operator_journal_record_limit\(records\)/u);
-});

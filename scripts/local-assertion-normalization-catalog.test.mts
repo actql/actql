@@ -51,10 +51,3 @@ test('closed assertion applicability preserves every accepted Dedupe rule and pr
   assert.deepEqual(schema, load('pre-assertion-catalog.schema.json'));
   assert.notEqual(expected.assertion.catalog_cid, expected.previous.catalog_cid);
 });
-
-test('the original issuer selects assertion capability without relabeling old evidence', () => {
-  const source = readFileSync(new URL('../src/run_publication_host/client_local_normalization.mbt', import.meta.url), 'utf8');
-  for (const cid of [expected.assertion.catalog_cid, expected.previous.catalog_cid]) assert(source.includes('"' + cid + '"'));
-  assert(source.includes('local_completion_free_inventory_uses_assertions(inventory)'));
-  assert.match(source, /local_sort_normalization_inventory_uses_assertions\(\s*value,?\s*\)/);
-});

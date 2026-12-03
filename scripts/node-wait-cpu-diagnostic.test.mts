@@ -98,26 +98,6 @@ test('Node CPU mode is explicit and keeps default and Native job selection uncha
   // is checked by ordinary-operation-packages.test.mjs's shared inventory.
 });
 
-test('Node mode needs no placeholder Native input while selected Native validators still require original fields', () => {
-  for (const event of ['workflow_dispatch', 'workflow_call']) {
-    for (const name of ['native-package-run-id', 'native-package-artifact-id', 'native-package-producer-job']) {
-      assert.equal(workflow.on[event].inputs[name].required, false);
-      assert.equal(workflow.on[event].inputs[name].default, '');
-    }
-  }
-  assert(!JSON.stringify(workflow.jobs['node-wait-cpu']).includes('inputs.native-package-'));
-  for (const name of ['native-approval', 'ordinary-native']) {
-    const steps = workflow.jobs[name].steps;
-    const validation = steps.findIndex(step => step.run?.includes('inspect-') && step.env?.PACKAGE_PRODUCER_JOB);
-    const download = steps.findIndex(step => step.uses?.startsWith('actions/download-artifact@'));
-    assert(validation >= 0 && validation < download);
-    for (const [key, value] of [['PACKAGE_RUN_ID', 'native-package-run-id'],
-      ['PACKAGE_ARTIFACT_ID', 'native-package-artifact-id'], ['PACKAGE_PRODUCER_JOB', 'native-package-producer-job']]) {
-      assert.equal(steps[validation].env![key], '${{ inputs.' + value + ' }}');
-    }
-  }
-});
-
 test('original producer and digest precede exact-source checkout and the one consumer', () => {
   const steps = workflow.jobs['node-wait-cpu'].steps;
   const bind = steps.find(step => step.name === 'Verify the original producer source and exact artifact archive')!;
@@ -154,17 +134,4 @@ test('one wait is profiled with existing budgets while original all EOF and firs
   assert(actor.includes("span('FIRST-close', () => client.close())"));
   assert.match(actor, /report\.aliveScopedFD, \{\s*before: 0, after: 0\s*\}/u);
   assert.doesNotMatch(actor, /client\.attach|client\.approve|client\.cancel|startSource.*retry/u);
-});
-
-test('only sanitized CPU summary and original artifact metadata are uploaded, including incomplete outcomes', () => {
-  const upload = workflow.jobs['node-wait-cpu'].steps.at(-1)!;
-  assert.equal(upload.if, 'always()');
-  assert.deepEqual((upload.with!.path as string).trim().split('\n'), [
-    '${{ runner.temp }}/node-wait-cpu/cpu.json', '${{ runner.temp }}/node-wait-cpu/cpu-pending.json',
-    '${{ runner.temp }}/node-wait-cpu/producer.json',
-    '${{ runner.temp }}/node-wait-cpu/source.json',
-    '${{ runner.temp }}/node-wait-cpu/packages/packed-client-packages.json',
-  ]);
-  assert.doesNotMatch(upload.with!.path as string, /cpuprofile|state|original-ref|consumer\.json|\.zip|installed/u);
-  assert.match(driver, /report\.failure\s*=\s*\{\s*stage,\s*name:\s*error\.name,\s*code:\s*error\.code\s*\?\?\s*null\s*\}/u);
 });

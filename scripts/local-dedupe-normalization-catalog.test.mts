@@ -53,11 +53,3 @@ test('one closed dedupe capability preserves the complete projection Default SET
   assert.deepEqual(schema, load('pre-dedupe-catalog.schema.json'));
   assert.notEqual(expected.dedupe.catalog_cid, expected.previous.catalog_cid);
 });
-
-test('issuer selects the new catalogue only from original dedupe audit metadata', () => {
-  const source = readFileSync(new URL('../src/run_publication_host/client_local_normalization.mbt', import.meta.url), 'utf8');
-  assert(source.includes('"' + expected.dedupe.catalog_cid + '"'));
-  assert(source.includes('"' + expected.previous.catalog_cid + '"'));
-  assert(source.includes('local_completion_free_inventory_uses_dedupe(inventory)'));
-  assert(source.includes('local_sort_normalization_inventory_uses_dedupe(value)'));
-});

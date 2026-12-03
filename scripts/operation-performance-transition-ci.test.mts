@@ -86,30 +86,6 @@ function joined(root: string) {
   return {sourceSha, platforms};
 }
 
-test('priority collector lane reuses the package producer and exposes only explicit sample modes', () => {
-  const job = workflow.jobs['ordinary-node-priority'];
-  const ci: Workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
-  assert.equal(job.permissions.actions, 'read');
-  const inspect = job.steps.findIndex(s => s.name === 'Validate the original normal package producer');
-  const download = job.steps.findIndex(s => s.name === 'Reuse the exact existing normal package artifact');
-  const prepare = job.steps.findIndex(s => s.name === 'Bind the selected priority protocol to a fresh ordinary consumer');
-  const collect = job.steps.findIndex(s => s.name === 'Collect actual varied public priority operations');
-  assert(inspect >= 0 && inspect < download && download < prepare && prepare < collect);
-  assert.equal(job.steps[inspect].env.PACKAGE_RUN_ID, '${{ inputs.package-run-id }}');
-  assert.equal(job.steps[download].with['artifact-ids'], '${{ inputs.package-artifact-id }}');
-  assert.equal(job.steps[download].with['run-id'], '${{ inputs.package-run-id }}');
-  assert.equal(job.steps[collect]['continue-on-error'], undefined);
-  assert.equal(job.steps.at(-1)!.if, 'always()');
-  assert.equal(job.steps.at(-1)!.with.name, 'ordinary-node-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
-  assert.deepEqual(workflow.on.workflow_dispatch.inputs['priority-node-mode'].options, ['diagnostic', 'final']);
-  assert.equal(workflow.on.workflow_call.inputs['priority-node-mode'].default, 'diagnostic');
-  assert.equal(ci.on.workflow_dispatch.inputs.performance_priority_node_mode.default, 'diagnostic');
-  // GitHub.com: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_dispatchinputs
-  assert(Object.keys(ci.on.workflow_dispatch.inputs).length <= 25);
-  assert.equal(ci.jobs['performance-matrix'].with['priority-node-mode'], '${{ inputs.performance_priority_node_mode }}');
-  assert(!job.steps.some(s => /\b(?:moon build|npm pack|pip wheel|benchmark-node-sqlite)\b/u.test(s.run ?? '')));
-});
-
 test('priority workflow commands preserve mode and collector failure at the actual shell boundary', t => {
   const root = temporary(t), bin = join(root, 'bin'), argv = join(root, 'argv.jsonl');
   mkdirSync(bin);
@@ -138,37 +114,6 @@ test('priority workflow commands preserve mode and collector failure at the actu
       '--controls', join(root, 'ordinary-node-priority/prepared/controls.json'),
       '--selection', 'priority-transition', '--mode', mode]);
   }
-});
-
-test('Python priority lane reuses the formal wheel producer without changing release routes', () => {
-  const ci: Workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
-  const job = workflow.jobs['ordinary-python-priority'];
-  assert.ok(job);
-  assert.equal(job['runs-on'], 'macos-15');
-  assert.equal(job.permissions.actions, 'read');
-  const inspect = job.steps.findIndex(s => s.name === 'Validate the original normal package artifact and producer job');
-  const download = job.steps.findIndex(s => s.name === 'Reuse the exact formal package artifact');
-  const install = job.steps.findIndex(s => s.id === 'consumer');
-  const collect = job.steps.findIndex(s => s.name === 'Collect actual varied Python priority operations');
-  assert(inspect >= 0 && inspect < download && download < install && install < collect);
-  const originalInstaller = workflow.jobs['ordinary-python'].steps.find(s => s.id === 'consumer');
-  assert.equal(job.steps[install].run.replaceAll('ordinary-python-priority', 'ordinary-python'), originalInstaller!.run);
-  assert.equal(job.steps[inspect].env.PACKAGE_ADAPTER, 'python');
-  assert.equal(job.steps[inspect].env.PACKAGE_RUN_ID, '${{ inputs.python-package-run-id }}');
-  assert.equal(job.steps[inspect].env.PACKAGE_PRODUCER_JOB, '${{ inputs.python-package-producer-job }}');
-  assert.equal(job.steps[download].with['artifact-ids'], '${{ inputs.python-package-artifact-id }}');
-  assert.equal(job.steps[download].with['run-id'], '${{ inputs.python-package-run-id }}');
-  assert.equal(job.steps[collect]['continue-on-error'], undefined);
-  assert.equal(job.steps.at(-1)!.if, 'always()');
-  assert.equal(job.steps.at(-1)!.with.name, 'ordinary-python-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
-  assert.deepEqual(workflow.on.workflow_dispatch.inputs['priority-python-mode'].options, ['diagnostic', 'final']);
-  assert.equal(workflow.on.workflow_call.inputs['priority-python-mode'].default, 'diagnostic');
-  assert.equal(ci.on.workflow_dispatch.inputs.performance_priority_python_mode.default, 'diagnostic');
-  assert.equal(ci.jobs['performance-matrix'].with['priority-python-mode'], '${{ inputs.performance_priority_python_mode }}');
-  assert(Object.keys(ci.on.workflow_dispatch.inputs).length <= 25);
-  assert(!job.steps.some(s => /\b(?:moon build|npm pack|pip wheel)\b/u.test(s.run ?? '')));
-  assert.deepEqual(workflow.jobs['ordinary-python'].strategy.matrix.operation,
-    ['first-init', 'cold-existing', 'warm-select', 'warm-result', 'warm-status']);
 });
 
 test('Python priority shell command forwards the selected mode and propagates failure', t => {

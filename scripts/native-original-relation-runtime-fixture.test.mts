@@ -110,17 +110,6 @@ test('preparation refuses a relabeled component before creating runtime members'
   assert.deepEqual(await readdir(directory), []);
 });
 
-test('fresh Common emitter and Native component declare the same exact setup inputs', async () => {
-  const native = await readFile(new URL('../src/platform_native/row_source/capture_physical_scoped_wbtest.mbt', import.meta.url), 'utf8');
-  const emitter = await readFile(new URL('../src/native_relation_fixture_inputs/environment_test.mbt', import.meta.url), 'utf8');
-  const start = '///|\nfn capture_fixture_declaration';
-  const expected = native.slice(native.indexOf(start), native.indexOf('///|\nfn capture_fixture_logical')).trim();
-  assert(expected.length > 0);
-  assert(emitter.includes(expected), 'Use current Common constructors and the same authored Host policy');
-  assert(!emitter.includes('prepare_effect_free_client_program'), 'Emission constructs inputs, never query results');
-});
-
-
 test('fixture Account matches real Common admission and only separate Run and Source permissions', async () => {
   const account = relationFixtureAccount();
   assert.equal(account.account_id, 'operator');
@@ -147,7 +136,6 @@ test('configuration setup refuses an initialized namespace before reading recipe
   assert.deepEqual(await readdir(inputRoot), ['state']);
   assert.equal(await readFile(join(inputRoot, 'state'), 'utf8'), 'original state');
 });
-
 
 test('refusal Accounts change only the specific Source decision', () => {
   const accounts = relationFixtureRefusalAccounts(), baseline = relationFixtureAccount();

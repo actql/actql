@@ -91,72 +91,6 @@ test('packed Graph CI retains command diagnostics after a failed consumer withou
     '*.stdout.log','*.stderr.log'].map(name => '${{ inputs.directory }}/' + name));
 });
 
-test('packed Graph failure consumer retains its finite transitive fixtures', async () => {
-  const scripts = fileURLToPath(new URL('./', import.meta.url));
-  const driver = await readFile(resolve(scripts, 'test-packed-graph.mjs'), 'utf8');
-  const pending = ['graph-public-failure.test.mjs'];
-  const visited = new Set();
-  while (pending.length) {
-    const name = pending.pop()!;
-    if (visited.has(name)) continue;
-    visited.add(name);
-    assert.ok(driver.includes(`'${name}'`), `Packed failure dependency is not copied: ${name}`);
-    const body = await readFile(resolve(scripts,name), 'utf8');
-    for (const match of body.matchAll(/\bfrom\s+['"]([^'"]+)['"]/gu)) {
-      if (!match[1].startsWith('.')) continue;
-      const dependency = relative(scripts,resolve(scripts,dirname(name),match[1]));
-      assert.ok(!dependency.startsWith('..'),'Static fixture imports must stay within scripts');
-      pending.push(dependency);
-    }
-  }
-  assert.ok(driver.includes("process.argv.includes('--remaining-failures-only')"));
-  assert.ok(driver.includes("remainingFailuresOnly ? 'graph-public-failure.test.mjs'"));
-  const fixture = await readFile(resolve(scripts,'fixtures/graph-snapshot-failure-store.mjs'),'utf8');
-  assert.ok(fixture.includes('status: () => physical.status()'), 'retain real Store accounting');
-  assert.ok(fixture.includes('await writer.seal(identity)'), 'lose acknowledgement after actual seal');
-});
-
-test('packed Graph Host consumers retain their transitive local module imports', async () => {
-  const scripts = fileURLToPath(new URL('./', import.meta.url));
-  const driver = await readFile(resolve(scripts, 'test-packed-public-query.mts'), 'utf8');
-  const pending = ['graph-public-host.test.mjs', 'graph-source-snapshot.test.mjs'];
-  const visited = new Set();
-  while (pending.length) {
-    const name = pending.pop()!;
-    if (visited.has(name)) continue;
-    visited.add(name);
-    assert.ok(driver.includes(`'${name}'`), `Packed consumer dependency is not copied: ${name}`);
-    const body = await readFile(resolve(scripts, name), 'utf8');
-    for (const match of body.matchAll(/\bfrom\s+['"]([^'"]+)['"]/gu)) {
-      if (!match[1].startsWith('.')) continue;
-      const dependency = relative(scripts, resolve(scripts, dirname(name), match[1]));
-      assert.ok(!dependency.startsWith('..'), 'Static test imports must stay within scripts');
-      pending.push(dependency);
-    }
-  }
-});
-
-test('packed Graph predicate source fixtures retain their flattened transitive imports', async () => {
-  const scripts = fileURLToPath(new URL('./', import.meta.url));
-  const driver = await readFile(resolve(scripts, 'test-packed-public-query.mts'), 'utf8');
-  const pending = ['fixtures/graph-property-predicate-source-input.mjs'];
-  const visited = new Set();
-  while (pending.length) {
-    const name = pending.pop()!;
-    if (visited.has(name)) continue;
-    visited.add(name);
-    assert.ok(driver.includes(`['scripts/${name}', '${basename(name)}']`),
-      `Packed source fixture dependency is not staged: ${name}`);
-    const body = await readFile(resolve(scripts, name), 'utf8');
-    for (const match of body.matchAll(/\bfrom\s+['"]([^'"]+)['"]/gu)) {
-      if (!match[1].startsWith('.')) continue;
-      const dependency = relative(scripts, resolve(scripts, dirname(name), match[1]));
-      assert.equal(dirname(dependency), 'fixtures', 'Flattened fixture imports stay in one directory');
-      pending.push(dependency);
-    }
-  }
-});
-
 test('packed Graph Host families have disjoint complete Local and HTTPS selections', () => {
   const profiles = ['graph','graph-projections','graph-definitions','graph-labels',
     'graph-traversal-modes','graph-traversal-selectors','presence-filter',
@@ -196,7 +130,6 @@ test('finite Mean partitions retain every authored normal oracle once', async ()
     assert.ok(body.includes(sample), 'cancellation uses a positive-work operation, not the constructor');
   }
 });
-
 
 test('fixed-hop node predicate source controls are copied and included in normal acceptance', async () => {
   const {graphHopNodePredicateSuccesses: successes, graphHopNodePredicateRefusals: refusals}

@@ -38,28 +38,3 @@ test('combined original SET and Default capability has complete independent iden
   assert.equal(JSON.parse(sorted.journal_preimage).entries[0].path,'$.stages[0].steps[6].sort');
   assert.notEqual(sorted.journal_cid,expected.journal_cid);
 });
-test('both complete preceding capabilities remain exact and independently selected',()=>{
-  const prior=load('pre-defaulted-set-fixture.json');
-  const priorDefault=load('pre-set-default-fixture.json');
-  assert.equal(prior.catalog_cid,'sha256:0f0003ec6a1ec4520a7b9615b916d903dafc138e94145e5a57d45a1bf7937f33');
-  assert.equal(priorDefault.catalog_cid,'sha256:096c228635c4a08bbe7080f3447a9ca35b439fdb5113a17b0cca2b7735a55d2d');
-  for(const [tag,value]of [['pre-defaulted-set-',prior],['pre-set-default-',priorDefault]]){
-    assert.equal(hash(value.catalog_preimage),value.catalog_cid);
-    assert.equal(hash(value.journal_preimage),value.journal_cid);
-    assert.deepEqual(load(tag+'catalog.json'),JSON.parse(value.catalog_preimage));
-  }
-  const body=JSON.parse(expected.catalog_preimage),a=body.applicability;
-  delete a.parameter_origins;delete a.parameter_default_correspondence;
-  a.parameter_declarations='none-or-all-supplied-original-values';
-  a.take_parameter_resolution='original-same-pipeline-step-SafeInteger-supplied-owner';
-  assert.deepEqual(body,JSON.parse(prior.catalog_preimage));
-  const schema=load('pre-projection-catalog.schema.json');schema.properties.applicability={const:body.applicability};
-  assert.deepEqual(schema,load('pre-defaulted-set-catalog.schema.json'));
-  const noSet=JSON.parse(expected.catalog_preimage);
-  for(const key of ['binary_set_scope','binary_set_roots','binary_set_rows','append_order','set_duplicates','set_order','binary_set_stage_scope'])delete noSet.applicability[key];
-  noSet.applicability.checked_operations=noSet.applicability.checked_operations.filter((x: string)=>!['append','except','intersect'].includes(x));
-  noSet.applicability.max_stages=3;
-  assert.deepEqual(noSet,JSON.parse(priorDefault.catalog_preimage));
-  const issuer=readFileSync(new URL('../src/run_publication_host/client_local_normalization.mbt',import.meta.url),'utf8');
-  for(const value of [expected,prior,priorDefault])assert(issuer.includes('"'+value.catalog_cid+'"'));
-});

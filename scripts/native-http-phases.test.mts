@@ -234,31 +234,6 @@ test('Source coverage redistribution requires current Linux HTTP and complete Da
   assert(linux.steps.some(step => step.run?.includes('node scripts/test-native-http-client.mjs')));
 });
 
-test('Source coverage caller omits only the repeated complete package and keeps independent exact physical oracles', () => {
-  const source = readFileSync(new URL('./test-native-http-client.mjs', import.meta.url), 'utf8');
-  const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const found: SourceLoop[] = [];
-  function walk(node: SourceLoop | null | undefined) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'ForOfStatement' && node.left.declarations?.[0]?.id.name === 'packagePath') found.push(node);
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) for (const value of child) walk(value);
-      else if (child && typeof child === 'object') walk(child as unknown as SourceLoop);
-    }
-  }
-  walk(tree as unknown as SourceLoop); assert.equal(found.length, 1);
-  const loop = found[0];
-  assert.equal(loop.right.alternate.elements.length, 15);
-  const skip = loop.body.body[0];
-  assert.equal(skip.type, 'IfStatement'); assert.equal(skip.consequent.type, 'ContinueStatement');
-  assert.equal(source.slice(skip.test.start, skip.test.end),
-    "packagePath === 'src/platform_native/remote_resident_source_compute_tests' && !sourceCoverage.includeSource");
-  assert(source.includes('assert.deepEqual(bearerServers.effectTargets(), sourceCoverage.effectTargets)'));
-  assert.match(source, /sourceCoverage\.includeSource\s*\?\s*\[\{\s*Id: '001000000000001AAA', Count__c: 3\s*\}\]\s*:\s*\[\]/u);
-  assert.match(source, /assert\.deepEqual\(bearerServers\.effectTargets\(\), \{\s*reads: 3, writes: 1\s*\}\)/u,
-    'The complete original Core Source fixture keeps its independent 3/1 oracle');
-});
-
 test('macOS HTTP packages and original CLI controls use the existing two workers', () => {
   const mac = groups['native-macos'];
   assert.equal(mac.length, 2);

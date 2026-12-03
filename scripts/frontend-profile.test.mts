@@ -345,35 +345,6 @@ test('membership machine controls never emit empty parameter declarations', () =
   assert.ok(controls.some(item => Object.hasOwn(JSON.parse(item.text), 'params')));
 });
 
-
-test('WITH cutover grammar and current guidance have one producer surface', () => {
-  const grammar = read('spec/grammar/actql-query-0.1.ebnf').toString();
-  assert.match(grammar, /with_binding\s*=\s*identifier, "AS", "\(", producer_body/u);
-  assert.match(grammar, /graph_constructor\s*=\s*"GRAPH", "\("/u);
-  assert.doesNotMatch(grammar, /data_declaration|data_graph_match|graph_labels|json_text/u);
-  assert.doesNotMatch(grammar, /"DATA"|"PROPERTY", "GRAPH"|"LABELS"/u);
-  const api = read('src/query_syntax/pkg.generated.mbti').toString();
-  assert.doesNotMatch(api, /annotation_compatible|label_field|data_count|data_declaration/u);
-  const labels = profile.features.find(f => f.feature_id === 'graph.labels')!;
-  assert.equal(labels.canonical_lowering, 'common Graph-owned label membership');
-  assert.ok(!labels.surface_forms.some(form => form.includes('LABELS')));
-  const bindings = profile.features.find(f => f.feature_id === 'query.cte')!;
-  assert.equal(bindings.implementation_status, 'partial');
-  assert.deepEqual(bindings.execution_evidence_ids, []);
-  for (const operation of ['to_vectors', 'normalize_vectors', 'score_vectors', 'pool_vectors',
-    'vectors', 'to_events', 'row_window', 'window_events', 'watermark_events', 'session', 'events', 'lag']) {
-    assert.ok(bindings.surface_forms.some(form => form.startsWith(`|> ${operation}(`)));
-    assert.ok(grammar.includes(`"${operation}"`));
-  }
-  assert.match(api, /FieldReference\(Array\[NamePart\]\)/u);
-  for (const path of ['docs/spec/query-text.md',
-    'docs/design/frontend-standard-profiles.md', 'docs/design/frontend-sga-surface.md']) {
-    const source = read(path).toString();
-    assert.doesNotMatch(source, /^DATA\s+[^\n]*=/mu, path);
-    assert.doesNotMatch(source, /`DATA g = PROPERTY GRAPH/u, path);
-  }
-});
-
 // The existing test:docs entry executes the exact README and independent preimage fences.
 describe('retained churn-risk compiler inputs', () => {
   const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');

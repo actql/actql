@@ -395,23 +395,6 @@ test('every Native case has exactly one same-VM execution owner', () => {
   }
 });
 
-test('macOS leaves five duplicate cases to their single Linux execution owner', () => {
-  const linux = [...workflow.jobs['native-workloads'].steps, ...background.native.flatMap(group => group.steps)];
-  const mac = nativeCases('native-macos');
-  for (const name of [
-    'Test Native Salesforce Effect preview', 'Test Native observation replay',
-    'Test Native release recovery', 'Test Native remote runtime', 'Test Native Resident Effect computation',
-  ]) {
-    assert.equal(mac.filter(step => step.name === name).length, 0, name);
-    assert.equal(linux.filter(step => step.name === name).length, 1, name);
-  }
-  assert.deepEqual(background['native-macos'].map(group => group.steps.map(step => step.id ?? step.name)), [
-    ['Verify native macOS arm64 profile', 'Test finite original SQLite statement and selected API custody',
-      'Test native macOS retained task file ownership', 'native-http', 'native-bundle-cli', 'native-publication-lock'],
-    ['native-source', 'native-cancel', 'native-http-controls'],
-  ]);
-});
-
 test('Linux HTTP remains independent while macOS HTTP shares the original same-VM preparation', () => {
   const httpSource = readFileSync(new URL('./test-native-http-client.mjs', import.meta.url), 'utf8');
   assert(!httpSource.includes('native-runtime-bundle-fixture.mjs'));

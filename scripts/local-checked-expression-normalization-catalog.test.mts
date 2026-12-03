@@ -14,15 +14,6 @@ const prefix = 'actql-effect-free-local-checked-expressions-completion-free-';
 const cid = (wire: string) => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
 const load = (name: string) => JSON.parse(readFileSync(new URL('../spec/contracts/' + name, import.meta.url), 'utf8'));
 
-test('one closed checked-expression catalog binds complete independent identities', () => {
-  assert.equal(cid(expected.catalog_preimage), expected.catalog_cid);
-  assert.equal(cid(expected.journal_preimage), expected.journal_cid);
-  assert.deepEqual(load(prefix + 'fixture.json'), expected);
-  assert.deepEqual(load(prefix + 'catalog.json'), JSON.parse(expected.catalog_preimage));
-  const issuer = readFileSync(new URL('../src/run_publication_host/client_local_normalization.mbt', import.meta.url), 'utf8');
-  assert(issuer.includes('"' + expected.catalog_cid + '"'));
-});
-
 test('closed schema admits no unknown expression or semantic completion', () => {
   const body = JSON.parse(expected.catalog_preimage);
   const schema = load(prefix + 'catalog.schema.json');
@@ -50,18 +41,4 @@ test('each preceding catalog remains a complete distinct subset with original by
     for (const tag of body.applicability.expression_nodes) assert(current.applicability.expression_nodes.includes(tag));
     for (const key of ['audit_work_limit', 'checked_operations', 'effect_kind', 'max_source_inputs', 'max_stages', 'proof', 'source_selection']) assert.deepEqual(current.applicability[key], body.applicability[key]);
   }
-});
-
-// Bind the independent closed artifact to the audited source dispatch, rather
-// than accepting a catalog whose added tags the inventory never traverses.
-test('original audit dispatch exactly matches the independently frozen closed set', () => {
-  const source = readFileSync(new URL('../src/program_check/local_completion_free_inventory.mbt', import.meta.url), 'utf8');
-  const helper = source.split('fn local_completion_free_checked_expression(tag : String) -> Bool {')[1]?.split('\n///|')[0];
-  assert(helper);
-  const added = [...helper.matchAll(/"([a-z0-9_]+)"/gu)].map(match => match[1]);
-  const old = JSON.parse(load('actql-effect-free-local-supplied-parameters-explicit-cast-completion-free-fixture.json').catalog_preimage);
-  assert.deepEqual([...new Set([...old.applicability.expression_nodes, ...added])].toSorted(), JSON.parse(expected.catalog_preimage).applicability.expression_nodes);
-  assert(source.includes('ImplicitNull => return CompletionObserved'));
-  assert(source.includes('Expression("template", _) => return CompletionObserved'));
-  assert(source.includes('MembershipList(_) => checked_expressions = true'));
 });

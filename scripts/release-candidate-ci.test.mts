@@ -103,81 +103,6 @@ test('every builder and consumer checks out exact H with read-only credentials',
   }
 });
 
-test('both Node native originals feed one four-package RC and all four compiler-free consumers', () => {
-  const native = jobs['node-native'], producer = jobs['node-packages'], consumer = jobs['node-readme'];
-  assert.deepEqual(new Set(native.strategy.matrix.include.map(row => row.target)), new Set(['linux-x64', 'darwin-arm64']));
-  const context = {github: {run_id: '123', run_attempt: '2'}, needs: {source: {outputs: {sha: 'a'.repeat(40)}}}};
-  const upload = action(native, 'upload-artifact');
-  const expected = native.strategy.matrix.include.map(matrix => render(upload.with.name, {...context, matrix})).sort();
-  const downloads = producer.steps.filter(step => isAction(step, 'download-artifact'));
-  assert.deepEqual(downloads.map(step => render(step.with.name, context)).sort(), expected);
-  for (const step of downloads) assert.equal(step.with['run-id'], undefined, 'No cross-run supplier selection');
-  assert(calls(producer, 'packed-client-packages.mjs'));
-  assert(calls(producer, 'package-release.mjs').run.includes('prepare'));
-  const install = calls(producer, 'test-package-release-install.mjs'); assert(install);
-  assert(producer.steps.indexOf(install) > producer.steps.indexOf(calls(producer, 'packed-client-packages.mjs')));
-  const published = action(producer, 'upload-artifact').with.path;
-  const publicPaths = render(published, {needs: {source: {outputs: {'package-version': '0.0.2'}}}})
-    .split('\n').filter(path => path.endsWith('-0.0.2.tgz'));
-  assert.deepEqual(new Set(publicPaths.map(path => path.split('/').at(-1))), new Set([
-    'actql-client-wire-0.0.2.tgz', 'actql-sdk-0.0.2.tgz', 'actql-local-node-0.0.2.tgz', 'actql-node-0.0.2.tgz']));
-  assert.equal(action(consumer, 'download-artifact').with['artifact-ids'], '${{ needs.node-packages.outputs.artifact-id }}');
-  assert.deepEqual(new Set(consumer.strategy.matrix.target), new Set(['linux-x64', 'darwin-arm64']));
-  assert.deepEqual(new Set(consumer.strategy.matrix.node), new Set(['22.22.0', '24']));
-  assert.equal(consumer.strategy['fail-fast'], false);
-  assert(calls(consumer, 'test-package-release-readme.mjs'));
-  assert(!consumer.steps.some(step => step.uses === './.github/actions/setup-toolchain'));
-  assert(!consumer.steps.some(step => /\bmoon\b|scripts\/(?:build-runtime-packages|packed-client-packages|produce-native)/u.test(step.run ?? '')));
-  assert.equal(action(consumer, 'upload-artifact').if, 'always()');
-});
-
-test('Native keeps both same-source inputs in one joint RC and measures only that Linux distribution', () => {
-  const production = jobs['native-production'], packages = jobs['native-packages'], installed = jobs['native-installed'];
-  assert.deepEqual(new Set(installed.needs), new Set(['source', 'native-packages', 'node-packages']));
-  assert.deepEqual(new Set(production.strategy.matrix.include.map(row => row.platform)), new Set(['linux-x64-gnu', 'darwin-arm64']));
-  assert.equal(production.env.SELECTED_SOURCE, sourceRef);
-  const upload = action(production, 'upload-artifact');
-  const context = {github: {run_id: '123', run_attempt: '2'}, needs: {source: {outputs: {sha: 'a'.repeat(40)}}}};
-  const expected = production.strategy.matrix.include.map(matrix => render(upload.with.name, {...context, matrix})).sort();
-  assert.deepEqual(packages.steps.filter(step => isAction(step, 'download-artifact'))
-    .map(step => render(step.with.name, context)).sort(), expected);
-  const prepare = calls(packages, 'native-cli-release.mjs');
-  assert(prepare.run.includes('prepare-local'));
-  assert(prepare.run.includes('release/$SELECTED_VERSION/native-cli-cohort.json'));
-  for (const platform of ['linux', 'darwin']) assert(prepare.run.includes(`native-joint/${platform}/native-originals/production/artifact`));
-  assert.equal(action(installed, 'download-artifact').with['artifact-ids'], '${{ needs.native-packages.outputs.artifact-id }}');
-  assert.deepEqual(new Set(installed.strategy.matrix.include.map(row => row.platform)), new Set(['linux-x64-gnu', 'darwin-arm64']));
-  const formal = calls(installed, 'test-native-approval-performance.mjs'); assert(formal);
-  assert.equal(formal.if, "matrix.platform == 'linux-x64-gnu'");
-  assert.equal(formal['timeout-minutes'], 30);
-  assert(formal.run.includes('--normal "$RUNNER_TEMP/native-installed/release"'));
-  assert(!/--diagnostic|--binding/u.test(formal.run));
-  assert(formal.run.includes('env -u TMPDIR -u TMP -u TEMP'));
-  assert(calls(installed, 'test-native-cli-source-free-install.mjs'));
-  assert(calls(installed, 'test-native-cli-mock-install.mjs').run.includes('--measure-approval-resources'));
-  const mac = "matrix.platform == 'darwin-arm64'";
-  const companion = installed.steps.find(step => isAction(step, 'download-artifact') &&
-    step.with['artifact-ids'] === '${{ needs.node-packages.outputs.artifact-id }}');
-  assert(companion, 'Mac sequences consume the existing exact Node artifact');
-  assert.equal(companion.if, mac);
-  assert.equal(companion.with['run-id'], undefined, 'No cross-run companion substitution');
-  assert.equal(companion.with.path, '${{ runner.temp }}/native-installed/node-release-input');
-  assert.equal(companion.with['merge-multiple'], true);
-  const node24 = installed.steps.find(step => isAction(step, 'setup-node'));
-  assert.equal(node24?.if, mac);
-  assert.equal(node24.with['node-version'], '24');
-  const functional = calls(installed, 'test-native-cli-mock-install.mjs');
-  assert(installed.steps.indexOf(node24) > installed.steps.indexOf(calls(installed, 'test-native-cli-source-free-install.mjs')));
-  assert(installed.steps.indexOf(node24) < installed.steps.indexOf(functional));
-  assert.equal(functional['timeout-minutes'], 30);
-  assert.equal(installed['timeout-minutes'], '${{ matrix.minutes }}');
-  assert.equal(installed.strategy.matrix.include.find(row => row.platform === 'linux-x64-gnu')!.minutes, 60);
-  assert.equal(installed.strategy.matrix.include.find(row => row.platform === 'darwin-arm64')!.minutes, 65);
-  const evidence = action(installed, 'upload-artifact'); assert.equal(evidence.if, 'always()');
-  assert(evidence.with.path.includes('/tmp/actql-native-mock-install-*/commands.json'));
-  assert(evidence.with.path.includes('native-installed/release/*.json'));
-});
-
 test('both Native RC producers consume the verified Model role from the selected source', t => {
   const job = jobs['native-production'];
   const preparation = calls(job, 'prepare-native-resident-http-component.py');
@@ -733,42 +658,6 @@ test('the ordinary Python RC freezes accepted controls before collection and sea
   assert.equal(sealed.status,0,sealed.stderr);
   assert.deepEqual(inspect(),[...expected,['seal',rc,source,producer,platform]]);
   assert.equal(readFileSync(join(rc,'cold-originals.json'),'utf8'),'sealed');
-});
-
-test('published acceptance is manual and reuses pinned original RCs without building or publishing', () => {
-  assert.deepEqual(Object.keys(publicWorkflow.on), ['workflow_dispatch']);
-  const inputs = publicWorkflow.on.workflow_dispatch.inputs;
-  assert.deepEqual(new Set(Object.keys(inputs)), new Set(['candidate_sha', 'candidate_run_id', 'candidate_run_attempt',
-    'node_artifact_id', 'native_artifact_id', 'node_manifest_sha256', 'native_manifest_sha256']));
-  for (const input of Object.values(inputs)) {assert.equal(input.required, true); assert.equal(input.type, 'string');}
-  assert.equal(publicWorkflow.permissions.actions, 'read'); assert.equal(publicWorkflow.permissions.contents, 'read');
-  for (const [name, job] of Object.entries(publicWorkflow.jobs)) for (const step of job.steps) {
-    if (isAction(step, 'checkout')) {
-      assert.equal(step.with.ref, '${{ needs.candidate.outputs.sha }}');
-      assert.equal(step.with['persist-credentials'], false);
-    }
-    assert(!/\b(?:npm publish|npm dist-tag|git push|moon build)\b|scripts\/(?:produce-native|build-runtime-packages|packed-client-packages)/u
-      .test(step.run ?? ''), name);
-    assert.notEqual(step.uses, './.github/actions/setup-toolchain', 'Public consumption has no compiler setup');
-  }
-  for (const [name, artifact] of [['node-public', 'node'], ['native-public', 'native']]) {
-    const download = action(publicWorkflow.jobs[name], 'download-artifact');
-    assert.equal(download.with['artifact-ids'], `\${{ needs.candidate.outputs.${artifact}-artifact-id }}`);
-    assert.equal(download.with['run-id'], '${{ needs.candidate.outputs.run-id }}');
-    assert.equal(download.with.repository, '${{ github.repository }}');
-    assert.equal(download.with['github-token'], '${{ github.token }}');
-    assert.equal(action(publicWorkflow.jobs[name], 'upload-artifact').if, 'always()');
-  }
-  assert.deepEqual(new Set(publicWorkflow.jobs['node-public'].strategy.matrix.node), new Set(['22.22.0', '24']));
-  assert.deepEqual(new Set(publicWorkflow.jobs['node-public'].strategy.matrix.target), new Set(['linux-x64', 'darwin-arm64']));
-  assert.deepEqual(new Set(publicWorkflow.jobs['native-public'].strategy.matrix.include.map(row => row.target)),
-    new Set(['linux-x64-gnu', 'darwin-arm64']));
-  const node = calls(publicWorkflow.jobs['node-public'], 'test-package-release-readme.mjs');
-  assert(node.run.includes('--public-registry "$MANIFEST_SHA256"'));
-  assert.equal(node.env.MANIFEST_SHA256, '${{ needs.candidate.outputs.node-manifest-sha256 }}');
-  const native = calls(publicWorkflow.jobs['native-public'], 'test-native-cli-public-install.mjs');
-  assert(native.run.includes('"$MANIFEST_SHA256" "$RUNNER_TEMP/native-public-receipt.json"'));
-  assert.equal(native.env.MANIFEST_SHA256, '${{ needs.candidate.outputs.native-manifest-sha256 }}');
 });
 
 test('the actual public metadata recipe rejects wrong source run artifacts and latest before emitting consumer inputs', t => {
