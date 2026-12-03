@@ -420,6 +420,8 @@ pub fn client_infer_retained_input_export_matches(ClientInferRetainedInputExport
 
 pub fn client_infer_retained_input_export_rows(ClientInferRetainedInputExport) -> Array[String]
 
+pub fn client_infer_retained_input_export_rows_fixed(ClientInferRetainedInputExport) -> FixedArray[String]
+
 pub fn client_infer_retained_input_facts_capacity(@execution_relation.RetainedReadmissionFacts, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_keyed_local_join_capacity(ClientKeyedJoinPreparation) -> @execution_relation.ExecutionCapacity
@@ -836,9 +838,15 @@ pub fn installed_local_file_store_control_wire_bound() -> Int32
 
 pub fn installed_local_file_store_initial_constructor_capacities() -> Array[@execution_relation.ExecutionCapacity]
 
+pub fn installed_local_file_store_initial_constructor_capacities_fixed() -> FixedArray[@execution_relation.ExecutionCapacity]
+
 pub fn installed_local_file_store_observed_constructor_capacities(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
+pub fn installed_local_file_store_observed_constructor_capacities_fixed(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[FixedArray[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
+
 pub fn installed_local_file_store_observed_recovery_capacities(Int32, Int32, Int32) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
+
+pub fn installed_local_file_store_observed_recovery_capacities_fixed(Int32, Int32, Int32) -> Result[FixedArray[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
 pub fn installed_local_file_store_recipe_capacities(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int32, Int32, Int32, Int32, Int32, control_wire_bytes? : Int32?, control_response_bytes? : Int32?) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
@@ -853,6 +861,8 @@ pub fn installed_managed_capture_run_requirements(@run_publication_host.Prepared
 pub fn installed_managed_duckdb_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
 
 pub fn installed_managed_keyed_content_requirements(ClientInstalledManagedKeyedPreparation) -> Array[Int64]
+
+pub fn installed_managed_keyed_content_requirements_fixed(ClientInstalledManagedKeyedPreparation) -> FixedArray[Int64]
 
 pub fn installed_managed_preparation_admission_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> @physical_resources.PreparedRunAdmission[@run_publication_host.PreparedClientProgram]?
 
@@ -1165,6 +1175,8 @@ pub fn prepare_client_local_sequences_at_query_time(@run_publication_host.Prepar
 pub fn prepare_client_query_residual(@execution_query.QuerySequence, @execution_query.QueryReceipt, () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32, Int32, max_name_bytes~ : Int32) -> Result[ClientQueryResidual, ClientQueryResidualIssue]
 
 pub fn prepare_client_retained_content_output(@run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, String, String, String, Array[String], () -> Bool) -> Result[ClientRetainedContentOutput, ClientInferRetainedInputIssue]
+
+pub fn[R : ClientInferRetainedRows] prepare_client_retained_content_output_rows(@run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, String, String, String, R, () -> Bool) -> Result[ClientRetainedContentOutput, ClientInferRetainedInputIssue]
 
 pub fn prepare_client_serialization_prefix(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, query_time? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> @execution_relation.GeneratedSequence?
 
@@ -1510,6 +1522,8 @@ pub fn prepared_installed_effect_managed_query_requirement(ClientInstalledEffect
 
 pub fn prepared_installed_effect_managed_requirements(ClientInstalledEffectManagedPlan) -> Array[Int64]
 
+pub fn prepared_installed_effect_managed_requirements_fixed(ClientInstalledEffectManagedPlan) -> FixedArray[Int64]
+
 pub fn prepared_installed_effect_managed_shape(ClientInstalledEffectManagedPlan) -> (Int32, Int32, Int32)
 
 pub fn prepared_installed_effect_managed_source(ClientInstalledEffectManagedPlan, Int32) -> Result[(@client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
@@ -1528,11 +1542,15 @@ pub fn prepared_installed_managed_capture_requirements(ClientInstalledManagedCap
 
 pub fn prepared_installed_managed_keyed_prefix_requirements(ClientInstalledManagedKeyedPreparation) -> Result[Array[Int64], ClientInstalledManagedRunIssue]
 
+pub fn prepared_installed_managed_keyed_prefix_requirements_fixed(ClientInstalledManagedKeyedPreparation) -> Result[FixedArray[Int64], ClientInstalledManagedRunIssue]
+
 pub fn prepared_installed_managed_model_requirements(ClientInstalledManagedModelPlan) -> Array[Int64]
 
 pub fn prepared_installed_managed_publication_limits(ClientInstalledManagedSourceFreePreparation, @run_publication_host.PreparedClientProgram, Int32) -> @run_publication_host.PublicationOutputExportLimits?
 
 pub fn prepared_installed_managed_serialization_prefix_requirements(ClientInstalledManagedSerializationPreparation) -> Array[Int64]
+
+pub fn prepared_installed_managed_serialization_prefix_requirements_fixed(ClientInstalledManagedSerializationPreparation) -> FixedArray[Int64]
 
 pub fn prepared_installed_managed_source_free_requirements(ClientInstalledManagedSourceFreePreparation) -> Array[Int64]
 
@@ -1946,9 +1964,15 @@ pub fn start_client_query_residual(@execution_query.QuerySequence, @execution_qu
 
 pub fn start_client_restored_composed_infer_input(@run_publication_host.ClientInferOccurrence, @execution_relation.GeneratedSequence, String, String, String, Array[String], () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.InferPreparationLimits, reference_issuer? : @value_admission.ReferenceIssuer, original_read? : (@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientModelReadConsumer, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @ref.Ref[(Int64, Int64)])?) -> Result[ClientInferInputExecution, ClientInferInputIssue]
 
+pub fn[R : ClientInferRetainedRows] start_client_restored_composed_infer_input_rows(@run_publication_host.ClientInferOccurrence, @execution_relation.GeneratedSequence, String, String, String, R, () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.InferPreparationLimits, reference_issuer? : @value_admission.ReferenceIssuer, original_read? : (@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientModelReadConsumer, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @ref.Ref[(Int64, Int64)])?) -> Result[ClientInferInputExecution, ClientInferInputIssue]
+
 pub fn start_client_restored_infer_input(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String, String, String, Array[String], () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.InferPreparationLimits, fragment_body? : String?, ordered_body? : String?, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[ClientInferInputExecution, ClientInferInputIssue]
 
+pub fn[R : ClientInferRetainedRows] start_client_restored_infer_input_rows(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String, String, String, R, () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.InferPreparationLimits, fragment_body? : String?, ordered_body? : String?, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[ClientInferInputExecution, ClientInferInputIssue]
+
 pub fn start_client_restored_serialized_infer_input(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferOccurrence, @run_publication.BoundContentGeneration, ClientInstalledSequenceContracts, String, String, String, String, Array[String], () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.InferPreparationLimits, fragment_body? : String?, ordered_body? : String?) -> Result[ClientInferInputExecution, ClientInferInputIssue]
+
+pub fn[R : ClientInferRetainedRows] start_client_restored_serialized_infer_input_rows(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferOccurrence, @run_publication.BoundContentGeneration, ClientInstalledSequenceContracts, String, String, String, String, R, () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.InferPreparationLimits, fragment_body? : String?, ordered_body? : String?) -> Result[ClientInferInputExecution, ClientInferInputIssue]
 
 pub fn start_client_serialization_prefix(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @physical_resources.Ledger, workspace? : @execution_relation.ExecutionCapacity?) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue]
 
@@ -3079,3 +3103,10 @@ pub type QueryBindingForeignFailure
 pub type ClientInferOriginalInputRead = (@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientModelReadConsumer, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @ref.Ref[(Int64, Int64)])
 
 // Traits
+pub trait ClientInferRetainedRows {
+  fn infer_retained_row_count(Self) -> Int32
+  fn infer_retained_row_at(Self, Int32) -> String
+  fn copy_infer_retained_rows(Self) -> Array[String]
+}
+pub impl ClientInferRetainedRows for FixedArray[String]
+pub impl ClientInferRetainedRows for Array[String]

@@ -14,6 +14,8 @@ pub fn google_service_account_token_response_lifetime_seconds(@catalog.TokenResp
 
 pub fn google_service_account_token_response_scopes(@catalog.TokenResponse) -> Array[String]?
 
+pub fn google_service_account_token_response_scopes__js(@catalog.TokenResponse) -> FixedArray[String]?
+
 // Errors
 
 // Types and methods

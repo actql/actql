@@ -16,6 +16,8 @@ pub fn hubspot_execution_mapping_cid(@catalog.ExecutionMapping) -> String
 
 pub fn hubspot_execution_mapping_fields(@catalog.ExecutionMapping) -> Array[String]
 
+pub fn hubspot_execution_mapping_fields__js(@catalog.ExecutionMapping) -> FixedArray[String]
+
 pub fn hubspot_execution_mapping_ref(@catalog.ExecutionMapping) -> String
 
 pub fn hubspot_mapping_source(String, String, String) -> @catalog.MappingSource
@@ -28,17 +30,27 @@ pub fn hubspot_object_relation_facts_wire() -> String
 
 pub fn hubspot_object_schema_wire(@catalog.PropertyCatalog, Array[String], Int32, Int32, Int32, Int32, Int32) -> Result[String, @catalog.ObjectPageIssue]
 
+pub fn hubspot_object_schema_wire__js(@catalog.PropertyCatalog, FixedArray[String], Int32, Int32, Int32, Int32, Int32) -> Result[String, @catalog.ObjectPageIssue]
+
 pub fn hubspot_prepare_execution_mapping(@catalog.PropertyCatalog, String, String, String, Int32, String, Array[String], Array[@catalog.MappingSource], Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ExecutionMapping, @catalog.MappingIssue]
+
+pub fn hubspot_prepare_execution_mapping__js(@catalog.PropertyCatalog, String, String, String, Int32, String, FixedArray[String], FixedArray[@catalog.MappingSource], Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ExecutionMapping, @catalog.MappingIssue]
 
 pub fn hubspot_prepare_execution_write_body(@catalog.ExecutionMapping, @catalog.PropertyCatalog, Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.WriteBody, @catalog.MappingIssue]
 
 pub fn hubspot_prepare_marked_record_batch(@catalog.PropertyCatalog, Int32, String, Array[@catalog.RecordWriteInput], @catalog.RecordRequestMarker, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.RecordBatchRequest, @catalog.RecordRequestIssue]
 
+pub fn hubspot_prepare_marked_record_batch__js(@catalog.PropertyCatalog, Int32, String, FixedArray[@catalog.RecordWriteInput], @catalog.RecordRequestMarker, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.RecordBatchRequest, @catalog.RecordRequestIssue]
+
 pub fn hubspot_prepare_property_response_source(Bytes, String, String, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue]
 
 pub fn hubspot_prepare_record_batch(@catalog.PropertyCatalog, Int32, String, Array[@catalog.RecordWriteInput], Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.RecordBatchRequest, @catalog.RecordRequestIssue]
 
+pub fn hubspot_prepare_record_batch__js(@catalog.PropertyCatalog, Int32, String, FixedArray[@catalog.RecordWriteInput], Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.RecordBatchRequest, @catalog.RecordRequestIssue]
+
 pub fn hubspot_prepare_record_read(@catalog.PropertyCatalog, Array[@catalog.RecordTarget], Array[String], Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.RecordReadRequest, @catalog.RecordReadIssue]
+
+pub fn hubspot_prepare_record_read__js(@catalog.PropertyCatalog, FixedArray[@catalog.RecordTarget], FixedArray[String], Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.RecordReadRequest, @catalog.RecordReadIssue]
 
 pub fn hubspot_prepare_record_request_marker(@catalog.PropertyCatalog, String, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.RecordRequestMarker, @catalog.RecordRequestIssue]
 
@@ -46,7 +58,11 @@ pub fn hubspot_prepare_record_target(@catalog.PropertyCatalog, String, Bytes, In
 
 pub fn hubspot_prepare_write_body(@catalog.PropertyCatalog, Array[String], Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.WriteBody, @catalog.WriteBodyIssue]
 
+pub fn hubspot_prepare_write_body__js(@catalog.PropertyCatalog, FixedArray[String], Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.WriteBody, @catalog.WriteBodyIssue]
+
 pub fn hubspot_project_object_page(Bytes, @catalog.PropertyCatalog, Array[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ObjectPage, @catalog.ObjectPageIssue]
+
+pub fn hubspot_project_object_page__js(Bytes, @catalog.PropertyCatalog, FixedArray[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ObjectPage, @catalog.ObjectPageIssue]
 
 pub fn hubspot_project_properties(Bytes, String, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.PropertyCatalog, @catalog.PropertyIssue]
 
@@ -56,9 +72,13 @@ pub fn hubspot_project_record_write_success(@catalog.RecordBatchRequest, Int32, 
 
 pub fn hubspot_property_catalog_names(@catalog.PropertyCatalog) -> Array[String]
 
+pub fn hubspot_property_catalog_names__js(@catalog.PropertyCatalog) -> FixedArray[String]
+
 pub fn hubspot_property_catalog_object_type(@catalog.PropertyCatalog) -> String
 
 pub fn hubspot_property_response_source_geometry_data(Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue]) -> Array[Int32]
+
+pub fn hubspot_property_response_source_geometry_data__js(Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue]) -> FixedArray[Int32]
 
 pub fn hubspot_recheck_account_identity_json(Bytes, String, Int32, Int32, Int32) -> String
 
@@ -86,6 +106,8 @@ pub fn hubspot_record_batch_input_value_json(@catalog.RecordBatchRequest, Int32)
 
 pub fn hubspot_record_batch_marker_fields(@catalog.RecordBatchRequest) -> Array[String]?
 
+pub fn hubspot_record_batch_marker_fields__js(@catalog.RecordBatchRequest) -> FixedArray[String]?
+
 pub fn hubspot_record_batch_object_type(@catalog.RecordBatchRequest) -> String
 
 pub fn hubspot_record_read_body(@catalog.RecordReadRequest) -> String
@@ -96,6 +118,8 @@ pub fn hubspot_record_read_wire(@catalog.RecordReadObservation) -> String
 
 pub fn hubspot_record_write_response_rows(@catalog.RecordWriteResponse) -> Array[Array[String]]
 
+pub fn hubspot_record_write_response_rows__js(@catalog.RecordWriteResponse) -> FixedArray[FixedArray[String]]
+
 pub fn hubspot_record_write_response_sha256(@catalog.RecordWriteResponse) -> String
 
 pub fn hubspot_retire_property_response_source(Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue]) -> Unit
@@ -105,6 +129,8 @@ pub fn hubspot_targeted_record_write_input(@catalog.WriteBody, @catalog.RecordTa
 pub fn hubspot_write_body_properties_json(@catalog.WriteBody) -> String
 
 pub fn hubspot_write_body_property_names(@catalog.WriteBody) -> Array[String]
+
+pub fn hubspot_write_body_property_names__js(@catalog.WriteBody) -> FixedArray[String]
 
 pub fn hubspot_write_body_value_json(@catalog.WriteBody) -> String
 

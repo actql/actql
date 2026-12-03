@@ -26,6 +26,8 @@ pub fn bundle_activation_transition_count(RemoteBundleActivation) -> Int32
 
 pub fn bundle_component_projection(RemoteBundleComponent) -> Array[String]
 
+pub fn bundle_component_projection_fixed(RemoteBundleComponent) -> FixedArray[String]
+
 pub fn bundle_custody_request_binding(RemoteBundleCustodyRequest) -> RemoteBundleHoldBinding?
 
 pub fn bundle_custody_request_distribution(RemoteBundleCustodyRequest) -> RemoteBundleDistribution
@@ -66,6 +68,8 @@ pub fn bundle_distribution_json(RemoteBundleDistribution) -> Result[String, Remo
 
 pub fn bundle_distribution_projection(RemoteBundleDistribution) -> Array[String]
 
+pub fn bundle_distribution_projection_fixed(RemoteBundleDistribution) -> FixedArray[String]
+
 pub fn bundle_hold_binding_identity(RemoteBundleHoldBinding) -> String
 
 pub fn bundle_hold_binding_json(RemoteBundleHoldBinding) -> Result[String, RemoteBundleIssue]
@@ -73,6 +77,8 @@ pub fn bundle_hold_binding_json(RemoteBundleHoldBinding) -> Result[String, Remot
 pub fn bundle_hold_binding_matches_scope(RemoteBundleHoldBinding, RemoteBundleHoldScope) -> Bool
 
 pub fn bundle_hold_binding_projection(RemoteBundleHoldBinding) -> Array[String]
+
+pub fn bundle_hold_binding_projection_fixed(RemoteBundleHoldBinding) -> FixedArray[String]
 
 pub fn bundle_hold_binding_scope(RemoteBundleHoldBinding) -> Result[RemoteBundleHoldScope, RemoteBundleIssue]
 
@@ -84,11 +90,15 @@ pub fn bundle_hold_scope_json(RemoteBundleHoldScope) -> Result[String, RemoteBun
 
 pub fn bundle_hold_scope_projection(RemoteBundleHoldScope) -> Array[String]
 
+pub fn bundle_hold_scope_projection_fixed(RemoteBundleHoldScope) -> FixedArray[String]
+
 pub fn bundle_manifest_component(RemoteBundleManifest, String) -> RemoteBundleComponent?
 
 pub fn bundle_manifest_component_count(RemoteBundleManifest) -> Int32
 
 pub fn bundle_manifest_components_projection(RemoteBundleManifest) -> Array[Array[String]]
+
+pub fn bundle_manifest_components_projection_fixed(RemoteBundleManifest) -> FixedArray[FixedArray[String]]
 
 pub fn bundle_manifest_identity(RemoteBundleManifest) -> String
 
@@ -96,7 +106,11 @@ pub fn bundle_manifest_json(RemoteBundleManifest) -> Result[String, RemoteBundle
 
 pub fn bundle_manifest_projection(RemoteBundleManifest) -> Array[String]
 
+pub fn bundle_manifest_projection_fixed(RemoteBundleManifest) -> FixedArray[String]
+
 pub fn bundle_record_projection(RemoteBundleRecord) -> Array[String]
+
+pub fn bundle_record_projection_fixed(RemoteBundleRecord) -> FixedArray[String]
 
 pub fn bundle_signature_envelope_manifest(RemoteBundleSignatureEnvelope) -> RemoteBundleManifest
 
@@ -107,6 +121,8 @@ pub fn bundle_signature_preimage(RemoteBundleManifest) -> Result[Bytes, RemoteBu
 pub fn bundle_transition_key(RemoteBundleTransition) -> String
 
 pub fn bundle_transition_projection(RemoteBundleTransition) -> (Array[String], Array[String])
+
+pub fn bundle_transition_projection_fixed(RemoteBundleTransition) -> (FixedArray[String], FixedArray[String])
 
 pub fn commit_bundle_activation(RemoteBundleActivation, Bool) -> Result[RemoteBundleRecord, RemoteBundleIssue]
 
@@ -138,6 +154,8 @@ pub fn prepare_bundle_custody_response_fields(RemoteBundleCustodyRequest, String
 
 pub fn prepare_bundle_distribution(Array[String]) -> Result[RemoteBundleDistribution, RemoteBundleIssue]
 
+pub fn prepare_bundle_distribution_view(ArrayView[String]) -> Result[RemoteBundleDistribution, RemoteBundleIssue]
+
 pub fn prepare_bundle_drain(RemoteBundleRecord) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 
 pub fn prepare_bundle_hold_binding(RemoteBundleDistribution, String, String, String, String, String, String, String, String, Int32, Int32, String) -> Result[RemoteBundleHoldBinding, RemoteBundleIssue]
@@ -153,6 +171,8 @@ pub fn prepare_bundle_hold_scope(RemoteBundleDistribution, String, String, Strin
 pub fn prepare_bundle_manifest(String, String, String, String, String, Int64, String, String, String) -> Result[RemoteBundleManifest, RemoteBundleIssue]
 
 pub fn prepare_bundle_manifest_components(String, String, String, String, Array[RemoteBundleComponent], String, String, String) -> Result[RemoteBundleManifest, RemoteBundleIssue]
+
+pub fn prepare_bundle_manifest_components_view(String, String, String, String, ArrayView[RemoteBundleComponent], String, String, String) -> Result[RemoteBundleManifest, RemoteBundleIssue]
 
 pub fn prepare_bundle_reclaim(RemoteBundleRecord) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 

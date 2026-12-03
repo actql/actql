@@ -239,6 +239,8 @@ pub fn captured_content_generation_count(PublicationContract) -> Int32?
 
 pub fn captured_content_generation_storage(PublicationContract, PublicationContract, String, Int32) -> (String, String, String, Int64, Array[(String, String, String, String)])?
 
+pub fn captured_content_generation_storage_fixed(PublicationContract, PublicationContract, String, Int32) -> (String, String, String, Int64, FixedArray[(String, String, String, String)])?
+
 pub fn captured_content_reference_identity(CapturedContentReference) -> String
 
 pub fn captured_content_reference_media_type(CapturedContentReference) -> String

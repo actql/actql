@@ -814,6 +814,8 @@ pub fn client_effect_keyed_original_matches(ClientEffectKeyedOriginal, PreparedC
 
 pub fn client_effect_keyed_original_source_evidence_facts(ClientEffectKeyedOriginal, PreparedClientEffectComputation, ClientRequestIdentity) -> Result[Array[String], ClientEffectCommandContentIssue]
 
+pub fn client_effect_keyed_original_source_evidence_facts_fixed(ClientEffectKeyedOriginal, PreparedClientEffectComputation, ClientRequestIdentity) -> Result[FixedArray[String], ClientEffectCommandContentIssue]
+
 pub fn client_effect_keyed_plan_graph_coordinates(ClientEffectKeyedPlanGraph) -> (Int32, Int32, Int32)
 
 pub fn client_effect_keyed_plan_graph_is_generic(ClientEffectKeyedPlanGraph) -> Bool
@@ -1997,6 +1999,8 @@ pub fn client_serialization_generation_infer_occurrence(ClientSerializationGener
 pub fn client_serialization_generation_output_for(ClientSerializationGeneration, ClientCompiledRun) -> @execution_relation.CompletedOutput?
 
 pub fn client_serialization_generation_recovery_bindings(ClientSerializationGeneration, ClientCompiledRun, String) -> Array[(String, String, String, String)]?
+
+pub fn client_serialization_generation_recovery_bindings_fixed(ClientSerializationGeneration, ClientCompiledRun, String) -> FixedArray[(String, String, String, String)]?
 
 pub fn client_serialization_generation_reference_for(ClientSerializationGeneration, ClientCompiledRun) -> String?
 

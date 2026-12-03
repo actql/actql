@@ -36,6 +36,8 @@ pub fn execution_authorization_admit(String) -> AuthorizationAccount
 
 pub fn execution_authorization_answer(AuthorizationRequest, String, Array[String], String, Array[String], String) -> AuthorizationDecision
 
+pub fn execution_authorization_answer__js(AuthorizationRequest, String, FixedArray[String], String, FixedArray[String], String) -> AuthorizationDecision
+
 pub fn execution_authorization_decision_json(AuthorizationDecision) -> String
 
 pub fn execution_authorization_evaluate(AuthorizationAccount, String, String, String, String) -> AuthorizationEvaluation
@@ -48,6 +50,8 @@ pub fn execution_authorization_missing() -> AuthorizationAccount
 
 pub fn execution_authorization_prepare(AuthorizationEvaluation, String, String, String, String, Array[String], Array[String]) -> AuthorizationRequest
 
+pub fn execution_authorization_prepare__js(AuthorizationEvaluation, String, String, String, String, FixedArray[String], FixedArray[String]) -> AuthorizationRequest
+
 pub fn execution_authorization_request_json(AuthorizationRequest) -> String
 
 pub fn local_dispatch(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @driver.LocalDispatchOperations raise NodeHostFailure
@@ -55,6 +59,8 @@ pub fn local_dispatch(@connectors_workers.ConfiguredComputeHost[@physical_strate
 pub fn local_managed_capacity(@driver.LocalManagedDispatchConfiguration[Int32]) -> (Int64, Int64)?
 
 pub fn local_managed_dispatch(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Array[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @driver.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure
+
+pub fn local_managed_dispatch__js(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], FixedArray[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @driver.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure
 
 pub fn local_managed_duration(@driver.LocalManagedDispatchConfiguration[Int32]) -> Int64?
 
@@ -64,7 +70,11 @@ pub fn local_registration(@connectors_workers.ConfiguredComputeHost[@physical_st
 
 pub fn physical_manifest_admit(String, String, String, String, Int32, Array[String], Array[Int64], Array[Int32], Int32, Int32, Int64) -> Array[String]
 
+pub fn physical_manifest_admit__js(String, String, String, String, Int32, FixedArray[String], FixedArray[Int64], FixedArray[Int32], Int32, Int32, Int64) -> FixedArray[String]
+
 pub fn physical_representation_contracts(String, Array[Int32], Int32) -> Array[String]
+
+pub fn physical_representation_contracts__js(String, FixedArray[Int32], Int32) -> FixedArray[String]
 
 pub fn strategy_admit_captured_effect_source_artifact(@run_publication.EffectPreviewIdentity, Int32, @run_publication.PublicationContract, @run_publication.PublicationContract, String) -> @run_publication.CapturedEffectSourceArtifact raise NodeHostFailure
 
@@ -86,19 +96,33 @@ pub fn strategy_admit_effect_row_outcome_receipt_from_response(@run_publication.
 
 pub fn strategy_admit_effect_saved_response_evidence(Array[String], String, Bytes, Int32, Int32) -> @run_publication.EffectSavedResponseEvidence raise NodeHostFailure
 
+pub fn strategy_admit_effect_saved_response_evidence__js(FixedArray[String], String, Bytes, Int32, Int32) -> @run_publication.EffectSavedResponseEvidence raise NodeHostFailure
+
 pub fn strategy_admit_pending_source_state_advance(String, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> @run_publication.PendingSourceStateAdvance raise NodeHostFailure
 
 pub fn strategy_begin_effect_free_captured_run(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], Int32, Int32, Int32, Int32, Array[@run_publication.BoundContentGeneration]) -> @run_publication.CapturedRunIssuancePreparation
 
+pub fn strategy_begin_effect_free_captured_run__js(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.CapturedResultSnapshot], FixedArray[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, FixedArray[@run_publication.RunEvidenceValue], Int32, Int32, Int32, Int32, FixedArray[@run_publication.BoundContentGeneration]) -> @run_publication.CapturedRunIssuancePreparation
+
 pub fn strategy_begin_effect_free_chain_check(((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]) -> @run_publication.ComputationEvidenceCheck) -> @run_publication.ComputationEvidenceCheck
+
+pub fn strategy_begin_effect_free_chain_check__js(((@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck, (Int32, (Int32) -> @run_publication.PublicationContract) -> FixedArray[@run_publication.PublicationContract]) -> @run_publication.ComputationEvidenceCheck) -> @run_publication.ComputationEvidenceCheck
 
 pub fn strategy_begin_effect_free_chain_check_retained(@run_publication.CapturedRunIssuancePreparation, ((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]) -> @run_publication.ComputationEvidenceCheck) -> @run_publication.ComputationEvidenceCheck
 
+pub fn strategy_begin_effect_free_chain_check_retained__js(@run_publication.CapturedRunIssuancePreparation, ((@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck, (Int32, (Int32) -> @run_publication.PublicationContract) -> FixedArray[@run_publication.PublicationContract]) -> @run_publication.ComputationEvidenceCheck) -> @run_publication.ComputationEvidenceCheck
+
 pub fn strategy_begin_effect_free_commit_check(((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.PublicationCommitPreparation, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]) -> @run_publication.PublicationCommitPreparation) -> @run_publication.PublicationCommitPreparation
+
+pub fn strategy_begin_effect_free_commit_check__js(((@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.PublicationCommitPreparation, (Int32, (Int32) -> @run_publication.PublicationContract) -> FixedArray[@run_publication.PublicationContract]) -> @run_publication.PublicationCommitPreparation) -> @run_publication.PublicationCommitPreparation
 
 pub fn strategy_begin_effect_free_commit_check_retained(@run_publication.CapturedRunIssuancePreparation, ((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.PublicationCommitPreparation, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]) -> @run_publication.PublicationCommitPreparation) -> @run_publication.PublicationCommitPreparation
 
+pub fn strategy_begin_effect_free_commit_check_retained__js(@run_publication.CapturedRunIssuancePreparation, ((@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.PublicationCommitPreparation, (Int32, (Int32) -> @run_publication.PublicationContract) -> FixedArray[@run_publication.PublicationContract]) -> @run_publication.PublicationCommitPreparation) -> @run_publication.PublicationCommitPreparation
+
 pub fn strategy_begin_effectful_captured_run(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.CapturedEffectSourceArtifact], Array[@run_publication.CapturedLocalEffectSourceEvidence], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.EffectPreviewIdentity, Array[String], Array[String], Int32, Int32, Int32, String?, Int32, Array[@run_publication.BoundContentGeneration]) -> @run_publication.CapturedRunIssuancePreparation raise NodeHostFailure
+
+pub fn strategy_begin_effectful_captured_run__js(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.CapturedResultSnapshot], FixedArray[@run_publication.CapturedEffectSourceArtifact], FixedArray[@run_publication.CapturedLocalEffectSourceEvidence], FixedArray[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, FixedArray[@run_publication.RunEvidenceValue], @run_publication.EffectPreviewIdentity, FixedArray[String], FixedArray[String], Int32, Int32, Int32, String?, Int32, FixedArray[@run_publication.BoundContentGeneration]) -> @run_publication.CapturedRunIssuancePreparation raise NodeHostFailure
 
 pub fn strategy_begin_result_access_progress() -> @run_publication.ResultAccessProgress
 
@@ -112,13 +136,21 @@ pub fn strategy_captured_effect_source_holding_cid(@run_publication.CapturedEffe
 
 pub fn strategy_captured_effect_source_inventory_from_artifacts_valid(@run_publication.EffectPreviewIdentity, Array[Int32], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract]) -> Bool
 
+pub fn strategy_captured_effect_source_inventory_from_artifacts_valid__js(@run_publication.EffectPreviewIdentity, FixedArray[Int32], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract]) -> Bool
+
 pub fn strategy_captured_effect_source_inventory_from_capture_valid(@run_publication.EffectPreviewIdentity, Array[Int32], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Bool
 
+pub fn strategy_captured_effect_source_inventory_from_capture_valid__js(@run_publication.EffectPreviewIdentity, FixedArray[Int32], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Bool
+
 pub fn strategy_captured_effect_source_inventory_from_results_valid(@run_publication.EffectPreviewIdentity, Array[Int32], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract]) -> Bool
+
+pub fn strategy_captured_effect_source_inventory_from_results_valid__js(@run_publication.EffectPreviewIdentity, FixedArray[Int32], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract]) -> Bool
 
 pub fn strategy_captured_effect_source_matches_preview(@run_publication.EffectPreviewIdentity, Int32, @run_publication.PublicationContract, @run_publication.CapturedEffectSourceArtifact, @run_publication.CapturedLocalEffectSourceEvidence, String, Int32, Int32, Int32) -> Bool raise NodeHostFailure
 
 pub fn strategy_captured_effect_source_recovery_inventory_valid(@run_publication.EffectPreviewIdentity, Array[Int32], Array[@run_publication.PublicationContract]) -> Bool
+
+pub fn strategy_captured_effect_source_recovery_inventory_valid__js(@run_publication.EffectPreviewIdentity, FixedArray[Int32], FixedArray[@run_publication.PublicationContract]) -> Bool
 
 pub fn strategy_captured_effect_source_store_authority_cid(@run_publication.CapturedEffectSourceArtifact) -> String
 
@@ -134,7 +166,11 @@ pub fn strategy_captured_run_fixture_phase(@run_publication.CapturedRunIssuanceP
 
 pub fn strategy_check_effect_member_receipt_row_partition_evidence(@run_publication.EffectPreviewIdentity, Int32, Array[@logical_request_scope.LogicalRequestScope], Array[@effect_application.LogicalItemLocator], Array[@effect_application.EffectDispatchKey], Array[@effect_application.EffectLedgerBasis], Array[@effect_application.EffectLedgerEntry?], Array[Bool], Array[String?], String, Int32, Int32, Int32, Int32) -> Bool raise NodeHostFailure
 
+pub fn strategy_check_effect_member_receipt_row_partition_evidence__js(@run_publication.EffectPreviewIdentity, Int32, FixedArray[@logical_request_scope.LogicalRequestScope], FixedArray[@effect_application.LogicalItemLocator], FixedArray[@effect_application.EffectDispatchKey], FixedArray[@effect_application.EffectLedgerBasis], FixedArray[@effect_application.EffectLedgerEntry?], FixedArray[Bool], FixedArray[String?], String, Int32, Int32, Int32, Int32) -> Bool raise NodeHostFailure
+
 pub fn strategy_check_effect_member_receipt_row_partition_evidence_funded(@run_publication.EffectPreviewIdentity, Int32, Array[@logical_request_scope.LogicalRequestScope], Array[@effect_application.LogicalItemLocator], Array[@effect_application.EffectDispatchKey], Array[@effect_application.EffectLedgerBasis], Array[@effect_application.EffectLedgerEntry?], Array[Bool], Array[String?], String, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool raise NodeHostFailure
+
+pub fn strategy_check_effect_member_receipt_row_partition_evidence_funded__js(@run_publication.EffectPreviewIdentity, Int32, FixedArray[@logical_request_scope.LogicalRequestScope], FixedArray[@effect_application.LogicalItemLocator], FixedArray[@effect_application.EffectDispatchKey], FixedArray[@effect_application.EffectLedgerBasis], FixedArray[@effect_application.EffectLedgerEntry?], FixedArray[Bool], FixedArray[String?], String, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool raise NodeHostFailure
 
 pub fn strategy_committed_publication_finalization_action(@run_publication.PublicationContract?) -> Int32
 
@@ -150,6 +186,8 @@ pub fn strategy_delivery_success_valid(@run_publication.PublicationContract, @ru
 
 pub fn strategy_describe_committed_result(@run_publication.PublicationContract, @run_publication.PublicationContract, String, Array[@run_publication.PublicationContract], @run_publication.PublicationContract, String, String, Int32, Int32, Int32) -> String raise NodeHostFailure
 
+pub fn strategy_describe_committed_result__js(@run_publication.PublicationContract, @run_publication.PublicationContract, String, FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, String, String, Int32, Int32, Int32) -> String raise NodeHostFailure
+
 pub fn strategy_durable_payload_failure_action(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Int32
 
 pub fn strategy_durable_result_row_frame_growth(@run_publication.DurableResultRowFrames, Int32) -> Int32 raise NodeHostFailure
@@ -163,6 +201,8 @@ pub fn strategy_effect_apply_key_cid(@effect_application.EffectApplyKey) -> Stri
 pub fn strategy_effect_batch_rows_share_member(@effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey) -> Bool
 
 pub fn strategy_effect_collection_batch_admit(@run_publication.EffectPreviewIdentity, Int32, Int32, String, @logical_request_scope.LogicalRequestScope, Array[String], Array[@effect_application.LogicalItemLocator], Array[@effect_application.EffectDispatchKey], Int32, Int32) -> Bool raise NodeHostFailure
+
+pub fn strategy_effect_collection_batch_admit__js(@run_publication.EffectPreviewIdentity, Int32, Int32, String, @logical_request_scope.LogicalRequestScope, FixedArray[String], FixedArray[@effect_application.LogicalItemLocator], FixedArray[@effect_application.EffectDispatchKey], Int32, Int32) -> Bool raise NodeHostFailure
 
 pub fn strategy_effect_computation_capture_holding_cid(@run_publication.PublicationContract, String) -> String raise NodeHostFailure
 
@@ -192,7 +232,11 @@ pub fn strategy_effect_free_commit_check_fixture_phase(@run_publication.Publicat
 
 pub fn strategy_effect_free_publication_commit_valid(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32) -> Bool
 
+pub fn strategy_effect_free_publication_commit_valid__js(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32) -> Bool
+
 pub fn strategy_effect_free_run_evidence_chain_valid(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32) -> Bool
+
+pub fn strategy_effect_free_run_evidence_chain_valid__js(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32) -> Bool
 
 pub fn strategy_effect_issue_next_ledger_entry(@effect_application.EffectLedgerEntry, String, String, Int32, Int32, Int32) -> @effect_application.EffectLedgerEntry raise NodeHostFailure
 
@@ -228,9 +272,15 @@ pub fn strategy_effect_member_row_admit(@run_publication.EffectPreviewIdentity, 
 
 pub fn strategy_effect_preview_apply_identity(String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32, Int32) -> @run_publication.EffectPreviewIdentity raise NodeHostFailure
 
+pub fn strategy_effect_preview_apply_identity__js(String, String, String, @logical_request_scope.LogicalRequestScope, FixedArray[FixedArray[@effect_application.EffectDispatchKey]], Int32, Int32, Int32) -> @run_publication.EffectPreviewIdentity raise NodeHostFailure
+
 pub fn strategy_effect_preview_apply_identity_admit(String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32, Int32) -> String raise NodeHostFailure
 
+pub fn strategy_effect_preview_apply_identity_admit__js(String, String, String, @logical_request_scope.LogicalRequestScope, FixedArray[FixedArray[@effect_application.EffectDispatchKey]], Int32, Int32, Int32) -> String raise NodeHostFailure
+
 pub fn strategy_effect_preview_footprint_conflicts_check(String, Array[String], Array[Int32], Array[String], Int32, Int32, Int32, Int32, Int32, Int32) -> Bool raise NodeHostFailure
+
+pub fn strategy_effect_preview_footprint_conflicts_check__js(String, FixedArray[String], FixedArray[Int32], FixedArray[String], Int32, Int32, Int32, Int32, Int32, Int32) -> Bool raise NodeHostFailure
 
 pub fn strategy_effect_preview_identities(String, Int32, Int32, Int32) -> FixedArray[String] raise NodeHostFailure
 
@@ -242,13 +292,21 @@ pub fn strategy_effect_preview_private_holding_cid(@run_publication.EffectPrevie
 
 pub fn strategy_effect_preview_row_identities(String, Int32, Int32, Int32) -> Array[Array[String]] raise NodeHostFailure
 
+pub fn strategy_effect_preview_row_identities__js(String, Int32, Int32, Int32) -> FixedArray[FixedArray[String]] raise NodeHostFailure
+
 pub fn strategy_effect_preview_semantic_cid(@run_publication.EffectPreviewIdentity) -> String
 
 pub fn strategy_effect_preview_target_guards_check(@run_publication.EffectPreviewIdentity, Array[String], Array[String], Int32, Int32) -> Bool raise NodeHostFailure
 
+pub fn strategy_effect_preview_target_guards_check__js(@run_publication.EffectPreviewIdentity, FixedArray[String], FixedArray[String], Int32, Int32) -> Bool raise NodeHostFailure
+
 pub fn strategy_effect_reconciliation_run_state(@run_publication.EffectPreviewIdentity, String, Array[String], String, String, Array[String], Int32, Int32, Int32) -> String raise NodeHostFailure
 
+pub fn strategy_effect_reconciliation_run_state__js(@run_publication.EffectPreviewIdentity, String, FixedArray[String], String, String, FixedArray[String], Int32, Int32, Int32) -> String raise NodeHostFailure
+
 pub fn strategy_effect_recover_claims_from_heads(Array[Array[@effect_application.EffectRecoveryBinding]], Array[Array[@effect_application.EffectLedgerEntry?]], Int32) -> Array[Array[@effect_application.EffectRecoveredClaim]] raise NodeHostFailure
+
+pub fn strategy_effect_recover_claims_from_heads__js(FixedArray[FixedArray[@effect_application.EffectRecoveryBinding]], FixedArray[FixedArray[@effect_application.EffectLedgerEntry?]], Int32) -> FixedArray[FixedArray[@effect_application.EffectRecoveredClaim]] raise NodeHostFailure
 
 pub fn strategy_effect_recovered_claim_basis(@effect_application.EffectRecoveredClaim) -> @effect_application.EffectLedgerBasis
 
@@ -264,9 +322,13 @@ pub fn strategy_effect_recovered_claim_scope(@effect_application.EffectRecovered
 
 pub fn strategy_effect_recovered_preview_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[Array[@effect_application.EffectDispatchKey]] raise NodeHostFailure
 
+pub fn strategy_effect_recovered_preview_keys__js(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Int32, Int32, Int32, Int32, Int32, Int32) -> FixedArray[FixedArray[@effect_application.EffectDispatchKey]] raise NodeHostFailure
+
 pub fn strategy_effect_recovery_binding_locator_cid(@effect_application.EffectRecoveryBinding) -> String
 
 pub fn strategy_effect_recovery_bindings(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, String, String, Int32, Int32) -> Array[Array[@effect_application.EffectRecoveryBinding]] raise NodeHostFailure
+
+pub fn strategy_effect_recovery_bindings__js(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, String, String, Int32, Int32) -> FixedArray[FixedArray[@effect_application.EffectRecoveryBinding]] raise NodeHostFailure
 
 pub fn strategy_effect_row_outcome_receipt_terminal_state(@run_publication.PublicationContract) -> String?
 
@@ -276,9 +338,15 @@ pub fn strategy_effect_row_recovery_action_from_entry(@effect_application.Logica
 
 pub fn strategy_effect_set_footprint_conflicts_check(Array[String], Array[Int32], Array[String], Array[String], Array[String], Array[String], Array[Array[String]], Int32, Int32, Int32) -> Bool raise NodeHostFailure
 
+pub fn strategy_effect_set_footprint_conflicts_check__js(FixedArray[String], FixedArray[Int32], FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[FixedArray[String]], Int32, Int32, Int32) -> Bool raise NodeHostFailure
+
 pub fn strategy_effect_set_frontier(Array[String], Array[Int32], Array[Array[Int32]], Int32, Int32, Int32) -> @effect_application.EffectSetFrontier raise NodeHostFailure
 
+pub fn strategy_effect_set_frontier__js(FixedArray[String], FixedArray[Int32], FixedArray[FixedArray[Int32]], Int32, Int32, Int32) -> @effect_application.EffectSetFrontier raise NodeHostFailure
+
 pub fn strategy_effect_set_frontier_from_ledger(@run_publication.EffectPreviewIdentity, Array[Array[@logical_request_scope.LogicalRequestScope]], Array[Array[@effect_application.LogicalItemLocator]], Array[Array[@effect_application.EffectDispatchKey]], Array[Array[@effect_application.EffectLedgerBasis]], Array[Array[@effect_application.EffectLedgerEntry?]], Array[Array[Bool]], Int32, Int32, Int32) -> @effect_application.EffectSetFrontier raise NodeHostFailure
+
+pub fn strategy_effect_set_frontier_from_ledger__js(@run_publication.EffectPreviewIdentity, FixedArray[FixedArray[@logical_request_scope.LogicalRequestScope]], FixedArray[FixedArray[@effect_application.LogicalItemLocator]], FixedArray[FixedArray[@effect_application.EffectDispatchKey]], FixedArray[FixedArray[@effect_application.EffectLedgerBasis]], FixedArray[FixedArray[@effect_application.EffectLedgerEntry?]], FixedArray[FixedArray[Bool]], Int32, Int32, Int32) -> @effect_application.EffectSetFrontier raise NodeHostFailure
 
 pub fn strategy_effect_set_frontier_outcome(@effect_application.EffectSetFrontier) -> Int32
 
@@ -292,7 +360,11 @@ pub fn strategy_effect_set_receipt_run_disposition(@run_publication.EffectPrevie
 
 pub fn strategy_effectful_computation_evidence_chain_valid(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, Int32, Int32, Int32) -> Bool
 
+pub fn strategy_effectful_computation_evidence_chain_valid__js(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, Int32, Int32, Int32) -> Bool
+
 pub fn strategy_effectful_publication_commit_valid(((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, String, FixedArray[String], String, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32) -> Bool, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]) -> Bool) -> Bool
+
+pub fn strategy_effectful_publication_commit_valid__js(((@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, String, FixedArray[String], String, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32) -> Bool, (Int32, (Int32) -> @run_publication.PublicationContract) -> FixedArray[@run_publication.PublicationContract]) -> Bool) -> Bool
 
 pub fn strategy_existing_delivery_attempt_action(@run_publication.PublicationContract?) -> Int32
 
@@ -391,6 +463,8 @@ pub fn strategy_host_output_export_finish(StrategyHostOutputExport) -> String ra
 pub fn strategy_host_output_export_issue_result_artifact(StrategyHostOutputExport, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_host_output_export_issue_result_evidence(StrategyHostOutputExport, String, Array[String], String, String, String, Int32, Int32, Int32) -> Unit raise NodeHostFailure
+
+pub fn strategy_host_output_export_issue_result_evidence__js(StrategyHostOutputExport, String, FixedArray[String], String, String, String, Int32, Int32, Int32) -> Unit raise NodeHostFailure
 
 pub fn strategy_host_output_export_logical_relation_cid(StrategyHostOutputExport) -> String raise NodeHostFailure
 
@@ -500,7 +574,7 @@ pub fn strategy_host_resident_inputs(@connectors_workers.ConfiguredComputeHost[@
 
 pub fn strategy_host_resource_binding(@physical_host_dispatch.PreparedTaskDispatch) -> @connector_sdk.ResourceBinding?
 
-pub fn strategy_host_result_definitions(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Array[String] raise NodeHostFailure
+pub fn strategy_host_result_definitions(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[String] raise NodeHostFailure
 
 pub fn strategy_host_result_names(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[String]
 
@@ -508,7 +582,7 @@ pub fn strategy_host_result_output_export_begin(@connectors_workers.ConfiguredCo
 
 pub fn strategy_host_result_output_export_begin_converted(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, @execution_relation.CompletedOutput?) -> StrategyHostOutputExport raise NodeHostFailure
 
-pub fn strategy_host_result_tasks(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Array[Int32]
+pub fn strategy_host_result_tasks(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[Int32]
 
 pub fn strategy_host_result_transformation_advance(StrategyHostResultTransformation, Int32) -> Bool raise NodeHostFailure
 
@@ -550,7 +624,7 @@ pub fn strategy_host_transfer_complete(@connectors_workers.ConfiguredComputeHost
 
 pub fn strategy_host_transfer_pending(@physical_strategy_host.ManagedTransfer) -> Bool
 
-pub fn strategy_host_transfer_receipt(@physical_strategy_host.ManagedTransferReceipt) -> Array[Int64]
+pub fn strategy_host_transfer_receipt(@physical_strategy_host.ManagedTransferReceipt) -> FixedArray[Int64]
 
 pub fn strategy_host_transfer_receipt_matches(@physical_strategy_host.ManagedTransferReceipt, @physical_strategy_host.ManagedTransfer, Int32, Int64, Int64) -> Bool
 
@@ -564,15 +638,23 @@ pub fn strategy_issue_delivery_attempt(@run_publication.PublicationContract, @ru
 
 pub fn strategy_issue_delivery_record(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int32, String, Int32?, String?, @run_publication.PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
+pub fn strategy_issue_delivery_record__js(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int32, String, Int32?, String?, @run_publication.PublicationContract?, String?, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+
 pub fn strategy_issue_durable_result_binding(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, FixedArray[String], String, String, String, Int32, Int32, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_effect_free_captured_run(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+
+pub fn strategy_issue_effect_free_captured_run__js(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.CapturedResultSnapshot], FixedArray[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, FixedArray[@run_publication.RunEvidenceValue], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_effect_free_run_receipt(@run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.RunEvidenceValue, FixedArray[String], FixedArray[String], FixedArray[@run_publication.RunEvidenceValue], FixedArray[@run_publication.RunEvidenceValue], FixedArray[String], Int32, Int32, Int32, FixedArray[@run_publication.BoundContentGeneration]) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_effect_member_receipt_from_row_partition(@run_publication.EffectPreviewIdentity, Int32, Array[@logical_request_scope.LogicalRequestScope], Array[@effect_application.LogicalItemLocator], Array[@effect_application.EffectDispatchKey], Array[@effect_application.EffectLedgerBasis], Array[@effect_application.EffectLedgerEntry?], Array[Bool], Array[String?], Int32, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
+pub fn strategy_issue_effect_member_receipt_from_row_partition__js(@run_publication.EffectPreviewIdentity, Int32, FixedArray[@logical_request_scope.LogicalRequestScope], FixedArray[@effect_application.LogicalItemLocator], FixedArray[@effect_application.EffectDispatchKey], FixedArray[@effect_application.EffectLedgerBasis], FixedArray[@effect_application.EffectLedgerEntry?], FixedArray[Bool], FixedArray[String?], Int32, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+
 pub fn strategy_issue_effect_member_receipt_from_row_partition_funded(@run_publication.EffectPreviewIdentity, Int32, Array[@logical_request_scope.LogicalRequestScope], Array[@effect_application.LogicalItemLocator], Array[@effect_application.EffectDispatchKey], Array[@effect_application.EffectLedgerBasis], Array[@effect_application.EffectLedgerEntry?], Array[Bool], Array[String?], Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+
+pub fn strategy_issue_effect_member_receipt_from_row_partition_funded__js(@run_publication.EffectPreviewIdentity, Int32, FixedArray[@logical_request_scope.LogicalRequestScope], FixedArray[@effect_application.LogicalItemLocator], FixedArray[@effect_application.EffectDispatchKey], FixedArray[@effect_application.EffectLedgerBasis], FixedArray[@effect_application.EffectLedgerEntry?], FixedArray[Bool], FixedArray[String?], Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_effect_row_outcome_receipt(@run_publication.EffectPreviewIdentity, Int32, Int32, String, String, Bytes, Int32, String, Int32, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
@@ -580,13 +662,19 @@ pub fn strategy_issue_effect_row_outcome_receipt_from_response(@run_publication.
 
 pub fn strategy_issue_effect_row_receipt_terminal_entry(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, String, @effect_application.EffectLedgerEntry, Array[@effect_application.EffectLedgerEntry], String, String, Bytes, Int32, String, Int32, Int32, Int32, Int32) -> @effect_application.EffectLedgerEntry raise NodeHostFailure
 
+pub fn strategy_issue_effect_row_receipt_terminal_entry__js(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, String, @effect_application.EffectLedgerEntry, FixedArray[@effect_application.EffectLedgerEntry], String, String, Bytes, Int32, String, Int32, Int32, Int32, Int32) -> @effect_application.EffectLedgerEntry raise NodeHostFailure
+
 pub fn strategy_issue_effect_row_receipt_terminal_entry_from_response(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, String, @effect_application.EffectLedgerEntry, Array[@effect_application.EffectLedgerEntry], String, @run_publication.EffectSavedResponseEvidence, String, Int32, Int32, Int32) -> @effect_application.EffectLedgerEntry raise NodeHostFailure
+
+pub fn strategy_issue_effect_row_receipt_terminal_entry_from_response__js(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, String, @effect_application.EffectLedgerEntry, FixedArray[@effect_application.EffectLedgerEntry], String, @run_publication.EffectSavedResponseEvidence, String, Int32, Int32, Int32) -> @effect_application.EffectLedgerEntry raise NodeHostFailure
 
 pub fn strategy_issue_effect_set_apply_receipt_from_members(@run_publication.EffectPreviewIdentity, FixedArray[String], FixedArray[Bool], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_effectful_captured_run(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.CapturedResultSnapshot], FixedArray[@run_publication.CapturedEffectSourceArtifact], FixedArray[@run_publication.CapturedLocalEffectSourceEvidence], FixedArray[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, FixedArray[@run_publication.RunEvidenceValue], @run_publication.EffectPreviewIdentity, FixedArray[String], FixedArray[String], Int32, Int32, Int32, String?) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_effectful_final_run_receipt(((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract?, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]) -> @run_publication.PublicationContract?) -> @run_publication.PublicationContract raise NodeHostFailure
+
+pub fn strategy_issue_effectful_final_run_receipt__js(((@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract?, (Int32, (Int32) -> @run_publication.PublicationContract) -> FixedArray[@run_publication.PublicationContract]) -> @run_publication.PublicationContract?) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_manifest_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, Int32, Int32, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
@@ -595,6 +683,8 @@ pub fn strategy_issue_public_index_entry(@run_publication.PublicationContract, @
 pub fn strategy_issue_publication_attempt(@run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String?, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_publication_record(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, String, @run_publication.PublicationContract?, String?, Array[String], Bool, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+
+pub fn strategy_issue_publication_record__js(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, String, @run_publication.PublicationContract?, String?, FixedArray[String], Bool, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_publication_request(@run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], String, String, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
@@ -714,7 +804,7 @@ pub fn strategy_remote_bundle_catalog_incarnation_valid(String) -> Bool
 
 pub fn strategy_remote_bundle_component_prepare(String, String, Int64) -> @remote_bundle.RemoteBundleComponent
 
-pub fn strategy_remote_bundle_component_projection(@remote_bundle.RemoteBundleComponent) -> Array[String]
+pub fn strategy_remote_bundle_component_projection(@remote_bundle.RemoteBundleComponent) -> FixedArray[String]
 
 pub fn strategy_remote_bundle_custody_context_query_prepare(@remote_bundle.RemoteBundleDistribution, @remote_bundle.RemoteBundleHoldScope) -> @remote_bundle.RemoteBundleCustodyRequest raise NodeHostFailure
 
@@ -770,9 +860,9 @@ pub fn strategy_remote_bundle_distribution_identity(@remote_bundle.RemoteBundleD
 
 pub fn strategy_remote_bundle_distribution_json(@remote_bundle.RemoteBundleDistribution) -> String raise NodeHostFailure
 
-pub fn strategy_remote_bundle_distribution_prepare(Array[String]) -> @remote_bundle.RemoteBundleDistribution raise NodeHostFailure
+pub fn strategy_remote_bundle_distribution_prepare(FixedArray[String]) -> @remote_bundle.RemoteBundleDistribution raise NodeHostFailure
 
-pub fn strategy_remote_bundle_distribution_projection(@remote_bundle.RemoteBundleDistribution) -> Array[String]
+pub fn strategy_remote_bundle_distribution_projection(@remote_bundle.RemoteBundleDistribution) -> FixedArray[String]
 
 pub fn strategy_remote_bundle_drain_prepare(@remote_bundle.RemoteBundleRecord) -> @remote_bundle.RemoteBundleTransition raise NodeHostFailure
 
@@ -788,7 +878,7 @@ pub fn strategy_remote_bundle_hold_binding_matches_scope(@remote_bundle.RemoteBu
 
 pub fn strategy_remote_bundle_hold_binding_prepare(@remote_bundle.RemoteBundleDistribution, String, String, String, String, String, String, String, String, Int32, Int32, String) -> @remote_bundle.RemoteBundleHoldBinding raise NodeHostFailure
 
-pub fn strategy_remote_bundle_hold_binding_projection(@remote_bundle.RemoteBundleHoldBinding) -> Array[String]
+pub fn strategy_remote_bundle_hold_binding_projection(@remote_bundle.RemoteBundleHoldBinding) -> FixedArray[String]
 
 pub fn strategy_remote_bundle_hold_binding_scope(@remote_bundle.RemoteBundleHoldBinding) -> @remote_bundle.RemoteBundleHoldScope raise NodeHostFailure
 
@@ -808,7 +898,7 @@ pub fn strategy_remote_bundle_hold_scope_json(@remote_bundle.RemoteBundleHoldSco
 
 pub fn strategy_remote_bundle_hold_scope_prepare(@remote_bundle.RemoteBundleDistribution, String, String, String, String, String, String, String, Int32, String) -> @remote_bundle.RemoteBundleHoldScope raise NodeHostFailure
 
-pub fn strategy_remote_bundle_hold_scope_projection(@remote_bundle.RemoteBundleHoldScope) -> Array[String]
+pub fn strategy_remote_bundle_hold_scope_projection(@remote_bundle.RemoteBundleHoldScope) -> FixedArray[String]
 
 pub fn strategy_remote_bundle_manifest_admit_json(String, String) -> @remote_bundle.RemoteBundleManifest raise NodeHostFailure
 
@@ -816,7 +906,7 @@ pub fn strategy_remote_bundle_manifest_component(@remote_bundle.RemoteBundleMani
 
 pub fn strategy_remote_bundle_manifest_component_count(@remote_bundle.RemoteBundleManifest) -> Int32
 
-pub fn strategy_remote_bundle_manifest_components_projection(@remote_bundle.RemoteBundleManifest) -> Array[Array[String]]
+pub fn strategy_remote_bundle_manifest_components_projection(@remote_bundle.RemoteBundleManifest) -> FixedArray[FixedArray[String]]
 
 pub fn strategy_remote_bundle_manifest_identity(@remote_bundle.RemoteBundleManifest) -> String
 
@@ -824,15 +914,15 @@ pub fn strategy_remote_bundle_manifest_json(@remote_bundle.RemoteBundleManifest)
 
 pub fn strategy_remote_bundle_manifest_prepare(String, String, String, String, String, Int64, String, String, String) -> @remote_bundle.RemoteBundleManifest raise NodeHostFailure
 
-pub fn strategy_remote_bundle_manifest_prepare_components(String, String, String, String, Array[@remote_bundle.RemoteBundleComponent], String, String, String) -> @remote_bundle.RemoteBundleManifest raise NodeHostFailure
+pub fn strategy_remote_bundle_manifest_prepare_components(String, String, String, String, FixedArray[@remote_bundle.RemoteBundleComponent], String, String, String) -> @remote_bundle.RemoteBundleManifest raise NodeHostFailure
 
-pub fn strategy_remote_bundle_manifest_projection(@remote_bundle.RemoteBundleManifest) -> Array[String]
+pub fn strategy_remote_bundle_manifest_projection(@remote_bundle.RemoteBundleManifest) -> FixedArray[String]
 
 pub fn strategy_remote_bundle_open(@remote_bundle.RemoteBundleManifest) -> @remote_bundle.RemoteBundleRecord
 
 pub fn strategy_remote_bundle_reclaim_prepare(@remote_bundle.RemoteBundleRecord) -> @remote_bundle.RemoteBundleTransition raise NodeHostFailure
 
-pub fn strategy_remote_bundle_record_projection(@remote_bundle.RemoteBundleRecord) -> Array[String]
+pub fn strategy_remote_bundle_record_projection(@remote_bundle.RemoteBundleRecord) -> FixedArray[String]
 
 pub fn strategy_remote_bundle_record_restore(@remote_bundle.RemoteBundleManifest, Int32, Int32, Int32) -> @remote_bundle.RemoteBundleRecord raise NodeHostFailure
 
@@ -854,7 +944,7 @@ pub fn strategy_remote_bundle_transition_commit(@remote_bundle.RemoteBundleTrans
 
 pub fn strategy_remote_bundle_transition_key(@remote_bundle.RemoteBundleTransition) -> String
 
-pub fn strategy_remote_bundle_transition_projection(@remote_bundle.RemoteBundleTransition) -> (Array[String], Array[String])
+pub fn strategy_remote_bundle_transition_projection(@remote_bundle.RemoteBundleTransition) -> (FixedArray[String], FixedArray[String])
 
 pub fn strategy_remote_coordinator_can_retire_cancellation_delivery(@remote_site_protocol.CoordinatorDispatchIntentRecord) -> Bool
 
@@ -886,6 +976,8 @@ pub fn strategy_remote_coordinator_output_admission_json(@remote_site_protocol.C
 
 pub fn strategy_remote_coordinator_output_admission_key(@remote_site_protocol.CoordinatorOutputAdmission) -> Array[String]
 
+pub fn strategy_remote_coordinator_output_admission_key__js(@remote_site_protocol.CoordinatorOutputAdmission) -> FixedArray[String]
+
 pub fn strategy_remote_coordinator_output_commit(@remote_site_protocol.CoordinatorOutputAdmission, Bool) -> @remote_site_protocol.CoordinatorOutputRecord raise NodeHostFailure
 
 pub fn strategy_remote_coordinator_output_is_new(@remote_site_protocol.CoordinatorOutputAdmission) -> Bool
@@ -898,15 +990,21 @@ pub fn strategy_remote_coordinator_output_prepare_unknown(@remote_site_protocol.
 
 pub fn strategy_remote_coordinator_output_record_key(@remote_site_protocol.CoordinatorOutputRecord) -> Array[String]
 
+pub fn strategy_remote_coordinator_output_record_key__js(@remote_site_protocol.CoordinatorOutputRecord) -> FixedArray[String]
+
 pub fn strategy_remote_coordinator_output_record_restore(@remote_site_protocol.CoordinatorOutputRecord, Int32, Int32, String) -> Unit raise NodeHostFailure
 
 pub fn strategy_remote_coordinator_output_record_result_json(@remote_site_protocol.CoordinatorOutputRecord) -> String raise NodeHostFailure
 
 pub fn strategy_remote_coordinator_output_record_result_projection(@remote_site_protocol.CoordinatorOutputRecord) -> Array[String] raise NodeHostFailure
 
+pub fn strategy_remote_coordinator_output_record_result_projection__js(@remote_site_protocol.CoordinatorOutputRecord) -> FixedArray[String] raise NodeHostFailure
+
 pub fn strategy_remote_coordinator_output_record_revision(@remote_site_protocol.CoordinatorOutputRecord) -> Int32
 
 pub fn strategy_remote_coordinator_output_record_status(@remote_site_protocol.CoordinatorOutputRecord) -> Array[String]
+
+pub fn strategy_remote_coordinator_output_record_status__js(@remote_site_protocol.CoordinatorOutputRecord) -> FixedArray[String]
 
 pub fn strategy_remote_coordinator_output_report_ack_json(@remote_site_protocol.CoordinatorOutputRecord, String) -> String raise NodeHostFailure
 
@@ -914,7 +1012,11 @@ pub fn strategy_remote_coordinator_output_transition_commit(@remote_site_protoco
 
 pub fn strategy_remote_coordinator_output_transition_key(@remote_site_protocol.CoordinatorOutputTransition) -> Array[String]
 
+pub fn strategy_remote_coordinator_output_transition_key__js(@remote_site_protocol.CoordinatorOutputTransition) -> FixedArray[String]
+
 pub fn strategy_remote_coordinator_output_transition_projection(@remote_site_protocol.CoordinatorOutputTransition) -> Array[String]
+
+pub fn strategy_remote_coordinator_output_transition_projection__js(@remote_site_protocol.CoordinatorOutputTransition) -> FixedArray[String]
 
 pub fn strategy_remote_coordinator_prepare_managed_output_observation(@remote_site_protocol.CoordinatorDispatchIntentRecord, Int32, Int32, Int32, Int32, Bool, Bool, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement) -> @remote_site_protocol.CoordinatorDispatchTransition raise NodeHostFailure
 
@@ -934,6 +1036,8 @@ pub fn strategy_remote_coordinator_record_revision(@remote_site_protocol.Coordin
 
 pub fn strategy_remote_coordinator_record_status(@remote_site_protocol.CoordinatorDispatchIntentRecord) -> Array[String]
 
+pub fn strategy_remote_coordinator_record_status__js(@remote_site_protocol.CoordinatorDispatchIntentRecord) -> FixedArray[String]
+
 pub fn strategy_remote_coordinator_redelivery_eligible(@remote_site_protocol.CoordinatorDispatchIntentRecord, @remote_site_protocol.DispatchRequest, String, String, String, Int32, Bool, Bool) -> Bool raise NodeHostFailure
 
 pub fn strategy_remote_coordinator_transition_commit(@remote_site_protocol.CoordinatorDispatchTransition, Bool) -> Unit raise NodeHostFailure
@@ -946,7 +1050,11 @@ pub fn strategy_remote_coordinator_transition_is_replay(@remote_site_protocol.Co
 
 pub fn strategy_remote_coordinator_transition_key(@remote_site_protocol.CoordinatorDispatchTransition) -> Array[String]
 
+pub fn strategy_remote_coordinator_transition_key__js(@remote_site_protocol.CoordinatorDispatchTransition) -> FixedArray[String]
+
 pub fn strategy_remote_coordinator_transition_projection(@remote_site_protocol.CoordinatorDispatchTransition) -> Array[String]
+
+pub fn strategy_remote_coordinator_transition_projection__js(@remote_site_protocol.CoordinatorDispatchTransition) -> FixedArray[String]
 
 pub fn strategy_remote_credential_grant_admit_json(String, String) -> @remote_credential.RemoteCredentialGrant raise NodeHostFailure
 
@@ -957,6 +1065,8 @@ pub fn strategy_remote_credential_grant_json(@remote_credential.RemoteCredential
 pub fn strategy_remote_credential_grant_prepare(String, String, String, String, String, Int32, String, String, String, String, String, String, Int32, String, Int64, Int32) -> @remote_credential.RemoteCredentialGrant raise NodeHostFailure
 
 pub fn strategy_remote_credential_grant_projection(@remote_credential.RemoteCredentialGrant) -> Array[String]
+
+pub fn strategy_remote_credential_grant_projection__js(@remote_credential.RemoteCredentialGrant) -> FixedArray[String]
 
 pub fn strategy_remote_credential_signature_envelope_admit(String, String, String, String, String) -> @remote_credential.RemoteCredentialSignatureEnvelope raise NodeHostFailure
 
@@ -978,6 +1088,8 @@ pub fn strategy_remote_credential_use_prepare(@remote_credential.RemoteCredentia
 
 pub fn strategy_remote_credential_use_projection(@remote_credential.RemoteCredentialUse) -> Array[String]
 
+pub fn strategy_remote_credential_use_projection__js(@remote_credential.RemoteCredentialUse) -> FixedArray[String]
+
 pub fn strategy_remote_dispatch_admit(String, String, String, Int32, String, String, String, Int32, String, String, String, String, String, String, String, String, String) -> @remote_site_protocol.DispatchRequest raise NodeHostFailure
 
 pub fn strategy_remote_dispatch_admit_json(String, String) -> @remote_site_protocol.DispatchRequest raise NodeHostFailure
@@ -986,9 +1098,13 @@ pub fn strategy_remote_dispatch_budget_identity(@remote_site_protocol.DispatchRe
 
 pub fn strategy_remote_dispatch_execution_scope(@remote_site_protocol.DispatchRequest) -> Array[String]
 
+pub fn strategy_remote_dispatch_execution_scope__js(@remote_site_protocol.DispatchRequest) -> FixedArray[String]
+
 pub fn strategy_remote_dispatch_identity(@remote_site_protocol.DispatchRequest) -> String
 
 pub fn strategy_remote_dispatch_journal_key(@remote_site_protocol.DispatchRequest) -> Array[String]
+
+pub fn strategy_remote_dispatch_journal_key__js(@remote_site_protocol.DispatchRequest) -> FixedArray[String]
 
 pub fn strategy_remote_dispatch_json(@remote_site_protocol.DispatchRequest) -> String raise NodeHostFailure
 
@@ -1006,6 +1122,8 @@ pub fn strategy_remote_dispatch_response_measurement(@remote_site_protocol.Remot
 
 pub fn strategy_remote_dispatch_response_projection(@remote_site_protocol.RemoteDispatchResponse) -> Array[Int32]
 
+pub fn strategy_remote_dispatch_response_projection__js(@remote_site_protocol.RemoteDispatchResponse) -> FixedArray[Int32]
+
 pub fn strategy_remote_dispatch_response_subject(@remote_site_protocol.RemoteDispatchResponse) -> @remote_site_protocol.RemoteManagedOutputSubject?
 
 pub fn strategy_remote_dispatch_status_json(@remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence?, @remote_site_protocol.RemoteManagedOutputSubject?, @remote_site_protocol.RemoteManagedOutputMeasurement?) -> String raise NodeHostFailure
@@ -1018,11 +1136,15 @@ pub fn strategy_remote_durable_record_json(@remote_site_protocol.DurableDispatch
 
 pub fn strategy_remote_durable_record_key(@remote_site_protocol.DurableDispatchRecord) -> Array[String]
 
+pub fn strategy_remote_durable_record_key__js(@remote_site_protocol.DurableDispatchRecord) -> FixedArray[String]
+
 pub fn strategy_remote_durable_record_restore(@remote_site_protocol.SiteDispatchJournal, @remote_site_protocol.DurableDispatchRecord) -> @remote_site_protocol.DispatchRecord raise NodeHostFailure
 
 pub fn strategy_remote_durable_record_revision(@remote_site_protocol.DurableDispatchRecord) -> Int32
 
 pub fn strategy_remote_execution_capability_scope(@remote_site_protocol.RemoteExecutionCapability) -> Array[String]
+
+pub fn strategy_remote_execution_capability_scope__js(@remote_site_protocol.RemoteExecutionCapability) -> FixedArray[String]
 
 pub fn strategy_remote_execution_evidence_admit(String, String, String, String, String, String, String, String, String, String, Int32, String, String, String) -> @remote_site_protocol.RemoteExecutionEvidence raise NodeHostFailure
 
@@ -1038,7 +1160,11 @@ pub fn strategy_remote_force_loss_commit(@remote_site_protocol.ForceLossTransiti
 
 pub fn strategy_remote_force_loss_key(@remote_site_protocol.ForceLossTransition) -> Array[String]
 
+pub fn strategy_remote_force_loss_key__js(@remote_site_protocol.ForceLossTransition) -> FixedArray[String]
+
 pub fn strategy_remote_force_loss_projection(@remote_site_protocol.ForceLossTransition) -> Array[String]
+
+pub fn strategy_remote_force_loss_projection__js(@remote_site_protocol.ForceLossTransition) -> FixedArray[String]
 
 pub fn strategy_remote_historical_restore(@remote_site_protocol.SiteDispatchJournal, @remote_site_protocol.DispatchRequest) -> @remote_site_protocol.DispatchRecord raise NodeHostFailure
 
@@ -1060,6 +1186,8 @@ pub fn strategy_remote_managed_output_evidence_kind() -> String
 
 pub fn strategy_remote_managed_output_measurement_admit(Int32, Int32, Int32, Int32, Array[Int32], Array[Int32], Array[Int32], Array[Int32], Array[Int32], Array[Int32], String) -> @remote_site_protocol.RemoteManagedOutputMeasurement raise NodeHostFailure
 
+pub fn strategy_remote_managed_output_measurement_admit__js(Int32, Int32, Int32, Int32, FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], String) -> @remote_site_protocol.RemoteManagedOutputMeasurement raise NodeHostFailure
+
 pub fn strategy_remote_managed_output_measurement_admit_json(String, String) -> @remote_site_protocol.RemoteManagedOutputMeasurement raise NodeHostFailure
 
 pub fn strategy_remote_managed_output_measurement_identity(@remote_site_protocol.RemoteManagedOutputMeasurement) -> String
@@ -1068,7 +1196,11 @@ pub fn strategy_remote_managed_output_measurement_json(@remote_site_protocol.Rem
 
 pub fn strategy_remote_managed_output_measurement_prepare(Int32, Int32, Int32, Int32, Array[Int32], Array[Int32], Array[Int32], Array[Int32], Array[Int32], Array[Int32]) -> @remote_site_protocol.RemoteManagedOutputMeasurement raise NodeHostFailure
 
+pub fn strategy_remote_managed_output_measurement_prepare__js(Int32, Int32, Int32, Int32, FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> @remote_site_protocol.RemoteManagedOutputMeasurement raise NodeHostFailure
+
 pub fn strategy_remote_managed_output_measurement_projection(@remote_site_protocol.RemoteManagedOutputMeasurement) -> Array[Array[Int32]]
+
+pub fn strategy_remote_managed_output_measurement_projection__js(@remote_site_protocol.RemoteManagedOutputMeasurement) -> FixedArray[FixedArray[Int32]]
 
 pub fn strategy_remote_managed_output_subject_admit(String, String, String, String, String, String, String, String, String, Int32, Int64, String) -> @remote_site_protocol.RemoteManagedOutputSubject raise NodeHostFailure
 
@@ -1086,9 +1218,13 @@ pub fn strategy_remote_managed_output_subject_prepare(String, String, String, St
 
 pub fn strategy_remote_managed_output_subject_projection(@remote_site_protocol.RemoteManagedOutputSubject) -> Array[String]
 
+pub fn strategy_remote_managed_output_subject_projection__js(@remote_site_protocol.RemoteManagedOutputSubject) -> FixedArray[String]
+
 pub fn strategy_remote_managed_runtime_registration_scope(@remote_site_protocol.RemoteExecutionCapability, @remote_site_protocol.RemoteEvidenceIssuer) -> Array[String] raise NodeHostFailure
 
-pub fn strategy_remote_output_expected_identity(@publication_payload.PublicationPayloadRequest, @remote_transfer.RemoteTransferRequest) -> Array[String]
+pub fn strategy_remote_managed_runtime_registration_scope__js(@remote_site_protocol.RemoteExecutionCapability, @remote_site_protocol.RemoteEvidenceIssuer) -> FixedArray[String] raise NodeHostFailure
+
+pub fn strategy_remote_output_expected_identity(@publication_payload.PublicationPayloadRequest, @remote_transfer.RemoteTransferRequest) -> FixedArray[String]
 
 pub fn strategy_remote_output_holding_evidence_identity(@remote_site_protocol.DispatchRequest, String, Int64) -> String raise NodeHostFailure
 
@@ -1121,6 +1257,8 @@ pub fn strategy_remote_output_result_json(@remote_site_protocol.RemoteOutputResu
 pub fn strategy_remote_output_result_prepare(@remote_site_protocol.RemotePollOutput, @publication_payload.PublicationPayloadRequest, String, @remote_transfer.RemoteTransferRecord) -> @remote_site_protocol.RemoteOutputResult raise NodeHostFailure
 
 pub fn strategy_remote_output_result_projection(@remote_site_protocol.RemoteOutputResult, @remote_transfer.RemoteTransferRequest) -> Array[String] raise NodeHostFailure
+
+pub fn strategy_remote_output_result_projection__js(@remote_site_protocol.RemoteOutputResult, @remote_transfer.RemoteTransferRequest) -> FixedArray[String] raise NodeHostFailure
 
 pub fn strategy_remote_poll_cancel_json(@remote_site_protocol.DispatchRequest) -> String raise NodeHostFailure
 
@@ -1202,6 +1340,8 @@ pub fn strategy_remote_record_revision(@remote_site_protocol.DispatchRecord) -> 
 
 pub fn strategy_remote_record_status(@remote_site_protocol.DispatchRecord) -> Array[Int32]
 
+pub fn strategy_remote_record_status__js(@remote_site_protocol.DispatchRecord) -> FixedArray[Int32]
+
 pub fn strategy_remote_register_evidence_issuer(@execution_site.ExecutionSite, String, String, String, String, String, String) -> @remote_site_protocol.RemoteEvidenceIssuer raise NodeHostFailure
 
 pub fn strategy_remote_register_execution_capability(@execution_site.ExecutionSite, String, String, String, String, String) -> @remote_site_protocol.RemoteExecutionCapability raise NodeHostFailure
@@ -1213,6 +1353,8 @@ pub fn strategy_remote_restart_commit(@remote_site_protocol.SiteRestartTransitio
 pub fn strategy_remote_restart_count(@remote_site_protocol.SiteRestartTransition) -> Int32
 
 pub fn strategy_remote_restart_metadata(@remote_site_protocol.SiteRestartTransition) -> Array[String]
+
+pub fn strategy_remote_restart_metadata__js(@remote_site_protocol.SiteRestartTransition) -> FixedArray[String]
 
 pub fn strategy_remote_runtime_admission(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Int32
 
@@ -1290,9 +1432,15 @@ pub fn strategy_remote_transfer_admit_json(String, String, String, String, Int32
 
 pub fn strategy_remote_transfer_chunk_byte_lengths(@remote_transfer.RemoteTransferRequest) -> Array[Int64]
 
+pub fn strategy_remote_transfer_chunk_byte_lengths__js(@remote_transfer.RemoteTransferRequest) -> FixedArray[Int64]
+
 pub fn strategy_remote_transfer_chunk_cids(@remote_transfer.RemoteTransferRequest) -> Array[String]
 
+pub fn strategy_remote_transfer_chunk_cids__js(@remote_transfer.RemoteTransferRequest) -> FixedArray[String]
+
 pub fn strategy_remote_transfer_chunk_row_counts(@remote_transfer.RemoteTransferRequest) -> Array[Int32]
+
+pub fn strategy_remote_transfer_chunk_row_counts__js(@remote_transfer.RemoteTransferRequest) -> FixedArray[Int32]
 
 pub fn strategy_remote_transfer_cleanup_prepare(@remote_transfer.RemoteTransferRecord, Bool, Bool, Bool) -> @remote_transfer.RemoteTransferTransition raise NodeHostFailure
 
@@ -1308,6 +1456,8 @@ pub fn strategy_remote_transfer_destination_receipt_prepare(@remote_transfer.Rem
 
 pub fn strategy_remote_transfer_destination_receipt_projection(@remote_transfer.RemoteTransferDestinationReceipt) -> Array[String]
 
+pub fn strategy_remote_transfer_destination_receipt_projection__js(@remote_transfer.RemoteTransferDestinationReceipt) -> FixedArray[String]
+
 pub fn strategy_remote_transfer_direct_cancel_decision(@remote_transfer.RemoteTransferRecord) -> Int32
 
 pub fn strategy_remote_transfer_direct_cleanup_confirmed(@remote_transfer.RemoteTransferRecord) -> Bool
@@ -1320,6 +1470,8 @@ pub fn strategy_remote_transfer_identity(@remote_transfer.RemoteTransferRequest)
 
 pub fn strategy_remote_transfer_journal_key(@remote_transfer.RemoteTransferRequest) -> Array[String]
 
+pub fn strategy_remote_transfer_journal_key__js(@remote_transfer.RemoteTransferRequest) -> FixedArray[String]
+
 pub fn strategy_remote_transfer_json(@remote_transfer.RemoteTransferRequest) -> String raise NodeHostFailure
 
 pub fn strategy_remote_transfer_manifest_json(@remote_transfer.RemoteTransferRequest) -> String raise NodeHostFailure
@@ -1328,15 +1480,23 @@ pub fn strategy_remote_transfer_open(@remote_transfer.RemoteTransferRequest) -> 
 
 pub fn strategy_remote_transfer_prepare(String, String, Int32, String, Int32, String, Int32, String, String, String, String, String, Int32, Array[String], Array[Int64], Array[Int32], Int32, Int32, Int64, Int64, Int64, String, String, String) -> @remote_transfer.RemoteTransferRequest raise NodeHostFailure
 
+pub fn strategy_remote_transfer_prepare__js(String, String, Int32, String, Int32, String, Int32, String, String, String, String, String, Int32, FixedArray[String], FixedArray[Int64], FixedArray[Int32], Int32, Int32, Int64, Int64, Int64, String, String, String) -> @remote_transfer.RemoteTransferRequest raise NodeHostFailure
+
 pub fn strategy_remote_transfer_projection(@remote_transfer.RemoteTransferRequest) -> Array[String]
+
+pub fn strategy_remote_transfer_projection__js(@remote_transfer.RemoteTransferRequest) -> FixedArray[String]
 
 pub fn strategy_remote_transfer_record_is_destination_committed(@remote_transfer.RemoteTransferRecord) -> Bool
 
 pub fn strategy_remote_transfer_record_projection(@remote_transfer.RemoteTransferRecord) -> Array[Int32]
 
+pub fn strategy_remote_transfer_record_projection__js(@remote_transfer.RemoteTransferRecord) -> FixedArray[Int32]
+
 pub fn strategy_remote_transfer_record_request_identity(@remote_transfer.RemoteTransferRecord) -> String
 
 pub fn strategy_remote_transfer_record_restore(@remote_transfer.RemoteTransferRequest, Array[Int32]) -> @remote_transfer.RemoteTransferRecord raise NodeHostFailure
+
+pub fn strategy_remote_transfer_record_restore__js(@remote_transfer.RemoteTransferRequest, FixedArray[Int32]) -> @remote_transfer.RemoteTransferRecord raise NodeHostFailure
 
 pub fn strategy_remote_transfer_record_revision(@remote_transfer.RemoteTransferRecord) -> Int32
 
@@ -1354,11 +1514,15 @@ pub fn strategy_remote_transfer_store_upload_reply_json(@remote_transfer.RemoteT
 
 pub fn strategy_remote_transfer_store_upload_reply_projection(@remote_transfer.RemoteTransferStoreUploadReply) -> Array[String]
 
+pub fn strategy_remote_transfer_store_upload_reply_projection__js(@remote_transfer.RemoteTransferStoreUploadReply) -> FixedArray[String]
+
 pub fn strategy_remote_transfer_store_use_cancellation_reply_admit_json(String, @remote_transfer.RemoteTransferRequest, String) -> @remote_transfer.RemoteTransferStoreUseCancellationReply raise NodeHostFailure
 
 pub fn strategy_remote_transfer_store_use_cancellation_reply_json(@remote_transfer.RemoteTransferRequest, String) -> String raise NodeHostFailure
 
 pub fn strategy_remote_transfer_store_use_cancellation_reply_projection(@remote_transfer.RemoteTransferStoreUseCancellationReply) -> Array[String]
+
+pub fn strategy_remote_transfer_store_use_cancellation_reply_projection__js(@remote_transfer.RemoteTransferStoreUseCancellationReply) -> FixedArray[String]
 
 pub fn strategy_remote_transfer_store_use_cleanup_prepare(@remote_transfer.RemoteTransferStoreUseRecord) -> @remote_transfer.RemoteTransferStoreUseTransition raise NodeHostFailure
 
@@ -1376,7 +1540,11 @@ pub fn strategy_remote_transfer_store_use_progress_prepare(@remote_transfer.Remo
 
 pub fn strategy_remote_transfer_store_use_projection(@remote_transfer.RemoteTransferStoreUse) -> Array[String]
 
+pub fn strategy_remote_transfer_store_use_projection__js(@remote_transfer.RemoteTransferStoreUse) -> FixedArray[String]
+
 pub fn strategy_remote_transfer_store_use_record_projection(@remote_transfer.RemoteTransferStoreUseRecord) -> Array[String]
+
+pub fn strategy_remote_transfer_store_use_record_projection__js(@remote_transfer.RemoteTransferStoreUseRecord) -> FixedArray[String]
 
 pub fn strategy_remote_transfer_store_use_record_restore(@remote_transfer.RemoteTransferStoreUse, Int32, Int32, Int32, Int32, Int64, Bool, String) -> @remote_transfer.RemoteTransferStoreUseRecord raise NodeHostFailure
 
@@ -1386,13 +1554,17 @@ pub fn strategy_remote_transfer_store_use_reply_json(@remote_transfer.RemoteTran
 
 pub fn strategy_remote_transfer_store_use_reply_projection(@remote_transfer.RemoteTransferStoreUseReply) -> Array[String]
 
+pub fn strategy_remote_transfer_store_use_reply_projection__js(@remote_transfer.RemoteTransferStoreUseReply) -> FixedArray[String]
+
 pub fn strategy_remote_transfer_store_use_start_prepare(@remote_transfer.RemoteTransferStoreUseRecord) -> @remote_transfer.RemoteTransferStoreUseTransition raise NodeHostFailure
 
 pub fn strategy_remote_transfer_store_use_transition_commit(@remote_transfer.RemoteTransferStoreUseTransition, Bool) -> @remote_transfer.RemoteTransferStoreUseRecord raise NodeHostFailure
 
 pub fn strategy_remote_transfer_store_use_transition_journal_key(@remote_transfer.RemoteTransferStoreUseTransition) -> Array[String]
 
-pub fn strategy_remote_transfer_store_use_transition_projection(@remote_transfer.RemoteTransferStoreUseTransition) -> (Array[String], Array[String])
+pub fn strategy_remote_transfer_store_use_transition_journal_key__js(@remote_transfer.RemoteTransferStoreUseTransition) -> FixedArray[String]
+
+pub fn strategy_remote_transfer_store_use_transition_projection(@remote_transfer.RemoteTransferStoreUseTransition) -> (FixedArray[String], FixedArray[String])
 
 pub fn strategy_remote_transfer_store_use_unknown_prepare(@remote_transfer.RemoteTransferStoreUseRecord) -> @remote_transfer.RemoteTransferStoreUseTransition raise NodeHostFailure
 
@@ -1400,7 +1572,9 @@ pub fn strategy_remote_transfer_transition_commit(@remote_transfer.RemoteTransfe
 
 pub fn strategy_remote_transfer_transition_journal_key(@remote_transfer.RemoteTransferTransition) -> Array[String]
 
-pub fn strategy_remote_transfer_transition_projection(@remote_transfer.RemoteTransferTransition) -> (Array[Int32], Array[Int32])
+pub fn strategy_remote_transfer_transition_journal_key__js(@remote_transfer.RemoteTransferTransition) -> FixedArray[String]
+
+pub fn strategy_remote_transfer_transition_projection(@remote_transfer.RemoteTransferTransition) -> (FixedArray[Int32], FixedArray[Int32])
 
 pub fn strategy_remote_transfer_unknown_prepare(@remote_transfer.RemoteTransferRecord) -> @remote_transfer.RemoteTransferTransition raise NodeHostFailure
 
@@ -1412,7 +1586,11 @@ pub fn strategy_remote_transition_expected_revision(@remote_site_protocol.Dispat
 
 pub fn strategy_remote_transition_key(@remote_site_protocol.DispatchTransition) -> Array[String]
 
+pub fn strategy_remote_transition_key__js(@remote_site_protocol.DispatchTransition) -> FixedArray[String]
+
 pub fn strategy_remote_transition_projection(@remote_site_protocol.DispatchTransition) -> Array[String]
+
+pub fn strategy_remote_transition_projection__js(@remote_site_protocol.DispatchTransition) -> FixedArray[String]
 
 pub fn strategy_result_access_progress_action(@run_publication.ResultAccessProgress) -> Int32
 
@@ -1470,11 +1648,11 @@ pub fn strategy_site_create(String, Int32, String, Int32, Int32, Int64, Int64) -
 
 pub fn strategy_site_failed_operation_action(@execution_site.FailedSiteOperationProgress) -> Int32
 
-pub fn strategy_site_managed_candidate_fallback(Int32, Array[Int32]) -> Int32
+pub fn strategy_site_managed_candidate_fallback(Int32, FixedArray[Int32]) -> Int32
 
 pub fn strategy_site_operation_available(@execution_site.SiteOperation) -> Bool
 
-pub fn strategy_site_plan_candidate(Int64?, Int64?, Bool, Bool, Bool, Int64?, Array[Bool], Array[Bool], Array[Bool], Array[Bool], Array[Int64], Array[Int64], Array[Int64]) -> (Int32, Int64)
+pub fn strategy_site_plan_candidate(Int64?, Int64?, Bool, Bool, Bool, Int64?, FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Int64], FixedArray[Int64], FixedArray[Int64]) -> (Int32, Int64)
 
 pub fn strategy_site_prepare_holding_restoration(@execution_site.ExecutionSite, Int64) -> @execution_site.SiteHoldingRestoration?
 
@@ -1526,7 +1704,7 @@ pub fn strategy_site_start_operation(@execution_site.ExecutionSite, Int64, Int64
 
 pub fn strategy_site_start_transfer(@execution_site.ExecutionSite, @execution_site.ExecutionSite, Int64, Int64) -> @execution_site.SiteTransfer?
 
-pub fn strategy_site_status(@execution_site.ExecutionSite) -> Array[Int64]
+pub fn strategy_site_status(@execution_site.ExecutionSite) -> FixedArray[Int64]
 
 pub fn strategy_site_transfer_available(@execution_site.SiteTransfer) -> Bool
 

@@ -12,9 +12,9 @@ pub fn transfer_admit_durable_json(String, Int32, Int32, Int64) -> Result[@remot
 
 pub fn transfer_admit_envelope_json(String, String, String, Int32, Int32, Int64) -> Result[@remote_transfer.RemoteTransferRequest, @remote_transfer.RemoteTransferIssue]
 
-pub fn transfer_chunk_byte_lengths(@remote_transfer.RemoteTransferRequest) -> Array[Int64]
+pub fn transfer_chunk_byte_lengths(@remote_transfer.RemoteTransferRequest) -> FixedArray[Int64]
 
-pub fn transfer_chunk_cids(@remote_transfer.RemoteTransferRequest) -> Array[String]
+pub fn transfer_chunk_cids(@remote_transfer.RemoteTransferRequest) -> FixedArray[String]
 
 pub fn transfer_commit_transition(@remote_transfer.RemoteTransferTransition) -> Result[@remote_transfer.RemoteTransferRecord, @remote_transfer.RemoteTransferIssue]
 
@@ -50,9 +50,9 @@ pub fn transfer_reply_json(@remote_transfer.RemoteTransferRecord) -> Result[Stri
 
 pub fn transfer_request_cid(@remote_transfer.RemoteTransferRequest) -> String
 
-pub fn transfer_request_journal_key(@remote_transfer.RemoteTransferRequest) -> Array[String]
+pub fn transfer_request_journal_key(@remote_transfer.RemoteTransferRequest) -> FixedArray[String]
 
-pub fn transfer_request_projection(@remote_transfer.RemoteTransferRequest) -> Array[String]
+pub fn transfer_request_projection(@remote_transfer.RemoteTransferRequest) -> FixedArray[String]
 
 pub fn transfer_restore_durable(@remote_transfer.DurableRemoteTransferRecord) -> Result[@remote_transfer.RemoteTransferRecord, @remote_transfer.RemoteTransferIssue]
 

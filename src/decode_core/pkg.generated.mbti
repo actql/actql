@@ -38,6 +38,8 @@ pub fn closed_object_field_construction_extent(Int32?, Int32, Int64) -> @decode_
 
 pub fn cursor_construction_extent() -> @decode_shape.CollectionConstructionExtent
 
+pub fn cursor_issue_path(Cursor, key? : String) -> FixedArray[@source_value.PathSegment]
+
 pub fn cursor_key_span(Cursor) -> @source_span.Span?
 
 pub fn cursor_path(Cursor) -> Array[@source_value.PathSegment]
@@ -169,7 +171,7 @@ type Cursor
 #derive(Eq, @debug.Debug)
 pub(all) struct Issue {
   kind : IssueKind
-  path : Array[@source_value.PathSegment]
+  path : FixedArray[@source_value.PathSegment]
   span : @source_span.Span
 }
 

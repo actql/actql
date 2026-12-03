@@ -60,6 +60,8 @@ pub fn notion_database_read_snapshot_wire(@catalog.NotionDatabaseReadSnapshot) -
 
 pub fn notion_database_read_snapshots_relation_specification(Array[String], Array[@catalog.NotionDatabaseReadSnapshot], Int32, Int32, Int32, Int32, Int32) -> Result[String, @catalog.NotionReadSnapshotIssue]
 
+pub fn notion_database_read_snapshots_relation_specification__js(FixedArray[String], FixedArray[@catalog.NotionDatabaseReadSnapshot], Int32, Int32, Int32, Int32, Int32) -> Result[String, @catalog.NotionReadSnapshotIssue]
+
 pub fn notion_next_property_request(@catalog.NotionPropertyItemPage) -> Result[@catalog.NotionPropertyItemRequest, @catalog.NotionPropertyItemIssue]
 
 pub fn notion_page_metadata_json(@catalog.OriginalNotionPage, Int32, Int32, Int32) -> Result[String, @catalog.NotionPageIssue]
@@ -126,6 +128,8 @@ pub fn notion_read_database_read_snapshot(Bytes, String, Int32, Int32, Int32, In
 
 pub fn notion_read_page_rows_json(@catalog.NotionDataSourceReadContracts, @catalog.OriginalNotionQueryPage, Array[@catalog.NotionReadRow], Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[String, @catalog.NotionReadRowIssue]
 
+pub fn notion_read_page_rows_json__js(@catalog.NotionDataSourceReadContracts, @catalog.OriginalNotionQueryPage, FixedArray[@catalog.NotionReadRow], Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[String, @catalog.NotionReadRowIssue]
+
 pub fn notion_read_public_connection(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.NotionPublicConnection, @catalog.NotionReadContractIssue]
 
 pub fn notion_read_row_json(@catalog.NotionReadRow, Int32, Int32, Int32) -> Result[String, @catalog.NotionReadRowIssue]
@@ -156,7 +160,11 @@ pub fn notion_start_read_row_property_request(@catalog.NotionReadRow, Int32, Int
 
 pub fn notion_user_list_column_names() -> Array[String]
 
+pub fn notion_user_list_column_names__js() -> FixedArray[String]
+
 pub fn notion_user_list_ids(@catalog.NotionUserListPage) -> Array[String]
+
+pub fn notion_user_list_ids__js(@catalog.NotionUserListPage) -> FixedArray[String]
 
 pub fn notion_user_list_metadata(@catalog.NotionUserListPage, Int32, Int32, Int32) -> Result[(Int32, Bool, String), @catalog.NotionUserListIssue]
 
@@ -167,6 +175,8 @@ pub fn notion_user_list_prepare_identity_progress(Int32) -> Result[@catalog.Noti
 pub fn notion_user_list_relation_facts_wire() -> String
 
 pub fn notion_user_list_rows_wire(@catalog.NotionUserListPage, Array[String], Int32, Int32, Int32) -> Result[String, @catalog.NotionUserListIssue]
+
+pub fn notion_user_list_rows_wire__js(@catalog.NotionUserListPage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.NotionUserListIssue]
 
 pub fn notion_user_list_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.NotionUserListIssue]
 

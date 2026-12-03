@@ -371,7 +371,7 @@ type FrozenArray[T]
 #derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   Decode(@decode_core.Issue)
-  ValueIssue(IssueKind, path~ : Array[@source_value.PathSegment], span~ : @source_span.Span)
+  ValueIssue(IssueKind, path~ : FixedArray[@source_value.PathSegment], span~ : @source_span.Span)
 }
 
 #derive(Eq, @debug.Debug)

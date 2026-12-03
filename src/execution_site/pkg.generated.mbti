@@ -16,6 +16,8 @@ pub fn begin_site_teardown(ExecutionSite) -> Unit
 
 pub fn classify_managed_candidate_fallback(Int32, Array[Int32]) -> ManagedCandidateFallbackResult
 
+pub fn classify_managed_candidate_fallback_view(Int32, ArrayView[Int32]) -> ManagedCandidateFallbackResult
+
 pub fn create_site(String, Int32, String, Int32, Int32, Int64, Int64) -> ExecutionSite?
 
 pub fn failed_site_operation_action_code(FailedSiteOperationAction) -> Int32
@@ -23,6 +25,8 @@ pub fn failed_site_operation_action_code(FailedSiteOperationAction) -> Int32
 pub fn managed_candidate_fallback_projection(ManagedCandidateFallbackResult) -> Int32
 
 pub fn plan_site_candidate(Int64?, Int64?, Bool, Bool, Bool, Int64?, Array[Bool], Array[Bool], Array[Bool], Array[Bool], Array[Int64], Array[Int64], Array[Int64]) -> SiteCandidatePlanResult
+
+pub fn plan_site_candidate_view(Int64?, Int64?, Bool, Bool, Bool, Int64?, ArrayView[Bool], ArrayView[Bool], ArrayView[Bool], ArrayView[Bool], ArrayView[Int64], ArrayView[Int64], ArrayView[Int64]) -> SiteCandidatePlanResult
 
 pub fn prepare_failed_site_operation_progress_step(FailedSiteOperationProgress) -> FailedSiteOperationAction
 
@@ -97,6 +101,8 @@ pub fn site_revoked(ExecutionSite) -> Bool
 pub fn site_runtime_revision(ExecutionSite) -> String
 
 pub fn site_status(ExecutionSite) -> Array[Int64]
+
+pub fn site_status_fixed(ExecutionSite) -> FixedArray[Int64]
 
 pub fn site_transfer_available(SiteTransfer) -> Bool
 

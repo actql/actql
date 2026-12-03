@@ -9,6 +9,8 @@ import {
 // Values
 pub fn calendar_events_column_names() -> Array[String]
 
+pub fn calendar_events_column_names_fixed() -> FixedArray[String]
+
 pub fn calendar_events_envelope_calendar_id(CalendarEventsEnvelope) -> String
 
 pub fn calendar_events_envelope_count(CalendarEventsEnvelope) -> Int32

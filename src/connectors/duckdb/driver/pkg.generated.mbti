@@ -33,6 +33,8 @@ pub fn captured_duckdb_attempt(CapturedDuckDBTask) -> @compute.DuckDBComputeAtte
 
 pub fn captured_duckdb_cleanup_sql(@physical_strategy_host.CapturedDAG, CapturedDuckDBTask) -> Result[Array[String], @physical_strategy_host.RunIssue]
 
+pub fn captured_duckdb_cleanup_sql_fixed(@physical_strategy_host.CapturedDAG, CapturedDuckDBTask) -> Result[FixedArray[String], @physical_strategy_host.RunIssue]
+
 pub fn captured_duckdb_completed_output(CapturedDuckDBTask) -> Result[@execution_relation.CompletedOutput, @physical_strategy_host.RunIssue]
 
 pub fn captured_duckdb_execution(CapturedDuckDBTask) -> @physical_strategy_host.TaskExecution

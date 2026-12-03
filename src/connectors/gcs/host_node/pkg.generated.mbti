@@ -33,9 +33,13 @@ pub fn gcs_compose_failure_code(@catalog.ObjectUploadIssue) -> String
 
 pub fn gcs_compose_prepare(@catalog.ObjectComposeBinding, @catalog.ObjectUploadObservation, Array[@catalog.ObjectMetadata], String) -> Result[@catalog.ObjectComposeRequest, @catalog.ObjectUploadIssue]
 
+pub fn gcs_compose_prepare__js(@catalog.ObjectComposeBinding, @catalog.ObjectUploadObservation, FixedArray[@catalog.ObjectMetadata], String) -> Result[@catalog.ObjectComposeRequest, @catalog.ObjectUploadIssue]
+
 pub fn gcs_compose_projection(@catalog.ObjectComposeBinding, @catalog.ObjectComposeRequest, Int32) -> Result[String, @catalog.ObjectUploadIssue]
 
 pub fn gcs_compose_recheck(@catalog.ObjectComposeBinding, @catalog.ObjectComposeRequest, @catalog.ObjectUploadObservation, Array[@catalog.ObjectMetadata]) -> Result[Unit, @catalog.ObjectUploadIssue]
+
+pub fn gcs_compose_recheck__js(@catalog.ObjectComposeBinding, @catalog.ObjectComposeRequest, @catalog.ObjectUploadObservation, FixedArray[@catalog.ObjectMetadata]) -> Result[Unit, @catalog.ObjectUploadIssue]
 
 pub fn gcs_compose_response_matches(@catalog.ObjectComposeBinding, @catalog.ObjectComposeRequest, @catalog.ObjectMetadata) -> Bool
 
@@ -71,6 +75,8 @@ pub fn gcs_object_metadata_path(@catalog.ObjectMutationBinding, String) -> Resul
 
 pub fn gcs_object_mutation_binding(String, String, String, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ObjectMutationBinding, GcsFailure]
 
+pub fn gcs_object_mutation_binding__js(String, String, String, String, String, String, FixedArray[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ObjectMutationBinding, GcsFailure]
+
 pub fn gcs_object_mutation_kind(@catalog.ObjectMutationBinding) -> String
 
 pub fn gcs_object_mutation_mapping_json(@catalog.ObjectMutationBinding, String, String, Int32, Int32, Int32) -> Result[String, @catalog.ObjectUploadDeclarationIssue]
@@ -97,11 +103,17 @@ pub fn gcs_object_response_projection(@catalog.ObjectMutationBinding, @catalog.O
 
 pub fn gcs_object_restore_mutation_value(@catalog.ObjectMutationBinding, String, Int32, Array[(String, String)], Bytes, String, Bytes, String, String) -> Result[@catalog.ObjectMutationRequest, GcsFailure]
 
+pub fn gcs_object_restore_mutation_value__js(@catalog.ObjectMutationBinding, String, Int32, FixedArray[(String, String)], Bytes, String, Bytes, String, String) -> Result[@catalog.ObjectMutationRequest, GcsFailure]
+
 pub fn gcs_object_target_observation(@catalog.ObjectMutationBinding, String, Int32, Bytes, Array[(String, String)]) -> Result[@catalog.ObjectMetadata, GcsFailure]
+
+pub fn gcs_object_target_observation__js(@catalog.ObjectMutationBinding, String, Int32, Bytes, FixedArray[(String, String)]) -> Result[@catalog.ObjectMetadata, GcsFailure]
 
 pub fn gcs_object_timestamp(String) -> String?
 
 pub fn gcs_upload_binding(@catalog.ObjectCollectionBinding, String, Array[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ObjectUploadBinding, @catalog.ObjectUploadIssue]
+
+pub fn gcs_upload_binding__js(@catalog.ObjectCollectionBinding, String, FixedArray[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ObjectUploadBinding, @catalog.ObjectUploadIssue]
 
 pub fn gcs_upload_body(@catalog.ObjectUploadBinding, @catalog.ObjectUploadRequest) -> Result[Bytes, @catalog.ObjectUploadIssue]
 
@@ -132,6 +144,8 @@ pub fn gcs_upload_response_matches(@catalog.ObjectUploadBinding, @catalog.Object
 pub fn gcs_upload_response_projection(@catalog.ObjectUploadBinding, @catalog.ObjectUploadRequest, Int32, Bytes, Int32) -> Result[String, @catalog.ObjectUploadIssue]
 
 pub fn gcs_upload_target_observation(@catalog.ObjectUploadBinding, String, Int32, Bytes, Array[(String, String)]) -> Result[@catalog.ObjectUploadObservation, @catalog.ObjectUploadIssue]
+
+pub fn gcs_upload_target_observation__js(@catalog.ObjectUploadBinding, String, Int32, Bytes, FixedArray[(String, String)]) -> Result[@catalog.ObjectUploadObservation, @catalog.ObjectUploadIssue]
 
 // Errors
 

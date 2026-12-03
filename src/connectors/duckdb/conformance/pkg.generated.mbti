@@ -136,6 +136,8 @@ pub fn managed_chained_take_fixture(OwnedFixedFixture, @execution_relation.Manag
 
 pub fn managed_column_measurement(@execution_relation.ManagedProducerRead[Int32]) -> Array[Int32]
 
+pub fn managed_column_measurement__js(@execution_relation.ManagedProducerRead[Int32]) -> FixedArray[Int32]
+
 pub fn managed_count_read(@adapter.ManagedFixedQuery[Int32], @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]
 
 pub fn managed_derive_computed(ManagedTakeFixture) -> @execution_relation.ManagedComputedView[Int32]
@@ -158,6 +160,8 @@ pub fn managed_filter_occurrence_sql(@adapter.ManagedFixedQuery[Int32], String, 
 
 pub fn managed_filter_selection(@adapter.ManagedFixedQuery[Int32], Array[Int32]) -> @execution_relation.ManagedViewSelection[Int32]
 
+pub fn managed_filter_selection__js(@adapter.ManagedFixedQuery[Int32], FixedArray[Int32]) -> @execution_relation.ManagedViewSelection[Int32]
+
 pub fn managed_fixed_query(@execution_relation.ManagedProducerRead[Int32]) -> @adapter.ManagedFixedQuery[Int32]
 
 pub fn managed_fixed_query_input_file_sql(@adapter.ManagedFixedQuery[Int32]) -> String
@@ -170,6 +174,8 @@ pub fn managed_fixed_query_parameter(@adapter.ManagedFixedQuery[Int32]) -> Strin
 
 pub fn managed_fixed_query_sql(@adapter.ManagedFixedQuery[Int32]) -> Array[String]
 
+pub fn managed_fixed_query_sql__js(@adapter.ManagedFixedQuery[Int32]) -> FixedArray[String]
+
 pub fn managed_fixed_view_plan(@adapter.ManagedFixedQuery[Int32]) -> @execution_relation.ManagedViewPlan[Int32]
 
 pub fn managed_fixture_enable_index(@execution_relation.ManagedOutputValues) -> Unit raise
@@ -178,11 +184,17 @@ pub fn managed_query_completion(@adapter.ManagedFixedQuery[Int32], @execution_re
 
 pub fn managed_selected_text_measurements(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], Array[Int32]) -> Array[Int32] raise
 
+pub fn managed_selected_text_measurements__js(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], FixedArray[Int32]) -> FixedArray[Int32] raise
+
 pub fn managed_single_row_selection_facts(@execution_relation.ManagedProducerRead[Int32], Int32) -> @execution_relation.ManagedViewOutputFacts raise
 
 pub fn managed_take_chain_compile_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], String) -> Array[String] raise
 
+pub fn managed_take_chain_compile_fixture__js(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], String) -> FixedArray[String] raise
+
 pub fn managed_take_compile_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], Int64, Int64, String, String, String, Int32, Bool) -> Array[String] raise
+
+pub fn managed_take_compile_fixture__js(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], Int64, Int64, String, String, String, Int32, Bool) -> FixedArray[String] raise
 
 pub fn managed_take_completion(ManagedTakeFixture) -> @execution_relation.ManagedCompletionPort[(@execution_relation.ManagedOutputValueReceipt, @execution_relation.ManagedRetainedOutput[Int32]), Int32]
 
@@ -191,6 +203,8 @@ pub fn managed_take_fixture(OwnedFixedFixture, @execution_relation.ManagedComple
 pub fn managed_take_input(ManagedTakeFixture) -> @execution_relation.ManagedProducerRead[Int32]
 
 pub fn managed_take_next_index_facts(@execution_relation.ManagedProducerRead[Int32]) -> Array[Int32]
+
+pub fn managed_take_next_index_facts__js(@execution_relation.ManagedProducerRead[Int32]) -> FixedArray[Int32]
 
 pub fn managed_take_next_input(ManagedTakeFixture, @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]
 
@@ -203,6 +217,8 @@ pub fn managed_take_selection(ManagedTakeFixture) -> @execution_relation.Managed
 pub fn managed_take_sql(ManagedTakeFixture) -> String
 
 pub fn managed_take_stage_ranges(ManagedTakeFixture) -> Array[String]
+
+pub fn managed_take_stage_ranges__js(ManagedTakeFixture) -> FixedArray[String]
 
 pub fn managed_take_values(ManagedTakeFixture) -> @execution_relation.ManagedOutputValues
 
@@ -235,6 +251,8 @@ pub fn owned_fixed_managed_filter_input(@adapter.ManagedFixedQuery[Int32], @exec
 pub fn owned_fixed_managed_input(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]?
 
 pub fn owned_fixed_managed_input_usage(OwnedFixedFixture, @execution_relation.ManagedProducerRead[Int32]) -> Array[Int32]
+
+pub fn owned_fixed_managed_input_usage__js(OwnedFixedFixture, @execution_relation.ManagedProducerRead[Int32]) -> FixedArray[Int32]
 
 pub fn owned_fixed_managed_keyed_count_input(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]
 
@@ -328,6 +346,8 @@ pub fn strategy_fixture_managed_input(StrategyFixture, Int32, @execution_relatio
 
 pub fn strategy_fixture_managed_obligation_labels(StrategyFixture, Bool, Bool, Bool) -> Array[String]
 
+pub fn strategy_fixture_managed_obligation_labels__js(StrategyFixture, Bool, Bool, Bool) -> FixedArray[String]
+
 pub fn strategy_fixture_managed_output_matches(StrategyFixture, Int32, @execution_relation.ManagedCompletedOutput[Int32]) -> Bool
 
 pub fn strategy_fixture_managed_policy_accepted(StrategyFixture, Bool, Bool, Bool) -> Bool
@@ -342,7 +362,11 @@ pub fn strategy_fixture_managed_request_query(StrategyFixture, @connector_sdk.Ma
 
 pub fn strategy_fixture_managed_request_query_sql(@adapter.ManagedFixedQuery[Int32]) -> Array[String]
 
+pub fn strategy_fixture_managed_request_query_sql__js(@adapter.ManagedFixedQuery[Int32]) -> FixedArray[String]
+
 pub fn strategy_fixture_managed_selection_matches(@adapter.ManagedFixedQuery[Int32], Array[Int32]) -> Bool
+
+pub fn strategy_fixture_managed_selection_matches__js(@adapter.ManagedFixedQuery[Int32], FixedArray[Int32]) -> Bool
 
 pub fn strategy_fixture_managed_two_site_dispatch(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
@@ -445,6 +469,8 @@ pub fn strategy_fixture_veca_scored_create(String, String, String, String, Strin
 pub fn strategy_fixture_veca_subset(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
 pub fn subgraph_cancel_advance(SubgraphCancelFixture) -> Array[Int64]
+
+pub fn subgraph_cancel_advance__js(SubgraphCancelFixture) -> FixedArray[Int64]
 
 pub fn subgraph_cancel_cleanup(SubgraphCancelFixture) -> Bool
 

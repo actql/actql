@@ -18,6 +18,8 @@ pub fn salesforce_catalog_begin(@catalog.ResourceListing) -> @catalog.CatalogSyn
 
 pub fn salesforce_catalog_begin_named(Array[String]) -> @catalog.CatalogSync raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_catalog_begin_named__js(FixedArray[String]) -> @catalog.CatalogSync raise SalesforceCatalogBridgeIssue
+
 pub fn salesforce_catalog_cancel(@catalog.CatalogSync) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_describe(@catalog.CatalogSync, String, Bytes, Int32, Int32, Int32, Int32, Int32) -> Bool raise SalesforceCatalogBridgeIssue
@@ -25,6 +27,8 @@ pub fn salesforce_catalog_describe(@catalog.CatalogSync, String, Bytes, Int32, I
 pub fn salesforce_catalog_finish(@catalog.CatalogSync) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_first_unconfirmed_field(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Array[String]) -> String? raise SalesforceCatalogBridgeIssue
+
+pub fn salesforce_catalog_first_unconfirmed_field__js(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, FixedArray[String]) -> String? raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_http_failure(Int32, Bytes, Int32) -> Int32
 
@@ -41,6 +45,8 @@ pub fn salesforce_catalog_observation_matches_binding(@catalog.CatalogObservatio
 pub fn salesforce_catalog_observed_resource_state(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String) -> Int32 raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_resource_names(@catalog.ResourceListing) -> Array[String]
+
+pub fn salesforce_catalog_resource_names__js(@catalog.ResourceListing) -> FixedArray[String]
 
 pub fn salesforce_catalog_resource_state(@catalog.CatalogSync, String) -> Int32
 
@@ -92,19 +98,31 @@ pub fn salesforce_collection_write_response_row_count(@catalog.WriteCollectionRe
 
 pub fn salesforce_effect_capture_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[@execution_relation.ExecutionCapacity]?
 
+pub fn salesforce_effect_capture_construction_profile__js(FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> FixedArray[@execution_relation.ExecutionCapacity]?
+
 pub fn salesforce_effect_construction_profile(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
+pub fn salesforce_effect_construction_profile__js(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+
 pub fn salesforce_effect_current_metadata_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bytes) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+
+pub fn salesforce_effect_current_metadata_construction_profile__js(FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bytes) -> FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
 pub fn salesforce_effect_driver_construction_capacity() -> @execution_relation.ExecutionCapacity?
 
 pub fn salesforce_effect_input_capture_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[@execution_relation.ExecutionCapacity]?
 
+pub fn salesforce_effect_input_capture_construction_profile__js(FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> FixedArray[@execution_relation.ExecutionCapacity]?
+
 pub fn salesforce_effect_metadata_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn salesforce_effect_metadata_input_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
+pub fn salesforce_effect_metadata_input_construction_profile__js(FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+
 pub fn salesforce_effect_recovery_input_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bytes) -> Array[@execution_relation.ExecutionCapacity]?
+
+pub fn salesforce_effect_recovery_input_construction_profile__js(FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bytes) -> FixedArray[@execution_relation.ExecutionCapacity]?
 
 pub fn salesforce_effect_recovery_preview_construction_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -116,6 +134,8 @@ pub fn salesforce_effect_target_construction_capacity(Int32, Int32, Int32, Int32
 
 pub fn salesforce_effect_target_input_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
+pub fn salesforce_effect_target_input_construction_profile__js(FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32) -> FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+
 pub fn salesforce_execution_mapping_body(@catalog.ExecutionMapping) -> String
 
 pub fn salesforce_execution_mapping_cid(@catalog.ExecutionMapping) -> String
@@ -123,6 +143,8 @@ pub fn salesforce_execution_mapping_cid(@catalog.ExecutionMapping) -> String
 pub fn salesforce_execution_mapping_ref(@catalog.ExecutionMapping) -> String
 
 pub fn salesforce_generate_static_declaration(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, @catalog.SalesforceImplementation, String, Array[String], Int32, Int32, Int32) -> @catalog.StaticDeclaration raise SalesforceDeclarationBridgeIssue
+
+pub fn salesforce_generate_static_declaration__js(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, @catalog.SalesforceImplementation, String, FixedArray[String], Int32, Int32, Int32) -> @catalog.StaticDeclaration raise SalesforceDeclarationBridgeIssue
 
 pub fn salesforce_implementation(String) -> @catalog.SalesforceImplementation raise SalesforceDeclarationBridgeIssue
 
@@ -140,13 +162,23 @@ pub fn salesforce_managed_query_row_count(@host.ManagedQuery) -> Int64
 
 pub fn salesforce_observation_construction_dimensions(@catalog.CatalogObservation) -> Array[Int32]
 
+pub fn salesforce_observation_construction_dimensions__js(@catalog.CatalogObservation) -> FixedArray[Int32]
+
 pub fn salesforce_observed_preview_row_fields(@catalog.TargetPreviewRow) -> Array[String]
+
+pub fn salesforce_observed_preview_row_fields__js(@catalog.TargetPreviewRow) -> FixedArray[String]
 
 pub fn salesforce_prepare_catalog_observation(@catalog.CatalogSync, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Array[String?], Array[String?], Int32) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_prepare_catalog_observation__js(@catalog.CatalogSync, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, FixedArray[String?], FixedArray[String?], Int32) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
+
 pub fn salesforce_prepare_continue_write_collection(Array[String], Array[@catalog.WriteBody], Array[Int32], Array[String], Array[Int32], String, Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.WriteCollectionRequest raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_prepare_continue_write_collection__js(FixedArray[String], FixedArray[@catalog.WriteBody], FixedArray[Int32], FixedArray[String], FixedArray[Int32], String, Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.WriteCollectionRequest raise SalesforceCatalogBridgeIssue
+
 pub fn salesforce_prepare_execution_mapping(@catalog.StaticDeclaration, String, Int32, Array[String], String, Array[String], Array[String], Array[String], Int32, Int32, Int32) -> @catalog.ExecutionMapping raise SalesforceDeclarationBridgeIssue
+
+pub fn salesforce_prepare_execution_mapping__js(@catalog.StaticDeclaration, String, Int32, FixedArray[String], String, FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32, Int32) -> @catalog.ExecutionMapping raise SalesforceDeclarationBridgeIssue
 
 pub fn salesforce_prepare_execution_write_body(@catalog.ExecutionMapping, @catalog.WriteProjection, Bytes, Int32, Int32, Int32) -> @catalog.WriteBody raise SalesforceCatalogBridgeIssue
 
@@ -155,6 +187,8 @@ pub fn salesforce_prepare_managed_query(@catalog.ReadProjection, String, Int32, 
 pub fn salesforce_prepare_observed_preview_row(@catalog.SingleWriteRequest, @catalog.TargetObservation, Int32) -> @catalog.TargetPreviewRow raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_prepare_read_projection(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Array[String], Int32) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue
+
+pub fn salesforce_prepare_read_projection__js(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, FixedArray[String], Int32) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_prepare_single_write_request(@catalog.WriteBody, String, Int32, String, Int32, Int32, Int32, Int32) -> @catalog.SingleWriteRequest raise SalesforceCatalogBridgeIssue
 
@@ -166,6 +200,8 @@ pub fn salesforce_prepare_write_capability(@catalog.SingleWriteRequest, String, 
 
 pub fn salesforce_prepare_write_projection(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Int32, String, Array[String], Int32) -> @catalog.WriteProjection raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_prepare_write_projection__js(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Int32, String, FixedArray[String], Int32) -> @catalog.WriteProjection raise SalesforceCatalogBridgeIssue
+
 pub fn salesforce_prepare_write_target_identity(@catalog.WriteProjection, Int32, String, Int32, Int32, Int32) -> @catalog.WriteTargetIdentity raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_project_collection_effect_outcome(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.WriteCollectionResponse, Int32, Int32, Int32, Int32) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue
@@ -175,6 +211,8 @@ pub fn salesforce_project_collection_write_response(@catalog.WriteCollectionRequ
 pub fn salesforce_project_listing(Bytes, Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_project_listing_for(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Array[String]) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
+
+pub fn salesforce_project_listing_for__js(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String]) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_project_single_effect_outcome(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.SingleWriteRequest, @catalog.WriteSingleResponse, Int32, Int32, Int32, Int32) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue
 
@@ -228,7 +266,11 @@ pub fn salesforce_recheck_write_projection(@catalog.WriteProjection, @catalog.Ca
 
 pub fn salesforce_recover_catalog_observation(String, Bytes, Array[Bytes?], Array[Int32], String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Array[String?], Array[String?], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_recover_catalog_observation__js(String, Bytes, FixedArray[Bytes?], FixedArray[Int32], String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, FixedArray[String?], FixedArray[String?], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
+
 pub fn salesforce_recover_named_catalog_observation(String, Array[String], Array[Bytes?], Array[Int32], String, String, String, String, String, String, Int32, String, String, String, String, String, String, Array[String?], Array[String?], Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
+
+pub fn salesforce_recover_named_catalog_observation__js(String, FixedArray[String], FixedArray[Bytes?], FixedArray[Int32], String, String, String, String, String, String, Int32, String, String, String, String, String, String, FixedArray[String?], FixedArray[String?], Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_recover_single_write_request(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.WriteProjection, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, String, String) -> @catalog.SingleWriteRequest raise SalesforceCatalogBridgeIssue
 
@@ -237,6 +279,8 @@ pub fn salesforce_recovery_preview_member_count(@run_publication.EffectPreviewId
 pub fn salesforce_recovery_preview_row_count(@run_publication.EffectPreviewIdentity, Int32) -> Int32?
 
 pub fn salesforce_single_write_member_footprint(Array[@catalog.SingleWriteRequest], Int32, Int32) -> (String, String, String, String, String, Array[String]) raise SalesforceCatalogBridgeIssue
+
+pub fn salesforce_single_write_member_footprint__js(FixedArray[@catalog.SingleWriteRequest], Int32, Int32) -> (String, String, String, String, String, FixedArray[String]) raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_single_write_request_body(@catalog.SingleWriteRequest) -> String
 
@@ -266,7 +310,11 @@ pub fn salesforce_single_write_request_value(@catalog.SingleWriteRequest) -> Str
 
 pub fn salesforce_single_write_success_projection(@catalog.WriteSingleResponse) -> Array[String] raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_single_write_success_projection__js(@catalog.WriteSingleResponse) -> FixedArray[String] raise SalesforceCatalogBridgeIssue
+
 pub fn salesforce_source_evidence_members(@catalog.StaticDeclaration) -> Array[Array[String]] raise SalesforceDeclarationBridgeIssue
+
+pub fn salesforce_source_evidence_members__js(@catalog.StaticDeclaration) -> FixedArray[FixedArray[String]] raise SalesforceDeclarationBridgeIssue
 
 pub fn salesforce_static_declaration_json(@catalog.StaticDeclaration, Int32, Int32, Int32) -> String raise SalesforceDeclarationBridgeIssue
 

@@ -140,6 +140,8 @@ pub fn query_scan_scope(QueryRequirement, QueryMaterialBudget) -> String raise @
 
 pub fn query_source_evidence_fact_values(QuerySourceEvidenceFacts) -> Array[String]
 
+pub fn query_source_evidence_fact_values_fixed(QuerySourceEvidenceFacts) -> FixedArray[String]
+
 pub fn query_two_receipt_contract_cid(QueryTwoReceiptContract) -> String
 
 pub fn query_two_receipt_contract_usage(QueryTwoReceiptContract) -> (Int32, Int32)

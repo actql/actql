@@ -185,7 +185,7 @@ pub fn compute_host_stream_retain(ComputeNodeRun, ComputeStreamNodeReceipt, () -
 
 pub fn compute_managed_retained_strategy_host_open(@driver.StrategyComputeHostConfiguration, (@compute.DuckDBComputeAttempt) -> Bool, Int64, Int64, Int64, () -> Bool, Int32) -> ComputeNodeRun raise NodeHostFailure
 
-pub fn compute_resident_cleanup_sql(ComputeNodeRun) -> Array[String] raise NodeHostFailure
+pub fn compute_resident_cleanup_sql(ComputeNodeRun) -> FixedArray[String] raise NodeHostFailure
 
 pub fn compute_resident_commit(ComputeNodeRun) -> Unit raise NodeHostFailure
 
@@ -211,6 +211,8 @@ pub fn managed_completed_profile_cid(@execution_relation.ManagedCompletedOutput[
 
 pub fn managed_completed_task_output_identity_status(@execution_relation.ManagedCompletedOutput[Int32]) -> Array[String] raise NodeHostFailure
 
+pub fn managed_completed_task_output_identity_status__js(@execution_relation.ManagedCompletedOutput[Int32]) -> FixedArray[String] raise NodeHostFailure
+
 pub fn managed_computed_accept(ManagedNodeComputed, Int32, String) -> Unit raise NodeHostFailure
 
 pub fn managed_computed_cancel(ManagedNodeComputed) -> Bool
@@ -221,11 +223,17 @@ pub fn managed_computed_open(@execution_relation.ManagedComputedView[Int32], Str
 
 pub fn managed_computed_usage(ManagedNodeComputed) -> Array[Int32]
 
+pub fn managed_computed_usage__js(ManagedNodeComputed) -> FixedArray[Int32]
+
 pub fn managed_input_comparison_usage(@compute.ManagedInputDuckDBCompletion[Int32]) -> Array[String] raise NodeHostFailure
+
+pub fn managed_input_comparison_usage__js(@compute.ManagedInputDuckDBCompletion[Int32]) -> FixedArray[String] raise NodeHostFailure
 
 pub fn managed_input_completion_cancel(@compute.ManagedInputDuckDBCompletion[Int32]) -> Bool
 
 pub fn managed_input_logical_comparison_usage(@compute.ManagedInputDuckDBCompletion[Int32]) -> Array[String] raise NodeHostFailure
+
+pub fn managed_input_logical_comparison_usage__js(@compute.ManagedInputDuckDBCompletion[Int32]) -> FixedArray[String] raise NodeHostFailure
 
 pub fn managed_input_matches_material(@execution_relation.ManagedProducerRead[Int32], @execution_relation.ManagedRetainedOutput[Int32]) -> Bool
 
@@ -234,6 +242,8 @@ pub fn managed_input_output_values(@compute.ManagedInputDuckDBCompletion[Int32])
 pub fn managed_output_accept(ManagedNodeOutput, Int32, String) -> Unit raise NodeHostFailure
 
 pub fn managed_output_admission_usage(ManagedNodeOutput) -> Array[Int32] raise NodeHostFailure
+
+pub fn managed_output_admission_usage__js(ManagedNodeOutput) -> FixedArray[Int32] raise NodeHostFailure
 
 pub fn managed_output_advance_finish(ManagedNodeOutput, Int32) -> (Bool, Int32) raise NodeHostFailure
 
@@ -269,11 +279,15 @@ pub fn managed_output_retain(ManagedNodeOutput, Int64, () -> Bool) -> Unit raise
 
 pub fn managed_output_reused_measurements(ManagedNodeOutput) -> Array[Int32] raise NodeHostFailure
 
+pub fn managed_output_reused_measurements__js(ManagedNodeOutput) -> FixedArray[Int32] raise NodeHostFailure
+
 pub fn managed_output_storage_order(ManagedNodeOutput) -> FixedArray[Int32] raise NodeHostFailure
 
 pub fn managed_output_verify_compute(ManagedNodeOutput) -> Unit raise NodeHostFailure
 
 pub fn managed_query_selection_begin(@adapter.ManagedFixedQuery[Int32], Array[Int32], Int32, Int32) -> ManagedNodeSelection raise NodeHostFailure
+
+pub fn managed_query_selection_begin__js(@adapter.ManagedFixedQuery[Int32], FixedArray[Int32], Int32, Int32) -> ManagedNodeSelection raise NodeHostFailure
 
 pub fn managed_selected_output_open(@execution_relation.ManagedOutputValues, @execution_relation.ManagedViewSelection[Int32], @adapter.TransportColumnLimits, () -> Bool) -> ManagedNodeOutput raise NodeHostFailure
 
@@ -363,7 +377,11 @@ pub fn managed_strategy_selected_output_begin(ManagedComputeNodeRun, @execution_
 
 pub fn managed_strategy_selection(ManagedComputeNodeRun, Array[Int32]) -> @execution_relation.ManagedViewSelection[Int32] raise NodeHostFailure
 
+pub fn managed_strategy_selection__js(ManagedComputeNodeRun, FixedArray[Int32]) -> @execution_relation.ManagedViewSelection[Int32] raise NodeHostFailure
+
 pub fn managed_strategy_selection_begin(ManagedComputeNodeRun, Array[Int32]) -> ManagedNodeSelection raise NodeHostFailure
+
+pub fn managed_strategy_selection_begin__js(ManagedComputeNodeRun, FixedArray[Int32]) -> ManagedNodeSelection raise NodeHostFailure
 
 pub fn managed_strategy_settle(ManagedComputeNodeRun, Bool) -> Unit raise NodeHostFailure
 
@@ -459,7 +477,11 @@ pub fn native_strategy_host_open(@host.NativeHostConfiguration, @physical_resour
 
 pub fn physical_manifest_admit(String, String, String, String, Int32, Array[String], Array[Int64], Array[Int32], Int32, Int32, Int64) -> Array[String]
 
+pub fn physical_manifest_admit__js(String, String, String, String, Int32, FixedArray[String], FixedArray[Int64], FixedArray[Int32], Int32, Int32, Int64) -> FixedArray[String]
+
 pub fn physical_representation_contracts(String, Array[Int32], Int32) -> Array[String]
+
+pub fn physical_representation_contracts__js(String, FixedArray[Int32], Int32) -> FixedArray[String]
 
 pub fn resident_begin(@physical_strategy_host.CapturedDAG, Int32, Int64) -> @driver.DuckDBResidentStore raise NodeHostFailure
 
@@ -484,6 +506,8 @@ pub fn resident_import_material(@driver.DuckDBResidentTable) -> @execution_relat
 pub fn resident_import_parameter(@driver.DuckDBResidentTable, Int32, Int32, Int32, Int32) -> String raise NodeHostFailure
 
 pub fn resident_import_scalar_names(@driver.DuckDBResidentTable) -> Array[String]?
+
+pub fn resident_import_scalar_names__js(@driver.DuckDBResidentTable) -> FixedArray[String]?
 
 pub fn resident_import_sql(@driver.DuckDBResidentTable, Bool) -> String raise NodeHostFailure
 

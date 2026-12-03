@@ -137,7 +137,11 @@ pub fn request_active_at(RemoteTransferRequest, Int64) -> Bool
 
 pub fn request_chunk_byte_lengths(RemoteTransferRequest) -> Array[Int64]
 
+pub fn request_chunk_byte_lengths_fixed(RemoteTransferRequest) -> FixedArray[Int64]
+
 pub fn request_chunk_cids(RemoteTransferRequest) -> Array[String]
+
+pub fn request_chunk_cids_fixed(RemoteTransferRequest) -> FixedArray[String]
 
 pub fn request_chunk_row_counts(RemoteTransferRequest) -> Array[Int32]
 
@@ -185,11 +189,15 @@ pub fn store_use_transition_journal_key(RemoteTransferStoreUseTransition) -> Arr
 
 pub fn store_use_transition_projection(RemoteTransferStoreUseTransition) -> (Array[String], Array[String])
 
+pub fn store_use_transition_projection_fixed(RemoteTransferStoreUseTransition) -> (FixedArray[String], FixedArray[String])
+
 pub fn transfer_admission_envelope_json(RemoteTransferRequest) -> Result[String, RemoteTransferIssue]
 
 pub fn transition_journal_key(RemoteTransferTransition) -> Array[String]
 
 pub fn transition_projection(RemoteTransferTransition) -> (Array[Int32], Array[Int32])
+
+pub fn transition_projection_fixed(RemoteTransferTransition) -> (FixedArray[Int32], FixedArray[Int32])
 
 // Errors
 

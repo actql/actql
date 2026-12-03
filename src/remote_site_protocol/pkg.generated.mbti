@@ -564,6 +564,8 @@ pub fn remote_holder_terminal_report_json(RemoteHolderTerminalReport) -> String
 
 pub fn remote_holder_terminal_report_requests(RemoteHolderTerminalReport) -> Array[DispatchRequest]
 
+pub fn remote_holder_terminal_report_requests_fixed(RemoteHolderTerminalReport) -> FixedArray[DispatchRequest]
+
 pub fn remote_holder_terminal_report_root(RemoteHolderTerminalReport) -> DispatchRequest
 
 pub fn remote_input_binding_body(RemoteInputBinding) -> String

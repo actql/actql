@@ -16,11 +16,15 @@ pub fn github_api_version() -> String
 
 pub fn github_classify_failure_json(Int32, Array[String], Array[String]) -> String
 
+pub fn github_classify_failure_json__js(Int32, FixedArray[String], FixedArray[String]) -> String
+
 pub fn github_comment_confirmation_json(Bytes, Int32, Int32, Int32, Double, String, String, String, Double, String, String, String) -> String
 
 pub fn github_comment_confirmation_request_json(String) -> String
 
 pub fn github_comment_outcome_json(Int32, Array[String], Array[String], Bytes, Int32, Int32, Int32, String) -> String
+
+pub fn github_comment_outcome_json__js(Int32, FixedArray[String], FixedArray[String], Bytes, Int32, Int32, Int32, String) -> String
 
 pub fn github_comment_subject_json(Bytes, Int32, Int32, Int32, String, String, Double, String) -> String
 
@@ -62,6 +66,8 @@ pub fn github_issues_page_json(Bytes, Int32, Int32, Int32, Int32, String, Double
 
 pub fn github_issues_request_json(String, Int32, Bool, String, String, Array[String], Bool, String) -> String
 
+pub fn github_issues_request_json__js(String, Int32, Bool, String, String, FixedArray[String], Bool, String) -> String
+
 pub fn github_next_page_json(Bool, String, String, String, Int32, Int32) -> String
 
 pub fn github_original_marked_comment_request_json(Bytes, Int32, Int32, Int32, String, String, String) -> String
@@ -78,7 +84,11 @@ pub fn github_pull_request_page_read_next_request_json(@catalog.PullRequestPageR
 
 pub fn github_pull_requests_request_json(String, Int32, Bool, String, String, Array[String]) -> String
 
+pub fn github_pull_requests_request_json__js(String, Int32, Bool, String, String, FixedArray[String]) -> String
+
 pub fn github_rate_limit_basis_json(Array[String], Array[String]) -> String
+
+pub fn github_rate_limit_basis_json__js(FixedArray[String], FixedArray[String]) -> String
 
 pub fn github_record_graphql_outer_cursor(@catalog.GraphqlOuterCursorHistory, String) -> Bool
 
@@ -98,9 +108,15 @@ pub fn github_source_read_prefix_construction_capacity(Int32, Int32, Int32, Int3
 
 pub fn installed_standard_create_confirmed_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
+pub fn installed_standard_create_confirmed_construction_profile__js() -> FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+
 pub fn installed_standard_create_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
+pub fn installed_standard_create_construction_profile__js() -> FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+
 pub fn installed_standard_create_http_limits() -> Array[Int32]
+
+pub fn installed_standard_create_http_limits__js() -> FixedArray[Int32]
 
 // Errors
 

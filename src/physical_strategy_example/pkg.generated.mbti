@@ -69,6 +69,8 @@ pub fn application_retained_task_estimate_dispatch_fixed(Application, @physical_
 
 pub fn application_select_acquisition(Application, String, String, String, Array[Int32]) -> ApplicationAcquisitionSelection raise
 
+pub fn application_select_acquisition__js(Application, String, String, String, FixedArray[Int32]) -> ApplicationAcquisitionSelection raise
+
 pub fn application_strategy_dispatch(Application, @physical_strategy_host.CapturedDAG, Int64, Bool) -> @standard_host.StrategyHostDispatch raise
 
 pub fn application_task_completion_preparation(Application, Int32) -> @execution_relation.CompletionPreparation raise
@@ -81,7 +83,11 @@ pub fn application_task_identity_snapshot(@physical_strategy.CheckedTaskReferenc
 
 pub fn application_task_manifest(String, String, String, String, @physical_task_manifest.DataProfile) -> Array[@physical_strategy.CheckedTaskIdentity] raise
 
+pub fn application_task_manifest__js(String, String, String, String, @physical_task_manifest.DataProfile) -> FixedArray[@physical_strategy.CheckedTaskIdentity] raise
+
 pub fn application_task_manifest_default(String, String, String, String) -> Array[@physical_strategy.CheckedTaskIdentity] raise
+
+pub fn application_task_manifest_default__js(String, String, String, String) -> FixedArray[@physical_strategy.CheckedTaskIdentity] raise
 
 pub fn application_task_output_matches(@physical_strategy.CheckedTaskReference, @execution_relation.CompletedOutput) -> Bool
 

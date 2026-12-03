@@ -12,6 +12,8 @@ pub fn obligation_append(ObligationStream, Int32, String) -> String raise Obliga
 
 pub fn obligation_begin(Array[String], Array[Int32], Array[Bool], @adapter.PhysicalResultLimits, @execution_relation.RowWireLimits, @adapter.TransportColumnLimits, GuardBudget, Bool, Bool, Bool, Int32) -> ObligationStream raise ObligationFailure
 
+pub fn obligation_begin__js(FixedArray[String], FixedArray[Int32], FixedArray[Bool], @adapter.PhysicalResultLimits, @execution_relation.RowWireLimits, @adapter.TransportColumnLimits, GuardBudget, Bool, Bool, Bool, Int32) -> ObligationStream raise ObligationFailure
+
 pub fn obligation_budget(Int32, Int32, Int32, Int32, Int32) -> GuardBudget raise ObligationFailure
 
 pub fn obligation_comparison(ObligationStream, String, String, Int32, @execution_relation.FixedInputGuardMeasureLimits, Bool) -> ObligationComparison raise ObligationFailure

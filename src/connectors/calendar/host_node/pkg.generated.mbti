@@ -8,6 +8,8 @@ import {
 // Values
 pub fn calendar_events_column_names() -> Array[String]
 
+pub fn calendar_events_column_names__js() -> FixedArray[String]
+
 pub fn calendar_events_facts_wire() -> String
 
 pub fn calendar_events_request_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.CalendarEventsIssue]
@@ -15,6 +17,8 @@ pub fn calendar_events_request_schema_wire(Int32, Int32, Int32) -> Result[String
 pub fn calendar_events_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.CalendarEventsIssue]
 
 pub fn calendar_free_busy_column_names() -> Array[String]
+
+pub fn calendar_free_busy_column_names__js() -> FixedArray[String]
 
 pub fn calendar_free_busy_matches_query(@catalog.CalendarFreeBusyPage, @catalog.CalendarFreeBusyQuery) -> Bool
 
@@ -28,9 +32,13 @@ pub fn calendar_free_busy_request_wire(@catalog.CalendarFreeBusyQuery) -> String
 
 pub fn calendar_free_busy_rows_wire(@catalog.CalendarFreeBusyPage, Array[String], Int32, Int32, Int32) -> Result[String, @catalog.CalendarFreeBusyIssue]
 
+pub fn calendar_free_busy_rows_wire__js(@catalog.CalendarFreeBusyPage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.CalendarFreeBusyIssue]
+
 pub fn calendar_free_busy_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.CalendarFreeBusyIssue]
 
 pub fn calendar_list_column_names() -> Array[String]
+
+pub fn calendar_list_column_names__js() -> FixedArray[String]
 
 pub fn calendar_list_metadata_json(@catalog.CalendarListPage) -> String
 
@@ -38,9 +46,13 @@ pub fn calendar_list_relation_facts_wire() -> String
 
 pub fn calendar_list_rows_wire(@catalog.CalendarListPage, Array[String], Int32, Int32, Int32) -> Result[String, @catalog.CalendarListIssue]
 
+pub fn calendar_list_rows_wire__js(@catalog.CalendarListPage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.CalendarListIssue]
+
 pub fn calendar_list_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.CalendarListIssue]
 
 pub fn calendar_prepare_free_busy_query(Array[String], String, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.CalendarFreeBusyQuery, @catalog.CalendarFreeBusyIssue]
+
+pub fn calendar_prepare_free_busy_query__js(FixedArray[String], String, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.CalendarFreeBusyQuery, @catalog.CalendarFreeBusyIssue]
 
 pub fn calendar_prepare_free_busy_request(String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.CalendarFreeBusyQuery, @catalog.CalendarFreeBusyIssue]
 
