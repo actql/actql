@@ -14,7 +14,7 @@ import {checkpointEffectReviewDouble} from './fixtures/checkpoint-effect-review.
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
 import fsPromises, {chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from
   'node:fs/promises';
-import {writeFileSync} from 'node:fs';
+import {constants as fsConstants, writeFileSync} from 'node:fs';
 import {createServer} from 'node:https';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
@@ -420,7 +420,7 @@ function referenceLedger(directory, moon, requestIdentity, controlConstruction) 
 
 async function prepareReferenceCapture(facts, {directory, mappingCids,
   sends, loseReply, failRow, physical, completed, stopped, controlConstruction,
-  retainInputCleanup, retainStageCleanup, beginConstruction, maxInputPins = 2,
+  retainInputCleanup, retainStageCleanup, beginConstruction, observeResultSchemas, maxInputPins = 2,
   expectedDependencyCount = maxInputPins === 3 ? 2 : undefined}) {
   const {moon, control, store, execution, publicationPlan: plan,
     prepared, checkedHost, identity} = facts;
@@ -429,6 +429,7 @@ async function prepareReferenceCapture(facts, {directory, mappingCids,
     invocation: plan.invocation, results: plan.results,
     outputLimits: plan.outputLimits,
     contractLimits: plan.contractLimits});
+  observeResultSchemas?.(store, storedResults.results.map(result => result.schema.semanticCid));
   // Match captureStage: the actual managed pin starts the SAME parent's
   // dependency Work continuation before static bodies enter their reader.
   const original = installedEffectDependencyOriginal(controlConstruction, moon);
@@ -2612,7 +2613,14 @@ test('public Effect dispatch waits for and obeys the Host barrier',
     let captures = 0;
     let release;
     const barrier = new Promise(resolve => { release = resolve; });
-    const hooks = {directory, mappingCids: fixture.mappingCids, sends};
+    const contracts = join(directory, 'state', 'publication', 'contracts');
+    const schemaFiles = new Set();
+    let publicationStore;
+    const hooks = {directory, mappingCids: fixture.mappingCids, sends,
+      observeResultSchemas(store, cids) {
+        publicationStore = store;
+        for (const cid of cids) schemaFiles.add(join(contracts, cid.slice('sha256:'.length) + '.json'));
+      }};
     const managed = referenceEffectManagedFixture(await import(new URL('../../_build/js/release/build/' +
       'connectors_builtin_node/connectors_builtin_node.js', import.meta.url)), fixture.effectIds);
     const installed = createInstalledEffectSite({
@@ -2627,8 +2635,11 @@ test('public Effect dispatch waits for and obeys the Host barrier',
     });
     const account = protectedHost(undefined,
       {accountConfiguration: effectCommitConfiguration('allow', 'allow')});
-    const first = await remoteHost(t, account, {directory,
-      effectInstallation: installed, beforeDispatch: () => barrier});
+    let transportClosed = false;
+    const first = await remoteHost(t, account, {directory, effectInstallation: installed,
+      beforeDispatch: () => barrier, httpObserver: {server(server) {
+        server.once('close', () => {transportClosed = true;});
+      }}});
     const submissionClient = await first.as('owner-token');
     const run = await submissionClient.startSource(fixture.document, {format: 'json',
       submissionRef: submissionClient.newSubmission({nonce: 'effect-barrier-wait'})});
@@ -2637,25 +2648,26 @@ test('public Effect dispatch waits for and obeys the Host barrier',
     // Hold the real schema FD of the post-dispatch observation before making
     // a public status request. Status must complete with that FD outstanding.
     const permitReaderClose = Promise.withResolvers();
-    const contracts = join(directory, 'state', 'publication', 'contracts') + '/';
     const originalOpen = fsPromises.open;
     let selected = false, readerWaiting = false, readerClosed = false;
     fsPromises.open = async function (...args) {
-      if (!selected && typeof args[0] === 'string' && args[0].startsWith(contracts)) {
-        const stack = new Error().stack ?? '';
-        if (stack.includes('verifyDurableResultBinding')) {
-          selected = true;
-          const handle = await Reflect.apply(originalOpen, this, args);
-          const close = handle.close.bind(handle);
-          handle.close = async (...options) => {
-            readerWaiting = true;
-            await permitReaderClose.promise;
-            const result = await close(...options);
-            readerClosed = result !== false;
-            return result;
-          };
-          return handle;
-        }
+      const [path, flags] = args;
+      // Publication preparation also reads these schemas. Wait for this Run's
+      // public index before holding the reader.
+      if (!selected && schemaFiles.has(path) &&
+          (flags === 'r' || typeof flags === 'number' && (flags & (fsConstants.O_WRONLY | fsConstants.O_RDWR)) === 0) &&
+          await publicationStore.inspectCommittedIndex(run.ref) !== undefined && !selected) {
+        selected = true;
+        const handle = await Reflect.apply(originalOpen, this, args);
+        const close = handle.close.bind(handle);
+        handle.close = async (...options) => {
+          readerWaiting = true;
+          await permitReaderClose.promise;
+          const result = await close(...options);
+          readerClosed = result !== false;
+          return result;
+        };
+        return handle;
       }
       return Reflect.apply(originalOpen, this, args);
     };
@@ -2667,22 +2679,21 @@ test('public Effect dispatch waits for and obeys the Host barrier',
       assert.equal(readerClosed, false);
       assert.equal(captures, 1);
       assert.deepEqual(sends, [[0, 0], [0, 1]]);
-      // Let the real FD close only after the Host has joined its first
-      // Effect-drain batch. An empty batch leaves the reader held so the
-      // first Store close reports its real pending readers.
+      // The transport has stopped and this fixture holds one active reader.
+      // Release it only after the Host joins work that is still pending.
       const allSettled = Promise.allSettled;
-      let joinedOriginal = false, observedEffectDrain = false;
+      let joinedOriginal = false;
       Promise.allSettled = function (work) {
         const joined = Reflect.apply(allSettled, this, [work]);
-        if (!observedEffectDrain) {
-          const stack = new Error().stack ?? '';
-          if (stack.includes('Object.drain') && stack.includes('/embedded-local.mjs:')) {
-            observedEffectDrain = true;
-            if (work.length === 1 && readerWaiting && !readerClosed) {
+        if (transportClosed && work.length === 1 && !joinedOriginal) {
+          let settled = false;
+          void joined.then(() => {settled = true;});
+          setImmediate(() => {
+            if (!settled && !joinedOriginal && !readerClosed) {
               joinedOriginal = true;
               permitReaderClose.resolve();
             }
-          }
+          });
         }
         return joined;
       };
